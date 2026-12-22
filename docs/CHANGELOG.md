@@ -83,3 +83,15 @@ Why: Chromebook keyboards have no F1 key.
 Measured: No engine stage affected.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-22: RenderDoc capture (feat/clear-color-slider)
+What changed: Nothing in the code. Captured one frame of the debug build with RenderDoc 1.47 on Vulkan and on DirectX 12, and reopened both captures. Each shows the "clear screen", "frame graph" and "debug panels" passes by name, and the finished image.
+Why: The last part of P0's exit test.
+How to capture a frame:
+1. Run `cargo build -p game`. Use the debug build: release builds leave out the pass names unless `WGPU_DEBUG=1` is set.
+2. In RenderDoc's Launch Application tab, set Executable Path to `target/debug/game.exe` and press Launch.
+3. With the game running, press "Capture Frame(s) Immediately" in the tab that appears, or F12 in the game window.
+4. Double-click the capture's thumbnail. The Event Browser lists the passes, and the Texture Viewer shows the image as it is built up.
+Measured: No engine stage affected. Timings taken while running under RenderDoc don't count.
+Concepts: frame capture
+Unsafe / new dependencies: none
