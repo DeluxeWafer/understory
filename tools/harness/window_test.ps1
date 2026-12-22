@@ -150,9 +150,9 @@ try {
             Assert-That "opens inside the usable screen area" ([GameWindow]::InsideUsableArea($window)) "part of it is out of reach"
             Assert-Drawing "draws after opening"
             # Must match MIN_SIZE in crates/platform/src/window.rs. Display
-            # scaling only makes it larger, on screens of 800 x 450 and up.
+            # scaling only makes it larger, on screens of 300 x 169 and up.
             $width, $height = [GameWindow]::SmallestDrag($window)
-            Assert-That "can't be dragged smaller than 640 x 360" ($width -ge 640 -and $height -ge 360) "the limit is $width x $height"
+            Assert-That "can't be dragged smaller than 240 x 135" ($width -ge 240 -and $height -ge 135) "the limit is $width x $height"
             Write-Output "  info  smallest drag: $width x $height"
 
             Send-F1; Start-Sleep -Milliseconds 500

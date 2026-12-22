@@ -28,8 +28,8 @@ const RETRY_DELAY: Duration = Duration::from_millis(50);
 const MAX_MONITOR_SHARE: f64 = 0.8;
 
 /// The smallest drawing area the window can be resized to, in logical pixels.
-/// Wide enough for the title bar's buttons and the frame graph.
-const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(640, 360);
+/// Just wide enough for the title bar's text and buttons.
+const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(240, 135);
 
 /// What the program using this crate provides.
 pub trait App {
@@ -288,17 +288,14 @@ mod tests {
 
     #[test]
     fn minimum_size_never_exceeds_a_small_monitor() {
-        // At 200% scaling the minimum is 1280 x 720, too big for this screen.
-        let monitor = PhysicalSize::new(1366, 768);
+        // At 200% scaling the minimum is 480 x 270, too big for this screen.
+        let monitor = PhysicalSize::new(500, 300);
         let minimum = fit_to_monitor(MIN_SIZE.to_physical(2.0), monitor);
-        assert!(
-            minimum.width <= 1092 && minimum.height <= 614,
-            "{minimum:?}"
-        );
+        assert!(minimum.width <= 400 && minimum.height <= 240, "{minimum:?}");
         // At 100% it fits, so it is used as it is.
         assert_eq!(
             fit_to_monitor(MIN_SIZE.to_physical(1.0), monitor),
-            PhysicalSize::new(640, 360)
+            PhysicalSize::new(240, 135)
         );
     }
 
