@@ -1,4 +1,5 @@
-//! Tuning panels, drawn with egui. F1 opens and closes them.
+//! Tuning panels, drawn with egui. F1 or the backtick key (`)
+//! opens and closes them.
 //!
 //! This crate connects egui to our window and GPU. What the panels contain is
 //! up to the program using it.
@@ -13,8 +14,8 @@ use egui_winit::State;
 use platform::Frame;
 use profiler::Profiler;
 use winit::{
-    event::{ElementState, KeyEvent, WindowEvent},
-    keyboard::{Key, NamedKey},
+    event::{ElementState, WindowEvent},
+    keyboard::{Key, KeyCode, NamedKey, PhysicalKey},
     window::{CursorIcon, Window},
 };
 
@@ -44,7 +45,10 @@ impl DebugUi {
     /// the game can ignore it.
     pub fn event(&mut self, window: &Window, event: &WindowEvent) -> bool {
         if let WindowEvent::KeyboardInput { event, .. } = event
-            && is_toggle_key(event)
+            // A held key repeats, which would make the panels flicker.
+            && event.state == ElementState::Pressed
+            && !event.repeat
+            && is_toggle_key(&event.logical_key, event.physical_key)
         {
             self.toggle(window);
             return true;
@@ -128,11 +132,13 @@ impl Parts {
     }
 }
 
-fn is_toggle_key(event: &KeyEvent) -> bool {
-    // A held key repeats, which would make the panels flicker.
-    event.state == ElementState::Pressed
-        && !event.repeat
-        && event.logical_key == Key::Named(NamedKey::F1)
+/// F1, or backtick for keyboards without function keys. Backtick counts by what
+/// it types or by its place left of the 1, because some keyboard layouts have
+/// another character there, and remote desktops may not report the place.
+fn is_toggle_key(typed: &Key, place: PhysicalKey) -> bool {
+    *typed == Key::Named(NamedKey::F1)
+        || *typed == Key::Character("`".into())
+        || place == PhysicalKey::Code(KeyCode::Backquote)
 }
 
 #[cfg(test)]
@@ -142,5 +148,15 @@ mod tests {
     #[test]
     fn crate_is_wired_into_the_workspace() {
         assert_eq!(CRATE_NAME, "debug_ui");
+    }
+
+    #[test]
+    fn f1_and_backtick_open_the_panels() {
+        let backquote = PhysicalKey::Code(KeyCode::Backquote);
+        let elsewhere = PhysicalKey::Code(KeyCode::KeyA);
+        assert!(is_toggle_key(&Key::Named(NamedKey::F1), elsewhere));
+        assert!(is_toggle_key(&Key::Character("`".into()), elsewhere));
+        assert!(is_toggle_key(&Key::Character("^".into()), backquote));
+        assert!(!is_toggle_key(&Key::Character("1".into()), elsewhere));
     }
 }

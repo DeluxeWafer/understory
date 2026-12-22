@@ -76,3 +76,10 @@ Known gaps: egui allocates memory every frame while the panel is open (rule 6). 
 Tests: `window_test.ps1` now opens and closes the panel, changes the colour through it with the keyboard, and checks that GPU timings are plausible. A mouse drag is tested only without a window, so try one by hand.
 Concepts: immediate-mode UI, closure (plus the supporting term barrier)
 Unsafe / new dependencies: no unsafe. New: egui 0.38.1 and egui-winit 0.38.1 (MIT or Apache-2.0), with 37 smaller crates on Windows, all permissively licensed. egui's built-in fonts are under the OFL and Ubuntu font licences. Approved by Ales.
+
+## 2026-12-22: Backtick also opens the debug panel (feat/clear-color-slider)
+What changed: The backtick key (`), usually left of the 1, opens and closes the debug panel. F1 still works.
+Why: Chromebook keyboards have no F1 key.
+Measured: No engine stage affected.
+Concepts: none
+Unsafe / new dependencies: none

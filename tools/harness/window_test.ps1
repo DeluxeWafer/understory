@@ -147,6 +147,10 @@ try {
             Assert-That "the panel changes the background" ($after -ne $before) "it stayed $before"
             Send-Key 0x28 0x150 10     # Down, back to where it was
             Send-F1; Start-Sleep -Milliseconds 300
+            Send-Key 0xC0 0x29; Start-Sleep -Milliseconds 300
+            $pixels = [GameWindow]::PanelPixels($window)
+            Assert-That "backtick opens the debug panel" ($pixels -gt 100) "$pixels pixels changed"
+            Send-F1; Start-Sleep -Milliseconds 300
             $pixels = [GameWindow]::PanelPixels($window)
             Assert-That "F1 closes the debug panel" ($pixels -eq 0) "$pixels pixels differ"
 
