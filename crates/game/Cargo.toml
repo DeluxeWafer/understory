@@ -5,8 +5,12 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+tracy = ["profiler/tracy"]
+
 [dependencies]
 env_logger.workspace = true
 log.workspace = true
 platform.workspace = true
+profiler.workspace = true
 render.workspace = true

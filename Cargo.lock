@@ -474,6 +474,7 @@ dependencies = [
  "env_logger",
  "log",
  "platform",
+ "profiler",
  "render",
 ]
 
@@ -1283,6 +1284,12 @@ dependencies = [
 [[package]]
 name = "profiler"
 version = "0.1.0"
+dependencies = [
+ "log",
+ "platform",
+ "tracy-client",
+ "wgpu",
+]
 
 [[package]]
 name = "profiling"
@@ -1399,6 +1406,7 @@ name = "render"
 version = "0.1.0"
 dependencies = [
  "platform",
+ "profiler",
  "wgpu",
 ]
 
@@ -1748,6 +1756,26 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+
+[[package]]
+name = "tracy-client"
+version = "0.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35acccc9485dbf035f1c6d5b73125e5c31141e8e4a7b7af0cfa5004fcd186db2"
+dependencies = [
+ "once_cell",
+ "tracy-client-sys",
+]
+
+[[package]]
+name = "tracy-client-sys"
+version = "0.31.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "971f90be8b682a04fb4df866413f0d39bf9ea64876df726e076e8e1450821872"
+dependencies = [
+ "cc",
+ "windows-targets",
+]
 
 [[package]]
 name = "ttf-parser"

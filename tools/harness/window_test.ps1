@@ -5,7 +5,8 @@ Drives the real game window and checks that it survives. Windows only.
     powershell -ExecutionPolicy Bypass -File tools/harness/window_test.ps1
 
 Takes about a minute. On each backend it checks that the window opens inside
-the usable screen area, shows one even colour, survives resizing, minimising
+the usable screen area, shows the frame graph in the top-left corner and one
+even colour elsewhere, survives resizing, minimising
 and maximising, idles while minimised, and exits cleanly. Messages go only to
 the window it starts. Exits with code 1 if any check fails.
 #>
@@ -39,7 +40,8 @@ public static class GameWindow {
         return Screen.FromHandle(window).WorkingArea.Contains(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom));
     }
 
-    // The colours at the centre and near the bottom-right corner, as "rrggbb rrggbb".
+    // The colours at the centre, near the bottom-right corner and near the
+    // top-left corner, as "rrggbb rrggbb rrggbb".
     public static string Colours(IntPtr window) {
         Rect r; GetClientRect(window, out r);
         if (r.Right < 4 || r.Bottom < 4) return "nothing to read";
@@ -50,7 +52,8 @@ public static class GameWindow {
                 graphics.ReleaseHdc(target);
             }
             return image.GetPixel(r.Right / 2, r.Bottom / 2).Name.Substring(2) + " "
-                + image.GetPixel(r.Right - 3, r.Bottom - 3).Name.Substring(2);
+                + image.GetPixel(r.Right - 3, r.Bottom - 3).Name.Substring(2) + " "
+                + image.GetPixel(3, 3).Name.Substring(2);
         }
     }
 }
@@ -66,8 +69,11 @@ function Assert-Drawing($Name) {
     $game.Refresh()
     if ($game.HasExited) { Assert-That $Name $false "the game has exited"; return }
     $seen = [GameWindow]::Colours($window)
-    $expected = if ($Colour) { "$Colour $Colour" } else { $seen }
-    Assert-That $Name (($seen -eq $expected) -and ($seen -ne "nothing to read")) "saw $seen"
+    if ($seen -eq "nothing to read") { Assert-That $Name $false $seen; return }
+    $centre, $corner, $graph = $seen -split " "
+    $expected = if ($Colour) { "$Colour $Colour" } else { "$centre $corner" }
+    Assert-That $Name ("$centre $corner" -eq $expected) "saw $centre $corner"
+    Assert-That "$Name, with the frame graph" ($graph -ne $centre) "the top-left corner is $graph, like the rest"
 }
 
 $minimise = 6; $maximise = 3; $restore = 9

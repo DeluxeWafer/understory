@@ -4,13 +4,23 @@ use std::sync::Arc;
 
 use winit::{dpi::PhysicalSize, window::Window};
 
-use crate::Error;
+use crate::{App, Error, FramePhase};
 
 /// One frame being drawn. Passes record their work into `encoder` and draw to
 /// `view`, the image that is about to appear in the window.
-pub struct Frame {
+pub struct Frame<'gpu> {
     pub encoder: wgpu::CommandEncoder,
     pub view: wgpu::TextureView,
+    /// The pixel format of `view`.
+    pub format: wgpu::TextureFormat,
+    /// The size of `view` in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// For creating GPU resources, which should only happen on the first frame
+    /// that needs them.
+    pub device: &'gpu wgpu::Device,
+    /// For sending data to the GPU.
+    pub queue: &'gpu wgpu::Queue,
 }
 
 /// What happened when a frame was asked for.
@@ -59,6 +69,9 @@ impl Gpu {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("main device"),
+                // Lets the profiler time GPU work. Left out where the GPU
+                // can't do it, so that the game still starts there.
+                required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
                 ..Default::default()
             }))?;
 
@@ -101,13 +114,11 @@ impl Gpu {
         }
     }
 
-    /// Draws one frame using `draw` and sends it to the screen.
-    pub(crate) fn draw_frame(
-        &mut self,
-        draw: impl FnOnce(&mut Frame),
-    ) -> Result<FrameOutcome, Error> {
+    /// Has `app` draw one frame and sends it to the screen.
+    pub(crate) fn draw_frame(&mut self, app: &mut impl App) -> Result<FrameOutcome, Error> {
         use wgpu::CurrentSurfaceTexture as Current;
 
+        app.phase(FramePhase::WaitForScreen);
         let texture = match self.surface.get_current_texture() {
             // Suboptimal still displays correctly. If the window really changed
             // size, a resize event follows and reconfigures the surface.
@@ -129,6 +140,7 @@ impl Gpu {
             Current::Validation => return Err("wgpu rejected the window surface".into()),
         };
 
+        app.phase(FramePhase::Record);
         let mut frame = Frame {
             encoder: self
                 .device
@@ -136,11 +148,19 @@ impl Gpu {
                     label: Some("frame"),
                 }),
             view: texture.texture.create_view(&Default::default()),
+            format: self.config.format,
+            width: self.config.width,
+            height: self.config.height,
+            device: &self.device,
+            queue: &self.queue,
         };
-        draw(&mut frame);
+        app.draw(&mut frame);
+        app.phase(FramePhase::Submit);
         self.queue.submit([frame.encoder.finish()]);
+        app.phase(FramePhase::Present);
         self.window.pre_present_notify();
         self.queue.present(texture);
+        app.phase(FramePhase::Finished);
         Ok(FrameOutcome::Presented)
     }
 }

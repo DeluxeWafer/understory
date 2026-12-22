@@ -16,10 +16,14 @@ publish = false
 env_logger = { version = "0.11.13", default-features = false }
 log = "0.4.35"
 pollster = "1.0.3"
+# Only compiled with `--features tracy`. "ondemand": record only while the Tracy
+# viewer is connected. "only-localhost": accept viewers on this PC only.
+tracy-client = { version = "0.19.1", default-features = false, features = ["enable", "ondemand", "only-localhost"] }
 # DirectX 12 and Vulkan only: no OpenGL, Metal or web backends.
 wgpu = { version = "31.0.1", default-features = false, features = ["std", "dx12", "vulkan", "wgsl"] }
 winit = "0.30.13"
 
 # Our own crates.
 platform = { path = "crates/platform" }
+profiler = { path = "crates/profiler" }
 render = { path = "crates/render" }

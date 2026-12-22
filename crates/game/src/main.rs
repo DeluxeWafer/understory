@@ -1,6 +1,7 @@
 //! Everything specific to this game.
 
-use platform::{App, Error, Frame, WindowSettings};
+use platform::{App, Error, Frame, FramePhase, WindowSettings};
+use profiler::{Profiler, Tier};
 use render::LinearColor;
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -13,11 +14,19 @@ const BACKGROUND: LinearColor = LinearColor {
     b: 0.01,
 };
 
-struct Game;
+struct Game {
+    profiler: Profiler,
+}
 
 impl App for Game {
     fn draw(&mut self, frame: &mut Frame) {
-        render::clear_screen(frame, BACKGROUND);
+        self.profiler.begin_drawing(frame);
+        render::clear_screen(frame, BACKGROUND, &mut self.profiler);
+        self.profiler.draw_graph(frame);
+    }
+
+    fn phase(&mut self, phase: FramePhase) {
+        self.profiler.phase(phase);
     }
 }
 
@@ -33,7 +42,9 @@ fn main() -> Result<(), Error> {
             width: 1280,
             height: 720,
         },
-        Game,
+        Game {
+            profiler: Profiler::new(Tier::Reference),
+        },
     )?;
     log::info!("{CRATE_NAME} exited cleanly");
     Ok(())

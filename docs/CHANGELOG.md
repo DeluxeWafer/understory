@@ -41,3 +41,21 @@ Notes for later sessions (suggestions, not decisions):
 Measured: No engine stage affected.
 Concepts: none
 Unsafe / new dependencies: none. The script calls Windows functions through PowerShell and is not part of the game.
+
+## 2026-12-22: Frame-time graph and Tracy timing (feat/frame-graph)
+What changed: The game shows a panel in the top-left corner with a table of timings (average and worst over 60 frames, next to the budget) and a graph of the last 200 frames. A row over budget turns red and gets a "!". `profiler` now holds the full budget table from `CLAUDE.md`, times CPU work, and times GPU work with timestamp queries that are read a few frames later. Building with `--features tracy` also sends zones and plots to the Tracy viewer. `platform` announces each phase of a frame, and `tools/harness/window_test.ps1` checks that the panel appears.
+Why: P0 needs the graph, and everything built after this can be measured against its budget.
+How to use Tracy: `cargo run -p game --release --features tracy`, then connect Tracy 0.15.0 (the version must match) to 127.0.0.1.
+Settings to know about:
+- The FRAME row and the bars turn red above 1.5 times the budget (24.9 ms), not above 16.6 ms. With vsync at 60 Hz, frames are 16.67 ms apart even when idle, so the plain budget would always be red. CPU and GPU work use the exact budgets.
+- Budgets are always the reference machine's for now (`Tier::Reference` in `crates/game/src/main.rs`). The Deck needs `Tier::Floor`.
+- `RUST_LOG=profiler=debug` prints the table once a second.
+Measured: reference PC, release build, 1092 x 614 window, so not at 1080p. Ranges are the averages of the last second on Vulkan and DirectX 12.
+- Render prep (CPU): 0.18 ms vs 1.0. UI (GPU, the panel itself): 0.004-0.009 ms vs 0.3. Lighting/sky (GPU, the background clear): 0.03-0.06 ms vs 2.0.
+- MISS: render prep takes 8-13 ms on one frame in the first second, when the panel's GPU pipeline is created.
+- MISS: a debug build averages 0.95 ms for render prep and peaks at 1.1 ms, so its row is red. Judge budgets on release builds.
+- DirectX 12 missed one screen refresh (33 ms) in each of two runs of 7-9 s. CPU and GPU work in that second were normal in the run checked, so the cause is unknown.
+- Not run on Linux or the Steam Deck.
+Known gaps: GPU times are plots in Tracy, not zones on its timeline. wgpu makes one small memory allocation per frame for the GPU timing callback, on top of those it already makes for each frame.
+Concepts: timestamp query, zone (plus the supporting terms Cargo feature, ring buffer, shader, Tracy)
+Unsafe / new dependencies: no unsafe of our own. New, only with `--features tracy`: tracy-client 0.19.1 (MIT or Apache-2.0) and its tracy-client-sys 0.31.0 (MIT or Apache-2.0, and BSD-3-Clause), which compiles Tracy's C++ code. Approved by Ales.

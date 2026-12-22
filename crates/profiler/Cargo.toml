@@ -4,3 +4,13 @@ description = "Tracy zones, budget table, alarms and on-screen graph"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[features]
+# Sends timings to the Tracy viewer. Off by default: it opens a network port.
+tracy = ["dep:tracy-client"]
+
+[dependencies]
+log.workspace = true
+platform.workspace = true
+tracy-client = { workspace = true, optional = true }
+wgpu.workspace = true

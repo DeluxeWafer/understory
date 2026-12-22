@@ -7,7 +7,7 @@ mod gpu;
 mod window;
 
 pub use gpu::Frame;
-pub use window::{App, WindowSettings, run};
+pub use window::{App, FramePhase, WindowSettings, run};
 
 /// Any error. Boxed because the window and GPU libraries each have their own
 /// error types, and callers only need to report them.
