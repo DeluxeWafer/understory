@@ -27,6 +27,11 @@ const RETRY_DELAY: Duration = Duration::from_millis(50);
 /// rest leaves room for the title bar and taskbar, which winit can't measure.
 const MAX_MONITOR_SHARE: f64 = 0.8;
 
+/// The smallest drawing area the window can be resized to, in logical pixels.
+/// Just wide enough for the title bar's text and buttons, which stay visible
+/// however low the window is.
+const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(240, 1);
+
 /// What the program using this crate provides.
 pub trait App {
     /// Records the drawing work for one frame.
@@ -99,14 +104,18 @@ impl OpenWindow {
         let size = LogicalSize::new(settings.width, settings.height);
         let mut attributes = Window::default_attributes()
             .with_title(settings.title)
-            .with_inner_size(size);
+            .with_inner_size(size)
+            .with_min_inner_size(MIN_SIZE);
         // Wayland doesn't say which monitor is the primary one, and places
         // windows itself, so there the requested size is used as it is.
         let monitor = event_loop.primary_monitor();
         if let Some(monitor) = &monitor {
-            let size = size.to_physical(monitor.scale_factor());
+            let fit = |size: LogicalSize<u32>| {
+                fit_to_monitor(size.to_physical(monitor.scale_factor()), monitor.size())
+            };
             attributes = attributes
-                .with_inner_size(fit_to_monitor(size, monitor.size()))
+                .with_inner_size(fit(size))
+                .with_min_inner_size(fit(MIN_SIZE))
                 .with_position(monitor.position())
                 // Hidden until it has been centred, so it doesn't jump.
                 .with_visible(false);
@@ -276,6 +285,19 @@ mod tests {
         assert!(fitted.width <= 1092 && fitted.height <= 614, "{fitted:?}");
         let aspect = f64::from(fitted.width) / f64::from(fitted.height);
         assert!((aspect - 16.0 / 9.0).abs() < 0.01, "{fitted:?}");
+    }
+
+    #[test]
+    fn minimum_size_never_exceeds_a_small_monitor() {
+        // At 200% scaling the minimum is 480 wide, too big for this screen.
+        let monitor = PhysicalSize::new(500, 300);
+        let minimum = fit_to_monitor(MIN_SIZE.to_physical(2.0), monitor);
+        assert!(minimum.width <= 400 && minimum.height <= 240, "{minimum:?}");
+        // At 100% it fits, so it is used as it is.
+        assert_eq!(
+            fit_to_monitor(MIN_SIZE.to_physical(1.0), monitor),
+            PhysicalSize::new(240, 1)
+        );
     }
 
     #[test]

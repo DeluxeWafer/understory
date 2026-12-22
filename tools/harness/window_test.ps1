@@ -7,9 +7,10 @@ Drives the real game window and checks that it survives. Windows only.
 Takes about a minute. On each backend it checks that the window opens inside
 the usable screen area, shows the frame graph in the top-left corner and one
 even colour elsewhere, opens and closes the debug panel with F1, changes the
-colour from the panel, survives resizing, minimising and maximising, idles
-while minimised, exits cleanly and reports plausible GPU timings. Messages go
-only to the window it starts. Exits with code 1 if any check fails.
+colour from the panel, has a minimum size, survives resizing,
+minimising and maximising, idles while minimised, exits cleanly and reports
+plausible GPU timings. Messages go only to the window it starts. Exits with
+code 1 if any check fails.
 #>
 param(
     [string]$Exe = "$PSScriptRoot/../../target/debug/game.exe",
@@ -28,6 +29,8 @@ using System.Windows.Forms;
 
 public static class GameWindow {
     public struct Rect { public int Left, Top, Right, Bottom; }
+    struct MinMaxInfo { public int A, B, MaxWidth, MaxHeight, MaxX, MaxY, MinWidth, MinHeight, MaxDragWidth, MaxDragHeight; }
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, ref MinMaxInfo info);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
@@ -51,6 +54,19 @@ public static class GameWindow {
             graphics.ReleaseHdc(target);
         }
         return image;
+    }
+
+    // The smallest drawing area, in physical pixels, that dragging the border
+    // allows. Windows asks the window the same question when a drag starts.
+    // MoveWindow ignores this limit, so it can't be used to check it.
+    public static int[] SmallestDrag(IntPtr window) {
+        MinMaxInfo info = new MinMaxInfo();
+        SendMessage(window, 0x24, IntPtr.Zero, ref info); // WM_GETMINMAXINFO
+        Rect outer, inner; GetWindowRect(window, out outer); GetClientRect(window, out inner);
+        return new[] {
+            info.MinWidth - (outer.Right - outer.Left - inner.Right),
+            info.MinHeight - (outer.Bottom - outer.Top - inner.Bottom)
+        };
     }
 
     // How many of the pixels right of the frame graph, sampled every 4 pixels,
@@ -133,6 +149,11 @@ try {
             Start-Sleep 1
             Assert-That "opens inside the usable screen area" ([GameWindow]::InsideUsableArea($window)) "part of it is out of reach"
             Assert-Drawing "draws after opening"
+            # Must match MIN_SIZE in crates/platform/src/window.rs. Display
+            # scaling only makes it larger, on screens at least 300 wide.
+            $width, $height = [GameWindow]::SmallestDrag($window)
+            Assert-That "can't be dragged smaller than 240 x 1" ($width -ge 240 -and $height -ge 1) "the limit is $width x $height"
+            Write-Output "  info  smallest drag: $width x $height"
 
             Send-F1; Start-Sleep -Milliseconds 500
             $pixels = [GameWindow]::PanelPixels($window)
