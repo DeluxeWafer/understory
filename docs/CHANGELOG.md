@@ -30,3 +30,14 @@ Why: 1280 x 720 at 125% display scaling is 1600 x 900 real pixels, so on a 1366 
 Measured: No engine stage affected. On the reference PC the window's bottom edge is at 714, and the taskbar starts at 718. Resize, minimise and exit checks still pass on Vulkan and DirectX 12. On Wayland (Linux) the primary monitor is unknown, so the limit isn't applied there.
 Concepts: logical and physical pixels
 Unsafe / new dependencies: none
+
+## 2026-12-22: Window test script and notes for the rest of P0 (feat/window-test-script)
+What changed: Added `tools/harness/window_test.ps1`, which drives the real game window on Vulkan and DirectX 12 and reports pass or fail. How to run it is at the top of the file. No engine code changed.
+Why: An earlier version of it found both startup failures in the first window, which the unit tests had missed. Run it after changing the window or GPU setup.
+Notes for later sessions (suggestions, not decisions):
+- Measuring at 1080p: the reference PC's screen currently reports 1366 x 768, about half the pixels of 1920 x 1080, so timings taken in a window there look better than they should against the reference budget. Suggestion: have the profiler measure drawing to an off-screen 1920 x 1080 image.
+- Validation layer: Vulkan SDK 1.4.370 is now installed, and the window test passes with its validation layer on (`WGPU_VALIDATION=1`), so the 1.3.290 crash is gone. The layer is still off by default in `instance_settings` (`crates/platform/src/gpu.rs`). Suggestion: turn it back on for debug builds.
+- Order for the rest of P0: build the profiler and frame-time graph first, so that everything after it gets measured, then the debug panel with the clear-colour slider, and the RenderDoc capture.
+Measured: No engine stage affected.
+Concepts: none
+Unsafe / new dependencies: none. The script calls Windows functions through PowerShell and is not part of the game.
