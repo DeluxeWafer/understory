@@ -7,7 +7,7 @@ use std::{
 
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
     event::{ElementState, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, NamedKey},
@@ -23,6 +23,10 @@ use crate::{
 /// Without a pause, a covered window would keep a CPU core fully busy.
 const RETRY_DELAY: Duration = Duration::from_millis(50);
 
+/// The largest share of the monitor's width or height the window opens at. The
+/// rest leaves room for the title bar and taskbar, which winit can't measure.
+const MAX_MONITOR_SHARE: f64 = 0.8;
+
 /// What the program using this crate provides.
 pub trait App {
     /// Records the drawing work for one frame.
@@ -30,7 +34,8 @@ pub trait App {
 }
 
 /// How the window looks when it opens. Sizes are in logical pixels, which the
-/// operating system scales up on high-density screens.
+/// operating system scales up on high-density screens. The window opens smaller,
+/// in the same proportions, if the monitor is too small for it.
 pub struct WindowSettings {
     pub title: &'static str,
     pub width: u32,
@@ -62,10 +67,32 @@ struct OpenWindow {
 
 impl OpenWindow {
     fn new(event_loop: &ActiveEventLoop, settings: &WindowSettings) -> Result<Self, Error> {
-        let attributes = Window::default_attributes()
+        let size = LogicalSize::new(settings.width, settings.height);
+        let mut attributes = Window::default_attributes()
             .with_title(settings.title)
-            .with_inner_size(LogicalSize::new(settings.width, settings.height));
+            .with_inner_size(size);
+        // Wayland doesn't say which monitor is the primary one, and places
+        // windows itself, so there the requested size is used as it is.
+        let monitor = event_loop.primary_monitor();
+        if let Some(monitor) = &monitor {
+            let size = size.to_physical(monitor.scale_factor());
+            attributes = attributes
+                .with_inner_size(fit_to_monitor(size, monitor.size()))
+                .with_position(monitor.position())
+                // Hidden until it has been centred, so it doesn't jump.
+                .with_visible(false);
+        }
         let window = Arc::new(event_loop.create_window(attributes)?);
+        if let Some(monitor) = &monitor {
+            // The outer size includes the title bar, whose height is only known
+            // once the window exists.
+            window.set_outer_position(centred(
+                window.outer_size(),
+                monitor.position(),
+                monitor.size(),
+            ));
+            window.set_visible(true);
+        }
         let gpu = Gpu::new(window.clone())?;
         Ok(Self { gpu, window })
     }
@@ -162,6 +189,34 @@ impl<A: App> ApplicationHandler for Runner<A> {
     }
 }
 
+/// Shrinks `wanted` to at most [`MAX_MONITOR_SHARE`] of the monitor, keeping its
+/// proportions. A size that already fits is returned unchanged.
+fn fit_to_monitor(wanted: PhysicalSize<u32>, monitor: PhysicalSize<u32>) -> PhysicalSize<u32> {
+    let share = |wanted: u32, available: u32| {
+        f64::from(available) * MAX_MONITOR_SHARE / f64::from(wanted.max(1))
+    };
+    let scale = share(wanted.width, monitor.width)
+        .min(share(wanted.height, monitor.height))
+        .min(1.0);
+    let shrink = |length: u32| (f64::from(length) * scale) as u32;
+    PhysicalSize::new(shrink(wanted.width), shrink(wanted.height))
+}
+
+/// Where to put the top-left corner of a window of size `window` to centre it on
+/// a monitor.
+fn centred(
+    window: PhysicalSize<u32>,
+    monitor_position: PhysicalPosition<i32>,
+    monitor: PhysicalSize<u32>,
+) -> PhysicalPosition<i32> {
+    // saturating_sub gives 0 instead of failing if the window is the larger one.
+    let margin = |monitor: u32, window: u32| (monitor.saturating_sub(window) / 2) as i32;
+    PhysicalPosition::new(
+        monitor_position.x + margin(monitor.width, window.width),
+        monitor_position.y + margin(monitor.height, window.height),
+    )
+}
+
 fn is_exit_key(key: &Key, state: ElementState) -> bool {
     state == ElementState::Pressed && *key == Key::Named(NamedKey::Escape)
 }
@@ -169,6 +224,46 @@ fn is_exit_key(key: &Key, state: ElementState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn window_that_fits_keeps_its_size() {
+        let wanted = PhysicalSize::new(1280, 720);
+        assert_eq!(
+            fit_to_monitor(wanted, PhysicalSize::new(1920, 1080)),
+            wanted
+        );
+    }
+
+    #[test]
+    fn window_too_big_for_the_monitor_shrinks_in_proportion() {
+        // 1280 x 720 at 125% scaling, on a 1366 x 768 screen.
+        let fitted = fit_to_monitor(PhysicalSize::new(1600, 900), PhysicalSize::new(1366, 768));
+        assert!(fitted.width <= 1092 && fitted.height <= 614, "{fitted:?}");
+        let aspect = f64::from(fitted.width) / f64::from(fitted.height);
+        assert!((aspect - 16.0 / 9.0).abs() < 0.01, "{fitted:?}");
+    }
+
+    #[test]
+    fn window_is_centred_on_its_own_monitor() {
+        let window = PhysicalSize::new(1000, 600);
+        let monitor = PhysicalSize::new(1920, 1080);
+        assert_eq!(
+            centred(window, PhysicalPosition::new(-1920, 100), monitor),
+            PhysicalPosition::new(-1460, 340)
+        );
+    }
+
+    #[test]
+    fn window_larger_than_the_monitor_keeps_its_title_bar_on_screen() {
+        assert_eq!(
+            centred(
+                PhysicalSize::new(2000, 1200),
+                PhysicalPosition::new(0, 0),
+                PhysicalSize::new(1366, 768)
+            ),
+            PhysicalPosition::new(0, 0)
+        );
+    }
 
     #[test]
     fn pressing_escape_exits() {

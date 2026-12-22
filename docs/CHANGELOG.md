@@ -23,3 +23,10 @@ Settings to know about: the graphics driver's validation layer is off unless `WG
 Measured: No stage timings against budget yet, because the profiler doesn't exist. On the reference PC, debug build, total process CPU was 47-78 ms over 2 s with the window visible and 0 ms minimised. Resize, minimise, maximise and both exits passed on Vulkan and DirectX 12. Not yet built or run on Linux or the Steam Deck.
 Concepts: event loop, trait (plus the supporting terms backend, render pass, sRGB and linear colour, surface, validation layer, vsync)
 Unsafe / new dependencies: no unsafe. New: winit 0.30.13 (Apache-2.0); wgpu 31.0.1, pollster 1.0.3, log 0.4.35 and env_logger 0.11.13 (all MIT or Apache-2.0)
+
+## 2026-12-22: Fit the window to the monitor (feat/first-window)
+What changed: The window opens at no more than 80% of the primary monitor's width and height, keeping its proportions, and is centred with its title bar included. Screens with enough room still get the full requested size. The limit applies only when the window opens.
+Why: 1280 x 720 at 125% display scaling is 1600 x 900 real pixels, so on a 1366 x 768 screen the bottom edge was out of reach.
+Measured: No engine stage affected. On the reference PC the window's bottom edge is at 714, and the taskbar starts at 718. Resize, minimise and exit checks still pass on Vulkan and DirectX 12. On Wayland (Linux) the primary monitor is unknown, so the limit isn't applied there.
+Concepts: logical and physical pixels
+Unsafe / new dependencies: none
