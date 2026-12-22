@@ -95,3 +95,10 @@ How to capture a frame:
 Measured: No engine stage affected. Timings taken while running under RenderDoc don't count.
 Concepts: frame capture
 Unsafe / new dependencies: none
+
+## 2026-12-22: Start P1 (feat/start-p1)
+What changed: The current phase in `CLAUDE.md` is now P1, with its exit test copied from `docs/DESIGN.md`. No code changed.
+Why: All three P0 exit tests passed and P0 is merged.
+Measured: Nothing to measure; no code changed.
+Concepts: none
+Unsafe / new dependencies: none
