@@ -7,4 +7,5 @@ publish.workspace = true
 
 [dependencies]
 platform.workspace = true
+profiler.workspace = true
 wgpu.workspace = true

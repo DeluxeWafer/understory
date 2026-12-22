@@ -30,3 +30,68 @@ Why: 1280 x 720 at 125% display scaling is 1600 x 900 real pixels, so on a 1366 
 Measured: No engine stage affected. On the reference PC the window's bottom edge is at 714, and the taskbar starts at 718. Resize, minimise and exit checks still pass on Vulkan and DirectX 12. On Wayland (Linux) the primary monitor is unknown, so the limit isn't applied there.
 Concepts: logical and physical pixels
 Unsafe / new dependencies: none
+
+## 2026-12-22: Window test script and notes for the rest of P0 (feat/window-test-script)
+What changed: Added `tools/harness/window_test.ps1`, which drives the real game window on Vulkan and DirectX 12 and reports pass or fail. How to run it is at the top of the file. No engine code changed.
+Why: An earlier version of it found both startup failures in the first window, which the unit tests had missed. Run it after changing the window or GPU setup.
+Notes for later sessions (suggestions, not decisions):
+- Measuring at 1080p: the reference PC's screen currently reports 1366 x 768, about half the pixels of 1920 x 1080, so timings taken in a window there look better than they should against the reference budget. Suggestion: have the profiler measure drawing to an off-screen 1920 x 1080 image.
+- Validation layer: Vulkan SDK 1.4.370 is now installed, and the window test passes with its validation layer on (`WGPU_VALIDATION=1`), so the 1.3.290 crash is gone. The layer is still off by default in `instance_settings` (`crates/platform/src/gpu.rs`). Suggestion: turn it back on for debug builds.
+- Order for the rest of P0: build the profiler and frame-time graph first, so that everything after it gets measured, then the debug panel with the clear-colour slider, and the RenderDoc capture.
+Measured: No engine stage affected.
+Concepts: none
+Unsafe / new dependencies: none. The script calls Windows functions through PowerShell and is not part of the game.
+
+## 2026-12-22: Frame-time graph and Tracy timing (feat/frame-graph)
+What changed: The game shows a panel in the top-left corner with a table of timings (average and worst over 60 frames, next to the budget) and a graph of the last 200 frames. A row over budget turns red and gets a "!". `profiler` now holds the full budget table from `CLAUDE.md`, times CPU work, and times GPU work with timestamp queries that are read a few frames later. Building with `--features tracy` also sends zones and plots to the Tracy viewer. `platform` announces each phase of a frame, and `tools/harness/window_test.ps1` checks that the panel appears.
+Why: P0 needs the graph, and everything built after this can be measured against its budget.
+How to use Tracy: `cargo run -p game --release --features tracy`, then connect Tracy 0.15.0 (the version must match) to 127.0.0.1.
+Settings to know about:
+- The FRAME row and the bars turn red above 1.5 times the budget (24.9 ms), not above 16.6 ms. With vsync at 60 Hz, frames are 16.67 ms apart even when idle, so the plain budget would always be red. CPU and GPU work use the exact budgets.
+- Budgets are always the reference machine's for now (`Tier::Reference` in `crates/game/src/main.rs`). The Deck needs `Tier::Floor`.
+- `RUST_LOG=profiler=debug` prints the table once a second.
+Measured: reference PC, release build, 1092 x 614 window, so not at 1080p. Ranges are the averages of the last second on Vulkan and DirectX 12.
+- Render prep (CPU): 0.18 ms vs 1.0. UI (GPU, the panel itself): 0.004-0.009 ms vs 0.3. Lighting/sky (GPU, the background clear): 0.03-0.06 ms vs 2.0.
+- MISS: render prep takes 8-13 ms on one frame in the first second, when the panel's GPU pipeline is created.
+- MISS: a debug build averages 0.95 ms for render prep and peaks at 1.1 ms, so its row is red. Judge budgets on release builds.
+- DirectX 12 missed one screen refresh (33 ms) in each of two runs of 7-9 s. CPU and GPU work in that second were normal in the run checked, so the cause is unknown.
+- Not run on Linux or the Steam Deck.
+Known gaps: GPU times are plots in Tracy, not zones on its timeline. wgpu makes one small memory allocation per frame for the GPU timing callback, on top of those it already makes for each frame.
+Concepts: timestamp query, zone (plus the supporting terms Cargo feature, ring buffer, shader, Tracy)
+Unsafe / new dependencies: no unsafe of our own. New, only with `--features tracy`: tracy-client 0.19.1 (MIT or Apache-2.0) and its tracy-client-sys 0.31.0 (MIT or Apache-2.0, and BSD-3-Clause), which compiles Tracy's C++ code. Approved by Ales.
+
+## 2026-12-22: Debug panel with background colour sliders (feat/clear-color-slider)
+What changed: F1 opens and closes a debug panel, made with egui. Its first contents are red, green and blue sliders for the background colour, and a Reset button. `debug_ui` connects egui to our window and GPU, including our own drawing code (`renderer.rs`), and `game` decides what is in the panel. `platform` now passes window events on to the program. If the panel is using the keyboard, Escape goes to the panel instead of closing the game. The profiler adds up several render passes in one stage, because the graph and the panel both count as UI.
+Why: P0 needs one small feature taken from request to committed code, and later features need tuning panels.
+Fixed: GPU timings on Vulkan were sometimes an earlier frame's, or zeros. This was in the frame graph from the start (14-17 bad frames in about 200) and could make GPU TOTAL show 31 days. The cause is a missing barrier in wgpu 31.0.1. The workaround is explained in `end_frame` in `crates/profiler/src/gpu_timer.rs`, and gave 0 bad frames in the same test. DirectX 12 showed no sign of it.
+Why our own drawing code: egui-wgpu 0.38.1 needs wgpu 30 and we use 31. It can replace `renderer.rs` once it supports our version.
+Measured: reference PC, release build, 1920 x 1080. One-second averages on Vulkan and DirectX 12.
+- Render prep (CPU): 0.16-0.19 ms with the panel closed, 0.31-0.34 ms open, vs 1.0.
+- UI (GPU): 0.003-0.009 ms closed, 0.007-0.022 ms open, vs 0.3.
+- Lighting/sky (GPU, the background clear): 0.03-0.04 ms vs 2.0.
+- MISS: the first time the panel opens, one frame needs 4-20 ms of render prep, to set up egui, its font and a GPU pipeline.
+- MISS: the 7-13 ms frame at startup is still there.
+- Not run on Linux or the Steam Deck.
+Known gaps: egui allocates memory every frame while the panel is open (rule 6). It costs nothing while closed, so measure with it closed. A new colour appears one frame after the slider moves.
+Tests: `window_test.ps1` now opens and closes the panel, changes the colour through it with the keyboard, and checks that GPU timings are plausible. A mouse drag is tested only without a window, so try one by hand.
+Concepts: immediate-mode UI, closure (plus the supporting term barrier)
+Unsafe / new dependencies: no unsafe. New: egui 0.38.1 and egui-winit 0.38.1 (MIT or Apache-2.0), with 37 smaller crates on Windows, all permissively licensed. egui's built-in fonts are under the OFL and Ubuntu font licences. Approved by Ales.
+
+## 2026-12-22: Backtick also opens the debug panel (feat/clear-color-slider)
+What changed: The backtick key (`), usually left of the 1, opens and closes the debug panel. F1 still works.
+Why: Chromebook keyboards have no F1 key.
+Measured: No engine stage affected.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-22: RenderDoc capture (feat/clear-color-slider)
+What changed: Nothing in the code. Captured one frame of the debug build with RenderDoc 1.47 on Vulkan and on DirectX 12, and reopened both captures. Each shows the "clear screen", "frame graph" and "debug panels" passes by name, and the finished image.
+Why: The last part of P0's exit test.
+How to capture a frame:
+1. Run `cargo build -p game`. Use the debug build: release builds leave out the pass names unless `WGPU_DEBUG=1` is set.
+2. In RenderDoc's Launch Application tab, set Executable Path to `target/debug/game.exe` and press Launch.
+3. With the game running, press "Capture Frame(s) Immediately" in the tab that appears, or F12 in the game window.
+4. Double-click the capture's thumbnail. The Event Browser lists the passes, and the Texture Viewer shows the image as it is built up.
+Measured: No engine stage affected. Timings taken while running under RenderDoc don't count.
+Concepts: frame capture
+Unsafe / new dependencies: none

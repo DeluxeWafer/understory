@@ -31,6 +31,35 @@ const MAX_MONITOR_SHARE: f64 = 0.8;
 pub trait App {
     /// Records the drawing work for one frame.
     fn draw(&mut self, frame: &mut Frame);
+
+    /// Receives every window event, such as a key press or mouse movement.
+    /// Returns true if it used the event, in which case Escape doesn't exit.
+    fn event(&mut self, _window: &Window, _event: &WindowEvent) -> bool {
+        false
+    }
+
+    /// Called as each part of a frame begins, for timing. Does nothing unless
+    /// the program provides its own version.
+    fn phase(&mut self, _phase: FramePhase) {}
+}
+
+/// The parts of a frame, in order. Each one lasts until the next begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FramePhase {
+    /// Waiting for an image to draw to. With vsync on, most of the frame's
+    /// spare time is spent here.
+    WaitForScreen,
+    /// Recording drawing commands, which is when [`App::draw`] runs.
+    Record,
+    /// Handing the recorded commands to the GPU.
+    Submit,
+    /// Queueing the image for the screen. This can also wait for vsync.
+    Present,
+    /// The frame is done.
+    Finished,
+    /// No frame was drawn, for example because the window is minimised. The
+    /// time until the next frame says nothing about performance.
+    Paused,
 }
 
 /// How the window looks when it opens. Sizes are in logical pixels, which the
@@ -124,15 +153,17 @@ impl<A: App> Runner<A> {
         if open.is_minimised() {
             // Sleep until the resize event that comes with being restored.
             event_loop.set_control_flow(ControlFlow::Wait);
+            self.app.phase(FramePhase::Paused);
             return;
         }
-        match open.gpu.draw_frame(|frame| self.app.draw(frame)) {
+        match open.gpu.draw_frame(&mut self.app) {
             Ok(FrameOutcome::Presented) => {
                 // Ask for the next frame straight away. Vsync sets the pace.
                 event_loop.set_control_flow(ControlFlow::Wait);
                 open.window.request_redraw();
             }
             Ok(FrameOutcome::Skipped) => {
+                self.app.phase(FramePhase::Paused);
                 let retry_at = Instant::now() + RETRY_DELAY;
                 event_loop.set_control_flow(ControlFlow::WaitUntil(retry_at));
             }
@@ -164,10 +195,14 @@ impl<A: App> ApplicationHandler for Runner<A> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let used = match &self.open {
+            Some(open) => self.app.event(&open.window, &event),
+            None => false,
+        };
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::KeyboardInput { event, .. }
-                if is_exit_key(&event.logical_key, event.state) =>
+                if !used && is_exit_key(&event.logical_key, event.state) =>
             {
                 event_loop.exit();
             }
