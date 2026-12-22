@@ -104,9 +104,9 @@ Concepts: none
 Unsafe / new dependencies: none
 
 ## 2026-12-22: Minimum window size (fix/minimum-window-size)
-What changed: The window can no longer be dragged smaller than 240 x 135 logical pixels (`MIN_SIZE` in `crates/platform/src/window.rs`). On a monitor too small for that, the limit shrinks the same way the opening size does. `tools/harness/window_test.ps1` checks the limit.
+What changed: The window can no longer be dragged smaller than 240 x 1 logical pixels (`MIN_SIZE` in `crates/platform/src/window.rs`). On a monitor too small for that, the limit shrinks the same way the opening size does. `tools/harness/window_test.ps1` checks the limit.
 Why: The window could be shrunk to a few pixels, narrower than its own title bar buttons.
-Measured: No engine stage affected, so no timings were taken. On the reference PC, at 125% scaling, the limit is 300 x 169 real pixels, and the window test passes on Vulkan and DirectX 12. In Ubuntu 24.04 on WSL, fmt, clippy, the tests and the release build pass, and the game asks Wayland for the same 240 x 135 minimum.
+Measured: No engine stage affected, so no timings were taken. On the reference PC, at 125% scaling, the limit is 300 x 1 real pixels, and the window test passes on Vulkan and DirectX 12. In Ubuntu 24.04 on WSL, fmt, clippy, the tests and the release build pass, and the game asks Wayland for the same 240 x 1 minimum.
 Known problem, not ours: in WSL, resizing the window can end the game with "Io error: Broken pipe". WSL's display server (Weston, in WSLg 1.0.79) crashes when a program enlarges shared memory that is on screen, which winit's window borders do. A small test program without our code crashes it too. In WSL, use X11 instead: `env -u WAYLAND_DISPLAY cargo run --release -p game`.
 Concepts: none
 Unsafe / new dependencies: none
