@@ -8,6 +8,8 @@ mod window;
 
 pub use gpu::Frame;
 pub use window::{App, FramePhase, WindowSettings, run};
+/// Part of the [`App`] trait, so programs need these names too.
+pub use winit::{event::WindowEvent, window::Window};
 
 /// Any error. Boxed because the window and GPU libraries each have their own
 /// error types, and callers only need to report them.

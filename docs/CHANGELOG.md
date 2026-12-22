@@ -59,3 +59,20 @@ Measured: reference PC, release build, 1092 x 614 window, so not at 1080p. Range
 Known gaps: GPU times are plots in Tracy, not zones on its timeline. wgpu makes one small memory allocation per frame for the GPU timing callback, on top of those it already makes for each frame.
 Concepts: timestamp query, zone (plus the supporting terms Cargo feature, ring buffer, shader, Tracy)
 Unsafe / new dependencies: no unsafe of our own. New, only with `--features tracy`: tracy-client 0.19.1 (MIT or Apache-2.0) and its tracy-client-sys 0.31.0 (MIT or Apache-2.0, and BSD-3-Clause), which compiles Tracy's C++ code. Approved by Ales.
+
+## 2026-12-22: Debug panel with background colour sliders (feat/clear-color-slider)
+What changed: F1 opens and closes a debug panel, made with egui. Its first contents are red, green and blue sliders for the background colour, and a Reset button. `debug_ui` connects egui to our window and GPU, including our own drawing code (`renderer.rs`), and `game` decides what is in the panel. `platform` now passes window events on to the program. If the panel is using the keyboard, Escape goes to the panel instead of closing the game. The profiler adds up several render passes in one stage, because the graph and the panel both count as UI.
+Why: P0 needs one small feature taken from request to committed code, and later features need tuning panels.
+Fixed: GPU timings on Vulkan were sometimes an earlier frame's, or zeros. This was in the frame graph from the start (14-17 bad frames in about 200) and could make GPU TOTAL show 31 days. The cause is a missing barrier in wgpu 31.0.1. The workaround is explained in `end_frame` in `crates/profiler/src/gpu_timer.rs`, and gave 0 bad frames in the same test. DirectX 12 showed no sign of it.
+Why our own drawing code: egui-wgpu 0.38.1 needs wgpu 30 and we use 31. It can replace `renderer.rs` once it supports our version.
+Measured: reference PC, release build, 1920 x 1080. One-second averages on Vulkan and DirectX 12.
+- Render prep (CPU): 0.16-0.19 ms with the panel closed, 0.31-0.34 ms open, vs 1.0.
+- UI (GPU): 0.003-0.009 ms closed, 0.007-0.022 ms open, vs 0.3.
+- Lighting/sky (GPU, the background clear): 0.03-0.04 ms vs 2.0.
+- MISS: the first time the panel opens, one frame needs 4-20 ms of render prep, to set up egui, its font and a GPU pipeline.
+- MISS: the 7-13 ms frame at startup is still there.
+- Not run on Linux or the Steam Deck.
+Known gaps: egui allocates memory every frame while the panel is open (rule 6). It costs nothing while closed, so measure with it closed. A new colour appears one frame after the slider moves.
+Tests: `window_test.ps1` now opens and closes the panel, changes the colour through it with the keyboard, and checks that GPU timings are plausible. A mouse drag is tested only without a window, so try one by hand.
+Concepts: immediate-mode UI, closure (plus the supporting term barrier)
+Unsafe / new dependencies: no unsafe. New: egui 0.38.1 and egui-winit 0.38.1 (MIT or Apache-2.0), with 37 smaller crates on Windows, all permissively licensed. egui's built-in fonts are under the OFL and Ubuntu font licences. Approved by Ales.

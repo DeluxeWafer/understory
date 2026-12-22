@@ -16,6 +16,7 @@ pub struct Frame<'gpu> {
     /// The size of `view` in pixels.
     pub width: u32,
     pub height: u32,
+    pub window: &'gpu Window,
     /// For creating GPU resources, which should only happen on the first frame
     /// that needs them.
     pub device: &'gpu wgpu::Device,
@@ -151,6 +152,7 @@ impl Gpu {
             format: self.config.format,
             width: self.config.width,
             height: self.config.height,
+            window: &self.window,
             device: &self.device,
             queue: &self.queue,
         };

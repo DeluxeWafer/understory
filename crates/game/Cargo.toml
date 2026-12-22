@@ -9,6 +9,7 @@ publish.workspace = true
 tracy = ["profiler/tracy"]
 
 [dependencies]
+debug_ui.workspace = true
 env_logger.workspace = true
 log.workspace = true
 platform.workspace = true

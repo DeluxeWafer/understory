@@ -10,7 +10,7 @@ use std::sync::{
     atomic::{AtomicU8, Ordering},
 };
 
-use crate::budget::Stage;
+use crate::budget::{BUDGETS, Stage};
 
 /// Frames that can be waiting for their timings at the same time.
 const SLOTS: usize = 4;
@@ -18,6 +18,8 @@ const SLOTS: usize = 4;
 const MAX_PASSES: usize = 32;
 /// Each timestamp is a 64-bit number, and each pass has a start and an end.
 const BUFFER_BYTES: u64 = MAX_PASSES as u64 * 2 * 8;
+/// Unused space after the timestamps. See `end_frame`.
+const PADDING_BYTES: u64 = 8;
 
 /// Free to use for a new frame.
 const IDLE: u8 = 0;
@@ -55,14 +57,16 @@ pub struct GpuFrame {
     pub frame: u64,
     /// From the start of the first pass to the end of the last.
     pub total_ms: f32,
-    passes: [(Stage, f32); MAX_PASSES],
-    count: usize,
+    /// In the order of `BUDGETS`. `None` for a stage that had no passes.
+    stage_ms: [Option<f32>; BUDGETS.len()],
 }
 
 impl GpuFrame {
-    /// Each timed pass with its stage. A stage can appear more than once.
-    pub fn passes(&self) -> &[(Stage, f32)] {
-        &self.passes[..self.count]
+    /// Each stage that was timed. If it had several passes, their sum.
+    pub fn stages(&self) -> impl Iterator<Item = (Stage, f32)> {
+        BUDGETS
+            .iter()
+            .filter_map(|budget| Some((budget.stage, self.stage_ms[budget.stage as usize]?)))
     }
 }
 
@@ -84,10 +88,10 @@ impl GpuTimer {
         if !device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
             return None;
         }
-        let buffer = |label, usage| {
+        let buffer = |label, size, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
-                size: BUFFER_BYTES,
+                size,
                 usage,
                 mapped_at_creation: false,
             })
@@ -100,11 +104,15 @@ impl GpuTimer {
             }),
             resolved: buffer(
                 "GPU timer, resolved",
-                wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+                BUFFER_BYTES + PADDING_BYTES,
+                wgpu::BufferUsages::QUERY_RESOLVE
+                    | wgpu::BufferUsages::COPY_SRC
+                    | wgpu::BufferUsages::COPY_DST,
             ),
             slots: std::array::from_fn(|_| Slot {
                 buffer: buffer(
                     "GPU timer, readable",
+                    BUFFER_BYTES,
                     wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
                 ),
                 state: Arc::new(AtomicU8::new(IDLE)),
@@ -178,6 +186,13 @@ impl GpuTimer {
         }
         let queries = slot.passes.count as u32 * 2;
         encoder.resolve_query_set(&self.queries, 0..queries, &self.resolved, 0);
+        // Works around a bug in wgpu 31.0.1 on Vulkan: it doesn't make the copy
+        // below wait for the timestamps to arrive, so the copy could pick up an
+        // earlier frame's, or zeros. wgpu does wait for ordinary writes, and
+        // that covers everything written before them. So write something to
+        // the padding. The cause is `map_buffer_usage_to_barrier` in wgpu-hal,
+        // which has no case for QUERY_RESOLVE.
+        encoder.clear_buffer(&self.resolved, BUFFER_BYTES, Some(PADDING_BYTES));
         encoder.copy_buffer_to_buffer(&self.resolved, 0, &slot.buffer, 0, BUFFER_BYTES);
         slot.state.store(PENDING, Ordering::Release);
         let state = slot.state.clone();
@@ -202,13 +217,12 @@ fn measure(frame: u64, passes: &Passes, bytes: &[u8], ns_per_tick: f32) -> GpuFr
     let mut result = GpuFrame {
         frame,
         total_ms: 0.0,
-        passes: [(Stage::Ui, 0.0); MAX_PASSES],
-        count: passes.count,
+        stage_ms: [None; BUDGETS.len()],
     };
     let (mut first, mut last) = (u64::MAX, 0);
     for pass in 0..passes.count {
         let (start, end) = (tick(pass * 2), tick(pass * 2 + 1));
-        result.passes[pass] = (passes.stages[pass], ms(start, end));
+        *result.stage_ms[passes.stages[pass] as usize].get_or_insert(0.0) += ms(start, end);
         first = first.min(start);
         last = last.max(end);
     }
@@ -238,14 +252,22 @@ mod tests {
         let ticks = bytes(&[1_000_000, 1_100_000, 1_150_000, 1_350_000]);
         let frame = measure(7, &passes(&[Stage::Terrain, Stage::Ui]), &ticks, 10.0);
         assert_eq!(frame.frame, 7);
-        assert_eq!(frame.passes(), [(Stage::Terrain, 1.0), (Stage::Ui, 2.0)]);
+        let stages: Vec<_> = frame.stages().collect();
+        assert_eq!(stages, [(Stage::Terrain, 1.0), (Stage::Ui, 2.0)]);
         assert_eq!(frame.total_ms, 3.5);
+    }
+
+    #[test]
+    fn passes_of_the_same_stage_are_added_up() {
+        let ticks = bytes(&[0, 100_000, 100_000, 300_000]);
+        let frame = measure(0, &passes(&[Stage::Ui, Stage::Ui]), &ticks, 10.0);
+        assert_eq!(frame.stages().collect::<Vec<_>>(), [(Stage::Ui, 3.0)]);
     }
 
     #[test]
     fn backwards_timestamps_count_as_zero() {
         let frame = measure(0, &passes(&[Stage::Ui]), &bytes(&[500, 400]), 10.0);
-        assert_eq!(frame.passes(), [(Stage::Ui, 0.0)]);
+        assert_eq!(frame.stages().collect::<Vec<_>>(), [(Stage::Ui, 0.0)]);
         assert_eq!(frame.total_ms, 0.0);
     }
 }

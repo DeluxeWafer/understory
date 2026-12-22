@@ -161,7 +161,7 @@ impl Profiler {
         });
         let Some(timer) = &mut gpu.timer else { return };
         while let Some(result) = timer.collect() {
-            for &(stage, ms) in result.passes() {
+            for (stage, ms) in result.stages() {
                 self.stages[stage as usize].add(ms);
                 self.tracy.plot_stage(stage, ms);
             }
@@ -173,13 +173,12 @@ impl Profiler {
     }
 
     /// What to put in a render pass's `timestamp_writes`, so that its GPU time
-    /// counts towards `stage`. Use at most one pass per stage for now: with
-    /// several, the table would show the average pass instead of their sum.
+    /// counts towards `stage`. Several passes can share a stage.
     pub fn time_pass(&mut self, stage: Stage) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         self.gpu.as_mut()?.timer.as_mut()?.time_pass(stage)
     }
 
-    /// Draws the panel. Call after all other drawing.
+    /// Draws the panel with the table and graph.
     pub fn draw_graph(&mut self, frame: &mut Frame) {
         let _zone = zone!("frame graph");
         // Taken out while drawing, because `rows` borrows the rest of `self`.
@@ -199,10 +198,14 @@ impl Profiler {
             budget_ms * MISSED_FRAME_FACTOR,
             timestamps,
         );
-        if let Some(timer) = &mut gpu.timer {
+        self.gpu = Some(gpu);
+    }
+
+    /// Call after all drawing, so that every pass is included in the timing.
+    pub fn end_drawing(&mut self, frame: &mut Frame) {
+        if let Some(timer) = self.gpu.as_mut().and_then(|gpu| gpu.timer.as_mut()) {
             timer.end_frame(&mut frame.encoder);
         }
-        self.gpu = Some(gpu);
     }
 }
 

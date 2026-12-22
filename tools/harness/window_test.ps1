@@ -6,9 +6,10 @@ Drives the real game window and checks that it survives. Windows only.
 
 Takes about a minute. On each backend it checks that the window opens inside
 the usable screen area, shows the frame graph in the top-left corner and one
-even colour elsewhere, survives resizing, minimising
-and maximising, idles while minimised, and exits cleanly. Messages go only to
-the window it starts. Exits with code 1 if any check fails.
+even colour elsewhere, opens and closes the debug panel with F1, changes the
+colour from the panel, survives resizing, minimising and maximising, idles
+while minimised, exits cleanly and reports plausible GPU timings. Messages go
+only to the window it starts. Exits with code 1 if any check fails.
 #>
 param(
     [string]$Exe = "$PSScriptRoot/../../target/debug/game.exe",
@@ -40,19 +41,39 @@ public static class GameWindow {
         return Screen.FromHandle(window).WorkingArea.Contains(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom));
     }
 
+    static Bitmap Capture(IntPtr window) {
+        Rect r; GetClientRect(window, out r);
+        if (r.Right < 4 || r.Bottom < 4) return null;
+        var image = new Bitmap(r.Right, r.Bottom);
+        using (var graphics = Graphics.FromImage(image)) {
+            var target = graphics.GetHdc();
+            PrintWindow(window, target, 3); // 3 = drawing area only, including GPU content
+            graphics.ReleaseHdc(target);
+        }
+        return image;
+    }
+
+    // How many of the pixels right of the frame graph, sampled every 4 pixels,
+    // differ from the bottom-right corner. More than 0 means a panel is open.
+    public static int PanelPixels(IntPtr window) {
+        using (var image = Capture(window)) {
+            if (image == null) return -1;
+            var background = image.GetPixel(image.Width - 3, image.Height - 3);
+            var count = 0;
+            for (var y = 0; y < image.Height; y += 4)
+                for (var x = 440; x < image.Width; x += 4)
+                    if (image.GetPixel(x, y) != background) count++;
+            return count;
+        }
+    }
+
     // The colours at the centre, near the bottom-right corner and near the
     // top-left corner, as "rrggbb rrggbb rrggbb".
     public static string Colours(IntPtr window) {
-        Rect r; GetClientRect(window, out r);
-        if (r.Right < 4 || r.Bottom < 4) return "nothing to read";
-        using (var image = new Bitmap(r.Right, r.Bottom)) {
-            using (var graphics = Graphics.FromImage(image)) {
-                var target = graphics.GetHdc();
-                PrintWindow(window, target, 3); // 3 = drawing area only, including GPU content
-                graphics.ReleaseHdc(target);
-            }
-            return image.GetPixel(r.Right / 2, r.Bottom / 2).Name.Substring(2) + " "
-                + image.GetPixel(r.Right - 3, r.Bottom - 3).Name.Substring(2) + " "
+        using (var image = Capture(window)) {
+            if (image == null) return "nothing to read";
+            return image.GetPixel(image.Width / 2, image.Height / 2).Name.Substring(2) + " "
+                + image.GetPixel(image.Width - 3, image.Height - 3).Name.Substring(2) + " "
                 + image.GetPixel(3, 3).Name.Substring(2);
         }
     }
@@ -76,9 +97,21 @@ function Assert-Drawing($Name) {
     Assert-That "$Name, with the frame graph" ($graph -ne $centre) "the top-left corner is $graph, like the rest"
 }
 
+# Presses and releases a key. Scan codes above 0xFF are the "extended" keys.
+function Send-Key($Key, $ScanCode, $Times = 1) {
+    foreach ($i in 1..$Times) {
+        $code = [long]$ScanCode * 0x10000 + 1
+        [void][GameWindow]::PostMessage($window, 0x100, [IntPtr]$Key, [IntPtr]$code)
+        [void][GameWindow]::PostMessage($window, 0x101, [IntPtr]$Key, [IntPtr]($code + 0xC0000000L))
+        Start-Sleep -Milliseconds 40 # A few frames, so that each press counts.
+    }
+}
+function Send-F1 { Send-Key 0x70 0x3B }
+
 $minimise = 6; $maximise = 3; $restore = 9
 $log = [IO.Path]::GetTempFileName()
-$oldBackend = $env:WGPU_BACKEND
+$oldBackend = $env:WGPU_BACKEND; $oldLog = $env:RUST_LOG
+$env:RUST_LOG = "warn,platform=info,game=info,profiler=debug"
 $runs = foreach ($backend in $Backends) { foreach ($exit in "Escape", "close button") { , @($backend, $exit) } }
 try {
     foreach ($run in $runs) {
@@ -100,6 +133,22 @@ try {
             Start-Sleep 1
             Assert-That "opens inside the usable screen area" ([GameWindow]::InsideUsableArea($window)) "part of it is out of reach"
             Assert-Drawing "draws after opening"
+
+            Send-F1; Start-Sleep -Milliseconds 500
+            $pixels = [GameWindow]::PanelPixels($window)
+            Assert-That "F1 opens the debug panel" ($pixels -gt 100) "$pixels pixels changed"
+            # Change a value with the keyboard: posted mouse messages don't work,
+            # because Windows reports that the real mouse is somewhere else.
+            $before = ([GameWindow]::Colours($window) -split " ")[1]
+            Send-Key 0x09 0x0F 4       # Tab: title bar (twice), red slider, its number
+            Send-Key 0x26 0x148 10     # Up
+            Start-Sleep -Milliseconds 200
+            $after = ([GameWindow]::Colours($window) -split " ")[1]
+            Assert-That "the panel changes the background" ($after -ne $before) "it stayed $before"
+            Send-Key 0x28 0x150 10     # Down, back to where it was
+            Send-F1; Start-Sleep -Milliseconds 300
+            $pixels = [GameWindow]::PanelPixels($window)
+            Assert-That "F1 closes the debug panel" ($pixels -eq 0) "$pixels pixels differ"
 
             foreach ($i in 1..60) {
                 [void][GameWindow]::MoveWindow($window, 50, 50, 300 + $i * 17, 200 + ($i * 37) % 700, $true)
@@ -135,11 +184,15 @@ try {
         finally {
             if (!$game.HasExited) { $game.Kill(); $game.WaitForExit() }
         }
+        # A wrong timestamp shows up as a frame that took days.
+        $worst = Get-Content $log | ForEach-Object { if ($_ -match "GPU TOTAL: .*worst ([\d.]+) ms") { [double]$Matches[1] } } |
+            Measure-Object -Maximum
+        Assert-That "GPU timings are plausible" ($worst.Count -gt 0 -and $worst.Maximum -lt 1000) "$($worst.Count) readings, worst $($worst.Maximum) ms"
         Get-Content $log | Where-Object { $_ -match "GPU:|ERROR|Error:|panicked" } | ForEach-Object { "  log   $_" }
     }
 }
 finally {
-    $env:WGPU_BACKEND = $oldBackend
+    $env:WGPU_BACKEND = $oldBackend; $env:RUST_LOG = $oldLog
     Remove-Item $log -ErrorAction SilentlyContinue
 }
 if ($script:failures) { Write-Output "$($script:failures) check(s) failed"; exit 1 }

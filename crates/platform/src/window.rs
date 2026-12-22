@@ -32,6 +32,12 @@ pub trait App {
     /// Records the drawing work for one frame.
     fn draw(&mut self, frame: &mut Frame);
 
+    /// Receives every window event, such as a key press or mouse movement.
+    /// Returns true if it used the event, in which case Escape doesn't exit.
+    fn event(&mut self, _window: &Window, _event: &WindowEvent) -> bool {
+        false
+    }
+
     /// Called as each part of a frame begins, for timing. Does nothing unless
     /// the program provides its own version.
     fn phase(&mut self, _phase: FramePhase) {}
@@ -189,10 +195,14 @@ impl<A: App> ApplicationHandler for Runner<A> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let used = match &self.open {
+            Some(open) => self.app.event(&open.window, &event),
+            None => false,
+        };
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::KeyboardInput { event, .. }
-                if is_exit_key(&event.logical_key, event.state) =>
+                if !used && is_exit_key(&event.logical_key, event.state) =>
             {
                 event_loop.exit();
             }
