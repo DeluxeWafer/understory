@@ -1,0 +1,6 @@
+[package]
+name = "profiler"
+description = "Tracy zones, budget table, alarms and on-screen graph"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true

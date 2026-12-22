@@ -1,0 +1,11 @@
+# The workspace root. It holds no code itself: it ties the crates together so
+# they share one lock file, one build folder and one set of settings.
+[workspace]
+resolver = "3"
+members = ["crates/*", "tools/*"]
+
+# Settings every crate inherits with `<setting>.workspace = true`.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false

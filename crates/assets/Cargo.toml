@@ -1,0 +1,6 @@
+[package]
+name = "assets"
+description = "Asset loading, hot reload and handles"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true

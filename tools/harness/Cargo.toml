@@ -1,0 +1,6 @@
+[package]
+name = "harness"
+description = "Benchmarks, determinism checks and settings parity test"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
