@@ -9,3 +9,17 @@ members = ["crates/*", "tools/*"]
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+# Third-party crates, listed once so every crate uses the same version and
+# features. A crate opts in with `<name>.workspace = true`.
+[workspace.dependencies]
+env_logger = { version = "0.11.13", default-features = false }
+log = "0.4.35"
+pollster = "1.0.3"
+# DirectX 12 and Vulkan only: no OpenGL, Metal or web backends.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "dx12", "vulkan", "wgsl"] }
+winit = "0.30.13"
+
+# Our own crates.
+platform = { path = "crates/platform" }
+render = { path = "crates/render" }

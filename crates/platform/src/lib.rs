@@ -1,7 +1,19 @@
 //! Window, input and GPU device.
+//!
+//! [`run`] opens a window and calls [`App::draw`] once per frame until the
+//! player closes it. Nothing in here knows what is being drawn.
 
-/// This crate's name, filled in by Cargo at compile time. A placeholder until
-/// the crate has real contents.
+mod gpu;
+mod window;
+
+pub use gpu::Frame;
+pub use window::{App, WindowSettings, run};
+
+/// Any error. Boxed because the window and GPU libraries each have their own
+/// error types, and callers only need to report them.
+pub type Error = Box<dyn std::error::Error>;
+
+/// This crate's name, filled in by Cargo at compile time.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[cfg(test)]

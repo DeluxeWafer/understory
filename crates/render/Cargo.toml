@@ -4,3 +4,7 @@ description = "Culling, passes, terrain, foliage, lighting and post-processing"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+platform.workspace = true
+wgpu.workspace = true

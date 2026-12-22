@@ -1,7 +1,10 @@
 //! Culling, passes, terrain, foliage, lighting and post-processing.
 
-/// This crate's name, filled in by Cargo at compile time. A placeholder until
-/// the crate has real contents.
+mod clear;
+
+pub use clear::{LinearColor, clear_screen};
+
+/// This crate's name, filled in by Cargo at compile time.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[cfg(test)]

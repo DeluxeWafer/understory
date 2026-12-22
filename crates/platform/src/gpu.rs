@@ -1,0 +1,207 @@
+//! The GPU device and the surface it draws to.
+
+use std::sync::Arc;
+
+use winit::{dpi::PhysicalSize, window::Window};
+
+use crate::Error;
+
+/// One frame being drawn. Passes record their work into `encoder` and draw to
+/// `view`, the image that is about to appear in the window.
+pub struct Frame {
+    pub encoder: wgpu::CommandEncoder,
+    pub view: wgpu::TextureView,
+}
+
+/// What happened when a frame was asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FrameOutcome {
+    /// Drawn and sent to the screen.
+    Presented,
+    /// Nothing could be drawn right now, for example because the window is
+    /// covered. Worth trying again shortly.
+    Skipped,
+}
+
+/// The connection to the graphics card, plus the window surface it draws to.
+pub(crate) struct Gpu {
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    window: Arc<Window>,
+}
+
+impl Gpu {
+    /// Picks a graphics card, opens it and prepares the window for drawing.
+    pub(crate) fn new(window: Arc<Window>) -> Result<Self, Error> {
+        let instance = wgpu::Instance::new(instance_settings().with_env());
+        let surface = instance.create_surface(window.clone())?;
+
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            // The discrete card, on machines that also have an integrated one.
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        }))?;
+        let info = adapter.get_info();
+        log::info!(
+            "GPU: {} ({:?}), backend: {}, driver: {} {}",
+            info.name,
+            info.device_type,
+            info.backend,
+            info.driver,
+            info.driver_info
+        );
+
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("main device"),
+                ..Default::default()
+            }))?;
+
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
+            .ok_or("this GPU cannot draw to the window")?;
+        config.present_mode = wgpu::PresentMode::AutoVsync;
+        // Prefer an sRGB format: the GPU then converts our linear colours to
+        // what the screen expects.
+        let formats = surface.get_capabilities(&adapter).formats;
+        if let Some(srgb) = formats
+            .into_iter()
+            .find(wgpu::TextureFormat::has_srgb_suffix)
+        {
+            config.format = srgb;
+        }
+
+        let mut gpu = Self {
+            instance,
+            adapter,
+            device,
+            queue,
+            surface,
+            config,
+            window,
+        };
+        gpu.resize(size);
+        Ok(gpu)
+    }
+
+    /// Matches the surface to a new window size. Does nothing for a minimised
+    /// window, which has no area to draw to.
+    pub(crate) fn resize(&mut self, size: PhysicalSize<u32>) {
+        let max = self.device.limits().max_texture_dimension_2d;
+        if let Some(size) = drawable_size(size, max) {
+            self.config.width = size.width;
+            self.config.height = size.height;
+            self.surface.configure(&self.device, &self.config);
+        }
+    }
+
+    /// Draws one frame using `draw` and sends it to the screen.
+    pub(crate) fn draw_frame(
+        &mut self,
+        draw: impl FnOnce(&mut Frame),
+    ) -> Result<FrameOutcome, Error> {
+        use wgpu::CurrentSurfaceTexture as Current;
+
+        let texture = match self.surface.get_current_texture() {
+            // Suboptimal still displays correctly. If the window really changed
+            // size, a resize event follows and reconfigures the surface.
+            Current::Success(texture) | Current::Suboptimal(texture) => texture,
+            Current::Timeout | Current::Occluded => return Ok(FrameOutcome::Skipped),
+            Current::Outdated => {
+                self.surface.configure(&self.device, &self.config);
+                return Ok(FrameOutcome::Skipped);
+            }
+            Current::Lost => {
+                log::warn!("window surface lost, recreating it");
+                self.surface = self.instance.create_surface(self.window.clone())?;
+                if !self.adapter.is_surface_supported(&self.surface) {
+                    return Err("the GPU can no longer draw to the window".into());
+                }
+                self.surface.configure(&self.device, &self.config);
+                return Ok(FrameOutcome::Skipped);
+            }
+            Current::Validation => return Err("wgpu rejected the window surface".into()),
+        };
+
+        let mut frame = Frame {
+            encoder: self
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("frame"),
+                }),
+            view: texture.texture.create_view(&Default::default()),
+        };
+        draw(&mut frame);
+        self.queue.submit([frame.encoder.finish()]);
+        self.window.pre_present_notify();
+        self.queue.present(texture);
+        Ok(FrameOutcome::Presented)
+    }
+}
+
+/// How wgpu should be set up. The caller applies wgpu's environment variables on
+/// top, so for example `WGPU_BACKEND=dx12` or `WGPU_BACKEND=vulkan` forces a
+/// backend. Without that, wgpu chooses.
+fn instance_settings() -> wgpu::InstanceDescriptor {
+    let mut settings = wgpu::InstanceDescriptor::new_without_display_handle();
+    // Debug builds would load the graphics driver's validation layer, if one is
+    // installed. The one in Vulkan SDK 1.3.290 crashes the program on its
+    // second frame, so it is opt-in: set WGPU_VALIDATION=1. wgpu's own checks
+    // are always on.
+    settings.flags.remove(wgpu::InstanceFlags::VALIDATION);
+    // The default takes any dxcompiler.dll it finds on the PATH, and an
+    // unsuitable one stops DirectX 12 from starting. FXC is part of Windows.
+    settings.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
+    settings
+}
+
+/// The surface size to use for a window of `size`, or `None` if there is
+/// nothing to draw to. wgpu panics on a zero size and rejects one above `max`.
+fn drawable_size(size: PhysicalSize<u32>, max: u32) -> Option<PhysicalSize<u32>> {
+    if size.width == 0 || size.height == 0 {
+        return None;
+    }
+    Some(PhysicalSize::new(size.width.min(max), size.height.min(max)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_does_not_depend_on_installed_developer_tools() {
+        let settings = instance_settings();
+        assert!(!settings.flags.contains(wgpu::InstanceFlags::VALIDATION));
+        assert_eq!(
+            settings.backend_options.dx12.shader_compiler,
+            wgpu::Dx12Compiler::Fxc
+        );
+    }
+
+    #[test]
+    fn normal_size_is_used_as_is() {
+        let size = PhysicalSize::new(1280, 720);
+        assert_eq!(drawable_size(size, 8192), Some(size));
+    }
+
+    #[test]
+    fn minimised_window_has_nothing_to_draw_to() {
+        assert_eq!(drawable_size(PhysicalSize::new(0, 0), 8192), None);
+        assert_eq!(drawable_size(PhysicalSize::new(1280, 0), 8192), None);
+        assert_eq!(drawable_size(PhysicalSize::new(0, 720), 8192), None);
+    }
+
+    #[test]
+    fn oversized_window_is_limited_to_what_the_gpu_supports() {
+        assert_eq!(
+            drawable_size(PhysicalSize::new(10_000, 720), 8192),
+            Some(PhysicalSize::new(8192, 720))
+        );
+    }
+}

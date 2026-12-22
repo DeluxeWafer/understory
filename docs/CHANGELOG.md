@@ -15,3 +15,11 @@ Why: Claude Code loads it automatically at the start of a session only from the 
 Measured: Nothing to measure; no code changed.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-22: First window (feat/first-window)
+What changed: `cargo run -p game` opens a resizable window filled with dark green every frame. Escape or the close button exits, and minimising pauses drawing. The GPU and graphics backend are logged at startup. `platform` owns the window and GPU, `render` clears the screen, and `game` picks the colour.
+Why: First step of P0. Everything drawn later goes through this frame loop.
+Settings to know about: the graphics driver's validation layer is off unless `WGPU_VALIDATION=1` is set, because the one in the installed Vulkan SDK (1.3.290) crashes on the second frame. DirectX 12 uses the FXC shader compiler, because wgpu otherwise picked up the SDK's `dxcompiler.dll` and failed to start. `WGPU_BACKEND=dx12` or `vulkan` forces a backend.
+Measured: No stage timings against budget yet, because the profiler doesn't exist. On the reference PC, debug build, total process CPU was 47-78 ms over 2 s with the window visible and 0 ms minimised. Resize, minimise, maximise and both exits passed on Vulkan and DirectX 12. Not yet built or run on Linux or the Steam Deck.
+Concepts: event loop, trait (plus the supporting terms backend, render pass, sRGB and linear colour, surface, validation layer, vsync)
+Unsafe / new dependencies: no unsafe. New: winit 0.30.13 (Apache-2.0); wgpu 31.0.1, pollster 1.0.3, log 0.4.35 and env_logger 0.11.13 (all MIT or Apache-2.0)
