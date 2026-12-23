@@ -182,3 +182,105 @@ Measured: reference PC, packaged release build, one run each on Vulkan and Direc
 Tests: The benchmark's world has the recorded hash on Windows and in Ubuntu on WSL, on the same processor. The zip was tried on the reference PC only, with `PATH` cut down to Windows' own folders. The packaging script stops if the program needs the Visual C++ runtime. Nothing has run on the laptop yet, so recognising its graphics card is only tested with names it may report.
 Concepts: percentile, build script (plus the supporting terms hash, warm-up, static linking, foreign function)
 Unsafe / new dependencies: one `unsafe` block, in `crates/platform/src/machine.rs`: it calls Windows' `GetSystemPowerStatus` to find out whether the PC is plugged in. No new dependencies.
+
+## 2026-12-22: Benchmark without a .bat file (feat/standalone-benchmark)
+What changed: `package_benchmark.ps1` now makes a second zip, with "single" in its name. It holds only `understory-benchmark.exe` and a README. The program starts the benchmark by itself when its file name contains "benchmark", and keeps its text window open until Enter is pressed. If the log can't be saved beside the program, it goes to the temporary folder. The text window shows the full path, which is never written in the log.
+Why: The .bat file may be what stops the benchmark on the test laptop, which runs Windows 11. The cause isn't confirmed.
+Measured: No engine stage affected.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-22: Faster first frame (fix/first-frame)
+What changed: Shaders, pipelines and the 57 MB image for the heights are now created before the first frame, in a new `App::prepare` step. That includes the debug panel's pipeline, so opening the panel for the first time has less to do. The heights go to the GPU in slices of 40 rows instead of 64, so the ground takes about 0.6 s longer to appear.
+Why: The first frame had to wait for all of it, which was a budget miss in every changelog entry since the frame graph.
+Measured: reference PC, release build, four starts per backend. Worst frame of render prep in the first second, vs 1.0 ms:
+- Vulkan 2.9-3.0 ms, was 9.1-9.9. DirectX 12 1.6-1.8 ms, was 48-54.
+- MISS, smaller than before: the driver takes 1-3 ms over the second frame it is given. Drawing hidden frames first was tried and didn't lower the worst time, so it was left out.
+- The preparation itself takes about 10 ms on Vulkan and 50-55 ms on DirectX 12, before anything is on screen.
+Concepts: pipeline
+Unsafe / new dependencies: none
+
+## 2026-12-22: Rivers wear down the hills (feat/erosion)
+What changed: The hills now have ridges, branching valleys and flat valley floors. Rain falls evenly, flows downhill, and cuts faster where more of it comes together. Slopes that get too steep slide down. This runs on a grid of 64 m, then 32 m, then 16 m, and a smooth curve fills in the 4 m heights. Small bumps are added on dry slopes, but not on valley floors. The starting hills are taller (strength 700, was 520), because erosion lowers them. The renderer now has averaged heights for each coarser level of detail, because narrow ridges looked like saw teeth from far away. The benchmark log also says how long the world took to make.
+Why: Noise alone gives round lumps with no valleys for water to follow. Rivers and wet ground need those later.
+Measured: reference PC, release build, seed 42, benchmark on Vulkan and DirectX 12:
+- GPU terrain: 0.055-0.105 ms on average at 1920 x 1080, vs 1.0 ms. 0.031-0.074 ms at 960 x 600.
+- Render prep: 0.21-0.22 ms on average at 1920 x 1080, vs 1.0 ms. Highest single frame at either size 0.81 ms.
+- MISS, as before this change: 3.0-3.1 ms (Vulkan) and 1.6-1.7 ms (DirectX 12) of render prep in the worst frame of the first second.
+- Making the world takes 2.3-2.4 s in the background, on at most 2 threads. Sending it to the GPU takes about 2 s more at 60 fps, a third longer than before.
+- The heights take 79 MB of video memory, was 57, and 76 MB of RAM, also was 57. Both are calculated, not measured.
+- Steam Deck and test laptop: no numbers yet.
+Tests: On the 16 m grid, water from every point flows downhill to the edge of the world, rivers lie in valleys, and the result is the same for any number of threads. The benchmark world has the same hash on Windows and in Ubuntu on WSL, on the same processor.
+Known issues: Narrow diagonal ridges have zigzag shading at medium distance, because light is calculated per mesh corner. There is no water to see yet: valley floors are bare ground.
+Note: The benchmark's world and its hash changed. Compare logs only if their "heights" value is the same.
+Concepts: erosion, mip level
+Unsafe / new dependencies: none
+
+## 2026-12-22: The real Old Cascades (feat/old-cascades)
+What changed: The world is now one fixed map of a real place: a 15.1 km square around Bagby Hot Springs in Oregon. `tools/baker` turns USGS elevation data into a 1.8 MB file that is built into the program. It is smoothed over about 16 m, because parts of the source have steps from old contour lines. Small bumps are still generated. The debug panel has a "Go to" row with three places, and the game starts at a possible vault site. Worlds made only from noise are gone.
+Why: Ales wants every player to have the same, real place.
+Measured: reference PC, release build, benchmark on Vulkan and DirectX 12:
+- GPU terrain: 0.059-0.101 ms on average at 1920 x 1080, vs 1.0 ms. 0.031-0.072 ms at 960 x 600.
+- Render prep: 0.21-0.22 ms on average at 1920 x 1080, vs 1.0 ms. MISS in single frames on DirectX 12: 3.6 ms once and 1.04 ms once, in about 90,000 frames.
+- Making the world takes 0.5 s, was 2.4 s.
+- Steam Deck and test laptop: no numbers yet.
+Decision: River erosion is switched off (strength 0). It cut straight, unnatural gullies into the real hills, and real rivers have already shaped them. Slopes that are too steep still slide, and water can still flow out from everywhere. The code is still there to try.
+Tests: The springs, a peak and the river have about their real heights. The world has the same hash on Windows and in Ubuntu on WSL, on the same processor. The window test now goes back to the start before it looks for the sky, because the far corner has a hillside there.
+Known issues: Detail finer than about 30 m isn't from the real place. A few faint straight lines come from the source data.
+Note: The benchmark now uses this world, so its logs can't be compared with older ones.
+Concepts: elevation model
+Unsafe / new dependencies: none
+
+## 2026-12-23: Job system and entity storage (feat/jobs-and-entities)
+What changed: `jobs` has groups of threads that share work out between them, and tasks that run in the background while the game goes on. Making the world uses it, on at most 2 threads. `ecs` stores entities with bevy_ecs. Systems whose order could change the result are refused until the order is given. `sim` has the fixed loop of 60 ticks per second, independent of the frame rate, with a clock as its first inhabitant: a day takes 45 real minutes. The Camera panel shows the time. `cargo run --release -p harness` measures entities and the job system.
+Why: These are the last building blocks of P1. Snow, animals and plants will be entities and systems that run on them.
+Measured: reference PC, release build:
+- Moving entities on one core, per tick: 0.009 ms for 1,000, 0.092 ms for 10,000 and 0.92 ms for 100,000 (99th percentile 1.04 ms).
+- Making 14 million heights of noise: 1.9 times as fast on 2 threads, 3.8 on 4, 6.4 on 8 and 7.6 on 16. The processor has 8 cores.
+- Game logic with the clock: 0.002 ms on average, vs 1.0 ms (debug build).
+- Making the world: 0.5 s, as before. GPU terrain: 0.059-0.101 ms at 1920 x 1080, vs 1.0 ms, as before.
+- MISS, as before: one frame of 3.6 ms of render prep on DirectX 12, vs 1.0 ms.
+- P1's exit test: met on the reference PC. Not yet shown for the Steam Deck (2.0 ms) and for identical heights on a second machine: both need the laptop's log.
+Tests: The result is the same at 24, 30, 60, 144 and 1000 frames per second. Heights are the same for any number of threads, and on Windows and in Ubuntu on WSL, on the same processor.
+Concepts: thread pool, entity component system (with system and tick)
+Unsafe / new dependencies: no unsafe of our own. New: rayon 1.12.0 and bevy_ecs 0.20.1 (both MIT or Apache-2.0), with 38 smaller crates that are new to the Windows build, all under MIT, Apache-2.0 or zlib. Ales approved the two crates and 26 smaller ones: 12 that were already in `Cargo.lock` for other systems were missing from that count.
+
+## 2026-12-23: Ground maps planned, P1 exit test reworded (feat/jobs-and-entities)
+What changed: Documents only. `docs/DESIGN.md` lists ground maps as the first must-have of P2. P1's exit test now says "the map has identical heights on two machines" instead of "the same seed", because there is only one map.
+Why: The forest needs to know about rock, water and soil before trees are placed.
+Measured: The single slow frame on DirectX 12 (render prep, budget 1.0 ms) was looked into with five runs of the first benchmark view. It isn't left over from the start: after the warm-up, one run had a frame of 3.0 ms after about 10 s, one had 0.9 ms after about 5 s, and three had none above 0.9 ms. The time goes into handing the finished commands to DirectX. The cause isn't known. A longer warm-up wouldn't remove it.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-23: Slow DirectX 12 frame is P2's first job (feat/jobs-and-entities)
+What changed: Documents only. `docs/DESIGN.md` lists finding and fixing the rare slow frame on DirectX 12 as the first must-have of P2, before GPU culling and the ground maps.
+Why: Ales made it a priority. The forest will be drawn through the same code, and the cause is easier to find while there is little to draw.
+Measured: nothing new. See the entry above.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-23: Slow frames in the benchmark log, and where the slow one comes from (feat/slow-frames)
+What changed: For every view, the benchmark log lists the slowest frames: up to 3 with the longest total time and up to 3 with the most CPU work. It says when each happened, how long every step took, and what share of the time our thread was running. The table counts how many frames were over budget ("too slow"). Render prep is now timed in three steps: record, encode (translating the commands for the graphics card) and submit.
+Why: Ales asked for a proper record, to find the rare slow frame on DirectX 12.
+Measured: reference PC, one full benchmark per backend:
+- DirectX 12: no frame over 1.0 ms of render prep, out of about 185,000.
+- Vulkan: one frame with 3.9 ms of render prep, of which 3.6 ms were in encode. So it isn't a DirectX problem. Earlier it was in submit.
+- A test program that only counts in a loop, without the game or any graphics, had one gap of 3.0 ms in 100 s.
+- In both cases Windows says that the thread was running all along. So the likely cause is something beneath Windows that stops the core for a moment, such as the hypervisor that WSL uses, or the firmware. That part isn't proven.
+- Averages are as before: GPU terrain 0.093 ms and render prep 0.20-0.22 ms on DirectX 12 at 1920 x 1080.
+Concepts: hypervisor
+Unsafe / new dependencies: `ThreadWork` in `platform` asks Windows, and Linux, how long a thread has run (two system calls and one processor instruction, once at the start and once at the end of each frame's work). No new dependencies.
+
+## 2026-12-23: The benchmark as an Android app (feat/android-benchmark)
+What changed: `tools/harness/package_android.ps1` makes an app (.apk) with the same benchmark, for Android 8 or newer on ARM phones and 64-bit Intel Chromebooks. Its first screen has a start button and shows and shares the log. Android adds the device's model, its battery and whether it slowed down from heat. To make this possible, the game is now a library with a tiny program beside it.
+Why: Ales wants measurements from a phone and a Chromebook. A phone has a completely different processor, so it also tests whether the heights are the same on every machine.
+Measured: nothing on Android yet, because no device was connected. The app builds, its signature is valid, and clippy finds nothing for either processor. It has NOT been run. Don't turn phone timings into Deck estimates: phones draw in a very different way and slow down when warm.
+Concepts: APK
+Unsafe / new dependencies: `android_main` has an `unsafe(no_mangle)` attribute, because Android finds it by its name. No new crates: winit's `android-native-activity` feature is on (approved by Ales). To build the app: Android's NDK 28.2 and two Rust targets (approved by Ales).
+
+## 2026-12-23: P2 starts with the forest again (feat/android-benchmark)
+What changed: Documents only. `docs/DESIGN.md` now says to keep watching the slow-frame record, instead of making the slow frame P2's first job.
+Why: The slow frame also happens in a loop without the game, so there is probably nothing in our code to fix. Decided by Ales.
+Measured: nothing new. See "Slow frames in the benchmark log".
+Concepts: none
+Unsafe / new dependencies: none

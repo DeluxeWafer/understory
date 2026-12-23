@@ -5,15 +5,16 @@ use std::{
     f32::consts::{FRAC_PI_2, FRAC_PI_4},
     fmt::Write,
     panic::{self, AssertUnwindSafe},
+    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
 use ecs::WorldPosition;
-use platform::{App, Error, Frame, FramePhase, Power, WindowSettings};
+use platform::{App, Error, Frame, FramePhase, Power, Setup, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{Camera, LinearColor, Resolution, Scene, SceneRenderer};
-use sim::{HeightMap, Hills};
+use sim::HeightMap;
 
 use crate::{
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
@@ -21,17 +22,10 @@ use crate::{
     world::{self, World},
 };
 
-// Changing the seed, hills, views or times makes new logs impossible to compare
-// with old ones. They don't follow the game's own settings for that reason.
-const SEED: u64 = 42;
-const HILLS: Hills = Hills {
-    widest_log2: 12,
-    strength: 520,
-    roughness: 47,
-    octaves: 8,
-};
+// Changing the world, views or times makes new logs impossible to compare with
+// old ones. The log has the world's hash for that reason.
 /// The hash of the heights on the reference PC.
-const EXPECTED_HASH: u64 = 0xBEB7_1A84_9B62_0B7F;
+const EXPECTED_HASH: u64 = 0x4507_94EF_35FD_ABA7;
 const SIZES: [[u32; 2]; 2] = [[1920, 1080], [960, 600]];
 const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(10);
@@ -44,9 +38,9 @@ const VIEW_NAMES: [&str; 3] = [
 const STEPS: usize = VIEW_NAMES.len() * SIZES.len();
 
 /// The second view's place in metres: a slope with a view over many ridges.
-const HILLS_VIEW: [i32; 2] = [3250, 750];
+const HILLS_VIEW: [i32; 2] = [5250, 5250];
 /// High enough for the narrower side of the picture to show all of the world.
-const TOP_DOWN_HEIGHT: f32 = 14_000.0;
+const TOP_DOWN_HEIGHT: f32 = 16_000.0;
 
 /// The cameras, in the order of `VIEW_NAMES`.
 fn views(map: &HeightMap) -> [Camera; 3] {
@@ -74,6 +68,13 @@ fn views(map: &HeightMap) -> [Camera; 3] {
         camera(at_eye_level(top), (-east).atan2(-south), 0.0),
     ]
 }
+
+/// The key that stops the benchmark.
+const CANCEL_KEY: &str = if cfg!(target_os = "android") {
+    "BACK"
+} else {
+    "ESCAPE"
+};
 
 /// Which step the benchmark is at. A step is one view at one size.
 #[derive(Default)]
@@ -158,7 +159,7 @@ impl Benchmark {
         Self {
             profiler: Profiler::new(Tier::Reference),
             scene: None,
-            world: World::start(SEED, HILLS),
+            world: World::start(),
             views: None,
             schedule: Schedule::default(),
             power_before: Power::Unknown,
@@ -181,7 +182,7 @@ impl Benchmark {
             let (view, [width, height]) = view_and_size(self.schedule.step);
             write!(
                 self.message,
-                "BENCHMARK {}/{STEPS} - {}\n{}\n{width} X {height}\n{} S LEFT - ESCAPE CANCELS",
+                "BENCHMARK {}/{STEPS} - {}\n{}\n{width} X {height}\n{} S LEFT - {CANCEL_KEY} CANCELS",
                 self.schedule.step.min(STEPS - 1) + 1,
                 if self.schedule.measuring {
                     "MEASURING"
@@ -192,19 +193,28 @@ impl Benchmark {
                 self.schedule.seconds_left(now),
             )
         } else {
-            write!(self.message, "BENCHMARK - MAKING THE WORLD\nESCAPE CANCELS")
+            write!(
+                self.message,
+                "BENCHMARK - MAKING THE WORLD\n{CANCEL_KEY} CANCELS"
+            )
         };
     }
 }
 
 impl App for Benchmark {
+    fn prepare(&mut self, setup: &Setup) {
+        self.profiler.prepare(setup);
+        self.scene = Some(SceneRenderer::new(setup, world::GROUND_SIDE));
+    }
+
     fn update(&mut self, _seconds: f32) {
         let now = Instant::now();
         if self.views.is_none()
-            && let Some(map) = self.world.ground()
+            && let Some(land) = self.world.land()
         {
-            self.report.hash = Some([map.hash(), EXPECTED_HASH]);
-            self.views = Some(views(map));
+            self.report.hash = Some([land.map.hash(), EXPECTED_HASH]);
+            self.report.world_seconds = Some(land.seconds);
+            self.views = Some(views(&land.map));
             self.save();
         }
         if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded) && !self.schedule.is_finished()
@@ -221,7 +231,7 @@ impl App for Benchmark {
                         view: VIEW_NAMES[view],
                         size,
                         power: [self.power_before, platform::power()],
-                        timings: self.profiler.stop_recording(),
+                        recording: self.profiler.stop_recording(),
                     });
                     self.save();
                 }
@@ -231,7 +241,7 @@ impl App for Benchmark {
     }
 
     fn draw(&mut self, frame: &mut Frame) {
-        self.profiler.begin_drawing(frame);
+        self.profiler.begin_drawing();
         if self.report.machine.is_none() {
             self.report.tier = self.profiler.tier();
             self.report.machine = Some(Machine {
@@ -250,12 +260,12 @@ impl App for Benchmark {
             resolution: Resolution::Fixed(width, height),
             // Not the window's shape, which depends on the screen.
             aspect: Some(width as f32 / height as f32),
-            ground: self.world.ground().map(world::for_renderer),
+            ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
         };
-        self.scene
-            .get_or_insert_with(|| SceneRenderer::new(frame))
-            .draw(frame, &scene, &mut self.profiler);
+        if let Some(renderer) = &mut self.scene {
+            renderer.draw(frame, &scene, &mut self.profiler);
+        }
         self.profiler.draw_graph(frame, &self.message);
         self.profiler.end_drawing(frame);
     }
@@ -282,14 +292,42 @@ const EMPTY_VIEW: Camera = Camera {
     vertical_fov: VERTICAL_FOV,
 };
 
+/// Whether the program's own name asks for the benchmark. That lets it be
+/// started with a double-click where Windows doesn't allow a .bat file.
+pub fn is_named_for_it(program: &Path) -> bool {
+    program
+        .file_stem()
+        .is_some_and(|name| name.to_string_lossy().to_lowercase().contains("benchmark"))
+}
+
+/// Runs the benchmark and leaves its messages up. The text window of a program
+/// started with a double-click disappears as soon as the program ends.
+pub fn run_and_wait() -> Result<(), Error> {
+    println!("Leave the computer alone until the picture closes. Escape cancels.");
+    let result = run();
+    if let Err(error) = &result {
+        println!("Something went wrong: {error}");
+    }
+    println!("\nPress Enter to close this window.");
+    // If there is no keyboard to read from, just close.
+    let _ = std::io::stdin().read_line(&mut String::new());
+    result
+}
+
 /// Runs the whole benchmark. Whatever happens, there is a log afterwards,
 /// unless the log itself can't be written.
 pub fn run() -> Result<(), Error> {
-    let report = Report::new(SEED)?;
+    let mut report = Report::new()?;
     // Before anything that could fail, or crash without a chance to say so.
-    report
-        .save()
-        .map_err(|error| format!("can't write the log beside the program: {error}"))?;
+    if let Err(error) = report.save() {
+        // Windows can stop unknown programs from writing to folders such as
+        // Documents and the desktop.
+        println!("Can't write the log beside the program ({error}).");
+        report.move_to(&std::env::temp_dir());
+        report
+            .save()
+            .map_err(|error| format!("can't write the log anywhere: {error}"))?;
+    }
     println!("Benchmark running. It takes about a minute and a half.");
 
     // A panic is how Rust stops after a mistake in the code. The first message
@@ -332,7 +370,8 @@ pub fn run() -> Result<(), Error> {
         .report
         .save()
         .map_err(|error| format!("can't write the log: {error}"))?;
-    println!("Log saved: {}", benchmark.report.file_name());
+    // Only on screen: the folder can contain the user's name.
+    println!("Log saved: {}", benchmark.report.path().display());
     match benchmark.report.outcome {
         Outcome::Failed(error) => Err(error.into()),
         Outcome::Cancelled => {
@@ -345,19 +384,32 @@ pub fn run() -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use jobs::Pool;
+
     use super::*;
     use crate::world::WORLD_TILES;
 
     #[test]
-    fn same_seed_gives_the_hash_in_the_log() {
-        let [a, b] = [1, 4].map(|n| HeightMap::generate(SEED, &HILLS, WORLD_TILES, n).hash());
+    fn same_input_gives_the_hash_in_the_log() {
+        let [a, b] = [1, 4].map(|threads| world::make(&Pool::new("test", threads)).hash());
         assert_eq!(a, b, "two runs on this machine");
         assert_eq!(a, EXPECTED_HASH, "this machine and the reference PC");
     }
 
     #[test]
+    fn only_a_program_named_benchmark_starts_it_by_itself() {
+        for name in ["understory-benchmark.exe", "Benchmark (1).exe"] {
+            assert!(is_named_for_it(Path::new(name)), "{name}");
+        }
+        // The folder's name doesn't count.
+        for name in ["understory.exe", "game", "benchmark/understory.exe"] {
+            assert!(!is_named_for_it(Path::new(name)), "{name}");
+        }
+    }
+
+    #[test]
     fn views_are_above_the_ground_and_look_the_right_way() {
-        let map = HeightMap::generate(SEED, &HILLS, WORLD_TILES, 4);
+        let map = world::make(jobs::background());
         let [top_down, hills, highest] = views(&map);
         for eye_level in [hills, highest] {
             let above = eye_level.position.local()[1] - map.height_at(&eye_level.position);

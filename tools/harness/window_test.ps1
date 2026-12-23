@@ -221,7 +221,13 @@ try {
             Send-Key 0x09 0x0F 10
             Send-Key 0x20 0x39; Start-Sleep -Milliseconds 200
             Assert-That "the panel jumps to another place" ([GameWindow]::Ground($window) -ne $before) "the view stayed the same"
-            Send-Key 0x09 0x0F 4       # Tab: "Back to start", then the resolutions
+            # The checks further down need the view from the start: the far corner
+            # has a hillside where they look for the sky.
+            $far = [GameWindow]::Ground($window)
+            Send-Key 0x09 0x0F 1       # Tab: "Back to start"
+            Send-Key 0x20 0x39; Start-Sleep -Milliseconds 200
+            Assert-That "the panel jumps back" ([GameWindow]::Ground($window) -ne $far) "the view stayed the same"
+            Send-Key 0x09 0x0F 3       # Tab: the resolutions
             Send-Key 0x20 0x39
             $upscaled = 0
             for ($i = 0; $i -lt 15 -and !$upscaled; $i++) { # The log has a reading every second.

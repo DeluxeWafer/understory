@@ -16,7 +16,7 @@ use winit::{
 
 use crate::{
     Error,
-    gpu::{Frame, FrameOutcome, Gpu},
+    gpu::{Frame, FrameOutcome, Gpu, Setup},
     mouse::RawMouse,
 };
 
@@ -35,6 +35,11 @@ const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(240, 1);
 
 /// What the program using this crate provides.
 pub trait App {
+    /// Runs before the first frame. On Android it runs again when the player
+    /// returns to the app, because the GPU's resources are gone then. The place for slow work that needs the
+    /// GPU, such as creating pipelines.
+    fn prepare(&mut self, _setup: &Setup) {}
+
     /// Moves things along by `seconds`, the time since the last frame. Runs
     /// just before [`App::draw`].
     fn update(&mut self, _seconds: f32) {}
@@ -72,7 +77,9 @@ pub enum FramePhase {
     Update,
     /// Recording drawing commands, which is when [`App::draw`] runs.
     Record,
-    /// Handing the recorded commands to the GPU.
+    /// Translating the recorded commands for the GPU.
+    Encode,
+    /// Handing the translated commands to the GPU.
     Submit,
     /// Queueing the image for the screen. This can also wait for vsync.
     Present,
@@ -100,7 +107,14 @@ pub struct WindowSettings {
 /// Opens a window and draws `app` until the window is closed, Escape is pressed
 /// or the app says it has finished.
 pub fn run(settings: WindowSettings, app: &mut impl App) -> Result<(), Error> {
-    let event_loop = EventLoop::new()?;
+    let mut event_loop = EventLoop::builder();
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        let app = crate::android::app().ok_or("start_android wasn't called")?;
+        event_loop.with_android_app(app.clone());
+    }
+    let event_loop = event_loop.build()?;
     let mut runner = Runner {
         settings,
         app,
@@ -214,11 +228,20 @@ impl<A: App> ApplicationHandler for Runner<'_, A> {
             return;
         }
         match OpenWindow::new(event_loop, &self.settings) {
-            Ok(open) => {
+            Ok(mut open) => {
+                open.gpu.prepare(self.app);
                 open.window.request_redraw();
                 self.open = Some(open);
             }
             Err(error) => self.fail(event_loop, error),
+        }
+    }
+
+    /// Only on Android: another app is in front, and the window is about to go.
+    /// Everything on the GPU goes with it, and `resumed` makes it again.
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        if self.open.take().is_some() {
+            self.app.phase(FramePhase::Paused);
         }
     }
 
@@ -301,7 +324,9 @@ fn centred(
 }
 
 fn is_exit_key(key: &Key, state: ElementState) -> bool {
-    state == ElementState::Pressed && *key == Key::Named(NamedKey::Escape)
+    // Android's back button counts as the browser key of the same name.
+    let keys = [NamedKey::Escape, NamedKey::BrowserBack].map(Key::Named);
+    state == ElementState::Pressed && keys.contains(key)
 }
 
 #[cfg(test)]
@@ -366,6 +391,8 @@ mod tests {
         let escape = Key::Named(NamedKey::Escape);
         assert!(is_exit_key(&escape, ElementState::Pressed));
         assert!(!is_exit_key(&escape, ElementState::Released));
+        let back = Key::Named(NamedKey::BrowserBack);
+        assert!(is_exit_key(&back, ElementState::Pressed));
     }
 
     #[test]

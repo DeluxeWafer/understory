@@ -4,7 +4,7 @@ Read this whole file at the start of every session, then `docs/DESIGN.md` and th
 
 ## What this is
 
-A custom game engine and a first-person survival and ecology game set in a procedurally generated Pacific Northwest temperate rainforest, 300,000 years after humans left. The art direction is realistic. Performance is the reason this engine exists: dense, realistic forest on Steam Deck-class hardware.
+A custom game engine and a first-person survival and ecology game set in a Pacific Northwest temperate rainforest, 300,000 years after humans left. Every player gets the same map: a real 15 × 15 km piece of the Old Cascades in Oregon, with procedurally generated detail and forest. The art direction is realistic. Performance is the reason this engine exists: dense, realistic forest on Steam Deck-class hardware.
 
 ## Who does what
 
@@ -50,8 +50,9 @@ crates/
   debug_ui/     egui tuning panels
   game/         everything specific to this game
 tools/
-  baker/        Blender glTF to engine formats, LOD and impostor baking
+  baker/        elevation data and Blender glTF to engine formats, LOD and impostor baking
   harness/      benchmarks, determinism checks, settings parity test
+assets/         finished data files that ship inside the game
 ```
 
 The frame order is input → simulate (fixed step) → extract → render. Extract copies only render-ready data, so simulation of the next frame can overlap rendering of this one.
@@ -130,4 +131,4 @@ Unsafe / new dependencies: <none, or list>
 
 ## Current phase
 
-**P1: ground.** Job system, entity storage, seeded terrain and its rendering. Exit test: terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Steam Deck), and the same seed gives identical heights on two machines.
+**P1: ground.** Job system, entity storage, seeded terrain and its rendering. Exit test: terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Steam Deck), and the map has identical heights on two machines.

@@ -1,11 +1,13 @@
 <#
-Makes a zip with the benchmark, for a Windows PC without Rust or anything else
-installed.
+Makes two zips with the benchmark, for a Windows PC without Rust or anything
+else installed.
 
     powershell -ExecutionPolicy Bypass -File tools/harness/package_benchmark.ps1
 
-The zip goes to ../understory-builds, outside the repository. It holds the game,
-"Run benchmark.bat" and a README. Commit first: the log names the commit, and
+The zips go to ../understory-builds, outside the repository. One holds the game,
+"Run benchmark.bat" and a README. The other, whose name has "single" in it, has
+no .bat, for PCs where Windows blocks those: its program starts the benchmark by
+itself, because it has "benchmark" in its name. Commit first: the log names the commit, and
 with uncommitted changes that would point to the wrong code. To try things out
 anyway, add -AllowUncommitted. The first build takes about a minute.
 #>
@@ -48,9 +50,6 @@ if ($contents -match ("(?i)users[\\/]" + [regex]::Escape($env:USERNAME))) {
     throw "the program contains a folder name with the user's name in it"
 }
 
-$folder = "$target\$name"
-[void](New-Item -ItemType Directory -Force $folder)
-Copy-Item $exe "$folder\understory.exe" -Force
 $bat = @'
 @echo off
 cd /d "%~dp0"
@@ -69,13 +68,17 @@ There is nothing to install.
 
 1. Unzip the whole folder. Don't run it from inside the zip.
 2. On a laptop, plug in the charger. Close other programs.
-3. Double-click "Run benchmark.bat". Windows may warn about an unknown
+3. Double-click "START". Windows may warn about an unknown
    publisher, because the program isn't signed: choose "More info", then
    "Run anyway".
 4. Leave the computer alone for about a minute and a half. Don't cover or
-   minimise the window. It closes by itself. Escape cancels.
+   minimise the picture. It closes by itself. Escape cancels.
 5. Send back the new text file in this folder. Its name starts with
-   "benchmark" and has the date and time in it.
+   "benchmark" and has the date and time in it. If it isn't there, the text
+   window says where it was saved.
+
+If Windows blocks the program: delete the unzipped folder, right-click the zip,
+choose Properties, tick "Unblock" if it is there, press OK and unzip it again.
 
 The file says which processor, graphics card and driver this PC has, whether it
 was plugged in, and how long things took. It has no names of people or
@@ -85,14 +88,28 @@ computers and no folder names. The program sends nothing over the network.
 # ends in this script.
 function Write-Text($File, $Text) {
     $text = ($Text -replace "`r", "") -replace "`n", "`r`n"
-    [IO.File]::WriteAllText("$folder\$File", "$text`r`n", [Text.Encoding]::ASCII)
+    [IO.File]::WriteAllText($File, "$text`r`n", [Text.Encoding]::ASCII)
 }
-Write-Text "Run benchmark.bat" $bat
-Write-Text "README.txt" ($readme -replace "COMMIT", ($name -replace "understory-benchmark-", ""))
 
 [void](New-Item -ItemType Directory -Force $Output)
-$zip = Join-Path (Resolve-Path $Output).Path "$name.zip"
-# Named files, so that logs from trying it out never get into the zip.
-$files = "understory.exe", "Run benchmark.bat", "README.txt" | ForEach-Object { "$folder\$_" }
-Compress-Archive $files $zip -Force
-Write-Output "Made $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB)"
+# Named files, so that logs from trying it out never get into a zip.
+function New-Zip($Folder, $ZipName, $Names) {
+    $zip = Join-Path (Resolve-Path $Output).Path "$ZipName.zip"
+    Compress-Archive ($Names | ForEach-Object { "$Folder\$_" }) $zip -Force
+    Write-Output "Made $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB)"
+}
+$version = $name -replace "understory-benchmark-", ""
+$readme = $readme -replace "COMMIT", $version
+
+$folder = "$target\$name"
+[void](New-Item -ItemType Directory -Force $folder)
+Copy-Item $exe "$folder\understory.exe" -Force
+Write-Text "$folder\Run benchmark.bat" $bat
+Write-Text "$folder\README.txt" ($readme -creplace "START", "Run benchmark.bat")
+New-Zip $folder $name @("understory.exe", "Run benchmark.bat", "README.txt")
+
+$folder = "$target\$name-single"
+[void](New-Item -ItemType Directory -Force $folder)
+Copy-Item $exe "$folder\understory-benchmark.exe" -Force
+Write-Text "$folder\README.txt" ($readme -creplace "START", "understory-benchmark.exe")
+New-Zip $folder "understory-benchmark-single-$version" @("understory-benchmark.exe", "README.txt")

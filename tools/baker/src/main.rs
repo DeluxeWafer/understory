@@ -1,19 +1,20 @@
-//! Blender glTF to engine formats, LOD and impostor baking.
+//! Turns source data into the files the game uses. So far, only terrain: see
+//! `terrain.rs`. Later also Blender models.
 
-/// This crate's name, filled in by Cargo at compile time. A placeholder until
-/// the crate has real contents.
-const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
+mod terrain;
 
-fn main() {
-    println!("{CRATE_NAME}: nothing here yet");
-}
+use std::{error::Error, fs};
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crate_is_wired_into_the_workspace() {
-        assert_eq!(CRATE_NAME, "baker");
+fn main() -> Result<(), Box<dyn Error>> {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let [kind, input, output] = arguments.as_slice() else {
+        return Err("usage: baker terrain <input> <output>".into());
+    };
+    if kind != "terrain" {
+        return Err(format!("can't bake {kind}").into());
     }
+    let baked = terrain::bake(&fs::read(input)?)?;
+    fs::write(output, &baked)?;
+    println!("{} bytes", baked.len());
+    Ok(())
 }

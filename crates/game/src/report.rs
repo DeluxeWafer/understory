@@ -4,12 +4,12 @@
 use std::{
     fmt::Write,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use platform::Power;
-use profiler::{Series, Summary, Tier};
+use profiler::{Recording, SlowFrame, Tier};
 
 /// How the benchmark ended.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,7 +37,7 @@ pub struct Section {
     pub size: [u32; 2],
     /// Before and after measuring.
     pub power: [Power; 2],
-    pub timings: Vec<(Series, Summary)>,
+    pub recording: Recording,
 }
 
 pub struct Report {
@@ -48,9 +48,9 @@ pub struct Report {
     power: Power,
     pub tier: Tier,
     pub machine: Option<Machine>,
-    pub seed: u64,
     /// The hash of the heights, and the one the reference PC gets.
     pub hash: Option<[u64; 2]>,
+    pub world_seconds: Option<f32>,
     pub sections: Vec<Section>,
     /// Times that a measurement started again because the window was hidden.
     pub interruptions: u32,
@@ -58,33 +58,38 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn new(seed: u64) -> Result<Self, platform::Error> {
+    pub fn new() -> Result<Self, platform::Error> {
         let date = utc(SystemTime::now());
         let name: String = date
             .chars()
             .filter(|letter| *letter != ':')
             .map(|letter| if letter == ' ' { '-' } else { letter })
             .collect();
-        let program = std::env::current_exe()?;
         Ok(Self {
-            path: program.with_file_name(format!("benchmark-{name}.txt")),
+            path: platform::folder()?.join(format!("benchmark-{name}.txt")),
             date,
             processor: platform::processor_name(),
             power: platform::power(),
             tier: Tier::Reference,
             machine: None,
-            seed,
             hash: None,
+            world_seconds: None,
             sections: Vec::new(),
             interruptions: 0,
             outcome: Outcome::Running,
         })
     }
 
-    /// The log's name, without its folder.
-    pub fn file_name(&self) -> String {
-        let name = self.path.file_name().unwrap_or_default();
-        name.to_string_lossy().into_owned()
+    /// Where the log is saved.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Uses another folder from now on.
+    pub fn move_to(&mut self, folder: &Path) {
+        if let Some(name) = self.path.file_name() {
+            self.path = folder.join(name);
+        }
     }
 
     /// Writes everything known so far, replacing the last version.
@@ -149,9 +154,11 @@ impl Report {
             };
             writeln!(
                 text,
-                "World:       seed {}, heights {hash:016x} ({verdict})",
-                self.seed
+                "World:       Old Cascades, heights {hash:016x} ({verdict})"
             )?;
+        }
+        if let Some(seconds) = self.world_seconds {
+            writeln!(text, "World made:  in {seconds:.1} s, on 2 processor cores")?;
         }
         if self.interruptions > 0 {
             writeln!(
@@ -174,8 +181,12 @@ impl Report {
             text,
             "\nAll times are in milliseconds per frame. 99th %: 99 of every 100 frames took\n\
              this long or less. Budgets are for the {machine}, at {width} x {height}.\n\
-             OVER: the average is over budget. GPU POST includes stretching the picture\n\
-             to the window."
+             \"too slow\": how many frames were over budget. OVER: even the average is.\n\
+             GPU POST includes stretching the picture to the window.\n\
+             Slowest frames: \"at\" is in seconds since measuring began. RENDER PREP is\n\
+             record + encode + submit. \"working\": the share of logic and render prep in\n\
+             which our thread was running, instead of waiting for something. If the whole\n\
+             computer stands still for a moment, that counts as running too."
         )?;
         for section in &self.sections {
             self.write_section(text, section)?;
@@ -191,8 +202,8 @@ impl Report {
         let estimates_deck = is_deck_size && section.power == [Power::PluggedIn; 2];
         write!(
             text,
-            "{:<16}{:>9}{:>9}{:>9}{:>9}{:>9}",
-            "", "average", "99th %", "maximum", "budget", "frames"
+            "{:<16}{:>9}{:>9}{:>9}{:>9}{:>9}{:>9}",
+            "", "average", "99th %", "maximum", "budget", "frames", "too slow"
         )?;
         writeln!(
             text,
@@ -204,7 +215,7 @@ impl Report {
             }
         )?;
         let has_budget = section.size == self.tier.picture_size();
-        for (series, summary) in &section.timings {
+        for (series, summary) in &section.recording.timings {
             let budget = series.budget_ms(self.tier).filter(|_| has_budget);
             write!(
                 text,
@@ -219,13 +230,19 @@ impl Report {
                 None => write!(text, "{:>9}", "-")?,
             }
             write!(text, "{:>9}", summary.frames)?;
+            match budget {
+                Some(_) => write!(text, "{:>9}", summary.over_budget)?,
+                None => write!(text, "{:>9}", "-")?,
+            }
             if estimates_deck && series.is_gpu() {
                 write!(text, "{:>17.3}", summary.average / 2.0)?;
             }
             let over = budget.is_some_and(|budget| summary.average > budget);
             writeln!(text, "{}", if over { "  OVER" } else { "" })?;
         }
-        if !section.timings.iter().any(|(series, _)| series.is_gpu()) {
+        write_slowest(text, &section.recording.slowest)?;
+        let mut timings = section.recording.timings.iter();
+        if !timings.any(|(series, _)| series.is_gpu()) {
             writeln!(text, "This GPU can't time its work.")?;
         }
         if is_deck_size && !estimates_deck {
@@ -236,6 +253,28 @@ impl Report {
         }
         Ok(())
     }
+}
+
+fn write_slowest(text: &mut String, frames: &[SlowFrame]) -> std::fmt::Result {
+    let Some(first) = frames.first() else {
+        return Ok(());
+    };
+    write!(text, "{:<16}{:>7}{:>8}", "Slowest frames", "at", "total")?;
+    for (name, _) in first.parts() {
+        write!(text, "{name:>8}")?;
+    }
+    writeln!(text, "  working")?;
+    for frame in frames {
+        write!(text, "{:<16}{:>7.2}{:>8.2}", "", frame.at, frame.total)?;
+        for (_, ms) in frame.parts() {
+            write!(text, "{ms:>8.2}")?;
+        }
+        match frame.working {
+            Some(share) => writeln!(text, "{:>8.0}%", share * 100.0)?,
+            None => writeln!(text, "{:>9}", "-")?,
+        }
+    }
+    Ok(())
 }
 
 fn power_name(power: Power) -> &'static str {
@@ -318,7 +357,7 @@ fn utc(time: SystemTime) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use profiler::Stage;
+    use profiler::{Series, Stage, Summary};
     use std::time::Duration;
 
     fn report(tier: Tier, size: [u32; 2], power: Power) -> Report {
@@ -327,8 +366,9 @@ mod tests {
             percentile_99: 5.0,
             worst: 6.5,
             frames: 1234,
+            over_budget: 7,
         };
-        let mut report = Report::new(42).unwrap();
+        let mut report = Report::new().unwrap();
         report.tier = tier;
         report.power = power;
         report.machine = Some(Machine {
@@ -343,11 +383,19 @@ mod tests {
             view: "Top down",
             size,
             power: [power; 2],
-            timings: vec![
-                (Series::Stage(Stage::Terrain), summary(3.0)),
-                (Series::Stage(Stage::Ui), summary(1.5)),
-                (Series::Stage(Stage::RenderPrep), summary(0.5)),
-            ],
+            recording: Recording {
+                timings: vec![
+                    (Series::Stage(Stage::Terrain), summary(3.0)),
+                    (Series::Stage(Stage::Ui), summary(1.5)),
+                    (Series::Stage(Stage::RenderPrep), summary(0.5)),
+                ],
+                slowest: vec![SlowFrame {
+                    at: 9.75,
+                    total: 3.5,
+                    working: Some(0.25),
+                    ..SlowFrame::default()
+                }],
+            },
         });
         report
     }
@@ -368,16 +416,34 @@ mod tests {
         let words = |name| line(name).split_whitespace().collect::<Vec<_>>();
         assert!(text.contains("Deck, estimated"));
         let terrain = [
-            "GPU", "TERRAIN", "3.000", "5.000", "6.500", "4.0", "1234", "1.500",
+            "GPU", "TERRAIN", "3.000", "5.000", "6.500", "4.0", "1234", "7", "1.500",
         ];
         assert_eq!(words("GPU TERRAIN"), terrain);
         assert!(line("GPU UI").ends_with("OVER"));
         // The Deck estimate and the floor budgets are for the GPU only.
         let prep = [
-            "CPU", "RENDER", "PREP", "0.500", "5.000", "6.500", "-", "1234",
+            "CPU", "RENDER", "PREP", "0.500", "5.000", "6.500", "-", "1234", "-",
         ];
         assert_eq!(words("CPU RENDER PREP"), prep);
         assert!(text.contains("same as the reference PC"));
+    }
+
+    #[test]
+    fn slowest_frames_say_when_and_why() {
+        let text = report(Tier::Reference, [1920, 1080], Power::PluggedIn).text();
+        let mut lines = text
+            .lines()
+            .skip_while(|line| !(line.starts_with("Slowest frames ") && line.contains("submit")));
+        let mut words = || lines.next().unwrap().split_whitespace().collect::<Vec<_>>();
+        let names = [
+            "Slowest", "frames", "at", "total", "wait", "logic", "record", "encode", "submit",
+            "present", "other", "working",
+        ];
+        assert_eq!(words(), names);
+        let frame = [
+            "9.75", "3.50", "0.00", "0.00", "0.00", "0.00", "0.00", "0.00", "3.50", "25%",
+        ];
+        assert_eq!(words(), frame);
     }
 
     #[test]

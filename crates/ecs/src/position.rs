@@ -5,6 +5,8 @@
 //! the world is divided into square tiles, and a position is a tile plus an
 //! offset inside it. The offset stays small, and therefore exact, everywhere.
 
+use bevy_ecs::component::Component;
+
 /// The length of a tile's sides in metres. A power of two, because f32 can
 /// divide and multiply by those without rounding.
 pub const TILE_SIZE: f32 = 256.0;
@@ -12,7 +14,7 @@ pub const TILE_SIZE: f32 = 256.0;
 /// A place in the world, always with x and z of `local` inside the tile: at
 /// least 0 and less than [`TILE_SIZE`]. That way each place has only one
 /// spelling, so positions can be compared.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct WorldPosition {
     /// Counts tiles along x and z.
     tile: [i32; 2],

@@ -4,3 +4,6 @@ description = "World setup and schedules"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+bevy_ecs.workspace = true
