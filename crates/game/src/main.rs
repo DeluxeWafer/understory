@@ -2,12 +2,15 @@
 
 mod fly_camera;
 
+use std::{thread::JoinHandle, time::Instant};
+
 use debug_ui::{DebugUi, egui};
 use platform::{App, Error, Frame, FramePhase, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
-use render::{LinearColor, Resolution, SceneRenderer};
+use render::{Ground, LinearColor, Resolution, Scene, SceneRenderer};
+use sim::{HeightMap, Hills};
 
-use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
+use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED, WORLD_METRES};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -24,7 +27,64 @@ const RESOLUTIONS: [(Resolution, &str); 3] = [
     (Resolution::Fixed(960, 600), "960 x 600 (Steam Deck)"),
 ];
 
+/// Another number gives another world.
+const SEED: u64 = 1;
+
+/// The shape of the land. Change these and run again to try something else.
+const HILLS: Hills = Hills {
+    // The largest hills are 4096 m wide.
+    widest_log2: 12,
+    strength: 520,
+    roughness: 47,
+    // Down to 32 m wide.
+    octaves: 8,
+};
+
+/// Enough tiles to cover the world. The last ones stick out by 104 m, so there
+/// is still ground past the place where the player is stopped.
+const WORLD_TILES: u32 = (WORLD_METRES as u32).div_ceil(ecs::TILE_SIZE as u32);
+
+/// The most CPU cores that background work may use.
+const BACKGROUND_THREADS: usize = 2;
+
+/// The ground is made on other threads, while the window already responds.
+enum World {
+    Growing(JoinHandle<HeightMap>),
+    Ready(HeightMap),
+    /// Only while going from one to the other.
+    Changing,
+}
+
+impl World {
+    fn start() -> Self {
+        Self::Growing(std::thread::spawn(|| {
+            let start = Instant::now();
+            let map = HeightMap::generate(SEED, &HILLS, WORLD_TILES, BACKGROUND_THREADS);
+            let [lowest, highest] = map.range();
+            log::info!(
+                "ground ready after {:.2} s: seed {SEED}, {lowest:.0} to {highest:.0} m high",
+                start.elapsed().as_secs_f32()
+            );
+            map
+        }))
+    }
+
+    /// The ground, once it is ready.
+    fn ground(&mut self) -> Option<&HeightMap> {
+        if matches!(self, Self::Growing(thread) if thread.is_finished())
+            && let Self::Growing(thread) = std::mem::replace(self, Self::Changing)
+        {
+            *self = Self::Ready(thread.join().expect("making the ground failed"));
+        }
+        match self {
+            Self::Ready(map) => Some(map),
+            _ => None,
+        }
+    }
+}
+
 struct Game {
+    world: World,
     profiler: Profiler,
     debug_ui: DebugUi,
     /// Changed by the debug panel.
@@ -32,6 +92,8 @@ struct Game {
     camera: FlyCamera,
     /// Changed by the debug panel.
     resolution: Resolution,
+    /// Changed by the debug panel.
+    grid_lines: bool,
     /// Created on the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -39,23 +101,37 @@ struct Game {
 impl App for Game {
     fn update(&mut self, seconds: f32) {
         self.camera.update(seconds);
+        if let Some(map) = self.world.ground() {
+            self.camera.stay_in_world(|place| map.height_at(place));
+        }
     }
 
     fn draw(&mut self, frame: &mut Frame) {
         self.profiler.begin_drawing(frame);
-        let background = LinearColor::from_srgb(self.background);
-        let scene = self.scene.get_or_insert_with(|| SceneRenderer::new(frame));
-        scene.draw(
-            frame,
-            &self.camera.view(),
-            background,
-            self.resolution,
-            &mut self.profiler,
-        );
+        let scene = Scene {
+            camera: self.camera.view(),
+            background: LinearColor::from_srgb(self.background),
+            resolution: self.resolution,
+            ground: self.world.ground().map(|map| Ground {
+                heights: map.heights(),
+                side: map.side(),
+                spacing: sim::SPACING,
+                range: map.range(),
+            }),
+            grid_lines: self.grid_lines,
+        };
+        self.scene
+            .get_or_insert_with(|| SceneRenderer::new(frame))
+            .draw(frame, &scene, &mut self.profiler);
         self.profiler.draw_graph(frame);
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
             background_panel(context, &mut self.background);
-            camera_panel(context, &mut self.camera, &mut self.resolution);
+            camera_panel(
+                context,
+                &mut self.camera,
+                &mut self.resolution,
+                &mut self.grid_lines,
+            );
         });
         self.profiler.end_drawing(frame);
     }
@@ -105,7 +181,12 @@ fn background_panel(context: &egui::Context, color: &mut [u8; 3]) {
 }
 
 /// Where the camera is and how fast it goes, and what the scene is drawn at.
-fn camera_panel(context: &egui::Context, camera: &mut FlyCamera, resolution: &mut Resolution) {
+fn camera_panel(
+    context: &egui::Context,
+    camera: &mut FlyCamera,
+    resolution: &mut Resolution,
+    grid_lines: &mut bool,
+) {
     egui::Window::new("Camera")
         // Below the title bar of the background colours.
         .default_pos([450.0, 60.0])
@@ -138,6 +219,7 @@ fn camera_panel(context: &egui::Context, camera: &mut FlyCamera, resolution: &mu
             for (choice, name) in RESOLUTIONS {
                 ui.radio_value(resolution, choice, name);
             }
+            ui.checkbox(grid_lines, "Grid lines every 1 m and 100 m");
             ui.separator();
             ui.label("Click the scene to fly, Escape to stop.");
             ui.label("WASD: move. Mouse or arrow keys: look.");
@@ -165,11 +247,13 @@ fn main() -> Result<(), Error> {
             height: 720,
         },
         Game {
+            world: World::start(),
             profiler: Profiler::new(Tier::Reference),
             debug_ui: DebugUi::default(),
             background: BACKGROUND,
             camera: FlyCamera::new(),
             resolution: Resolution::Window,
+            grid_lines: false,
             scene: None,
         },
     )?;
@@ -184,6 +268,15 @@ mod tests {
     #[test]
     fn crate_is_wired_into_the_workspace() {
         assert_eq!(CRATE_NAME, "game");
+    }
+
+    #[test]
+    fn tiles_reach_past_where_the_player_stops() {
+        assert_eq!(WORLD_TILES, 59);
+        assert_eq!(
+            WORLD_TILES * ecs::TILE_SIZE as u32 - WORLD_METRES as u32,
+            104
+        );
     }
 
     #[test]

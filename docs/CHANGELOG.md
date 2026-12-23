@@ -135,3 +135,26 @@ Known gaps: nothing overlaps on a flat ground, so the depth buffer's precision i
 Tests: `window_test.ps1` now also flies, checks both Escapes, and uses the jump and the resolution switch.
 Concepts: reversed depth buffer, camera-relative rendering (plus the supporting terms absolute and relative mouse input, Option)
 Unsafe / new dependencies: none
+
+## 2026-12-22: Noisy hills (feat/noise-hills)
+What changed: The flat test grid is gone, and the world has hills made from a seed, from -333 to 413 m high.
+- `sim` has the noise and a map of heights, one every 4 m over 59 x 59 tiles. Two background threads make it in about 0.7 s while the window already responds. Only the sky shows until then, and for about a second more while the heights go to the GPU in slices.
+- `render` draws the map with triangles that get larger with distance, in 6 levels, all the way across the world. Parts out of view are skipped. The sun, moss, soil and haze are simple placeholders.
+- The camera stays at least 1.7 m above the ground and between 0 and 15,000 m, so flying low follows the hills upwards. The start is now 100 m from both edges, because closer by the view showed the empty space outside the world.
+- The Camera panel can switch on grid lines every 1 m and 100 m.
+Why: Seeded terrain is the core of P1.
+Things to change by hand: `SEED` and `HILLS` at the top of `crates/game/src/main.rs`, then run again.
+Decisions Ales may want to change:
+- Heights are 4 m apart. The map uses 57 MB of RAM and 57 MB of VRAM. Every 2 m would be 4 times that. Finer detail near the camera can be added later without storing it.
+- Height 0 is the average height. There is no sea level yet.
+Not done yet: erosion, rivers and the job system. The two threads are plain standard library ones for now.
+Measured: reference PC, release build, debug panel closed, from the start point and from high up looking across the world. Ranges are one-second averages on Vulkan and DirectX 12, in ms.
+- GPU at 1920 x 1080 vs the reference budget: terrain 0.10-0.11 vs 1.0 (worst frame 0.40). Lighting/sky 0.01-0.04 vs 2.0. Post 0.02-0.03 vs 1.5. UI 0.003-0.016 vs 0.3. Total 0.14-0.26 vs 16.6.
+- GPU at 960 x 600: terrain 0.064-0.086.
+- Steam Deck, ESTIMATED as 8 times the 960 x 600 time: terrain 0.5-0.7 vs 2.0.
+- CPU: game logic 0.001 vs 1.0. Render prep 0.22-0.27 vs 1.0 (worst frame 0.47).
+- MISS, already there before: the first frame needs about 10 ms of render prep on Vulkan, and 54-96 ms on DirectX 12, where it was 33-71 ms. Setting up pipelines before the first frame is still the suggested fix.
+- DirectX 12 missed one screen refresh (33 ms) in one of two runs after loading. CPU and GPU work were normal in that second.
+Tests: Heights for the whole world are compared with a recorded checksum. They match on Windows and in Ubuntu on WSL, but both use the same processor, so P1's exit test still needs a second machine. `window_test.ps1` passes on both backends, and now waits for the ground.
+Concepts: gradient noise and octaves, level of detail (plus the supporting terms culling, fixed point, height map, instance, normal, seed)
+Unsafe / new dependencies: none

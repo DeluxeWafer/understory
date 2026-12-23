@@ -1,7 +1,13 @@
-//! Fixed-step loop, physics and ecology tiers.
+//! Fixed-step loop, physics and ecology tiers, and the ground they happen on.
+//! So far, only the ground.
 
-/// This crate's name, filled in by Cargo at compile time. A placeholder until
-/// the crate has real contents.
+mod height_map;
+mod noise;
+
+pub use height_map::{HeightMap, SPACING};
+pub use noise::Hills;
+
+/// This crate's name, filled in by Cargo at compile time.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[cfg(test)]

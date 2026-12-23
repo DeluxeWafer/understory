@@ -4,7 +4,7 @@ Drives the real game window and checks that it survives. Windows only.
     cargo build -p game
     powershell -ExecutionPolicy Bypass -File tools/harness/window_test.ps1
 
-Takes about a minute. On each backend it checks that the window opens inside
+Takes about a minute and a half. On each backend it checks that the window opens inside
 the usable screen area, shows the frame graph in the top-left corner with sky
 and ground behind it, flies after a click, gives the mouse back on Escape
 without closing, opens and closes the debug panel with F1, changes the colour
@@ -176,7 +176,13 @@ try {
                 continue
             }
             $window = $game.MainWindowHandle
-            Start-Sleep 1
+            $ready = 0
+            for ($i = 0; $i -lt 50 -and !$ready; $i++) {
+                Start-Sleep -Milliseconds 200
+                $ready = @(Get-Content $log | Where-Object { $_ -match "ground ready" }).Count
+            }
+            Assert-That "makes the ground" ($ready -gt 0) "it isn't ready after 10 s"
+            Start-Sleep 3 # The ground goes to the GPU over about 60 frames.
             Assert-That "opens inside the usable screen area" ([GameWindow]::InsideUsableArea($window)) "part of it is out of reach"
             Assert-Drawing "draws after opening"
             # Must match MIN_SIZE in crates/platform/src/window.rs. Display

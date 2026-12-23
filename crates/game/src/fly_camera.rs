@@ -12,7 +12,10 @@ use platform::{
 use render::Camera;
 
 /// The length of the world's sides, from the origin along x and z.
-const WORLD_METRES: i32 = 15_000;
+pub const WORLD_METRES: i32 = 15_000;
+/// The start is this many metres from both edges at the origin. Closer by, the
+/// view would show the empty space outside the world.
+const START_METRES: i32 = 100;
 /// How high a standing person's eyes are.
 const EYE_HEIGHT: f32 = 1.7;
 /// Metres per second. The fastest crosses the world in 10 seconds.
@@ -53,6 +56,8 @@ pub struct FlyCamera {
     captured: bool,
     /// Which controls are held, in the order of `Control`.
     held: [bool; CONTROLS],
+    /// True after a jump, until the camera has been put on the ground.
+    landing: bool,
 }
 
 impl FlyCamera {
@@ -64,14 +69,15 @@ impl FlyCamera {
             speed: WALKING_SPEED * 4.0,
             captured: false,
             held: [false; CONTROLS],
+            landing: true,
         };
         camera.jump_to_start();
         camera
     }
 
-    /// To the corner at the world's origin, looking across the world.
+    /// To near the corner at the world's origin, looking across the world.
     pub fn jump_to_start(&mut self) {
-        self.jump(0, -3.0 * FRAC_PI_4);
+        self.jump(START_METRES, -3.0 * FRAC_PI_4);
     }
 
     /// To the corner furthest from the origin, looking back across the world.
@@ -79,10 +85,21 @@ impl FlyCamera {
         self.jump(WORLD_METRES, FRAC_PI_4);
     }
 
-    fn jump(&mut self, corner: i32, yaw: f32) {
-        self.position = WorldPosition::from_metres(corner, EYE_HEIGHT, corner);
+    fn jump(&mut self, place: i32, yaw: f32) {
+        self.position = WorldPosition::from_metres(place, EYE_HEIGHT, place);
         self.yaw = yaw;
         self.pitch = -0.15;
+        self.landing = true;
+    }
+
+    /// Keeps the camera inside the world and at eye height or more above the
+    /// ground. Call after moving, once there is a ground.
+    pub fn stay_in_world(&mut self, ground: impl Fn(&WorldPosition) -> f32) {
+        let position = self.position.clamped(WORLD_METRES);
+        let [_, height, _] = position.local();
+        let lowest = ground(&position) + EYE_HEIGHT;
+        let landing = std::mem::take(&mut self.landing);
+        self.position = position.at_height(if landing { lowest } else { height.max(lowest) });
     }
 
     pub fn position(&self) -> WorldPosition {
@@ -352,6 +369,22 @@ mod tests {
         assert_eq!([x, z], [15_000.0, 15_000.0]);
         let axes = camera.view().axes();
         assert!(axes.forward[0] < -0.5 && axes.forward[2] < -0.5);
+    }
+
+    #[test]
+    fn stays_above_the_ground_and_inside_the_world() {
+        let mut camera = FlyCamera::new();
+        // A jump lands on the ground, even if that is further down.
+        camera.stay_in_world(|_| -50.0);
+        assert_eq!(camera.position().local()[1], -50.0 + EYE_HEIGHT);
+        // Rising ground lifts the camera, and falling ground leaves it there.
+        camera.stay_in_world(|_| 20.0);
+        camera.stay_in_world(|_| -50.0);
+        assert_eq!(camera.position().local()[1], 20.0 + EYE_HEIGHT);
+        camera.position = camera.position.translated([-900.0, 0.0, 20_000.0]);
+        camera.stay_in_world(|_| 0.0);
+        let [x, _, z] = camera.position().metres();
+        assert_eq!([x, z], [0.0, 15_000.0]);
     }
 
     #[test]

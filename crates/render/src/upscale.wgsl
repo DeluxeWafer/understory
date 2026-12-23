@@ -10,7 +10,7 @@ struct Corner {
 
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> Corner {
-    // One triangle that covers the screen, as in grid.wgsl.
+    // One triangle, twice as wide and high as the screen, so that it covers it.
     let corner = vec2f(f32(index & 1u), f32(index >> 1u)) * 2.0;
     return Corner(vec4f(corner.x * 2.0 - 1.0, 1.0 - corner.y * 2.0, 0.0, 1.0), corner);
 }
