@@ -1,7 +1,8 @@
-//! Filling the whole screen with one colour.
+//! Filling the whole image with one colour.
 
-use platform::Frame;
 use profiler::{Profiler, Stage};
+
+use crate::scene::Target;
 
 /// A colour in linear light: 0.5 means half as much light as 1.0. Screens and
 /// paint programs use sRGB instead, where 0.5 *looks* half as bright, so these
@@ -29,35 +30,46 @@ impl LinearColor {
     }
 }
 
-/// Fills the whole frame with `color`. Counted as sky, because the sky is what
-/// will fill the background later.
-pub fn clear_screen(frame: &mut Frame, color: LinearColor, profiler: &mut Profiler) {
-    let _zone = profiler::zone!("clear screen");
+/// Fills the image with `color` and empties its depth buffer. Counted as sky,
+/// because the sky is what will fill the background later.
+pub(crate) fn clear(
+    encoder: &mut wgpu::CommandEncoder,
+    target: &Target,
+    color: LinearColor,
+    profiler: &mut Profiler,
+) {
+    let _zone = profiler::zone!("clear");
     // The clear happens as the pass begins, so the pass needs no draw calls.
     // It ends when the returned value is dropped, which is straight away here.
-    frame
-        .encoder
-        .begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("clear screen"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &frame.view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: color.r,
-                        g: color.g,
-                        b: color.b,
-                        a: 1.0,
-                    }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: profiler.time_pass(Stage::LightingSkyFog),
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("clear"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target.color,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color {
+                    r: color.r,
+                    g: color.g,
+                    b: color.b,
+                    a: 1.0,
+                }),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: target.depth,
+            depth_ops: Some(wgpu::Operations {
+                // Infinitely far away: see `NEAR`.
+                load: wgpu::LoadOp::Clear(0.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: profiler.time_pass(Stage::LightingSkyFog),
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
 }
 
 #[cfg(test)]

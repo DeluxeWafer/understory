@@ -110,3 +110,28 @@ Measured: No engine stage affected, so no timings were taken. On the reference P
 Known problem, not ours: in WSL, resizing the window can end the game with "Io error: Broken pipe". WSL's display server (Weston, in WSLg 1.0.79) crashes when a program enlarges shared memory that is on screen, which winit's window borders do. A small test program without our code crashes it too. In WSL, use X11 instead: `env -u WAYLAND_DISPLAY cargo run --release -p game`.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-22: Free-fly camera over a test grid (feat/fly-camera)
+What changed: The game shows a flat ground with grid lines every 1 m (grey) and every 100 m (orange), and a camera to fly over it.
+- Click the scene to fly. WASD moves, the mouse or the arrow keys look around, and the mouse wheel or the - and = keys change the speed, from 1.4 to 1500 m/s. Escape gives the mouse back, and a second Escape quits. Opening the debug panel also gives the mouse back.
+- The debug panel has a Camera window: position, speed, jumps to the far corner and back, and a switch to draw the scene at the window's size, 1920 x 1080 or 960 x 600. The background sliders are now folded up.
+- `ecs` has `WorldPosition` (tile plus local offset). `render` has the camera, the grid, the depth buffer and the resolution switch. `platform` has a new update step before drawing, counted as GAME LOGIC, and mouse capture. The flying itself is in `game`.
+Why: Terrain needs a way to look around, positions that stay precise across 15 km, and a way to measure at both target resolutions. The PC's screen is 1366 x 768, so 1080p has to be drawn off-screen.
+Decisions Ales may want to change:
+- Tiles are 256 m (`TILE_SIZE` in `crates/ecs/src/position.rs`), because f32 handles powers of two without rounding. Easy to change now, hard once terrain or saves depend on it.
+- The world runs from 0 to 15,000 m along x and z, so the far corner is in tile 58, 58.
+- The grid counts as the TERRAIN stage.
+Fixed on the way: winit 0.30.13 passes on absolute mouse positions, which Chrome Remote Desktop sends, as if they were movement. The camera would have spun wildly. `crates/platform/src/mouse.rs` turns them back into movement. They stop at the edge of the remote screen, so use the arrow keys to turn further.
+Measured: reference PC, release build, debug panel closed, view from 1.7 m with ground on about 60% of the picture. Ranges are one-second averages on Vulkan and DirectX 12, in ms.
+- GPU at 1920 x 1080 vs the reference budget: terrain (grid) 0.038-0.040 vs 1.0. Lighting/sky (clear) 0.013-0.029 vs 2.0. Post (stretching to the window) 0.022-0.024 vs 1.5. UI 0.005-0.009 vs 0.3. Total 0.097-0.145 vs 16.6.
+- GPU at 960 x 600: terrain 0.012-0.016, or 0.015-0.021 with ground on every pixel. Lighting/sky 0.006-0.025. Post 0.017-0.021. UI 0.003-0.014. Total 0.047-0.102.
+- Steam Deck, ESTIMATED as 8 times the 960 x 600 times, vs the floor budget: terrain 0.1-0.2 vs 2.0. Lighting/sky 0.05-0.2 vs 4.0. Post 0.14-0.17 vs 3.5. UI 0.02-0.11 vs 0.5. Total 0.4-0.8 vs 33.3.
+- CPU: game logic under 0.001 vs 1.0. Render prep 0.21-0.28 vs 1.0.
+- MISS, worse than before on DirectX 12: the first frame needs 33-35 ms of render prep there, and once 71 ms, up from 7-13 ms. Two more shaders are now compiled at startup, which is the likely cause. Vulkan still needs 9-10 ms. Suggestion: create pipelines before the first frame, when there is a loading step.
+- MISS: render prep also goes over 1.0 ms for single frames around opening the debug panel (up to 3.3 ms seen).
+- These times are so small that they say little about real terrain. Post was stretched to a 1092 x 614 window, so a full-size window will cost more.
+- The picture at the far corner matches the one at the origin: 13 of 37,128 sampled pixels differ, by 1 step of 255.
+Known gaps: nothing overlaps on a flat ground, so the depth buffer's precision is only covered by unit tests until there is terrain. Position maths gives the same bits on Windows and in WSL, but both run on the same processor.
+Tests: `window_test.ps1` now also flies, checks both Escapes, and uses the jump and the resolution switch.
+Concepts: reversed depth buffer, camera-relative rendering (plus the supporting terms absolute and relative mouse input, Option)
+Unsafe / new dependencies: none

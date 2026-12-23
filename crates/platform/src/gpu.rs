@@ -1,10 +1,17 @@
 //! The GPU device and the surface it draws to.
 
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use winit::{dpi::PhysicalSize, window::Window};
 
 use crate::{App, Error, FramePhase};
+
+/// The longest step [`App::update`] is given. After a pause, such as a minimised
+/// window, things carry on from where they were instead of leaping ahead.
+const LONGEST_UPDATE: Duration = Duration::from_millis(100);
 
 /// One frame being drawn. Passes record their work into `encoder` and draw to
 /// `view`, the image that is about to appear in the window.
@@ -43,6 +50,7 @@ pub(crate) struct Gpu {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     window: Arc<Window>,
+    last_update: Instant,
 }
 
 impl Gpu {
@@ -99,6 +107,7 @@ impl Gpu {
             surface,
             config,
             window,
+            last_update: Instant::now(),
         };
         gpu.resize(size);
         Ok(gpu)
@@ -140,6 +149,12 @@ impl Gpu {
             }
             Current::Validation => return Err("wgpu rejected the window surface".into()),
         };
+
+        // After the wait, so that the frame shows the latest input.
+        app.phase(FramePhase::Update);
+        let now = Instant::now();
+        let elapsed = now - std::mem::replace(&mut self.last_update, now);
+        app.update(elapsed.min(LONGEST_UPDATE).as_secs_f32());
 
         app.phase(FramePhase::Record);
         let mut frame = Frame {

@@ -10,6 +10,7 @@ tracy = ["profiler/tracy"]
 
 [dependencies]
 debug_ui.workspace = true
+ecs.workspace = true
 env_logger.workspace = true
 log.workspace = true
 platform.workspace = true
