@@ -251,3 +251,10 @@ Why: The forest needs to know about rock, water and soil before trees are placed
 Measured: The single slow frame on DirectX 12 (render prep, budget 1.0 ms) was looked into with five runs of the first benchmark view. It isn't left over from the start: after the warm-up, one run had a frame of 3.0 ms after about 10 s, one had 0.9 ms after about 5 s, and three had none above 0.9 ms. The time goes into handing the finished commands to DirectX. The cause isn't known. A longer warm-up wouldn't remove it.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-23: Slow DirectX 12 frame is P2's first job (feat/jobs-and-entities)
+What changed: Documents only. `docs/DESIGN.md` lists finding and fixing the rare slow frame on DirectX 12 as the first must-have of P2, before GPU culling and the ground maps.
+Why: Ales made it a priority. The forest will be drawn through the same code, and the cause is easier to find while there is little to draw.
+Measured: nothing new. See the entry above.
+Concepts: none
+Unsafe / new dependencies: none

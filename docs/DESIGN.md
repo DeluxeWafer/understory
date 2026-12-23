@@ -162,6 +162,7 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | One fixed map (15 × 15 km) from real elevation data | World | Must | P1 | Background CPU |
 | Identical generation on every machine | World | Must | P1 | — |
 | Terrain rendering with distance-based detail | Rendering | Must | P1 | GPU terrain |
+| First in P2: find and fix the rare slow frame on DirectX 12 (up to 3.6 ms of render prep, spent handing commands to DirectX) | Rendering | Must | P2 | CPU render prep |
 | GPU culling and indirect drawing | Rendering | Must | P2 | GPU culling |
 | Ground maps, 16 m per patch: rock type, rockiness, wetness, sunlight, soil depth and fertility. Made before any plants are placed | World | Must | P2 | Background CPU, RAM |
 | Parametric tree generator (skeleton and sweep) | World | Must | P2 | VRAM vegetation |
