@@ -284,3 +284,16 @@ Why: The slow frame also happens in a loop without the game, so there is probabl
 Measured: nothing new. See "Slow frames in the benchmark log".
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-23: Same heights on a phone (feat/phone-results)
+What changed: Documents only. Ales ran the Android benchmark (commit 0da23060d706) on a Google Pixel 7a. It was the app's first run on a real device, and it finished without problems.
+Why: P1's exit test asks for identical heights on two machines. Every check until now used the same processor.
+Measured: Google Pixel 7a (chip GS201, GPU Mali-G710, Android 17), one run on Vulkan, on battery, no slowing down from heat. There are no budgets for phones.
+- Heights: `450794ef35fdaba7`, the same as the reference PC. That part of P1's exit test is met, on two different kinds of processor (x86-64 and ARM).
+- Whole frame, average: 2.8-3.9 ms at 1920 x 1080 and 2.4-3.4 ms at 960 x 600. The slowest single frame took 7.4 ms.
+- GPU total, average: 2.1-3.3 ms at 1920 x 1080 and 1.6-2.9 ms at 960 x 600.
+- Ignore the phone's times for single GPU stages, and "OVER" beside them. They add up to about three times the GPU total, so they overlap. The likely reason is that phone GPUs draw in tiles and work on several passes at once.
+- P1's exit test: still open for the Steam Deck's 2.0 ms of terrain, which needs the laptop's log. The phone can't stand in for it.
+Known issues: The log says "Processor: unknown" on the phone. The Chromebook (Acer CB3-431) wasn't tested: installing the app there needs ChromeOS's Linux environment, and it doesn't have enough space for that.
+Concepts: tile-based rendering
+Unsafe / new dependencies: none

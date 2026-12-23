@@ -50,6 +50,7 @@ Terms are added the first time they come up in a change.
 - **Thread pool:** a group of threads that are started once and then wait for work, because starting a thread for every piece of work would be slow.
 - **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.
 - **Tile:** a 256 x 256 m square of the world. A position is a tile plus an offset inside it.
+- **Tile-based rendering:** how most phone GPUs draw: they split the picture into small squares and finish each in fast memory on the chip, which saves power. Work from several render passes can overlap, so times per pass are unreliable.
 - **Timestamp query:** a request for the GPU to note its clock at a certain point in its work. Two of them around a render pass give the time it took.
 - **Tracy:** a separate program that connects to the running game and shows where each frame's time went.
 - **Trait:** a list of functions a type promises to provide. Code can then work with any type that keeps the promise, without knowing which one it is.
