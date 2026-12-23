@@ -131,4 +131,4 @@ Unsafe / new dependencies: <none, or list>
 
 ## Current phase
 
-**P1: ground.** Job system, entity storage, seeded terrain and its rendering. Exit test: terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Steam Deck), and the same seed gives identical heights on two machines.
+**P1: ground.** Job system, entity storage, seeded terrain and its rendering. Exit test: terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Steam Deck), and the map has identical heights on two machines.

@@ -163,6 +163,7 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | Identical generation on every machine | World | Must | P1 | — |
 | Terrain rendering with distance-based detail | Rendering | Must | P1 | GPU terrain |
 | GPU culling and indirect drawing | Rendering | Must | P2 | GPU culling |
+| Ground maps, 16 m per patch: rock type, rockiness, wetness, sunlight, soil depth and fertility. Made before any plants are placed | World | Must | P2 | Background CPU, RAM |
 | Parametric tree generator (skeleton and sweep) | World | Must | P2 | VRAM vegetation |
 | Asset pipeline from Blender: glTF import, automatic LOD and impostor baking | Engine | Must | P2 | VRAM, disk |
 | Foliage level-of-detail ladder: mesh, cards, impostors, canopy volume | Rendering | Must | P2 | GPU foliage |
@@ -221,7 +222,7 @@ Each phase ends when its exit test passes on the stated hardware, not when its f
 | Phase | Exit test (measured) | Measured on |
 | --- | --- | --- |
 | P0 Toolchain | Frame-time graph on screen; a RenderDoc capture opens; one small feature built start to finish through Claude Code | Reference PC |
-| P1 Ground | Terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Deck); the same seed gives identical heights on two machines | Both |
+| P1 Ground | Terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Deck); the map has identical heights on two machines | Both |
 | P2 Forest renderer | 200,000 trees in view range render in 4.0 ms (reference) and 8.0 ms (Deck); VRAM stays within budget | Both |
 | P3 Full world | A 30-minute sprint through new terrain with no frame over 1.5× budget; saves grow under 1 MB per hour | Both |
 | P4 Light and weather | The full frame stays in budget at dawn, noon, overcast and rain | Both |

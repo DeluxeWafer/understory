@@ -244,3 +244,10 @@ Measured: reference PC, release build:
 Tests: The result is the same at 24, 30, 60, 144 and 1000 frames per second. Heights are the same for any number of threads, and on Windows and in Ubuntu on WSL, on the same processor.
 Concepts: thread pool, entity component system (with system and tick)
 Unsafe / new dependencies: no unsafe of our own. New: rayon 1.12.0 and bevy_ecs 0.20.1 (both MIT or Apache-2.0), with 38 smaller crates that are new to the Windows build, all under MIT, Apache-2.0 or zlib. Ales approved the two crates and 26 smaller ones: 12 that were already in `Cargo.lock` for other systems were missing from that count.
+
+## 2026-12-23: Ground maps planned, P1 exit test reworded (feat/jobs-and-entities)
+What changed: Documents only. `docs/DESIGN.md` lists ground maps as the first must-have of P2. P1's exit test now says "the map has identical heights on two machines" instead of "the same seed", because there is only one map.
+Why: The forest needs to know about rock, water and soil before trees are placed.
+Measured: The single slow frame on DirectX 12 (render prep, budget 1.0 ms) was looked into with five runs of the first benchmark view. It isn't left over from the start: after the warm-up, one run had a frame of 3.0 ms after about 10 s, one had 0.9 ms after about 5 s, and three had none above 0.9 ms. The time goes into handing the finished commands to DirectX. The cause isn't known. A longer warm-up wouldn't remove it.
+Concepts: none
+Unsafe / new dependencies: none
