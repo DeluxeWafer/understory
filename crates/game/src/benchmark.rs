@@ -221,7 +221,7 @@ impl App for Benchmark {
                         view: VIEW_NAMES[view],
                         size,
                         power: [self.power_before, platform::power()],
-                        timings: self.profiler.stop_recording(),
+                        recording: self.profiler.stop_recording(),
                     });
                     self.save();
                 }

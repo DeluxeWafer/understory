@@ -76,7 +76,9 @@ pub enum FramePhase {
     Update,
     /// Recording drawing commands, which is when [`App::draw`] runs.
     Record,
-    /// Handing the recorded commands to the GPU.
+    /// Translating the recorded commands for the GPU.
+    Encode,
+    /// Handing the translated commands to the GPU.
     Submit,
     /// Queueing the image for the screen. This can also wait for vsync.
     Present,

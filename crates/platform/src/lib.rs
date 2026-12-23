@@ -6,11 +6,13 @@
 mod gpu;
 mod machine;
 mod mouse;
+mod thread_work;
 mod window;
 
 pub use gpu::{Frame, Setup};
 pub use machine::{Power, power, processor_name};
 pub use mouse::{capture_mouse, release_mouse};
+pub use thread_work::ThreadWork;
 pub use window::{App, FramePhase, WindowSettings, run};
 /// Part of the [`App`] trait, so programs need these names too.
 pub use winit::{

@@ -24,6 +24,7 @@ Terms are added the first time they come up in a change.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
 - **Height map:** a grid of numbers that says how high the ground is at each point.
+- **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
 - **Immediate-mode UI:** a style of user interface, used by egui, where the code describes every panel again each frame. Nothing has to be kept in step with the game's data, because each slider works on it directly.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
 - **Level of detail (LOD):** drawing far away things with fewer, larger triangles, because the difference is too small to see.

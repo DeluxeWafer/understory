@@ -215,8 +215,10 @@ impl Gpu {
             queue: &self.queue,
         };
         app.draw(&mut frame);
+        app.phase(FramePhase::Encode);
+        let commands = frame.encoder.finish();
         app.phase(FramePhase::Submit);
-        self.queue.submit([frame.encoder.finish()]);
+        self.queue.submit([commands]);
         app.phase(FramePhase::Present);
         self.window.pre_present_notify();
         self.queue.present(texture);

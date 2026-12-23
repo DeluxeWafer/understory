@@ -258,3 +258,15 @@ Why: Ales made it a priority. The forest will be drawn through the same code, an
 Measured: nothing new. See the entry above.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-23: Slow frames in the benchmark log, and where the slow one comes from (feat/slow-frames)
+What changed: For every view, the benchmark log lists the slowest frames: up to 3 with the longest total time and up to 3 with the most CPU work. It says when each happened, how long every step took, and what share of the time our thread was running. The table counts how many frames were over budget ("too slow"). Render prep is now timed in three steps: record, encode (translating the commands for the graphics card) and submit.
+Why: Ales asked for a proper record, to find the rare slow frame on DirectX 12.
+Measured: reference PC, one full benchmark per backend:
+- DirectX 12: no frame over 1.0 ms of render prep, out of about 185,000.
+- Vulkan: one frame with 3.9 ms of render prep, of which 3.6 ms were in encode. So it isn't a DirectX problem. Earlier it was in submit.
+- A test program that only counts in a loop, without the game or any graphics, had one gap of 3.0 ms in 100 s.
+- In both cases Windows says that the thread was running all along. So the likely cause is something beneath Windows that stops the core for a moment, such as the hypervisor that WSL uses, or the firmware. That part isn't proven.
+- Averages are as before: GPU terrain 0.093 ms and render prep 0.20-0.22 ms on DirectX 12 at 1920 x 1080.
+Concepts: hypervisor
+Unsafe / new dependencies: `ThreadWork` in `platform` asks Windows, and Linux, how long a thread has run (two system calls and one processor instruction, once at the start and once at the end of each frame's work). No new dependencies.

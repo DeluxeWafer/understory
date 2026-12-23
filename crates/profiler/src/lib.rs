@@ -10,6 +10,7 @@ mod gpu_timer;
 mod graph;
 mod history;
 mod recording;
+mod slow_frames;
 mod tracy;
 
 use std::time::Instant;
@@ -17,7 +18,8 @@ use std::time::Instant;
 use platform::{Frame, FramePhase, Setup};
 
 pub use budget::{Stage, Tier};
-pub use recording::{Series, Summary};
+pub use recording::{Recording, Series, Summary};
+pub use slow_frames::SlowFrame;
 pub use tracy::Zone;
 /// For the `zone!` macro, which other crates use without depending on Tracy.
 #[cfg(feature = "tracy")]
@@ -29,6 +31,7 @@ use gpu_timer::GpuTimer;
 use graph::{GraphRenderer, Mark, Row};
 use history::{History, Meter};
 use recording::Recorder;
+use slow_frames::FrameParts;
 use tracy::Tracy;
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -66,6 +69,7 @@ pub struct Profiler {
     cpu_ms: f32,
     last_finish: Option<Instant>,
     recorder: Recorder,
+    parts: FrameParts,
     gpu: Option<Gpu>,
 }
 
@@ -87,6 +91,7 @@ impl Profiler {
             cpu_ms: 0.0,
             last_finish: None,
             recorder: Recorder::default(),
+            parts: FrameParts::default(),
             gpu: None,
         }
     }
@@ -103,8 +108,8 @@ impl Profiler {
 
     /// Ends the recording and returns what was timed. Takes a moment, so don't
     /// measure the frame that calls this.
-    pub fn stop_recording(&mut self) -> Vec<(Series, Summary)> {
-        self.recorder.stop()
+    pub fn stop_recording(&mut self) -> Recording {
+        self.recorder.stop(self.tier)
     }
 
     /// Call as each phase of a frame begins.
@@ -116,6 +121,7 @@ impl Profiler {
         // End the old zone before starting the new one: Tracy needs zones to
         // be nested or one after the other, never overlapping.
         self.phase_zone = None;
+        self.parts.phase(phase, now);
         match phase {
             FramePhase::WaitForScreen => self.phase_zone = Some(zone!("wait for screen")),
             FramePhase::Update => {
@@ -130,6 +136,7 @@ impl Profiler {
                 self.phase_zone = Some(zone!("render prep: record"));
                 self.record_start = Some(now);
             }
+            FramePhase::Encode => self.phase_zone = Some(zone!("render prep: encode")),
             FramePhase::Submit => self.phase_zone = Some(zone!("render prep: submit")),
             FramePhase::Present => {
                 if let Some(start) = self.record_start.take() {
@@ -158,7 +165,8 @@ impl Profiler {
         if let Some(last) = self.last_finish.replace(now) {
             let ms = ms_between(last, now);
             self.interval.add(ms);
-            self.recorder.add(self.history.current(), Series::Frame, ms);
+            self.recorder
+                .add_frame(self.history.current(), ms, |at| self.parts.frame(at, ms));
             self.history.current_mut().interval = Some(ms);
         }
         self.tracy.end_frame();
@@ -395,7 +403,9 @@ mod tests {
         for _ in 0..3 {
             now = play_frame(&mut profiler, now, 5, 17);
         }
-        let timings = profiler.stop_recording();
+        let Recording { timings, slowest } = profiler.stop_recording();
+        assert_eq!(slowest.len(), 3);
+        assert!((slowest[2].at - 0.034).abs() < 0.0001, "{:?}", slowest[2]);
         let find = |wanted| {
             timings
                 .iter()
