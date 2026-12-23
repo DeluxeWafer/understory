@@ -1,0 +1,521 @@
+//! What the ground is like in every patch of the world: its rock, stones,
+//! water, sunlight and soil. Plants are placed by reading these maps.
+//!
+//! Everything follows from the shape of the ground and a list of rock layers.
+//! All the maths uses whole numbers, for the same reason as in `noise.rs`.
+
+use ecs::{TILE_SIZE, WorldPosition};
+use jobs::Pool;
+
+use crate::{
+    erosion::{RAIN, spread_water},
+    height_map::{HeightMap, SPACING},
+    noise::{Hills, Noise, STEPS_PER_METRE},
+};
+
+/// How wide a patch is, in metres.
+pub const PATCH: i32 = 16;
+
+/// Heights from one side of a patch to the other.
+const HEIGHTS_ACROSS: usize = (PATCH / SPACING) as usize;
+
+/// The ground in one patch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Patch {
+    /// Which of [`Geology::rocks`] is underneath.
+    pub rock: u8,
+    /// How much of the surface is bare rock, boulders and rubble: 255 is all.
+    pub rockiness: u8,
+    /// From 0, the driest ridge, to [`OPEN_WATER`].
+    pub wetness: u8,
+    /// Direct sunlight over a whole year, without clouds or trees.
+    /// [`FLAT_SUNLIGHT`] is what flat, open ground gets.
+    pub sunlight: u8,
+    /// Average soil depth in centimetres, at most 250.
+    pub soil: u8,
+    /// How well plants can feed here: 255 is best.
+    pub fertility: u8,
+}
+
+/// The wetness of streams and rivers. Nothing else gets this value.
+pub const OPEN_WATER: u8 = 255;
+/// The wettest that ground without open water gets.
+const SOAKED: i32 = 240;
+pub const FLAT_SUNLIGHT: u8 = 128;
+
+/// Ground above a point before a stream runs there all year, in patches:
+/// 25 hectares.
+const STREAM: u32 = 250_000 / (PATCH * PATCH) as u32;
+
+/// A kind of rock.
+#[derive(Clone, Copy, Debug)]
+pub struct Rock {
+    /// Hard rock (255) stands out as cliffs and leaves thin, stony soil. Soft
+    /// rock (0) crumbles into deep soil.
+    pub hardness: u8,
+    /// How much plant food it gives off as it crumbles.
+    pub nutrients: u8,
+}
+
+/// Rock between the top of the layer below and its own top.
+#[derive(Clone, Copy, Debug)]
+pub struct Layer {
+    /// Which of [`Geology::rocks`] it is.
+    pub rock: u8,
+    /// The height of its top, in metres, in the corner where the world starts.
+    pub top: i32,
+}
+
+/// The rock under the world.
+#[derive(Clone, Copy, Debug)]
+pub struct Geology<'a> {
+    pub rocks: &'a [Rock],
+    /// From the bottom up. The last one goes on to the sky, whatever its top.
+    pub layers: &'a [Layer],
+    /// How many metres the layers rise per kilometre along x and z.
+    pub tilt: [i32; 2],
+    /// How uneven the layers are.
+    pub unevenness: Hills,
+}
+
+/// A place of the sun in the sky.
+#[derive(Clone, Copy, Debug)]
+pub struct Sun {
+    /// The direction to it: along x, up, and along z. In steps of 1/4096.
+    pub towards: [i32; 3],
+    /// How much of the year it stands for, compared to the others.
+    pub weight: i32,
+}
+
+/// Rocky and less rocky places on otherwise equal slopes.
+const STONES: Hills = Hills {
+    widest_log2: 7,
+    strength: 100,
+    roughness: 70,
+    octaves: 3,
+};
+
+/// How far away to look for hills that hide the sun, in patches. Further away
+/// they have to be bigger to matter, so the gaps grow.
+const SHADOW_STEPS: [i32; 14] = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128];
+
+/// The ground in every patch of the world.
+pub struct GroundMaps {
+    /// Row after row: x changes fastest, then z.
+    patches: Vec<Patch>,
+    side: usize,
+}
+
+impl GroundMaps {
+    /// Works out the maps for `map`. `suns` are places of the sun spread evenly
+    /// over the year's daylight. The result doesn't depend on the number of
+    /// threads in `pool`.
+    pub fn new(map: &HeightMap, geology: &Geology, suns: &[Sun], seed: u64, pool: &Pool) -> Self {
+        let side = (map.side() - 1) / HEIGHTS_ACROSS;
+        let mut heights = vec![0; side * side];
+        pool.for_each_chunk(&mut heights, side, |z, row| {
+            for (x, height) in row.iter_mut().enumerate() {
+                *height = average_height(map, x, z);
+            }
+        });
+        let builder = Builder {
+            side,
+            water: spread_water(side, &heights, STREAM),
+            highest: heights.iter().copied().max().unwrap_or(0),
+            heights,
+            geology,
+            suns,
+            sun_on_flat: suns.iter().map(|sun| sun.weight * sun.towards[1]).sum(),
+            layers: Noise::new(seed, &geology.unevenness),
+            stones: Noise::new(!seed, &STONES),
+        };
+        let mut patches = vec![Patch::default(); side * side];
+        pool.for_each_chunk(&mut patches, side, |z, row| {
+            for (x, patch) in row.iter_mut().enumerate() {
+                *patch = builder.patch(x as i32, z as i32);
+            }
+        });
+        Self { patches, side }
+    }
+
+    /// All patches, row after row: x changes fastest, then z.
+    pub fn patches(&self) -> &[Patch] {
+        &self.patches
+    }
+
+    /// How many patches there are along each side.
+    pub fn side(&self) -> usize {
+        self.side
+    }
+
+    /// The patch at a position. Beyond the edge, the one at the edge.
+    pub fn at(&self, position: &WorldPosition) -> Patch {
+        let tile = position.tile();
+        let local = position.local();
+        let index = |tile: i32, local: f32| {
+            let per_tile = i64::from(TILE_SIZE as i32 / PATCH);
+            let index = i64::from(tile) * per_tile + (local / PATCH as f32) as i64;
+            index.clamp(0, self.side as i64 - 1) as usize
+        };
+        self.patches[index(tile[1], local[2]) * self.side + index(tile[0], local[0])]
+    }
+
+    /// One number that changes if any patch does (FNV-1a).
+    pub fn hash(&self) -> u64 {
+        let bytes = self.patches.iter().flat_map(|patch| {
+            [
+                patch.rock,
+                patch.rockiness,
+                patch.wetness,
+                patch.sunlight,
+                patch.soil,
+                patch.fertility,
+            ]
+        });
+        bytes.fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01B3)
+        })
+    }
+}
+
+/// In steps of 1 / [`STEPS_PER_METRE`] m.
+fn average_height(map: &HeightMap, x: usize, z: usize) -> i32 {
+    let points = HEIGHTS_ACROSS + 1;
+    let mut sum = 0;
+    for row in 0..points {
+        let start = (z * HEIGHTS_ACROSS + row) * map.side() + x * HEIGHTS_ACROSS;
+        for height in &map.heights()[start..start + points] {
+            // Exact: heights are stored in these steps.
+            sum += (height * STEPS_PER_METRE as f32) as i64;
+        }
+    }
+    (sum / (points * points) as i64) as i32
+}
+
+struct Builder<'a> {
+    side: usize,
+    /// The average height of every patch.
+    heights: Vec<i32>,
+    highest: i32,
+    /// See [`spread_water`].
+    water: Vec<u32>,
+    geology: &'a Geology<'a>,
+    suns: &'a [Sun],
+    /// What flat, open ground gets from all of `suns`.
+    sun_on_flat: i32,
+    layers: Noise,
+    stones: Noise,
+}
+
+/// The shape of the ground around a patch.
+struct Shape {
+    /// How much the ground rises along x and z, in steps of 1/1024.
+    rise: [i32; 2],
+    /// How steep it is, in percent.
+    steepness: i32,
+    /// How far the patch is below the ground around it, in centimetres.
+    /// Negative on ridges.
+    hollow: i32,
+}
+
+impl Builder<'_> {
+    fn height(&self, x: i32, z: i32) -> i32 {
+        let last = self.side as i32 - 1;
+        self.heights[z.clamp(0, last) as usize * self.side + x.clamp(0, last) as usize]
+    }
+
+    fn patch(&self, x: i32, z: i32) -> Patch {
+        let shape = self.shape(x, z);
+        let rock = self.rock(x, z);
+        let kind = &self.geology.rocks[usize::from(rock)];
+        let sunlight = self.sunlight(x, z, shape.rise);
+        let water = self.water[z as usize * self.side + x as usize];
+        let wetness = wetness(water, &shape, sunlight);
+
+        let hardness = i32::from(kind.hardness);
+        // From about -70 to 70.
+        let stones = self.stones.height(x * PATCH, z * PATCH) / STEPS_PER_METRE;
+        // Starts at a slope of 40% for the hardest rock and 80% for the
+        // softest. Ridges are swept clean, hollows collect soil.
+        let bare = (shape.steepness - 80) * 4 + hardness * 160 / 255 + stones
+            - shape.hollow.clamp(-200, 200) / 5;
+        let rockiness = bare.clamp(0, 255);
+
+        let washed_in = (shape.hollow / 4).clamp(-50, 100);
+        let deep = 90 + (255 - hardness) * 80 / 255 + washed_in + stones / 4 - shape.steepness / 2;
+        let soil = (deep * (255 - rockiness * 3 / 4) / 255).clamp(5, 250);
+
+        // Roots need about 80 cm. Dry ground feeds plants badly, and in soaked
+        // ground the roots can't breathe.
+        let depth = soil.min(80) * 255 / 80;
+        let moisture = match i32::from(wetness) {
+            dry @ ..120 => 100 + dry * 155 / 120,
+            wet @ 180.. => 255 - (wet - 180) * 2,
+            _ => 255,
+        };
+        let fertility = i32::from(kind.nutrients) * depth / 255 * moisture / 255;
+        Patch {
+            rock,
+            rockiness: rockiness as u8,
+            wetness,
+            sunlight: sunlight as u8,
+            soil: soil as u8,
+            fertility: fertility as u8,
+        }
+    }
+
+    fn shape(&self, x: i32, z: i32) -> Shape {
+        let height = |right: i32, down: i32| self.height(x + right, z + down);
+        // Height steps are 1/1024 m, so dividing by metres gives 1/1024.
+        let rise = [
+            (height(1, 0) - height(-1, 0)) / (2 * PATCH),
+            (height(0, 1) - height(0, -1)) / (2 * PATCH),
+        ];
+        let steep = rise.map(|rise| i64::from(rise) * i64::from(rise));
+        let around = [
+            (2, 0),
+            (-2, 0),
+            (0, 2),
+            (0, -2),
+            (2, 2),
+            (-2, -2),
+            (2, -2),
+            (-2, 2),
+        ];
+        let sum: i64 = (around.iter())
+            .map(|(right, down)| i64::from(height(*right, *down)))
+            .sum();
+        let hollow = sum / 8 - i64::from(height(0, 0));
+        Shape {
+            rise,
+            steepness: ((steep[0] + steep[1]).isqrt() * 100 / 1024) as i32,
+            hollow: (hollow * 100 / i64::from(STEPS_PER_METRE)) as i32,
+        }
+    }
+
+    fn rock(&self, x: i32, z: i32) -> u8 {
+        let (east, south) = (x * PATCH, z * PATCH);
+        let [tilt_x, tilt_z] = self.geology.tilt;
+        // Metres times 1024 divided by 1000 m.
+        let tilt = (i64::from(east) * i64::from(tilt_x) + i64::from(south) * i64::from(tilt_z))
+            * i64::from(STEPS_PER_METRE)
+            / 1000;
+        let raised = tilt as i32 + self.layers.height(east, south);
+        let height = self.height(x, z) - raised;
+        let layers = self.geology.layers;
+        let layer = (layers.iter())
+            .find(|layer| height < layer.top * STEPS_PER_METRE)
+            .or(layers.last());
+        layer.expect("the world needs at least one layer").rock
+    }
+
+    fn sunlight(&self, x: i32, z: i32, rise: [i32; 2]) -> i32 {
+        let square = |number: i32| i64::from(number) * i64::from(number);
+        let length = (square(1024) + square(rise[0]) + square(rise[1])).isqrt() as i32;
+        let sum: i32 = (self.suns.iter())
+            .map(|sun| {
+                let [east, up, south] = sun.towards;
+                // How squarely the light hits the ground, in 1/4096.
+                let facing = (up * 1024 - east * rise[0] - south * rise[1]) / length;
+                if facing <= 0 || self.is_shaded(x, z, sun.towards) {
+                    0
+                } else {
+                    facing * sun.weight
+                }
+            })
+            .sum();
+        (sum * i32::from(FLAT_SUNLIGHT) / self.sun_on_flat).min(255)
+    }
+
+    /// Whether other ground hides the sun.
+    fn is_shaded(&self, x: i32, z: i32, [east, up, south]: [i32; 3]) -> bool {
+        let here = self.height(x, z);
+        let last = self.side as i32 - 1;
+        for step in SHADOW_STEPS {
+            let ray = here + step * PATCH * up / 4;
+            let nearest = |along: i32| (along * step + 2048) >> 12;
+            let (there_x, there_z) = (x + nearest(east), z + nearest(south));
+            let outside = !(0..=last).contains(&there_x) || !(0..=last).contains(&there_z);
+            if ray > self.highest || outside {
+                return false;
+            }
+            if self.height(there_x, there_z) > ray {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Wet where a lot of water arrives and little of it runs off: the
+/// "topographic wetness index" of water scientists. Sunny slopes dry out more.
+fn wetness(water: u32, shape: &Shape, sunlight: i32) -> u8 {
+    if water >= STREAM * RAIN {
+        return OPEN_WATER;
+    }
+    // Each doubling of the water, or halving of the slope, adds 256.
+    let index =
+        log2(water) - log2(RAIN) + log2(100 * RAIN) - log2(shape.steepness.max(2) as u32 * RAIN);
+    let sun = (sunlight - i32::from(FLAT_SUNLIGHT)) / 4;
+    (index * 20 / 256 - sun).clamp(0, SOAKED) as u8
+}
+
+/// The logarithm in steps of 1/256. Straight lines between powers of two.
+fn log2(number: u32) -> i32 {
+    let whole = number.ilog2();
+    let rest = (u64::from(number) << 8 >> whole) as i32 - 256;
+    whole as i32 * 256 + rest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GEOLOGY: Geology = Geology {
+        rocks: &[
+            Rock {
+                hardness: 0,
+                nutrients: 200,
+            },
+            Rock {
+                hardness: 255,
+                nutrients: 200,
+            },
+        ],
+        layers: &[Layer { rock: 0, top: 0 }, Layer { rock: 1, top: 1 }],
+        tilt: [0, 0],
+        unevenness: Hills {
+            widest_log2: 9,
+            strength: 20,
+            roughness: 50,
+            octaves: 2,
+        },
+    };
+
+    /// At noon halfway up in the south, and low in the east and west.
+    const SUNS: [Sun; 3] = [
+        Sun {
+            towards: [0, 2896, 2896],
+            weight: 2,
+        },
+        Sun {
+            towards: [3784, 1567, 0],
+            weight: 1,
+        },
+        Sun {
+            towards: [-3784, 1567, 0],
+            weight: 1,
+        },
+    ];
+
+    fn hills() -> HeightMap {
+        let hills = Hills {
+            widest_log2: 10,
+            strength: 500,
+            roughness: 45,
+            octaves: 6,
+        };
+        HeightMap::generate(11, &hills, 8, &Pool::new("test", 2))
+    }
+
+    fn maps(map: &HeightMap, threads: usize) -> GroundMaps {
+        GroundMaps::new(map, &GEOLOGY, &SUNS, 5, &Pool::new("test", threads))
+    }
+
+    /// The average of `value` over the patches that `choose` picks.
+    fn average(
+        maps: &GroundMaps,
+        value: impl Fn(&Patch) -> u8,
+        choose: impl Fn(usize, &Patch) -> bool,
+    ) -> f32 {
+        let chosen = maps.patches().iter().enumerate();
+        let values: Vec<f32> = chosen
+            .filter(|(index, patch)| choose(*index, patch))
+            .map(|(_, patch)| f32::from(value(patch)))
+            .collect();
+        assert!(values.len() > 50, "only {}", values.len());
+        values.iter().sum::<f32>() / values.len() as f32
+    }
+
+    #[test]
+    fn same_seed_gives_the_same_maps_whatever_the_threads() {
+        let map = hills();
+        let hashes = [1, 2, 5].map(|threads| maps(&map, threads).hash());
+        assert_eq!(hashes, [hashes[0]; 3]);
+        let other = GroundMaps::new(&map, &GEOLOGY, &SUNS, 6, &Pool::new("test", 2));
+        assert_ne!(other.hash(), hashes[0]);
+    }
+
+    #[test]
+    fn slopes_that_face_the_sun_get_more_of_it() {
+        let map = hills();
+        let maps = maps(&map, 2);
+        let side = maps.side();
+        // How much the ground falls towards the south.
+        let falls = |index: usize| {
+            let height = |z: usize| average_height(&map, index % side, z);
+            let z = index / side;
+            height(z.saturating_sub(1)) - height((z + 1).min(side - 1))
+        };
+        let steep = 8 * STEPS_PER_METRE;
+        let south = average(
+            &maps,
+            |patch| patch.sunlight,
+            |index, _| falls(index) > steep,
+        );
+        let north = average(
+            &maps,
+            |patch| patch.sunlight,
+            |index, _| falls(index) < -steep,
+        );
+        let flat = f32::from(FLAT_SUNLIGHT);
+        assert!(south > flat && flat > north, "{south} {north}");
+    }
+
+    #[test]
+    fn hard_rock_is_barer_and_has_thinner_soil() {
+        let maps = maps(&hills(), 2);
+        let bare = |rock| {
+            average(
+                &maps,
+                |patch| patch.rockiness,
+                |_, patch| patch.rock == rock,
+            )
+        };
+        let soil = |rock| average(&maps, |patch| patch.soil, |_, patch| patch.rock == rock);
+        assert!(bare(1) > bare(0), "{} {}", bare(1), bare(0));
+        assert!(soil(1) < soil(0), "{} {}", soil(1), soil(0));
+    }
+
+    #[test]
+    fn streams_lie_lower_than_dry_ground() {
+        let map = hills();
+        let maps = maps(&map, 2);
+        let height = |water: bool| {
+            let heights: Vec<i64> = (maps.patches().iter().enumerate())
+                .filter(|(_, patch)| (patch.wetness == OPEN_WATER) == water)
+                .map(|(i, _)| average_height(&map, i % maps.side(), i / maps.side()).into())
+                .collect();
+            assert!(heights.len() > 20, "only {}", heights.len());
+            heights.iter().sum::<i64>() / heights.len() as i64
+        };
+        assert!(height(true) < height(false));
+    }
+
+    #[test]
+    fn a_position_gets_its_own_patch_and_the_nearest_one_outside() {
+        let maps = maps(&hills(), 2);
+        let at = |x, z| maps.at(&WorldPosition::from_metres(x, 0.0, z));
+        let patch = |x: usize, z: usize| maps.patches()[z * maps.side() + x];
+        assert_eq!(at(15, 0), patch(0, 0));
+        assert_eq!(at(16, 300), patch(1, 18));
+        assert_eq!(at(-500, 300), patch(0, 18));
+        assert_eq!(at(99_999, 99_999), patch(127, 127));
+    }
+
+    #[test]
+    fn logarithm_is_exact_at_powers_of_two_and_always_rises() {
+        assert_eq!([1, 2, 1024].map(log2), [0, 256, 2560]);
+        assert!((1..5000).all(|number| log2(number + 1) >= log2(number)));
+    }
+}

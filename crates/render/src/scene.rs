@@ -7,7 +7,7 @@ use crate::{
     LinearColor,
     camera::Camera,
     clear::clear,
-    terrain::{Ground, Look, Terrain, View},
+    terrain::{Ground, Look, Overlay, Terrain, View},
 };
 
 /// The distance in metres that gets a depth of 1. Anything closer to the camera
@@ -47,6 +47,8 @@ pub struct Scene<'a> {
     pub ground: Option<Ground<'a>>,
     /// Whether to draw lines on the ground every 1 m and every 100 m.
     pub grid_lines: bool,
+    /// Colours to show on the ground instead of its own.
+    pub overlay: Option<Overlay<'a>>,
 }
 
 /// The images a pass draws to.
@@ -153,6 +155,7 @@ impl SceneRenderer {
                 haze: scene.background,
                 lines: scene.grid_lines,
             };
+            (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
             self.terrain.draw(
                 &mut frame.encoder,
                 frame.queue,

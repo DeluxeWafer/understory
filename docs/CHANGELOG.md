@@ -297,3 +297,22 @@ Measured: Google Pixel 7a (chip GS201, GPU Mali-G710, Android 17), one run on Vu
 Known issues: The log says "Processor: unknown" on the phone. The Chromebook (Acer CB3-431) wasn't tested: installing the app there needs ChromeOS's Linux environment, and it doesn't have enough space for that.
 Concepts: tile-based rendering
 Unsafe / new dependencies: none
+
+## 2026-12-23: Ground maps (feat/ground-maps)
+What changed: The world now knows what its ground is like. For every patch of 16 x 16 m there is a rock type, how much of it is bare rock, wetness, sunlight, soil depth and fertility. Nothing uses them yet; plants will.
+- Water flows downhill over the whole map. Where 25 hectares have drained together, there is a stream. Sunlight adds up 24 places of the sun over the year, including the shadows of hills. Soil is thin on steep slopes and ridges, and deep in hollows.
+- The debug panel has a "Ground" window. It describes the ground below the camera and can colour the land by any of the maps.
+- A new "Budgets" window can show a rough Steam Deck estimate: this PC's GPU times x 8, against the Deck's budgets. Its lines say EST. Logs and Tracy still get what was measured, and exit tests still go by the laptop.
+- The benchmark log has a hash of the ground maps, so other machines can confirm they make the same ones.
+Why: Trees need to grow where they really would. First must-have of P2. P1 stays open until the laptop's log is in.
+Decisions Ales may want to change: the rock layers are made up. They are typical for the area (lava flows with ash between them), but don't come from a geological map. They are in `crates/game/src/ground.rs`.
+Measured: reference PC, release build, one benchmark each on Vulkan and DirectX 12, with no map showing:
+- GPU terrain: 0.059-0.101 ms on average at 1920 x 1080, vs 1.0 ms. 0.031-0.072 ms at 960 x 600. As before.
+- Render prep: 0.21-0.22 ms on average at 1920 x 1080, vs 1.0 ms. MISS in one frame at 960 x 600 on DirectX 12: 1.4 ms.
+- Making the world takes 1.1-1.2 s in the background, was 0.5 s.
+- The maps take 5.3 MB of RAM, and showing one takes 3.6 MB of video memory. Both are calculated, not measured.
+- Steam Deck and test laptop: no numbers yet.
+Tests: The maps are the same for any number of threads, and on Windows and in Ubuntu on WSL, on the same processor. The sun's places are checked against the formula. Bagby has a stream beside it, as in reality.
+Known issues: Rivers only get rain that falls on the map, so ones that come in from outside are too small. Streams are 16 m wide on the maps, because that is the size of a patch. Clouds and trees don't affect sunlight. Choosing another map holds up one frame.
+Concepts: flow accumulation, topographic wetness index
+Unsafe / new dependencies: none

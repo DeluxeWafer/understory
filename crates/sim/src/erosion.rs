@@ -147,6 +147,60 @@ fn wear_down(erosion: &Erosion, metres: i32, height: impl Fn(i32, i32) -> i32) -
     ground
 }
 
+/// One point's own rain in the result of [`spread_water`].
+pub const RAIN: u32 = 256;
+
+/// How much water passes each point of a square grid of heights, `side` points
+/// wide: the rain on the point itself, and what arrives from above. In steps of
+/// 1 / [`RAIN`] of one point's rain.
+///
+/// On slopes the water spreads over all lower neighbours, because soaking
+/// through soil isn't a thin line. Once `stream` points' worth has come
+/// together, it keeps to one path.
+pub fn spread_water(side: usize, heights: &[i32], stream: u32) -> Vec<u32> {
+    assert_eq!(heights.len(), side * side);
+    let mut ground = Water::new(side, |x, z| heights[z as usize * side + x as usize]);
+    ground.find_ways_out();
+    // Water only goes to points that come earlier in the order. That rules out
+    // going round in circles.
+    let mut rank = vec![0; heights.len()];
+    for (place, index) in ground.order.iter().enumerate() {
+        rank[*index as usize] = place;
+    }
+    let mut water = vec![RAIN; heights.len()];
+    for &index in ground.order.iter().rev() {
+        let here = index as usize;
+        let way_out = ground.next[here] as usize;
+        if way_out == here {
+            continue;
+        }
+        let mut left = water[here];
+        if left < stream * RAIN {
+            let near = ground.neighbours(here);
+            let slopes: [i64; 8] = std::array::from_fn(|direction| {
+                let there = near[direction];
+                let drop = i64::from(heights[here] - heights[there]);
+                if drop <= 0 || rank[there] > rank[here] {
+                    return 0;
+                }
+                drop * if direction < 4 { 65_536 } else { DIAGONAL }
+            });
+            let total: i64 = slopes.iter().sum();
+            if total > 0 {
+                let here_now = i64::from(left);
+                for (there, slope) in near.into_iter().zip(slopes) {
+                    let share = (here_now * slope / total) as u32;
+                    water[there] += share;
+                    left -= share;
+                }
+            }
+        }
+        // What rounding left over, or everything if there is only one way.
+        water[way_out] += left;
+    }
+    water
+}
+
 /// The ground and the water flowing over it.
 struct Water {
     side: usize,
@@ -483,6 +537,27 @@ mod tests {
         let before = &mut (0..side * side).map(|i| hills(i % side * CELL, i / side * CELL));
         let lost = highest(before) - highest(&mut ground.heights.iter().copied());
         assert!(lost < 5 * STEPS_PER_METRE, "{lost}");
+    }
+
+    #[test]
+    fn no_water_is_lost_when_it_spreads() {
+        let side = 65;
+        let heights: Vec<i32> = (0..side * side)
+            .map(|i| hills((i % side) as i32 * CELL, (i / side) as i32 * CELL))
+            .collect();
+        for stream in [1, 50, 100_000] {
+            let water = spread_water(side, &heights, stream);
+            let is_edge = |i: usize| {
+                [0, side - 1]
+                    .iter()
+                    .any(|e| i % side == *e || i / side == *e)
+            };
+            let out: u32 = (0..water.len())
+                .filter(|i| is_edge(*i))
+                .map(|i| water[i])
+                .sum();
+            assert_eq!(out as usize, water.len() * RAIN as usize, "{stream}");
+        }
     }
 
     #[test]

@@ -46,6 +46,12 @@ const FRAMES_PER_READING: u64 = 60;
 /// single frames. CPU and GPU *work* is held to the budget itself.
 const MISSED_FRAME_FACTOR: f32 = 1.5;
 
+/// How much longer a Steam Deck's GPU is assumed to take than the reference
+/// PC's. On paper it has 1/6.6 of the computing power, and its memory is shared
+/// with the CPU, so this rounds up. It hasn't been checked against a real Deck
+/// or the test laptop. Deck numbers for exit tests come from the laptop.
+pub const DECK_FACTOR: f32 = 8.0;
+
 /// The parts that need the GPU, created by [`Profiler::prepare`].
 struct Gpu {
     timer: Option<GpuTimer>,
@@ -71,6 +77,9 @@ pub struct Profiler {
     recorder: Recorder,
     parts: FrameParts,
     gpu: Option<Gpu>,
+    /// Whether the table shows estimates for a Steam Deck instead of what was
+    /// measured. Logs, recordings and Tracy always get what was measured.
+    pub estimate_deck: bool,
 }
 
 impl Profiler {
@@ -93,6 +102,7 @@ impl Profiler {
             recorder: Recorder::default(),
             parts: FrameParts::default(),
             gpu: None,
+            estimate_deck: false,
         }
     }
 
@@ -250,9 +260,18 @@ impl Profiler {
             .as_mut()
             .and_then(|timer| timer.time_pass(Stage::Ui));
         let budget_ms = self.tier.frame_ms();
+        let estimate_deck = self.estimate_deck;
+        let message = if estimate_deck {
+            "STEAM DECK ESTIMATE - GPU ONLY"
+        } else {
+            message
+        };
         gpu.graph.draw(
             frame,
-            rows(self),
+            rows(self).filter_map(move |row| match estimate_deck {
+                true => on_steam_deck(row),
+                false => Some(row),
+            }),
             &self.history,
             budget_ms,
             budget_ms * MISSED_FRAME_FACTOR,
@@ -341,6 +360,24 @@ fn rows(profiler: &Profiler) -> impl Iterator<Item = Row> + Clone {
     totals.into_iter().flatten().chain(stages)
 }
 
+/// A line of the table as it might be on a Steam Deck. Only for GPU times: the
+/// floor has no CPU budgets.
+fn on_steam_deck(mut row: Row) -> Option<Row> {
+    let budget_ms = if row.mark == Mark::Gpu {
+        Tier::Floor.frame_ms()
+    } else {
+        let budget = BUDGETS.iter().find(|budget| budget.name == row.name)?;
+        budget.ms(Tier::Floor)?
+    };
+    // On every line, because a panel may cover the message below the graph.
+    row.prefix = "EST ";
+    row.reading.average *= DECK_FACTOR;
+    row.reading.worst *= DECK_FACTOR;
+    row.budget_ms = Some(budget_ms);
+    row.limit_ms = Some(budget_ms);
+    Some(row)
+}
+
 fn ms_between(start: Instant, end: Instant) -> f32 {
     (end - start).as_secs_f32() * 1000.0
 }
@@ -392,6 +429,40 @@ mod tests {
         assert!(prep.is_over_budget(), "4 ms against a budget of 1 ms");
         let logic = find(&profiler, "CPU ", "GAME LOGIC");
         assert!((logic.reading.average - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn deck_estimate_is_eight_times_as_long_against_the_floor_budget() {
+        let mut meter = Meter::default();
+        meter.add(0.3);
+        meter.publish();
+        let measured = Row {
+            prefix: "GPU ",
+            name: "TERRAIN",
+            reading: meter.reading().unwrap(),
+            budget_ms: Some(1.0),
+            limit_ms: Some(1.0),
+            mark: Mark::None,
+        };
+        assert!(!measured.is_over_budget());
+        let estimate = on_steam_deck(measured).unwrap();
+        assert!((estimate.reading.average - 2.4).abs() < 0.001);
+        assert_eq!(estimate.budget_ms, Some(2.0));
+        assert_eq!(estimate.prefix, "EST ");
+        assert!(estimate.is_over_budget());
+
+        let total = Row {
+            name: "TOTAL",
+            mark: Mark::Gpu,
+            ..measured
+        };
+        assert_eq!(on_steam_deck(total).unwrap().budget_ms, Some(33.3));
+        let cpu = Row {
+            prefix: "CPU ",
+            name: "RENDER PREP",
+            ..measured
+        };
+        assert!(on_steam_deck(cpu).is_none());
     }
 
     #[test]

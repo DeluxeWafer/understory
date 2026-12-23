@@ -50,6 +50,8 @@ pub struct Report {
     pub machine: Option<Machine>,
     /// The hash of the heights, and the one the reference PC gets.
     pub hash: Option<[u64; 2]>,
+    /// The same for the ground maps.
+    pub patches_hash: Option<[u64; 2]>,
     pub world_seconds: Option<f32>,
     pub sections: Vec<Section>,
     /// Times that a measurement started again because the window was hidden.
@@ -73,6 +75,7 @@ impl Report {
             tier: Tier::Reference,
             machine: None,
             hash: None,
+            patches_hash: None,
             world_seconds: None,
             sections: Vec::new(),
             interruptions: 0,
@@ -146,16 +149,20 @@ impl Report {
             };
             writeln!(text, "Vsync:       {vsync}")?;
         }
-        if let Some([hash, expected]) = self.hash {
+        let hashes = [
+            ("World:       Old Cascades, heights", self.hash),
+            ("Ground maps:", self.patches_hash),
+        ];
+        for (name, hash) in hashes {
+            let Some([hash, expected]) = hash else {
+                continue;
+            };
             let verdict = if hash == expected {
                 "same as the reference PC"
             } else {
                 "DIFFERENT from the reference PC"
             };
-            writeln!(
-                text,
-                "World:       Old Cascades, heights {hash:016x} ({verdict})"
-            )?;
+            writeln!(text, "{name} {hash:016x} ({verdict})")?;
         }
         if let Some(seconds) = self.world_seconds {
             writeln!(text, "World made:  in {seconds:.1} s, on 2 processor cores")?;

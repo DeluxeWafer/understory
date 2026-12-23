@@ -4,9 +4,9 @@ use std::time::Instant;
 
 use jobs::{Pool, Task};
 use render::Ground;
-use sim::{Erosion, HeightMap, Hills, Survey};
+use sim::{Erosion, GroundMaps, HeightMap, Hills, Survey};
 
-use crate::fly_camera::WORLD_METRES;
+use crate::{fly_camera::WORLD_METRES, ground};
 
 /// Enough tiles to cover the world. The last ones stick out by 104 m, so there
 /// is still ground past the place where the player is stopped.
@@ -68,6 +68,8 @@ pub const PLACES: [Place; 3] = [
 /// The finished ground.
 pub struct Land {
     pub map: HeightMap,
+    /// Rock, water, sunlight and soil.
+    pub patches: GroundMaps,
     /// The same, averaged for the renderer. See [`render::coarser_heights`].
     coarser: Vec<Vec<f32>>,
     /// How long it took to make.
@@ -85,12 +87,14 @@ impl World {
         let task = jobs::background().start(|| {
             let start = Instant::now();
             let map = make(jobs::background());
+            let patches = ground::make(&map, jobs::background());
             let [lowest, highest] = map.range();
             let coarser = render::coarser_heights(map.heights(), map.side());
             let seconds = start.elapsed().as_secs_f32();
             log::info!("ground ready after {seconds:.2} s: {lowest:.0} to {highest:.0} m high");
             Land {
                 map,
+                patches,
                 coarser,
                 seconds,
             }

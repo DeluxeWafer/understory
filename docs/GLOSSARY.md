@@ -20,6 +20,7 @@ Terms are added the first time they come up in a change.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
 - **Fixed point:** storing a fraction as a whole number of small steps, for example 1.5 m as 1536 steps of 1/1024 m. Whole numbers give the same results on every machine.
+- **Flow accumulation:** adding up how much water passes each place, by letting rain run downhill from everywhere. High numbers are streams.
 - **Foreign function:** a function written in another language, such as one of Windows' own. Rust can't check what it does, so calling it needs `unsafe`.
 - **Frame capture:** a recording of everything sent to the GPU for one frame, which RenderDoc can replay step by step.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
@@ -52,6 +53,7 @@ Terms are added the first time they come up in a change.
 - **Tile:** a 256 x 256 m square of the world. A position is a tile plus an offset inside it.
 - **Tile-based rendering:** how most phone GPUs draw: they split the picture into small squares and finish each in fast memory on the chip, which saves power. Work from several render passes can overlap, so times per pass are unreliable.
 - **Timestamp query:** a request for the GPU to note its clock at a certain point in its work. Two of them around a render pass give the time it took.
+- **Topographic wetness index:** a guess at how wet ground is, from its shape alone: wet where a lot of water arrives and the slope is too gentle to carry it off.
 - **Tracy:** a separate program that connects to the running game and shows where each frame's time went.
 - **Trait:** a list of functions a type promises to provide. Code can then work with any type that keeps the promise, without knowing which one it is.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
