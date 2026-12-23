@@ -10,7 +10,7 @@ mod survey;
 
 pub use erosion::Erosion;
 pub use ground_maps::{
-    FLAT_SUNLIGHT, Geology, GroundMaps, Layer, OPEN_WATER, PATCH, Patch, Rock, Sun,
+    FLAT_SUNLIGHT, Geology, GroundMaps, Layer, OPEN_WATER, ORDINARY_COLD, PATCH, Patch, Rock, Sun,
 };
 pub use height_map::{HeightMap, SPACING};
 pub use noise::Hills;

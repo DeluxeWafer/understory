@@ -35,6 +35,10 @@ pub struct Patch {
     pub soil: u8,
     /// How well plants can feed here: 255 is best.
     pub fertility: u8,
+    /// How cold the ground gets on a still night, compared to the slopes
+    /// around it. [`ORDINARY_COLD`] is an ordinary slope; more is a frost
+    /// hollow, less is a warm, airy site.
+    pub cold: u8,
 }
 
 /// The wetness of streams and rivers. Nothing else gets this value.
@@ -42,6 +46,8 @@ pub const OPEN_WATER: u8 = 255;
 /// The wettest that ground without open water gets.
 const SOAKED: i32 = 240;
 pub const FLAT_SUNLIGHT: u8 = 128;
+/// What an ordinary slope gets for [`Patch::cold`].
+pub const ORDINARY_COLD: u8 = 64;
 
 /// Ground above a point before a stream runs there all year, in patches:
 /// 25 hectares.
@@ -86,6 +92,9 @@ pub struct Sun {
     /// How much of the year it stands for, compared to the others.
     pub weight: i32,
 }
+
+/// How far cold air is counted as sliding downhill from, in patches: 320 m.
+const BASIN: i32 = 20;
 
 /// Rocky and less rocky places on otherwise equal slopes.
 const STONES: Hills = Hills {
@@ -170,6 +179,7 @@ impl GroundMaps {
                 patch.sunlight,
                 patch.soil,
                 patch.fertility,
+                patch.cold,
             ]
         });
         bytes.fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
@@ -216,6 +226,10 @@ struct Shape {
     /// How far the patch is below the ground around it, in centimetres.
     /// Negative on ridges.
     hollow: i32,
+    /// How far it is below the land within [`BASIN`] patches, in metres.
+    /// Negative on ridges, and about 0 on an even slope, where the land above
+    /// makes up for the land below.
+    basin: i32,
 }
 
 impl Builder<'_> {
@@ -230,7 +244,6 @@ impl Builder<'_> {
         let kind = &self.geology.rocks[usize::from(rock)];
         let sunlight = self.sunlight(x, z, shape.rise);
         let water = self.water[z as usize * self.side + x as usize];
-        let wetness = wetness(water, &shape, sunlight);
 
         let hardness = i32::from(kind.hardness);
         // From about -70 to 70.
@@ -240,10 +253,16 @@ impl Builder<'_> {
         let bare = (shape.steepness - 80) * 4 + hardness * 160 / 255 + stones
             - shape.hollow.clamp(-200, 200) / 5;
         let rockiness = bare.clamp(0, 255);
+        let wetness = wetness(water, &shape, sunlight, rockiness);
 
+        // Rock crumbles into soil fastest where it is wet, and barely at all
+        // where it is dry. That is chemical weathering, and it is why the same
+        // rock carries deep soil in one place and almost none in another.
+        let weathering = 160 + i32::from(wetness.min(SOAKED as u8)) * 95 / SOAKED;
         let washed_in = (shape.hollow / 4).clamp(-50, 100);
         let deep = 90 + (255 - hardness) * 80 / 255 + washed_in + stones / 4 - shape.steepness / 2;
-        let soil = (deep * (255 - rockiness * 3 / 4) / 255).clamp(5, 250);
+        // Bare rock is the part with no soil on it at all.
+        let soil = (deep * weathering / 255 * (255 - rockiness * 3 / 4) / 255).clamp(5, 250);
 
         // Roots need about 80 cm. Dry ground feeds plants badly, and in soaked
         // ground the roots can't breathe.
@@ -255,6 +274,7 @@ impl Builder<'_> {
         };
         let fertility = i32::from(kind.nutrients) * depth / 255 * moisture / 255;
         Patch {
+            cold: self.cold(&shape, wetness, sunlight) as u8,
             rock,
             rockiness: rockiness as u8,
             wetness,
@@ -286,11 +306,32 @@ impl Builder<'_> {
             .map(|(right, down)| i64::from(height(*right, *down)))
             .sum();
         let hollow = sum / 8 - i64::from(height(0, 0));
+        // Cold air slides downhill and collects, so this asks the same
+        // question as `hollow` but over a whole hillside.
+        let ring: i64 = (around.iter())
+            .map(|(right, down)| i64::from(height(right * BASIN / 2, down * BASIN / 2)))
+            .sum();
         Shape {
+            basin: ((ring / 8 - i64::from(height(0, 0))) / i64::from(STEPS_PER_METRE)) as i32,
             rise,
             steepness: ((steep[0] + steep[1]).isqrt() * 100 / 1024) as i32,
             hollow: (hollow * 100 / i64::from(STEPS_PER_METRE)) as i32,
         }
+    }
+
+    /// See [`Patch::cold`]. On a still, clear night the ground cools the air
+    /// touching it, that air slides downhill, and it ends up in hollows and
+    /// valley floors. Shaded, damp ground starts the night colder.
+    fn cold(&self, shape: &Shape, wetness: u8, sunlight: i32) -> i32 {
+        // Full effect once the hillside around stands 60 m higher. Ridges,
+        // which the air flows over, get the opposite.
+        let pooling = shape.basin.clamp(-20, 60) * 150 / 60;
+        // Damp ground and shade start the night colder than usual.
+        let damp = (i32::from(wetness.min(SOAKED as u8)) - 120) * 30 / 120;
+        let shade = (i32::from(FLAT_SUNLIGHT) - sunlight).clamp(-30, 30);
+        // A patch that sticks out into moving air never gets a frost pool.
+        let airy = shape.hollow.clamp(-150, 0) / 5;
+        (i32::from(ORDINARY_COLD) + pooling + damp + shade + airy).clamp(0, 255)
     }
 
     fn rock(&self, x: i32, z: i32) -> u8 {
@@ -348,8 +389,10 @@ impl Builder<'_> {
 }
 
 /// Wet where a lot of water arrives and little of it runs off: the
-/// "topographic wetness index" of water scientists. Sunny slopes dry out more.
-fn wetness(water: u32, shape: &Shape, sunlight: i32) -> u8 {
+/// "topographic wetness index" of water scientists. Sunny slopes dry out more,
+/// and so does bare rock, which has no soil to hold water and sheds the rain
+/// that falls on it.
+fn wetness(water: u32, shape: &Shape, sunlight: i32, rockiness: i32) -> u8 {
     if water >= STREAM * RAIN {
         return OPEN_WATER;
     }
@@ -357,7 +400,8 @@ fn wetness(water: u32, shape: &Shape, sunlight: i32) -> u8 {
     let index =
         log2(water) - log2(RAIN) + log2(100 * RAIN) - log2(shape.steepness.max(2) as u32 * RAIN);
     let sun = (sunlight - i32::from(FLAT_SUNLIGHT)) / 4;
-    (index * 20 / 256 - sun).clamp(0, SOAKED) as u8
+    let shed = rockiness * 60 / 255;
+    (index * 20 / 256 - sun - shed).clamp(0, SOAKED) as u8
 }
 
 /// The logarithm in steps of 1/256. Straight lines between powers of two.
@@ -500,6 +544,63 @@ mod tests {
             heights.iter().sum::<i64>() / heights.len() as i64
         };
         assert!(height(true) < height(false));
+    }
+
+    #[test]
+    fn hollows_are_colder_than_the_slopes_above_them() {
+        let map = hills();
+        let maps = maps(&map, 2);
+        let side = maps.side();
+        // How much higher the land 320 m away stands, on average.
+        let below = |index: usize| {
+            let here = average_height(&map, index % side, index / side);
+            let at = |x: usize, z: usize| average_height(&map, x.min(side - 1), z.min(side - 1));
+            let (x, z) = (index % side, index / side);
+            let ring = [
+                at(x + 20, z),
+                at(x.saturating_sub(20), z),
+                at(x, z + 20),
+                at(x, z.saturating_sub(20)),
+            ];
+            ring.iter().map(|there| (there - here).max(0)).sum::<i32>() / 4
+        };
+        let deep = 50 * STEPS_PER_METRE;
+        let hollows = average(&maps, |patch| patch.cold, |index, _| below(index) > deep);
+        let open = average(&maps, |patch| patch.cold, |index, _| below(index) == 0);
+        // Open ground sits near an ordinary slope; damp or shade may lift it
+        // a little. A hollow is far colder.
+        let ordinary = f32::from(ORDINARY_COLD);
+        assert!(hollows > open + 100.0, "{hollows} {open}");
+        assert!(open < ordinary, "{open}");
+    }
+
+    #[test]
+    fn wet_ground_grows_deeper_soil_than_dry_ground_of_the_same_rock() {
+        let maps = maps(&hills(), 2);
+        // Gentle ground only, so that steepness isn't what differs.
+        let gentle = |patch: &Patch| patch.rock == 0 && patch.rockiness == 0;
+        let soil = |wet: bool| {
+            average(
+                &maps,
+                |patch| patch.soil,
+                |_, patch| gentle(patch) && (patch.wetness > 140) == wet,
+            )
+        };
+        assert!(soil(true) > soil(false), "{} {}", soil(true), soil(false));
+    }
+
+    #[test]
+    fn bare_rock_sheds_water_and_stays_drier() {
+        let shape = Shape {
+            rise: [0, 0],
+            steepness: 30,
+            hollow: 0,
+            basin: 0,
+        };
+        let sun = i32::from(FLAT_SUNLIGHT);
+        let bare = wetness(40 * RAIN, &shape, sun, 255);
+        let soily = wetness(40 * RAIN, &shape, sun, 0);
+        assert!(bare < soily, "{bare} {soily}");
     }
 
     #[test]

@@ -10,7 +10,9 @@ Terms are added the first time they come up in a change.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.
+- **Chemical weathering:** rock crumbling into soil because water dissolves it, rather than because frost or roots break it apart. It is many times faster in wet ground than in dry.
 - **Closure:** a small function written in place, such as `|context| ...`, that can use the variables around it. Handing one to another function says what to do at the right moment.
+- **Cold-air pooling:** on a still, clear night the ground cools the air touching it, that heavier air slides downhill, and it gathers in hollows and valley floors, which end up several degrees colder than the slopes above them.
 - **Crate:** the unit Rust compiles at one time, either a library or a program.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.

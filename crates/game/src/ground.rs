@@ -2,7 +2,8 @@
 
 use jobs::Pool;
 use sim::{
-    FLAT_SUNLIGHT, Geology, GroundMaps, HeightMap, Hills, Layer, OPEN_WATER, Patch, Rock, Sun,
+    FLAT_SUNLIGHT, Geology, GroundMaps, HeightMap, Hills, Layer, OPEN_WATER, ORDINARY_COLD, Patch,
+    Rock, Sun,
 };
 
 const ROCKS: [Rock; 3] = [
@@ -98,7 +99,7 @@ pub fn make(map: &HeightMap, pool: &Pool) -> GroundMaps {
 }
 
 /// What a patch is like, for the debug panel.
-pub fn describe(patch: &Patch) -> [String; 3] {
+pub fn describe(patch: &Patch) -> [String; 4] {
     let percent = |value: u8, all: u8| u32::from(value) * 100 / u32::from(all);
     let water = match patch.wetness {
         OPEN_WATER => "open water".to_owned(),
@@ -119,6 +120,10 @@ pub fn describe(patch: &Patch) -> [String; 3] {
             patch.soil,
             percent(patch.fertility, 255)
         ),
+        format!(
+            "night cold {:3}% of an ordinary slope",
+            percent(patch.cold, ORDINARY_COLD)
+        ),
     ]
 }
 
@@ -131,15 +136,17 @@ pub enum Layers {
     Sunlight,
     Soil,
     Fertility,
+    Cold,
 }
 
-pub const LAYERS: [(Layers, &str); 6] = [
+pub const LAYERS: [(Layers, &str); 7] = [
     (Layers::Rock, "Rock: tuff tan, andesite grey, basalt violet"),
     (Layers::Rockiness, "Bare rock: white is most"),
     (Layers::Wetness, "Wetness: blue is wet, white is open water"),
     (Layers::Sunlight, "Sunlight: yellow is most"),
     (Layers::Soil, "Soil depth: dark brown is deep"),
     (Layers::Fertility, "Fertility: green is best"),
+    (Layers::Cold, "Night cold: blue is a frost hollow"),
 ];
 
 /// Red, green and blue as in a colour picker.
@@ -157,6 +164,7 @@ pub fn color(map: Layers, patch: &Patch) -> [u8; 4] {
         Layers::Sunlight => blend([0x18, 0x10, 0x50], [0xFF, 0xE0, 0x40], patch.sunlight),
         Layers::Soil => blend([0xF0, 0xE8, 0xD8], [0x40, 0x1C, 0x08], patch.soil),
         Layers::Fertility => blend([0x90, 0x50, 0x30], [0x20, 0xC0, 0x30], patch.fertility),
+        Layers::Cold => blend([0xD0, 0x60, 0x30], [0x60, 0xD0, 0xFF], patch.cold),
     };
     [r, g, b, 255]
 }
@@ -239,6 +247,50 @@ mod tests {
         assert!((0.4..0.9).contains(&deep), "{deep}");
     }
 
+    /// The rock layers lie nearly flat, so a band of one rock crosses a
+    /// hillside at about the same height all the way along. That is what makes
+    /// an outcrop a clue: find one, follow its height, and the same rock, the
+    /// same cliffs and the same thin soil are there too.
+    #[test]
+    fn a_band_of_rock_keeps_its_height_along_a_hillside() {
+        let map = crate::world::make(jobs::background());
+        let maps = make(&map, jobs::background());
+        let at = |x, z| {
+            let place = WorldPosition::from_metres(x, 0.0, z);
+            (maps.at(&place), map.height_at(&place))
+        };
+        let (mut along, mut across) = (0, 0);
+        let (mut pairs, mut rises) = (0, 0);
+        for x in (500..14_500).step_by(500) {
+            for z in (500..14_500).step_by(500) {
+                let (here, height) = at(x, z);
+                // 400 m away, and the nearest place there of the same height.
+                let (there, moved) = at(x + 400, z);
+                let (mut best, mut best_off) = (f32::MAX, 0);
+                for off in (-400..=400).step_by(16) {
+                    let (_, found) = at(x + 400, z + off);
+                    if (found - height).abs() < best {
+                        best = (found - height).abs();
+                        best_off = off;
+                    }
+                }
+                if best > 10.0 || (moved - height).abs() < 20.0 {
+                    continue;
+                }
+                let (level, _) = at(x + 400, z + best_off);
+                pairs += 1;
+                along += i32::from(level.rock == here.rock);
+                across += i32::from(there.rock == here.rock);
+                rises += i32::from(level.rockiness.abs_diff(here.rockiness) < 40);
+            }
+        }
+        assert!(pairs > 100, "only {pairs} places to compare");
+        // Following the height keeps the rock; walking uphill loses it.
+        assert!(along * 10 > pairs * 8, "{along} of {pairs}");
+        assert!(along > across * 13 / 10, "{along} along, {across} across");
+        assert!(rises * 10 > pairs * 7, "{rises} of {pairs}");
+    }
+
     #[test]
     fn maps_have_a_name_for_every_rock_and_colours_that_differ() {
         let dry = Patch::default();
@@ -249,6 +301,7 @@ mod tests {
             sunlight: 255,
             soil: 250,
             fertility: 255,
+            cold: 255,
         };
         for (map, name) in LAYERS {
             assert_ne!(color(map, &dry), color(map, &full), "{name}");

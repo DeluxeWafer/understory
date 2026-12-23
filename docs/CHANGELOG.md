@@ -316,3 +316,21 @@ Tests: The maps are the same for any number of threads, and on Windows and in Ub
 Known issues: Rivers only get rain that falls on the map, so ones that come in from outside are too small. Streams are 16 m wide on the maps, because that is the size of a patch. Clouds and trees don't affect sunlight. Choosing another map holds up one frame.
 Concepts: flow accumulation, topographic wetness index
 Unsafe / new dependencies: none
+
+## 2026-12-23: Ground maps answer to each other, and a night-cold map (feat/ground-maps)
+What changed: The maps no longer work each on their own.
+- Wet ground now grows deeper soil. Rock crumbles into soil fastest where it is wet and barely at all where it is dry, so the same rock carries deep soil in one place and almost none in another.
+- Bare rock now dries the ground out. It has no soil to hold water and sheds the rain that falls on it.
+- New map: how cold a patch gets on a still night, worked out from the other maps. Cold air slides downhill, so it collects where a whole hillside stands above a patch, and runs off ridges and shoulders. Damp ground and shade start the night colder. This is what the design calls a cold hollow.
+- `docs/DESIGN.md`: streams and rivers, and crafting and shelter, are now must-haves. Ales decided both.
+Why: Ales asked for wetness and soil to be linked, for bare rock to affect weathering, and for a cold map made from the others rather than from scratch.
+Measured: reference PC, release build, one benchmark each on Vulkan and DirectX 12:
+- GPU terrain: 0.059-0.101 ms on average at 1920 x 1080, vs 1.0 ms. 0.031-0.072 ms at 960 x 600. Unchanged.
+- Render prep: 0.21-0.22 ms on average at 1920 x 1080, vs 1.0 ms. Worst single frame 0.91 ms, so no miss in about 330,000 frames.
+- Making the world: 1.1 s in the background, as before. The maps now take 6.2 MB of RAM, was 5.3. Calculated, not measured.
+Tests: Hollows come out far colder than the ground above them, and ridges warmer. Wet ground has deeper soil than dry ground of the same rock on equally gentle slopes. Bare rock is drier than soil on the same slope. The maps are the same for any number of threads, and on Windows and in Ubuntu on WSL.
+Answering a question Ales asked: rock bands do point to outcrops. The layers lie nearly flat, so a band of hard rock crosses a hillside at about the same height all along it. A test walks 400 m along the slope at an unchanged height: of 314 places tried, the rock is the same in 92%, against 58% when walking the same distance uphill instead, and the bare-rock share matches within 40 of 255 in 78%. So finding one outcrop predicts where the next cliffs and the next thin soil are.
+Note: The ground maps' hash changed, so logs from before today can't be compared.
+Concepts: chemical weathering, cold-air pooling
+Unsafe / new dependencies: none
+
