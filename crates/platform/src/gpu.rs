@@ -28,11 +28,22 @@ pub struct Frame<'gpu> {
     pub gpu: &'gpu wgpu::AdapterInfo,
     /// False if frames are shown without waiting for the monitor.
     pub vsync: bool,
-    /// For creating GPU resources, which should only happen on the first frame
-    /// that needs them.
+    /// For creating GPU resources. Creating pipelines takes many milliseconds,
+    /// so do that in [`App::prepare`] instead.
     pub device: &'gpu wgpu::Device,
     /// For sending data to the GPU.
     pub queue: &'gpu wgpu::Queue,
+}
+
+/// What there is to work with before the first frame. See [`App::prepare`].
+pub struct Setup<'gpu> {
+    pub window: &'gpu Window,
+    /// Which graphics card this is, and its driver.
+    pub gpu: &'gpu wgpu::AdapterInfo,
+    pub device: &'gpu wgpu::Device,
+    pub queue: &'gpu wgpu::Queue,
+    /// The pixel format that frames will have.
+    pub format: wgpu::TextureFormat,
 }
 
 /// What happened when a frame was asked for.
@@ -122,6 +133,22 @@ impl Gpu {
         };
         gpu.resize(size);
         Ok(gpu)
+    }
+
+    /// Has `app` create what it needs, so that no frame has to wait for it.
+    pub(crate) fn prepare(&mut self, app: &mut impl App) {
+        let start = Instant::now();
+        app.prepare(&Setup {
+            window: &self.window,
+            gpu: &self.info,
+            device: &self.device,
+            queue: &self.queue,
+            format: self.config.format,
+        });
+        let ms = start.elapsed().as_secs_f32() * 1000.0;
+        log::debug!("prepared in {ms:.1} ms");
+        // The time it took isn't part of the first frame.
+        self.last_update = Instant::now();
     }
 
     /// Matches the surface to a new window size. Does nothing for a minimised

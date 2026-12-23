@@ -1,6 +1,6 @@
 //! Draws the world, at the window's resolution or another one.
 
-use platform::Frame;
+use platform::{Frame, Setup};
 use profiler::{Profiler, Stage};
 
 use crate::{
@@ -77,8 +77,10 @@ pub struct SceneRenderer {
 }
 
 impl SceneRenderer {
-    pub fn new(frame: &Frame) -> Self {
-        let device = frame.device;
+    /// `ground_side` is how many heights the ground will have along each side.
+    /// Takes many milliseconds, so call it before the first frame.
+    pub fn new(setup: &Setup, ground_side: usize) -> Self {
+        let device = setup.device;
         let shader = device.create_shader_module(wgpu::include_wgsl!("upscale.wgsl"));
         let upscale = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("upscale"),
@@ -96,13 +98,13 @@ impl SceneRenderer {
                 module: &shader,
                 entry_point: Some("fragment"),
                 compilation_options: Default::default(),
-                targets: &[Some(frame.format.into())],
+                targets: &[Some(setup.format.into())],
             }),
             multiview_mask: None,
             cache: None,
         });
         Self {
-            terrain: Terrain::new(device, frame.queue, frame.format),
+            terrain: Terrain::new(device, setup.queue, setup.format, ground_side),
             upscale,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("upscale"),
@@ -145,7 +147,7 @@ impl SceneRenderer {
             .aspect
             .unwrap_or(frame.width as f32 / frame.height as f32);
         if let Some(ground) = &scene.ground
-            && self.terrain.load(frame.device, frame.queue, ground)
+            && self.terrain.load(frame.queue, ground)
         {
             let look = Look {
                 haze: scene.background,

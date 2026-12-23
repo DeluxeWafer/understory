@@ -11,7 +11,7 @@
 mod renderer;
 
 use egui_winit::State;
-use platform::Frame;
+use platform::{Frame, Setup};
 use profiler::Profiler;
 use winit::{
     event::{ElementState, WindowEvent},
@@ -30,7 +30,7 @@ pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 #[derive(Default)]
 pub struct DebugUi {
     open: bool,
-    /// Created the first time the panels are opened.
+    /// Created by [`DebugUi::prepare`].
     parts: Option<Parts>,
 }
 
@@ -41,6 +41,11 @@ struct Parts {
 }
 
 impl DebugUi {
+    /// Call once, before the first frame. Without it, the panels stay invisible.
+    pub fn prepare(&mut self, setup: &Setup) {
+        self.parts = Some(Parts::new(setup));
+    }
+
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -111,7 +116,7 @@ impl DebugUi {
             return;
         }
         let _zone = profiler::zone!("debug panels");
-        let parts = self.parts.get_or_insert_with(|| Parts::new(frame));
+        let Some(parts) = &mut self.parts else { return };
         let context = parts.input.egui_ctx().clone();
         let input = parts.input.take_egui_input(frame.window);
         let mut output = context.run_ui(input, |ui| panels(ui.ctx()));
@@ -131,18 +136,18 @@ impl DebugUi {
 }
 
 impl Parts {
-    fn new(frame: &Frame) -> Self {
-        let max_texture_side = frame.device.limits().max_texture_dimension_2d;
+    fn new(setup: &Setup) -> Self {
+        let max_texture_side = setup.device.limits().max_texture_dimension_2d;
         Self {
             input: State::new(
                 egui::Context::default(),
                 egui::ViewportId::ROOT,
-                frame.window,
-                Some(frame.window.scale_factor() as f32),
+                setup.window,
+                Some(setup.window.scale_factor() as f32),
                 None,
                 Some(max_texture_side as usize),
             ),
-            renderer: Renderer::new(frame.device, frame.format),
+            renderer: Renderer::new(setup.device, setup.format),
         }
     }
 }

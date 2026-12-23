@@ -8,7 +8,7 @@ mod machine;
 mod mouse;
 mod window;
 
-pub use gpu::Frame;
+pub use gpu::{Frame, Setup};
 pub use machine::{Power, power, processor_name};
 pub use mouse::{capture_mouse, release_mouse};
 pub use window::{App, FramePhase, WindowSettings, run};

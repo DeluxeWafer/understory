@@ -189,3 +189,13 @@ Why: The .bat file may be what stops the benchmark on the test laptop, which run
 Measured: No engine stage affected.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-22: Faster first frame (fix/first-frame)
+What changed: Shaders, pipelines and the 57 MB image for the heights are now created before the first frame, in a new `App::prepare` step. That includes the debug panel's pipeline, so opening the panel for the first time has less to do. The heights go to the GPU in slices of 40 rows instead of 64, so the ground takes about 0.6 s longer to appear.
+Why: The first frame had to wait for all of it, which was a budget miss in every changelog entry since the frame graph.
+Measured: reference PC, release build, four starts per backend. Worst frame of render prep in the first second, vs 1.0 ms:
+- Vulkan 2.9-3.0 ms, was 9.1-9.9. DirectX 12 1.6-1.8 ms, was 48-54.
+- MISS, smaller than before: the driver takes 1-3 ms over the second frame it is given. Drawing hidden frames first was tried and didn't lower the worst time, so it was left out.
+- The preparation itself takes about 10 ms on Vulkan and 50-55 ms on DirectX 12, before anything is on screen.
+Concepts: pipeline
+Unsafe / new dependencies: none

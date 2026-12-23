@@ -32,6 +32,7 @@ Terms are added the first time they come up in a change.
 - **`Option`:** a Rust type for a value that may be missing: `Some(value)` or `None`. The compiler makes the code deal with both.
 - **Package:** a folder with a `Cargo.toml` that describes one or more crates. Here each package holds exactly one crate, so the two words are used interchangeably.
 - **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
+- **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.

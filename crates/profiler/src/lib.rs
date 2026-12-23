@@ -14,7 +14,7 @@ mod tracy;
 
 use std::time::Instant;
 
-use platform::{Frame, FramePhase};
+use platform::{Frame, FramePhase, Setup};
 
 pub use budget::{Stage, Tier};
 pub use recording::{Series, Summary};
@@ -43,7 +43,7 @@ const FRAMES_PER_READING: u64 = 60;
 /// single frames. CPU and GPU *work* is held to the budget itself.
 const MISSED_FRAME_FACTOR: f32 = 1.5;
 
-/// The parts that need the GPU, created on the first frame.
+/// The parts that need the GPU, created by [`Profiler::prepare`].
 struct Gpu {
     timer: Option<GpuTimer>,
     graph: GraphRenderer,
@@ -186,23 +186,28 @@ impl Profiler {
         }
     }
 
+    /// Call once, before the first frame. Without it, nothing is timed on the
+    /// GPU and no panel is drawn.
+    pub fn prepare(&mut self, setup: &Setup) {
+        if let Some(tier) = Tier::for_gpu(&setup.gpu.name) {
+            self.tier = tier;
+        }
+        let timer = GpuTimer::new(setup.device, setup.queue);
+        if timer.is_none() {
+            log::warn!("this GPU can't time its work, so the graph shows CPU times only");
+        }
+        self.gpu = Some(Gpu {
+            timer,
+            graph: GraphRenderer::new(setup.device, setup.format),
+        });
+    }
+
     /// Call before any drawing. Picks up GPU timings that have arrived from
     /// earlier frames and gets ready to time this one.
-    pub fn begin_drawing(&mut self, frame: &Frame) {
-        let gpu = self.gpu.get_or_insert_with(|| {
-            if let Some(tier) = Tier::for_gpu(&frame.gpu.name) {
-                self.tier = tier;
-            }
-            let timer = GpuTimer::new(frame.device, frame.queue);
-            if timer.is_none() {
-                log::warn!("this GPU can't time its work, so the graph shows CPU times only");
-            }
-            Gpu {
-                timer,
-                graph: GraphRenderer::new(frame.device, frame.format),
-            }
-        });
-        let Some(timer) = &mut gpu.timer else { return };
+    pub fn begin_drawing(&mut self) {
+        let Some(timer) = self.gpu.as_mut().and_then(|gpu| gpu.timer.as_mut()) else {
+            return;
+        };
         while let Some(result) = timer.collect() {
             for (stage, ms) in result.stages() {
                 self.stages[stage as usize].add(ms);

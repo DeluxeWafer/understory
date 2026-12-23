@@ -46,8 +46,8 @@ const VIEW_BYTES: usize = 6 * 4 * 4;
 const PLACED_BLOCK_BYTES: usize = 12;
 
 /// The heights go to the GPU in slices, one per frame, because sending all at
-/// once would hold up a frame. This many rows are about 1 MB.
-const ROWS_PER_FRAME: usize = 64;
+/// once would hold up a frame. This many rows are about 0.6 MB.
+const ROWS_PER_FRAME: usize = 40;
 
 /// A block to draw: its first corner in the height map, and its level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,14 +69,20 @@ pub(crate) struct Terrain {
     view: wgpu::Buffer,
     indices: wgpu::Buffer,
     placed: wgpu::Buffer,
-    heights: Option<Heights>,
+    heights: Heights,
     /// Kept from frame to frame, so that filling them needs no new memory.
     blocks: Vec<Block>,
     bytes: Vec<u8>,
 }
 
 impl Terrain {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
+    /// `side` is how many heights the ground will have along each side.
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        side: usize,
+    ) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("terrain.wgsl"));
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("terrain"),
@@ -129,33 +135,31 @@ impl Terrain {
         );
         let index_bytes: Vec<u8> = block_indices().flat_map(u16::to_le_bytes).collect();
         queue.write_buffer(&indices, 0, &index_bytes);
+        let view = buffer("terrain view", VIEW_BYTES, wgpu::BufferUsages::UNIFORM);
         Self {
+            heights: create_heights(device, &pipeline, &view, side),
             pipeline,
-            view: buffer("terrain view", VIEW_BYTES, wgpu::BufferUsages::UNIFORM),
+            view,
             indices,
             placed: buffer(
                 "terrain block places",
                 MAX_BLOCKS * PLACED_BLOCK_BYTES,
                 wgpu::BufferUsages::VERTEX,
             ),
-            heights: None,
             blocks: Vec::with_capacity(MAX_BLOCKS),
             bytes: Vec::new(),
         }
     }
 
     pub fn is_loaded(&self) -> bool {
-        self.heights
-            .as_ref()
-            .is_some_and(|heights| heights.rows_sent == heights.rows)
+        self.heights.rows_sent == self.heights.rows
     }
 
     /// Sends the next slice of heights to the GPU. Returns true once they are
     /// all there. The ground can't be replaced by another one afterwards.
-    pub fn load(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, ground: &Ground) -> bool {
-        let heights = self
-            .heights
-            .get_or_insert_with(|| create_heights(device, &self.pipeline, &self.view, ground.side));
+    pub fn load(&mut self, queue: &wgpu::Queue, ground: &Ground) -> bool {
+        let heights = &mut self.heights;
+        assert_eq!(ground.side, heights.rows, "the ground has the wrong size");
         let first = heights.rows_sent;
         if first == ground.side {
             return true;
@@ -211,7 +215,6 @@ impl Terrain {
         profiler: &mut Profiler,
     ) {
         let _zone = profiler::zone!("terrain");
-        let Some(heights) = &self.heights else { return };
         queue.write_buffer(&self.view, 0, &view.bytes(look));
 
         choose_blocks(view, &mut self.blocks);
@@ -247,7 +250,7 @@ impl Terrain {
             multiview_mask: None,
         });
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &heights.bind_group, &[]);
+        pass.set_bind_group(0, &self.heights.bind_group, &[]);
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
         pass.set_vertex_buffer(0, self.placed.slice(..));
         // One draw call for all blocks, each one an "instance" of the same mesh.

@@ -11,6 +11,9 @@ use crate::fly_camera::WORLD_METRES;
 /// is still ground past the place where the player is stopped.
 pub const WORLD_TILES: u32 = (WORLD_METRES as u32).div_ceil(ecs::TILE_SIZE as u32);
 
+/// How many heights the ground has along each side.
+pub const GROUND_SIDE: usize = HeightMap::side_for(WORLD_TILES);
+
 /// The most CPU cores that background work may use.
 pub const BACKGROUND_THREADS: usize = 2;
 

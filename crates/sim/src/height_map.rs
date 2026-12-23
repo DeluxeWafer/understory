@@ -21,11 +21,17 @@ pub struct HeightMap {
 }
 
 impl HeightMap {
+    /// How many heights there are along each side of a world of `tiles` x
+    /// `tiles`.
+    pub const fn side_for(tiles: u32) -> usize {
+        tiles as usize * PER_TILE as usize + 1
+    }
+
     /// Makes a world of `tiles` x `tiles`, using `threads` CPU threads. The
     /// result doesn't depend on the number of threads.
     pub fn generate(seed: u64, hills: &Hills, tiles: u32, threads: usize) -> Self {
         let noise = &Noise::new(seed, hills);
-        let side = tiles as usize * PER_TILE as usize + 1;
+        let side = Self::side_for(tiles);
         let mut heights = vec![0.0; side * side];
         let rows_each = side.div_ceil(threads.max(1));
         std::thread::scope(|scope| {

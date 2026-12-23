@@ -6,7 +6,7 @@ mod report;
 mod world;
 
 use debug_ui::{DebugUi, egui};
-use platform::{App, Error, Frame, FramePhase, Window, WindowEvent, WindowSettings};
+use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{LinearColor, Resolution, Scene, SceneRenderer};
 use sim::Hills;
@@ -53,11 +53,17 @@ struct Game {
     resolution: Resolution,
     /// Changed by the debug panel.
     grid_lines: bool,
-    /// Created on the first frame.
+    /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
 
 impl App for Game {
+    fn prepare(&mut self, setup: &Setup) {
+        self.profiler.prepare(setup);
+        self.debug_ui.prepare(setup);
+        self.scene = Some(SceneRenderer::new(setup, world::GROUND_SIDE));
+    }
+
     fn update(&mut self, seconds: f32) {
         self.camera.update(seconds);
         if let Some(map) = self.world.ground() {
@@ -66,7 +72,7 @@ impl App for Game {
     }
 
     fn draw(&mut self, frame: &mut Frame) {
-        self.profiler.begin_drawing(frame);
+        self.profiler.begin_drawing();
         let scene = Scene {
             camera: self.camera.view(),
             background: LinearColor::from_srgb(self.background),
@@ -75,9 +81,9 @@ impl App for Game {
             ground: self.world.ground().map(world::for_renderer),
             grid_lines: self.grid_lines,
         };
-        self.scene
-            .get_or_insert_with(|| SceneRenderer::new(frame))
-            .draw(frame, &scene, &mut self.profiler);
+        if let Some(renderer) = &mut self.scene {
+            renderer.draw(frame, &scene, &mut self.profiler);
+        }
         self.profiler.draw_graph(frame, "");
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
             background_panel(context, &mut self.background);

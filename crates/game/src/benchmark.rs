@@ -11,7 +11,7 @@ use std::{
 };
 
 use ecs::WorldPosition;
-use platform::{App, Error, Frame, FramePhase, Power, WindowSettings};
+use platform::{App, Error, Frame, FramePhase, Power, Setup, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{Camera, LinearColor, Resolution, Scene, SceneRenderer};
 use sim::{HeightMap, Hills};
@@ -199,6 +199,11 @@ impl Benchmark {
 }
 
 impl App for Benchmark {
+    fn prepare(&mut self, setup: &Setup) {
+        self.profiler.prepare(setup);
+        self.scene = Some(SceneRenderer::new(setup, world::GROUND_SIDE));
+    }
+
     fn update(&mut self, _seconds: f32) {
         let now = Instant::now();
         if self.views.is_none()
@@ -232,7 +237,7 @@ impl App for Benchmark {
     }
 
     fn draw(&mut self, frame: &mut Frame) {
-        self.profiler.begin_drawing(frame);
+        self.profiler.begin_drawing();
         if self.report.machine.is_none() {
             self.report.tier = self.profiler.tier();
             self.report.machine = Some(Machine {
@@ -254,9 +259,9 @@ impl App for Benchmark {
             ground: self.world.ground().map(world::for_renderer),
             grid_lines: false,
         };
-        self.scene
-            .get_or_insert_with(|| SceneRenderer::new(frame))
-            .draw(frame, &scene, &mut self.profiler);
+        if let Some(renderer) = &mut self.scene {
+            renderer.draw(frame, &scene, &mut self.profiler);
+        }
         self.profiler.draw_graph(frame, &self.message);
         self.profiler.end_drawing(frame);
     }

@@ -16,7 +16,7 @@ use winit::{
 
 use crate::{
     Error,
-    gpu::{Frame, FrameOutcome, Gpu},
+    gpu::{Frame, FrameOutcome, Gpu, Setup},
     mouse::RawMouse,
 };
 
@@ -35,6 +35,10 @@ const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(240, 1);
 
 /// What the program using this crate provides.
 pub trait App {
+    /// Runs once, before the first frame. The place for slow work that needs the
+    /// GPU, such as creating pipelines.
+    fn prepare(&mut self, _setup: &Setup) {}
+
     /// Moves things along by `seconds`, the time since the last frame. Runs
     /// just before [`App::draw`].
     fn update(&mut self, _seconds: f32) {}
@@ -214,7 +218,8 @@ impl<A: App> ApplicationHandler for Runner<'_, A> {
             return;
         }
         match OpenWindow::new(event_loop, &self.settings) {
-            Ok(open) => {
+            Ok(mut open) => {
+                open.gpu.prepare(self.app);
                 open.window.request_redraw();
                 self.open = Some(open);
             }
