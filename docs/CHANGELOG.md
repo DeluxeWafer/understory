@@ -277,3 +277,10 @@ Why: Ales wants measurements from a phone and a Chromebook. A phone has a comple
 Measured: nothing on Android yet, because no device was connected. The app builds, its signature is valid, and clippy finds nothing for either processor. It has NOT been run. Don't turn phone timings into Deck estimates: phones draw in a very different way and slow down when warm.
 Concepts: APK
 Unsafe / new dependencies: `android_main` has an `unsafe(no_mangle)` attribute, because Android finds it by its name. No new crates: winit's `android-native-activity` feature is on (approved by Ales). To build the app: Android's NDK 28.2 and two Rust targets (approved by Ales).
+
+## 2026-12-23: P2 starts with the forest again (feat/android-benchmark)
+What changed: Documents only. `docs/DESIGN.md` now says to keep watching the slow-frame record, instead of making the slow frame P2's first job.
+Why: The slow frame also happens in a loop without the game, so there is probably nothing in our code to fix. Decided by Ales.
+Measured: nothing new. See "Slow frames in the benchmark log".
+Concepts: none
+Unsafe / new dependencies: none
