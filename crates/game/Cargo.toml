@@ -12,6 +12,7 @@ tracy = ["profiler/tracy"]
 debug_ui.workspace = true
 ecs.workspace = true
 env_logger.workspace = true
+jobs.workspace = true
 log.workspace = true
 platform.workspace = true
 profiler.workspace = true

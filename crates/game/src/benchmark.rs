@@ -374,12 +374,14 @@ pub fn run() -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use jobs::Pool;
+
     use super::*;
     use crate::world::WORLD_TILES;
 
     #[test]
     fn same_input_gives_the_hash_in_the_log() {
-        let [a, b] = [1, 4].map(|threads| world::make(threads).hash());
+        let [a, b] = [1, 4].map(|threads| world::make(&Pool::new("test", threads)).hash());
         assert_eq!(a, b, "two runs on this machine");
         assert_eq!(a, EXPECTED_HASH, "this machine and the reference PC");
     }
@@ -397,7 +399,7 @@ mod tests {
 
     #[test]
     fn views_are_above_the_ground_and_look_the_right_way() {
-        let map = world::make(4);
+        let map = world::make(jobs::background());
         let [top_down, hills, highest] = views(&map);
         for eye_level in [hills, highest] {
             let above = eye_level.position.local()[1] - map.height_at(&eye_level.position);

@@ -1,14 +1,16 @@
 //! Fixed-step loop, physics and ecology tiers, and the ground they happen on.
-//! So far, only the ground.
+//! So far, the loop, a clock and the ground.
 
 mod erosion;
 mod height_map;
 mod noise;
+mod simulation;
 mod survey;
 
 pub use erosion::Erosion;
 pub use height_map::{HeightMap, SPACING};
 pub use noise::Hills;
+pub use simulation::{Clock, DAY_MINUTES, Simulation, TICKS_PER_SECOND, move_clock};
 pub use survey::Survey;
 
 /// This crate's name, filled in by Cargo at compile time.

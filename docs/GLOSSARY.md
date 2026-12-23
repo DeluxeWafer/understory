@@ -14,6 +14,7 @@ Terms are added the first time they come up in a change.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
+- **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
@@ -44,6 +45,8 @@ Terms are added the first time they come up in a change.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
+- **Thread pool:** a group of threads that are started once and then wait for work, because starting a thread for every piece of work would be slow.
+- **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.
 - **Tile:** a 256 x 256 m square of the world. A position is a tile plus an offset inside it.
 - **Timestamp query:** a request for the GPU to note its clock at a certain point in its work. Two of them around a render pass give the time it took.
 - **Tracy:** a separate program that connects to the running game and shows where each frame's time went.

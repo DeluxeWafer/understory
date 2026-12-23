@@ -1,7 +1,8 @@
 //! Making the ground on other threads, while the window already responds.
 
-use std::{thread::JoinHandle, time::Instant};
+use std::time::Instant;
 
+use jobs::{Pool, Task};
 use render::Ground;
 use sim::{Erosion, HeightMap, Hills, Survey};
 
@@ -13,9 +14,6 @@ pub const WORLD_TILES: u32 = (WORLD_METRES as u32).div_ceil(ecs::TILE_SIZE as u3
 
 /// How many heights the ground has along each side.
 pub const GROUND_SIDE: usize = HeightMap::side_for(WORLD_TILES);
-
-/// The most CPU cores that background work may use.
-pub const BACKGROUND_THREADS: usize = 2;
 
 /// The land the world is based on: the Old Cascades around Bagby Hot Springs in
 /// Oregon. Made by `tools/baker/fetch_terrain.ps1` from elevation data of the
@@ -76,18 +74,17 @@ pub struct Land {
     pub seconds: f32,
 }
 
-pub enum World {
-    Growing(JoinHandle<Land>),
-    Ready(Land),
-    /// Only while going from one to the other.
-    Changing,
+pub struct World {
+    /// Makes the ground. Its result is moved to `land`.
+    task: Task<Land>,
+    land: Option<Land>,
 }
 
 impl World {
     pub fn start() -> Self {
-        Self::Growing(std::thread::spawn(move || {
+        let task = jobs::background().start(|| {
             let start = Instant::now();
-            let map = make(BACKGROUND_THREADS);
+            let map = make(jobs::background());
             let [lowest, highest] = map.range();
             let coarser = render::coarser_heights(map.heights(), map.side());
             let seconds = start.elapsed().as_secs_f32();
@@ -97,27 +94,23 @@ impl World {
                 coarser,
                 seconds,
             }
-        }))
+        });
+        Self { task, land: None }
     }
 
     /// The ground, once it is ready.
     pub fn land(&mut self) -> Option<&Land> {
-        if matches!(self, Self::Growing(thread) if thread.is_finished())
-            && let Self::Growing(thread) = std::mem::replace(self, Self::Changing)
-        {
-            *self = Self::Ready(thread.join().expect("making the ground failed"));
+        if self.land.is_none() {
+            self.land = self.task.take();
         }
-        match self {
-            Self::Ready(land) => Some(land),
-            _ => None,
-        }
+        self.land.as_ref()
     }
 }
 
 /// Makes the whole ground. Always the same, whatever the number of threads.
-pub fn make(threads: usize) -> HeightMap {
+pub fn make(pool: &Pool) -> HeightMap {
     let survey = Survey::read(SURVEY).expect("the survey file is damaged");
-    HeightMap::from_survey(&survey, &EROSION, SEED, &BUMPS, threads)
+    HeightMap::from_survey(&survey, &EROSION, SEED, &BUMPS, pool)
 }
 
 /// The same ground, as the renderer wants it.
@@ -140,7 +133,7 @@ mod tests {
 
     #[test]
     fn the_land_looks_like_the_real_place() {
-        let map = make(BACKGROUND_THREADS);
+        let map = make(jobs::background());
         assert_eq!(map.side(), GROUND_SIDE);
         let height = |[x, z]: [i32; 2]| map.height_at(&WorldPosition::from_metres(x, 0.0, z));
         // From maps: the springs are 695 m high, the peak 1686 m. Smoothing

@@ -9,6 +9,7 @@ use debug_ui::{DebugUi, egui};
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{LinearColor, Resolution, Scene, SceneRenderer};
+use sim::{Clock, Simulation};
 
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use world::{PLACES, World};
@@ -30,6 +31,7 @@ const RESOLUTIONS: [(Resolution, &str); 3] = [
 
 struct Game {
     world: World,
+    simulation: Simulation,
     profiler: Profiler,
     debug_ui: DebugUi,
     /// Changed by the debug panel.
@@ -51,6 +53,7 @@ impl App for Game {
     }
 
     fn update(&mut self, seconds: f32) {
+        self.simulation.advance(seconds);
         self.camera.update(seconds);
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
@@ -75,6 +78,7 @@ impl App for Game {
             background_panel(context, &mut self.background);
             camera_panel(
                 context,
+                self.simulation.clock(),
                 &mut self.camera,
                 &mut self.resolution,
                 &mut self.grid_lines,
@@ -130,6 +134,7 @@ fn background_panel(context: &egui::Context, color: &mut [u8; 3]) {
 /// Where the camera is and how fast it goes, and what the scene is drawn at.
 fn camera_panel(
     context: &egui::Context,
+    clock: Clock,
     camera: &mut FlyCamera,
     resolution: &mut Resolution,
     grid_lines: &mut bool,
@@ -143,6 +148,8 @@ fn camera_panel(
             let [x, y, z] = camera.position().metres();
             let [tile_x, tile_z] = camera.position().tile();
             let [local_x, _, local_z] = camera.position().local();
+            let (day, hour, minute) = clock.time();
+            ui.monospace(format!("Day {day}, {hour:02}:{minute:02}"));
             // Fixed widths, so that the text doesn't jump around.
             ui.monospace(format!("x {x:9.2} m = tile {tile_x:2} + {local_x:6.2} m"));
             ui.monospace(format!("z {z:9.2} m = tile {tile_z:2} + {local_z:6.2} m"));
@@ -215,6 +222,7 @@ fn main() -> Result<(), Error> {
         },
         &mut Game {
             world: World::start(),
+            simulation: Simulation::default(),
             profiler: Profiler::new(Tier::Reference),
             debug_ui: DebugUi::default(),
             background: BACKGROUND,

@@ -4,3 +4,9 @@ description = "Benchmarks, determinism checks and settings parity test"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+bevy_ecs.workspace = true
+ecs.workspace = true
+jobs.workspace = true
+sim.workspace = true

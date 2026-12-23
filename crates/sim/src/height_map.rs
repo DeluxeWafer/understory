@@ -1,6 +1,7 @@
 //! The height of the ground everywhere in the world.
 
 use ecs::{TILE_SIZE, WorldPosition};
+use jobs::Pool;
 
 use crate::{
     erosion::{self, Erosion},
@@ -13,6 +14,10 @@ pub const SPACING: i32 = 4;
 
 /// Heights along one side of a tile, not counting the next tile's first one.
 const PER_TILE: i32 = TILE_SIZE as i32 / SPACING;
+
+/// How many rows a thread makes at a time. Few enough that all threads finish at
+/// about the same time.
+const ROWS_EACH: usize = 64;
 
 /// Heights on a square grid, [`SPACING`] metres apart, covering tiles from
 /// (0, 0) up.
@@ -35,21 +40,21 @@ impl HeightMap {
     /// it down, then `bumps` adds detail that is too small for the survey. The
     /// bumps depend on `seed`.
     ///
-    /// The erosion runs on one CPU thread and the rest on `threads` of them. The
-    /// result doesn't depend on their number.
+    /// The erosion runs on one CPU thread and the rest on all of `pool`. The
+    /// result doesn't depend on how many it has.
     pub fn from_survey(
         survey: &Survey,
         erosion: &Erosion,
         seed: u64,
         bumps: &Hills,
-        threads: usize,
+        pool: &Pool,
     ) -> Self {
         let tile = TILE_SIZE as i32;
         assert_eq!(survey.metres() % tile, 0, "the survey must fill its tiles");
         let noise = Noise::new(seed, bumps);
         let eroded = erosion::erode(erosion, survey.metres(), |x, z| survey.height(x, z));
         let tiles = (survey.metres() / tile) as u32;
-        Self::from_rows(tiles, threads, |z, row| {
+        Self::from_rows(tiles, pool, |z, row| {
             eroded.finer_row(z, row, |x| {
                 noise.height(x as i32 * SPACING, z as i32 * SPACING)
             });
@@ -57,10 +62,10 @@ impl HeightMap {
     }
 
     /// Makes a world of `tiles` x `tiles` with hills straight from the noise,
-    /// using `threads` CPU threads. The result doesn't depend on their number.
-    pub fn generate(seed: u64, hills: &Hills, tiles: u32, threads: usize) -> Self {
+    /// using all threads of `pool`. The result doesn't depend on their number.
+    pub fn generate(seed: u64, hills: &Hills, tiles: u32, pool: &Pool) -> Self {
         let noise = Noise::new(seed, hills);
-        Self::from_rows(tiles, threads, |z, row| {
+        Self::from_rows(tiles, pool, |z, row| {
             for (x, height) in row.iter_mut().enumerate() {
                 *height = noise.height(x as i32 * SPACING, z as i32 * SPACING);
             }
@@ -69,24 +74,18 @@ impl HeightMap {
 
     /// `fill` gets the number of a row and fills it, in steps of
     /// 1 / [`STEPS_PER_METRE`] m. Rows are filled in any order.
-    fn from_rows(tiles: u32, threads: usize, fill: impl Fn(usize, &mut [i32]) + Sync) -> Self {
-        let fill = &fill;
+    fn from_rows(tiles: u32, pool: &Pool, fill: impl Fn(usize, &mut [i32]) + Sync) -> Self {
         let side = Self::side_for(tiles);
         let mut heights = vec![0.0; side * side];
-        let rows_each = side.div_ceil(threads.max(1));
-        std::thread::scope(|scope| {
-            for (part, rows) in heights.chunks_mut(rows_each * side).enumerate() {
-                scope.spawn(move || {
-                    let mut steps = vec![0; side];
-                    for (index, row) in rows.chunks_mut(side).enumerate() {
-                        fill(part * rows_each + index, &mut steps);
-                        for (height, steps) in row.iter_mut().zip(&steps) {
-                            // Exact: f32 holds whole numbers up to 16 million,
-                            // and dividing by a power of two doesn't round.
-                            *height = *steps as f32 / STEPS_PER_METRE as f32;
-                        }
-                    }
-                });
+        pool.for_each_chunk(&mut heights, ROWS_EACH * side, |part, rows| {
+            let mut steps = vec![0; side];
+            for (index, row) in rows.chunks_mut(side).enumerate() {
+                fill(part * ROWS_EACH + index, &mut steps);
+                for (height, steps) in row.iter_mut().zip(&steps) {
+                    // Exact: f32 holds whole numbers up to 16 million, and
+                    // dividing by a power of two doesn't round.
+                    *height = *steps as f32 / STEPS_PER_METRE as f32;
+                }
             }
         });
         let lowest = heights.iter().copied().fold(f32::INFINITY, f32::min);
@@ -188,12 +187,16 @@ mod tests {
         octaves: 8,
     };
 
+    fn threads(count: usize) -> Pool {
+        Pool::new("test", count)
+    }
+
     #[test]
     fn same_seed_gives_identical_heights_on_every_machine() {
         // Recorded on the reference PC, for the full-size world. If this fails
         // on another machine, the worlds differ. If it fails after a change to
         // the noise, every existing world has changed.
-        let map = HeightMap::generate(42, &HILLS, 59, 4);
+        let map = HeightMap::generate(42, &HILLS, 59, &threads(4));
         assert_eq!(map.side(), 3777);
         assert_eq!(map.hash(), 18051576907802940319);
     }
@@ -219,21 +222,22 @@ mod tests {
             roughness: 50,
             octaves: 2,
         };
-        let hash = |seed, n| HeightMap::from_survey(&survey, &EROSION, seed, &bumps, n).hash();
+        let hash =
+            |seed, n| HeightMap::from_survey(&survey, &EROSION, seed, &bumps, &threads(n)).hash();
         assert_eq!([1, 2, 5].map(|n| hash(9, n)), [hash(9, 3); 3]);
         assert_ne!(hash(9, 2), hash(10, 2));
     }
 
     #[test]
     fn hash_depends_on_the_seed() {
-        let hash = |seed| HeightMap::generate(seed, &HILLS, 2, 2).hash();
+        let hash = |seed| HeightMap::generate(seed, &HILLS, 2, &threads(2)).hash();
         assert_eq!(hash(9), hash(9));
         assert_ne!(hash(9), hash(10));
     }
 
     #[test]
     fn highest_point_is_the_top_of_the_highest_hill() {
-        let map = HeightMap::generate(5, &HILLS, 2, 1);
+        let map = HeightMap::generate(5, &HILLS, 2, &threads(1));
         let top = map.highest_point();
         assert_eq!(top.local()[1], map.range()[1]);
         assert_eq!(map.height_at(&top), map.range()[1]);
@@ -241,13 +245,13 @@ mod tests {
 
     #[test]
     fn number_of_threads_does_not_matter() {
-        let sums = [1, 2, 3, 7].map(|n| HeightMap::generate(9, &HILLS, 2, n).hash());
+        let sums = [1, 2, 3, 7].map(|n| HeightMap::generate(9, &HILLS, 2, &threads(n)).hash());
         assert_eq!(sums, [sums[0]; 4]);
     }
 
     #[test]
     fn height_at_a_grid_point_is_the_stored_one() {
-        let map = HeightMap::generate(5, &HILLS, 2, 1);
+        let map = HeightMap::generate(5, &HILLS, 2, &threads(1));
         for (x, z) in [
             (0, 0),
             (4, 0),
@@ -266,7 +270,7 @@ mod tests {
 
     #[test]
     fn height_is_continuous_across_triangles_squares_and_tiles() {
-        let map = HeightMap::generate(5, &HILLS, 2, 1);
+        let map = HeightMap::generate(5, &HILLS, 2, &threads(1));
         let start = WorldPosition::from_metres(200, 0.0, 230);
         let height = |step: i32| {
             let step = step as f32 * 0.01;
@@ -279,7 +283,7 @@ mod tests {
 
     #[test]
     fn beyond_the_edge_the_height_stays_that_of_the_edge() {
-        let map = HeightMap::generate(5, &HILLS, 1, 1);
+        let map = HeightMap::generate(5, &HILLS, 1, &threads(1));
         let at = |x, z| map.height_at(&WorldPosition::from_metres(x, 0.0, z));
         assert_eq!(at(-900, 100), at(0, 100));
         assert_eq!(at(100, 9000), at(100, 256));

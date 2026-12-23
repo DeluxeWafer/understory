@@ -230,3 +230,17 @@ Known issues: Detail finer than about 30 m isn't from the real place. A few fain
 Note: The benchmark now uses this world, so its logs can't be compared with older ones.
 Concepts: elevation model
 Unsafe / new dependencies: none
+
+## 2026-12-23: Job system and entity storage (feat/jobs-and-entities)
+What changed: `jobs` has groups of threads that share work out between them, and tasks that run in the background while the game goes on. Making the world uses it, on at most 2 threads. `ecs` stores entities with bevy_ecs. Systems whose order could change the result are refused until the order is given. `sim` has the fixed loop of 60 ticks per second, independent of the frame rate, with a clock as its first inhabitant: a day takes 45 real minutes. The Camera panel shows the time. `cargo run --release -p harness` measures entities and the job system.
+Why: These are the last building blocks of P1. Snow, animals and plants will be entities and systems that run on them.
+Measured: reference PC, release build:
+- Moving entities on one core, per tick: 0.009 ms for 1,000, 0.092 ms for 10,000 and 0.92 ms for 100,000 (99th percentile 1.04 ms).
+- Making 14 million heights of noise: 1.9 times as fast on 2 threads, 3.8 on 4, 6.4 on 8 and 7.6 on 16. The processor has 8 cores.
+- Game logic with the clock: 0.002 ms on average, vs 1.0 ms (debug build).
+- Making the world: 0.5 s, as before. GPU terrain: 0.059-0.101 ms at 1920 x 1080, vs 1.0 ms, as before.
+- MISS, as before: one frame of 3.6 ms of render prep on DirectX 12, vs 1.0 ms.
+- P1's exit test: met on the reference PC. Not yet shown for the Steam Deck (2.0 ms) and for identical heights on a second machine: both need the laptop's log.
+Tests: The result is the same at 24, 30, 60, 144 and 1000 frames per second. Heights are the same for any number of threads, and on Windows and in Ubuntu on WSL, on the same processor.
+Concepts: thread pool, entity component system (with system and tick)
+Unsafe / new dependencies: no unsafe of our own. New: rayon 1.12.0 and bevy_ecs 0.20.1 (both MIT or Apache-2.0), with 26 smaller crates, all permissively licensed. Approved by Ales.
