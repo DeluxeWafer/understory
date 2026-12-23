@@ -14,7 +14,7 @@ use ecs::WorldPosition;
 use platform::{App, Error, Frame, FramePhase, Power, Setup, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{Camera, LinearColor, Resolution, Scene, SceneRenderer};
-use sim::{HeightMap, Hills};
+use sim::{Erosion, HeightMap, Hills};
 
 use crate::{
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
@@ -27,12 +27,16 @@ use crate::{
 const SEED: u64 = 42;
 const HILLS: Hills = Hills {
     widest_log2: 12,
-    strength: 520,
+    strength: 700,
     roughness: 47,
     octaves: 8,
 };
+const EROSION: Erosion = Erosion {
+    strength: 14,
+    steepest: 110,
+};
 /// The hash of the heights on the reference PC.
-const EXPECTED_HASH: u64 = 0xBEB7_1A84_9B62_0B7F;
+const EXPECTED_HASH: u64 = 0x6470_F3A8_BC09_763F;
 const SIZES: [[u32; 2]; 2] = [[1920, 1080], [960, 600]];
 const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(10);
@@ -159,7 +163,7 @@ impl Benchmark {
         Self {
             profiler: Profiler::new(Tier::Reference),
             scene: None,
-            world: World::start(SEED, HILLS),
+            world: World::start(SEED, HILLS, EROSION),
             views: None,
             schedule: Schedule::default(),
             power_before: Power::Unknown,
@@ -207,10 +211,11 @@ impl App for Benchmark {
     fn update(&mut self, _seconds: f32) {
         let now = Instant::now();
         if self.views.is_none()
-            && let Some(map) = self.world.ground()
+            && let Some(land) = self.world.land()
         {
-            self.report.hash = Some([map.hash(), EXPECTED_HASH]);
-            self.views = Some(views(map));
+            self.report.hash = Some([land.map.hash(), EXPECTED_HASH]);
+            self.report.world_seconds = Some(land.seconds);
+            self.views = Some(views(&land.map));
             self.save();
         }
         if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded) && !self.schedule.is_finished()
@@ -256,7 +261,7 @@ impl App for Benchmark {
             resolution: Resolution::Fixed(width, height),
             // Not the window's shape, which depends on the screen.
             aspect: Some(width as f32 / height as f32),
-            ground: self.world.ground().map(world::for_renderer),
+            ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
         };
         if let Some(renderer) = &mut self.scene {
@@ -385,7 +390,9 @@ mod tests {
 
     #[test]
     fn same_seed_gives_the_hash_in_the_log() {
-        let [a, b] = [1, 4].map(|n| HeightMap::generate(SEED, &HILLS, WORLD_TILES, n).hash());
+        let [a, b] = [1, 4].map(|threads| {
+            HeightMap::generate_eroded(SEED, &HILLS, &EROSION, WORLD_TILES, threads).hash()
+        });
         assert_eq!(a, b, "two runs on this machine");
         assert_eq!(a, EXPECTED_HASH, "this machine and the reference PC");
     }
@@ -403,7 +410,7 @@ mod tests {
 
     #[test]
     fn views_are_above_the_ground_and_look_the_right_way() {
-        let map = HeightMap::generate(SEED, &HILLS, WORLD_TILES, 4);
+        let map = world::make(SEED, &HILLS, &EROSION);
         let [top_down, hills, highest] = views(&map);
         for eye_level in [hills, highest] {
             let above = eye_level.position.local()[1] - map.height_at(&eye_level.position);

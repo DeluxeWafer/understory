@@ -2,7 +2,10 @@
 
 use ecs::{TILE_SIZE, WorldPosition};
 
-use crate::noise::{Hills, Noise, STEPS_PER_METRE};
+use crate::{
+    erosion::{self, Erosion},
+    noise::{Hills, Noise, STEPS_PER_METRE},
+};
 
 /// Metres between neighbouring heights.
 pub const SPACING: i32 = 4;
@@ -27,22 +30,57 @@ impl HeightMap {
         tiles as usize * PER_TILE as usize + 1
     }
 
-    /// Makes a world of `tiles` x `tiles`, using `threads` CPU threads. The
-    /// result doesn't depend on the number of threads.
+    /// Makes a world of `tiles` x `tiles` with hills that rivers have worn down.
+    /// The erosion runs on one CPU thread and the rest on `threads` of them. The
+    /// result doesn't depend on their number.
+    pub fn generate_eroded(
+        seed: u64,
+        hills: &Hills,
+        erosion: &Erosion,
+        tiles: u32,
+        threads: usize,
+    ) -> Self {
+        let noise = Noise::new(seed, hills);
+        // Hills too narrow for the erosion's coarsest grid are added afterwards.
+        let wide = noise.octaves_wider_than(erosion::NARROWEST);
+        let metres = tiles as i32 * TILE_SIZE as i32;
+        let eroded = erosion::erode(erosion, metres, |x, z| noise.height_of(0..wide, x, z));
+        Self::from_rows(tiles, threads, |z, row| {
+            eroded.finer_row(z, row, |x| {
+                noise.height_of(wide..noise.count(), x as i32 * SPACING, z as i32 * SPACING)
+            });
+        })
+    }
+
+    /// Makes a world of `tiles` x `tiles` with hills straight from the noise,
+    /// using `threads` CPU threads. The result doesn't depend on their number.
     pub fn generate(seed: u64, hills: &Hills, tiles: u32, threads: usize) -> Self {
-        let noise = &Noise::new(seed, hills);
+        let noise = Noise::new(seed, hills);
+        Self::from_rows(tiles, threads, |z, row| {
+            for (x, height) in row.iter_mut().enumerate() {
+                *height = noise.height(x as i32 * SPACING, z as i32 * SPACING);
+            }
+        })
+    }
+
+    /// `fill` gets the number of a row and fills it, in steps of
+    /// 1 / [`STEPS_PER_METRE`] m. Rows are filled in any order.
+    fn from_rows(tiles: u32, threads: usize, fill: impl Fn(usize, &mut [i32]) + Sync) -> Self {
+        let fill = &fill;
         let side = Self::side_for(tiles);
         let mut heights = vec![0.0; side * side];
         let rows_each = side.div_ceil(threads.max(1));
         std::thread::scope(|scope| {
             for (part, rows) in heights.chunks_mut(rows_each * side).enumerate() {
                 scope.spawn(move || {
-                    for (index, height) in rows.iter_mut().enumerate() {
-                        let x = (index % side) as i32 * SPACING;
-                        let z = (part * rows_each + index / side) as i32 * SPACING;
-                        // Exact: f32 holds whole numbers up to 16 million, and
-                        // dividing by a power of two doesn't round.
-                        *height = noise.height(x, z) as f32 / STEPS_PER_METRE as f32;
+                    let mut steps = vec![0; side];
+                    for (index, row) in rows.chunks_mut(side).enumerate() {
+                        fill(part * rows_each + index, &mut steps);
+                        for (height, steps) in row.iter_mut().zip(&steps) {
+                            // Exact: f32 holds whole numbers up to 16 million,
+                            // and dividing by a power of two doesn't round.
+                            *height = *steps as f32 / STEPS_PER_METRE as f32;
+                        }
                     }
                 });
             }
@@ -154,6 +192,18 @@ mod tests {
         let map = HeightMap::generate(42, &HILLS, 59, 4);
         assert_eq!(map.side(), 3777);
         assert_eq!(map.hash(), 18051576907802940319);
+    }
+
+    const EROSION: Erosion = Erosion {
+        strength: 14,
+        steepest: 110,
+    };
+
+    #[test]
+    fn erosion_gives_identical_heights_whatever_the_threads() {
+        let hash = |seed, n| HeightMap::generate_eroded(seed, &HILLS, &EROSION, 4, n).hash();
+        assert_eq!([1, 2, 5].map(|n| hash(9, n)), [hash(9, 3); 3]);
+        assert_ne!(hash(9, 2), hash(10, 2));
     }
 
     #[test]

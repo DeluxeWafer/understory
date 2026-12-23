@@ -199,3 +199,19 @@ Measured: reference PC, release build, four starts per backend. Worst frame of r
 - The preparation itself takes about 10 ms on Vulkan and 50-55 ms on DirectX 12, before anything is on screen.
 Concepts: pipeline
 Unsafe / new dependencies: none
+
+## 2026-12-22: Rivers wear down the hills (feat/erosion)
+What changed: The hills now have ridges, branching valleys and flat valley floors. Rain falls evenly, flows downhill, and cuts faster where more of it comes together. Slopes that get too steep slide down. This runs on a grid of 64 m, then 32 m, then 16 m, and a smooth curve fills in the 4 m heights. Small bumps are added on dry slopes, but not on valley floors. The starting hills are taller (strength 700, was 520), because erosion lowers them. The renderer now has averaged heights for each coarser level of detail, because narrow ridges looked like saw teeth from far away. The benchmark log also says how long the world took to make.
+Why: Noise alone gives round lumps with no valleys for water to follow. Rivers and wet ground need those later.
+Measured: reference PC, release build, seed 42, benchmark on Vulkan and DirectX 12:
+- GPU terrain: 0.055-0.105 ms on average at 1920 x 1080, vs 1.0 ms. 0.031-0.074 ms at 960 x 600.
+- Render prep: 0.21-0.22 ms on average at 1920 x 1080, vs 1.0 ms. Highest single frame at either size 0.81 ms.
+- MISS, as before this change: 3.0-3.1 ms (Vulkan) and 1.6-1.7 ms (DirectX 12) of render prep in the worst frame of the first second.
+- Making the world takes 2.3-2.4 s in the background, on at most 2 threads. Sending it to the GPU takes about 2 s more at 60 fps, a third longer than before.
+- The heights take 79 MB of video memory, was 57, and 76 MB of RAM, also was 57. Both are calculated, not measured.
+- Steam Deck and test laptop: no numbers yet.
+Tests: On the 16 m grid, water from every point flows downhill to the edge of the world, rivers lie in valleys, and the result is the same for any number of threads. The benchmark world has the same hash on Windows and in Ubuntu on WSL, on the same processor.
+Known issues: Narrow diagonal ridges have zigzag shading at medium distance, because light is calculated per mesh corner. There is no water to see yet: valley floors are bare ground.
+Note: The benchmark's world and its hash changed. Compare logs only if their "heights" value is the same.
+Concepts: erosion, mip level
+Unsafe / new dependencies: none

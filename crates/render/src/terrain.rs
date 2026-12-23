@@ -19,12 +19,58 @@ use crate::{
 pub struct Ground<'a> {
     /// Metres. Row after row: x changes fastest, then z.
     pub heights: &'a [f32],
+    /// Made from `heights` by [`coarser_heights`].
+    pub coarser: &'a [Vec<f32>],
     /// How many heights there are along each side.
     pub side: usize,
     /// Whole metres between neighbouring heights.
     pub spacing: i32,
     /// The lowest and highest point.
     pub range: [f32; 2],
+}
+
+/// Averaged heights for the coarser levels of detail, finest first. Each has
+/// every second point of the one before.
+///
+/// Without averaging, narrow ridges would turn into saw teeth far away, where
+/// some triangles hit the ridge and others miss it. Takes a while, so do it
+/// once and not while drawing.
+pub fn coarser_heights(heights: &[f32], side: usize) -> Vec<Vec<f32>> {
+    let mut levels: Vec<Vec<f32>> = Vec::new();
+    for level in 1..LEVELS {
+        let finer = levels.last().map_or(heights, Vec::as_slice);
+        levels.push(halve(finer, side_of(side, level - 1)));
+    }
+    levels
+}
+
+/// How many heights a level has along each side.
+fn side_of(side: usize, level: u32) -> usize {
+    ((side - 1) >> level) + 1
+}
+
+/// Keeps every second point, averaged with its neighbours: a quarter of each,
+/// and half of the point itself. First along x, then along z.
+fn halve(heights: &[f32], side: usize) -> Vec<f32> {
+    let half = side_of(side, 1);
+    let last = side - 1;
+    let average = |values: &[f32], step: usize, offset: usize, at: usize| {
+        let value = |at: usize| values[at * step + offset];
+        // Past the edge, the ground counts as going on in a straight line. So
+        // the edge itself doesn't move.
+        if at == 0 || at == last {
+            value(at)
+        } else {
+            value(at) * 0.5 + (value(at - 1) + value(at + 1)) * 0.25
+        }
+    };
+    let narrow: Vec<f32> = heights
+        .chunks_exact(side)
+        .flat_map(|row| (0..half).map(move |x| average(row, 1, 0, x * 2)))
+        .collect();
+    (0..half * half)
+        .map(|index| average(&narrow, half, index % half, index / half * 2))
+        .collect()
 }
 
 /// Squares along one side of a block.
@@ -46,7 +92,8 @@ const VIEW_BYTES: usize = 6 * 4 * 4;
 const PLACED_BLOCK_BYTES: usize = 12;
 
 /// The heights go to the GPU in slices, one per frame, because sending all at
-/// once would hold up a frame. This many rows are about 0.6 MB.
+/// once would hold up a frame. This many rows are about 0.6 MB. Coarser levels have
+/// shorter rows, and send more of them.
 const ROWS_PER_FRAME: usize = 40;
 
 /// A block to draw: its first corner in the height map, and its level.
@@ -60,8 +107,12 @@ struct Block {
 struct Heights {
     texture: wgpu::Texture,
     bind_group: wgpu::BindGroup,
+    /// How many heights there are along each side at level 0.
+    side: usize,
+    /// The level being sent, and how many of its rows have been. Finished once
+    /// there are no more levels.
+    level: u32,
     rows_sent: usize,
-    rows: usize,
 }
 
 pub(crate) struct Terrain {
@@ -152,30 +203,36 @@ impl Terrain {
     }
 
     pub fn is_loaded(&self) -> bool {
-        self.heights.rows_sent == self.heights.rows
+        self.heights.level == LEVELS
     }
 
     /// Sends the next slice of heights to the GPU. Returns true once they are
     /// all there. The ground can't be replaced by another one afterwards.
     pub fn load(&mut self, queue: &wgpu::Queue, ground: &Ground) -> bool {
         let heights = &mut self.heights;
-        assert_eq!(ground.side, heights.rows, "the ground has the wrong size");
-        let first = heights.rows_sent;
-        if first == ground.side {
+        assert_eq!(ground.side, heights.side, "the ground has the wrong size");
+        let level = heights.level;
+        if level == LEVELS {
             return true;
         }
+        let values = match level {
+            0 => ground.heights,
+            _ => &ground.coarser[level as usize - 1],
+        };
+        let side = side_of(ground.side, level);
+        let first = heights.rows_sent;
         let _zone = profiler::zone!("send heights");
-        let rows = ROWS_PER_FRAME.min(ground.side - first);
+        let rows = (ROWS_PER_FRAME << level).min(side - first);
         self.bytes.clear();
         self.bytes.extend(
-            ground.heights[first * ground.side..][..rows * ground.side]
+            values[first * side..][..rows * side]
                 .iter()
                 .flat_map(|height| height.to_le_bytes()),
         );
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &heights.texture,
-                mip_level: 0,
+                mip_level: level,
                 origin: wgpu::Origin3d {
                     x: 0,
                     y: first as u32,
@@ -186,17 +243,21 @@ impl Terrain {
             &self.bytes,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(ground.side as u32 * 4),
+                bytes_per_row: Some(side as u32 * 4),
                 rows_per_image: None,
             },
             wgpu::Extent3d {
-                width: ground.side as u32,
+                width: side as u32,
                 height: rows as u32,
                 depth_or_array_layers: 1,
             },
         );
         heights.rows_sent += rows;
-        if heights.rows_sent < ground.side {
+        if heights.rows_sent == side {
+            heights.level += 1;
+            heights.rows_sent = 0;
+        }
+        if heights.level < LEVELS {
             return false;
         }
         // Not needed again.
@@ -264,14 +325,18 @@ fn create_heights(
     view: &wgpu::Buffer,
     side: usize,
 ) -> Heights {
+    // Each level of a texture is exactly half as wide as the one before, rounded
+    // down. Some space at the end makes room for the extra point that every
+    // level of the heights has.
+    let width = side.next_multiple_of(1 << LEVELS) as u32;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("heights"),
         size: wgpu::Extent3d {
-            width: side as u32,
-            height: side as u32,
+            width,
+            height: width,
             depth_or_array_layers: 1,
         },
-        mip_level_count: 1,
+        mip_level_count: LEVELS,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::R32Float,
@@ -298,8 +363,9 @@ fn create_heights(
     Heights {
         texture,
         bind_group,
+        side,
+        level: 0,
         rows_sent: 0,
-        rows: side,
     }
 }
 
@@ -486,6 +552,7 @@ mod tests {
     const SIDE: usize = 59 * 64 + 1;
     const GROUND: Ground = Ground {
         heights: &[],
+        coarser: &[],
         side: SIDE,
         spacing: 4,
         range: [-200.0, 300.0],
@@ -553,6 +620,39 @@ mod tests {
                 let farthest = (index + 1 - start).max(end - index);
                 assert!(farthest <= MORPH_START * square * 2);
             }
+        }
+    }
+
+    #[test]
+    fn every_level_fits_its_part_of_the_texture() {
+        let width = SIDE.next_multiple_of(1 << LEVELS);
+        for level in 0..LEVELS {
+            assert!(side_of(SIDE, level) <= width >> level, "{level}");
+            assert_eq!((SIDE - 1) % (1 << level), 0, "ends on a point");
+        }
+    }
+
+    #[test]
+    fn coarser_heights_keep_slopes_and_flatten_saw_teeth() {
+        let side = 65;
+        let make = |height: fn(usize, usize) -> f32| {
+            let heights: Vec<f32> = (0..side * side)
+                .map(|i| height(i % side, i / side))
+                .collect();
+            coarser_heights(&heights, side)
+        };
+        let slope = make(|x, z| x as f32 * 2.0 - z as f32);
+        let teeth = make(|x, z| if (x + z) % 2 == 0 { 1.0 } else { -1.0 });
+        assert_eq!(slope.len(), LEVELS as usize - 1);
+        for (index, (slope, teeth)) in slope.iter().zip(&teeth).enumerate() {
+            let level = index as u32 + 1;
+            let side = side_of(side, level);
+            assert_eq!(slope.len(), side * side);
+            for (index, height) in slope.iter().enumerate() {
+                let (x, z) = ((index % side) << level, (index / side) << level);
+                assert_eq!(*height, x as f32 * 2.0 - z as f32);
+            }
+            assert_eq!(teeth[side + 1], 0.0);
         }
     }
 

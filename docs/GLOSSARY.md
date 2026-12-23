@@ -13,6 +13,7 @@ Terms are added the first time they come up in a change.
 - **Crate:** the unit Rust compiles at one time, either a library or a program.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
+- **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
 - **Fixed point:** storing a fraction as a whole number of small steps, for example 1.5 m as 1536 steps of 1/1024 m. Whole numbers give the same results on every machine.
@@ -27,6 +28,7 @@ Terms are added the first time they come up in a change.
 - **Library crate:** a crate that other crates use. It can't be run by itself. Its code starts in `src/lib.rs`.
 - **Lock file (`Cargo.lock`):** the record of the exact version of every dependency, so all machines build the same thing.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
+- **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
 - **Normal:** the direction a surface faces. Comparing it with the direction to the sun says how brightly the surface is lit.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
 - **`Option`:** a Rust type for a value that may be missing: `Some(value)` or `None`. The compiler makes the code deal with both.

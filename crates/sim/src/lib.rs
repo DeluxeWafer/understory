@@ -1,9 +1,11 @@
 //! Fixed-step loop, physics and ecology tiers, and the ground they happen on.
 //! So far, only the ground.
 
+mod erosion;
 mod height_map;
 mod noise;
 
+pub use erosion::Erosion;
 pub use height_map::{HeightMap, SPACING};
 pub use noise::Hills;
 

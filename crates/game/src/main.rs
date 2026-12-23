@@ -9,7 +9,7 @@ use debug_ui::{DebugUi, egui};
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{LinearColor, Resolution, Scene, SceneRenderer};
-use sim::Hills;
+use sim::{Erosion, Hills};
 
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use world::World;
@@ -36,10 +36,16 @@ const SEED: u64 = 1;
 const HILLS: Hills = Hills {
     // The largest hills are 4096 m wide.
     widest_log2: 12,
-    strength: 520,
+    strength: 700,
     roughness: 47,
     // Down to 32 m wide.
     octaves: 8,
+};
+
+/// How far rivers have worn the land down.
+const EROSION: Erosion = Erosion {
+    strength: 14,
+    steepest: 110,
 };
 
 struct Game {
@@ -66,8 +72,8 @@ impl App for Game {
 
     fn update(&mut self, seconds: f32) {
         self.camera.update(seconds);
-        if let Some(map) = self.world.ground() {
-            self.camera.stay_in_world(|place| map.height_at(place));
+        if let Some(land) = self.world.land() {
+            self.camera.stay_in_world(|place| land.map.height_at(place));
         }
     }
 
@@ -78,7 +84,7 @@ impl App for Game {
             background: LinearColor::from_srgb(self.background),
             resolution: self.resolution,
             aspect: None,
-            ground: self.world.ground().map(world::for_renderer),
+            ground: self.world.land().map(world::for_renderer),
             grid_lines: self.grid_lines,
         };
         if let Some(renderer) = &mut self.scene {
@@ -219,7 +225,7 @@ fn main() -> Result<(), Error> {
             vsync: true,
         },
         &mut Game {
-            world: World::start(SEED, HILLS),
+            world: World::start(SEED, HILLS, EROSION),
             profiler: Profiler::new(Tier::Reference),
             debug_ui: DebugUi::default(),
             background: BACKGROUND,

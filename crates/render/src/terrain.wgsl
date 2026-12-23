@@ -55,8 +55,11 @@ struct Corner {
     @location(1) normal: vec3f,
 }
 
-fn height(index: vec2i) -> f32 {
-    return textureLoad(heights, clamp(index, vec2i(0), vec2i(view.last_index)), 0).r;
+// Each level has its own averaged heights, with every second point of the one
+// before.
+fn height(index: vec2i, level: u32) -> f32 {
+    let inside = clamp(index, vec2i(0), vec2i(view.last_index));
+    return textureLoad(heights, inside >> vec2u(level), level).r;
 }
 
 struct Point {
@@ -64,17 +67,18 @@ struct Point {
     normal: vec3f,
 }
 
-// The ground at a place in the map. Its slope is measured over `step` heights
-// to each side.
-fn point(unclamped: vec2i, step: i32) -> Point {
+// The ground at a place in the map, at a level of detail. Its slope is measured
+// to the next point of that level on each side.
+fn point(unclamped: vec2i, level: u32) -> Point {
+    let step = 1i << level;
     let index = clamp(unclamped, vec2i(0), vec2i(view.last_index));
     // Whole numbers don't round, so this is precise near the camera wherever
     // in the world that is.
     let place = vec2f(index - view.camera_index) * view.spacing - view.camera_past;
-    let across = height(index - vec2i(step, 0)) - height(index + vec2i(step, 0));
-    let along = height(index - vec2i(0, step)) - height(index + vec2i(0, step));
+    let across = height(index - vec2i(step, 0), level) - height(index + vec2i(step, 0), level);
+    let along = height(index - vec2i(0, step), level) - height(index + vec2i(0, step), level);
     let normal = vec3f(across, 2.0 * f32(step) * view.spacing, along);
-    let up = height(index) - view.camera_height;
+    let up = height(index, level) - view.camera_height;
     return Point(vec3f(place.x, up, place.y), normalize(normal));
 }
 
@@ -87,7 +91,7 @@ fn vertex(
 ) -> Corner {
     let step = 1i << level;
     let corner = vec2i(vec2u(number % BLOCK_CORNERS, number / BLOCK_CORNERS));
-    let fine = point(origin + corner * step, step);
+    let fine = point(origin + corner * step, level);
 
     // Towards the outer edge of its level, the mesh turns into the next level's
     // by sliding every second corner onto the one before it. At the edge the two
@@ -98,7 +102,7 @@ fn vertex(
     if level == view.last_level {
         morph = 0.0;
     }
-    let coarse = point(origin + (corner & vec2i(~1)) * step, step * 2);
+    let coarse = point(origin + (corner & vec2i(~1)) * step, min(level + 1u, view.last_level));
     let position = mix(fine.position, coarse.position, morph);
 
     let clip = vec4f(
