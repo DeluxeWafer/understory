@@ -201,6 +201,9 @@ fn main() -> Result<(), Error> {
         }
         return benchmark::run();
     }
+    if std::env::current_exe().is_ok_and(|program| benchmark::is_named_for_it(&program)) {
+        return benchmark::run_and_wait();
+    }
     platform::run(
         WindowSettings {
             title: "understory",

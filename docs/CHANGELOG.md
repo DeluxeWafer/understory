@@ -182,3 +182,10 @@ Measured: reference PC, packaged release build, one run each on Vulkan and Direc
 Tests: The benchmark's world has the recorded hash on Windows and in Ubuntu on WSL, on the same processor. The zip was tried on the reference PC only, with `PATH` cut down to Windows' own folders. The packaging script stops if the program needs the Visual C++ runtime. Nothing has run on the laptop yet, so recognising its graphics card is only tested with names it may report.
 Concepts: percentile, build script (plus the supporting terms hash, warm-up, static linking, foreign function)
 Unsafe / new dependencies: one `unsafe` block, in `crates/platform/src/machine.rs`: it calls Windows' `GetSystemPowerStatus` to find out whether the PC is plugged in. No new dependencies.
+
+## 2026-12-22: Benchmark without a .bat file (feat/standalone-benchmark)
+What changed: `package_benchmark.ps1` now makes a second zip, with "single" in its name. It holds only `understory-benchmark.exe` and a README. The program starts the benchmark by itself when its file name contains "benchmark", and keeps its text window open until Enter is pressed. If the log can't be saved beside the program, it goes to the temporary folder. The text window shows the full path, which is never written in the log.
+Why: The .bat file may be what stops the benchmark on the test laptop, which runs Windows 11. The cause isn't confirmed.
+Measured: No engine stage affected.
+Concepts: none
+Unsafe / new dependencies: none

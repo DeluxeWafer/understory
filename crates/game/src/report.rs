@@ -4,7 +4,7 @@
 use std::{
     fmt::Write,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -81,10 +81,16 @@ impl Report {
         })
     }
 
-    /// The log's name, without its folder.
-    pub fn file_name(&self) -> String {
-        let name = self.path.file_name().unwrap_or_default();
-        name.to_string_lossy().into_owned()
+    /// Where the log is saved.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Uses another folder from now on.
+    pub fn move_to(&mut self, folder: &Path) {
+        if let Some(name) = self.path.file_name() {
+            self.path = folder.join(name);
+        }
     }
 
     /// Writes everything known so far, replacing the last version.

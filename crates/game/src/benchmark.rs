@@ -5,6 +5,7 @@ use std::{
     f32::consts::{FRAC_PI_2, FRAC_PI_4},
     fmt::Write,
     panic::{self, AssertUnwindSafe},
+    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -282,14 +283,42 @@ const EMPTY_VIEW: Camera = Camera {
     vertical_fov: VERTICAL_FOV,
 };
 
+/// Whether the program's own name asks for the benchmark. That lets it be
+/// started with a double-click where Windows doesn't allow a .bat file.
+pub fn is_named_for_it(program: &Path) -> bool {
+    program
+        .file_stem()
+        .is_some_and(|name| name.to_string_lossy().to_lowercase().contains("benchmark"))
+}
+
+/// Runs the benchmark and leaves its messages up. The text window of a program
+/// started with a double-click disappears as soon as the program ends.
+pub fn run_and_wait() -> Result<(), Error> {
+    println!("Leave the computer alone until the picture closes. Escape cancels.");
+    let result = run();
+    if let Err(error) = &result {
+        println!("Something went wrong: {error}");
+    }
+    println!("\nPress Enter to close this window.");
+    // If there is no keyboard to read from, just close.
+    let _ = std::io::stdin().read_line(&mut String::new());
+    result
+}
+
 /// Runs the whole benchmark. Whatever happens, there is a log afterwards,
 /// unless the log itself can't be written.
 pub fn run() -> Result<(), Error> {
-    let report = Report::new(SEED)?;
+    let mut report = Report::new(SEED)?;
     // Before anything that could fail, or crash without a chance to say so.
-    report
-        .save()
-        .map_err(|error| format!("can't write the log beside the program: {error}"))?;
+    if let Err(error) = report.save() {
+        // Windows can stop unknown programs from writing to folders such as
+        // Documents and the desktop.
+        println!("Can't write the log beside the program ({error}).");
+        report.move_to(&std::env::temp_dir());
+        report
+            .save()
+            .map_err(|error| format!("can't write the log anywhere: {error}"))?;
+    }
     println!("Benchmark running. It takes about a minute and a half.");
 
     // A panic is how Rust stops after a mistake in the code. The first message
@@ -332,7 +361,8 @@ pub fn run() -> Result<(), Error> {
         .report
         .save()
         .map_err(|error| format!("can't write the log: {error}"))?;
-    println!("Log saved: {}", benchmark.report.file_name());
+    // Only on screen: the folder can contain the user's name.
+    println!("Log saved: {}", benchmark.report.path().display());
     match benchmark.report.outcome {
         Outcome::Failed(error) => Err(error.into()),
         Outcome::Cancelled => {
@@ -353,6 +383,17 @@ mod tests {
         let [a, b] = [1, 4].map(|n| HeightMap::generate(SEED, &HILLS, WORLD_TILES, n).hash());
         assert_eq!(a, b, "two runs on this machine");
         assert_eq!(a, EXPECTED_HASH, "this machine and the reference PC");
+    }
+
+    #[test]
+    fn only_a_program_named_benchmark_starts_it_by_itself() {
+        for name in ["understory-benchmark.exe", "Benchmark (1).exe"] {
+            assert!(is_named_for_it(Path::new(name)), "{name}");
+        }
+        // The folder's name doesn't count.
+        for name in ["understory.exe", "game", "benchmark/understory.exe"] {
+            assert!(!is_named_for_it(Path::new(name)), "{name}");
+        }
     }
 
     #[test]
