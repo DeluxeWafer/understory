@@ -158,3 +158,27 @@ Measured: reference PC, release build, debug panel closed, from the start point 
 Tests: Heights for the whole world are compared with a recorded checksum. They match on Windows and in Ubuntu on WSL, but both use the same processor, so P1's exit test still needs a second machine. `window_test.ps1` passes on both backends, and now waits for the ground.
 Concepts: gradient noise and octaves, level of detail (plus the supporting terms culling, fixed point, height map, instance, normal, seed)
 Unsafe / new dependencies: none
+
+## 2026-12-22: Benchmark mode for other PCs (feat/benchmark)
+What changed: `game --benchmark` measures three fixed views of a fixed world, writes a log beside the program and closes. It takes about 80 seconds.
+- The views are top down over the whole terrain, eye level across the hills, and eye level from the highest point. Each is drawn at 1920 x 1080 and 960 x 600 with vsync off, for 3 seconds of warm-up and 10 seconds of measuring. Progress shows on screen, and Escape cancels.
+- The log has the date (UTC), git commit, processor, GPU, driver, backend, power source, the hash of the heights, and the average, 99th percentile and maximum of every stage. Errors go into it too. User names, computer names and paths are taken out. Nothing is sent anywhere.
+- The log is saved before the start and after every step, so a crash still leaves one, with what was measured until then.
+- `tools/harness/package_benchmark.ps1` makes a zip for PCs without Rust or the Visual C++ runtime.
+- The profiler has laptop budgets, twice the floor's, used automatically on a Radeon 610M. The floor has no CPU budgets, so the laptop has none either.
+- `CLAUDE.md` now bases Steam Deck estimates on that laptop: half its GPU time at 960 x 600, plugged in. This replaces 8 times the reference PC's. The log works the estimate out, but only when those conditions are met.
+Why: The laptop is much closer to a Steam Deck than the reference PC is, but it can only be reached by sending someone a file and getting a log back.
+Settings to know about:
+- The benchmark has its own seed, hills and views in `crates/game/src/benchmark.rs`, so changing the game's hills doesn't make logs impossible to compare. Changing how the ground is made does change the hash: record the new one there.
+- Every stage's budget in the log applies at the machine's own resolution: 1920 x 1080 for the reference PC, 960 x 600 for the laptop.
+- GPU POST stretches the picture to the window, whose size depends on the screen. The log gives the window's size.
+- If the window is hidden, the current measurement starts again, and the log says so.
+Measured: reference PC, packaged release build, one run each on Vulkan and DirectX 12. Ranges are the averages of the three views, in ms.
+- GPU at 1920 x 1080 vs the reference budget: terrain 0.077-0.154 vs 1.0 (top down is the slowest). Lighting/sky 0.010-0.014 vs 2.0. Post 0.017-0.019 vs 1.5. UI 0.003-0.005 vs 0.3. Total 0.115-0.198 vs 16.6.
+- GPU at 960 x 600: terrain 0.056-0.134. Total 0.085-0.168.
+- CPU: game logic 0.001 vs 1.0. Render prep 0.19-0.23 vs 1.0, 99th percentile 0.35.
+- MISS: single frames of render prep went over 1.0 ms, up to 3.8 on Vulkan and 1.2 on DirectX 12, out of more than 20,000 frames per view.
+- Steam Deck: no estimate until there is a log from the laptop.
+Tests: The benchmark's world has the recorded hash on Windows and in Ubuntu on WSL, on the same processor. The zip was tried on the reference PC only, with `PATH` cut down to Windows' own folders. The packaging script stops if the program needs the Visual C++ runtime. Nothing has run on the laptop yet, so recognising its graphics card is only tested with names it may report.
+Concepts: percentile, build script (plus the supporting terms hash, warm-up, static linking, foreign function)
+Unsafe / new dependencies: one `unsafe` block, in `crates/platform/src/machine.rs`: it calls Windows' `GetSystemPowerStatus` to find out whether the PC is plugged in. No new dependencies.

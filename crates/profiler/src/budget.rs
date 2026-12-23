@@ -1,20 +1,45 @@
 //! The performance budgets from CLAUDE.md. Only Ales changes these numbers.
 
-/// Which of the two target machines to measure against.
+/// Which machine's budgets to measure against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
     /// Steam Deck, 30 frames per second.
     Floor,
     /// Ryzen 7 5800X3D with an RX 6600 XT, 60 frames per second.
     Reference,
+    /// The low-end test laptop: Ryzen 3 7320U with a Radeon 610M. It stands in
+    /// for the Steam Deck, whose GPU is estimated to be twice as fast, so it
+    /// gets twice the floor budget.
+    Laptop,
 }
 
+/// How much more time the laptop gets than the floor.
+const LAPTOP_FACTOR: f32 = 2.0;
+
 impl Tier {
+    /// The machine that has this graphics card, if its budgets should be chosen
+    /// automatically.
+    pub fn for_gpu(name: &str) -> Option<Self> {
+        name.contains("Radeon")
+            .then(|| name.split(|letter: char| !letter.is_ascii_alphanumeric()))
+            .is_some_and(|mut words| words.any(|word| word == "610M"))
+            .then_some(Self::Laptop)
+    }
+
+    /// The width and height that the budgets are meant for.
+    pub fn picture_size(self) -> [u32; 2] {
+        match self {
+            Tier::Reference => [1920, 1080],
+            Tier::Floor | Tier::Laptop => [960, 600],
+        }
+    }
+
     /// The time available for one whole frame, in milliseconds.
     pub fn frame_ms(self) -> f32 {
         match self {
             Tier::Floor => 33.3,
             Tier::Reference => 16.6,
+            Tier::Laptop => Tier::Floor.frame_ms() * LAPTOP_FACTOR,
         }
     }
 }
@@ -102,6 +127,7 @@ impl Budget {
         match tier {
             Tier::Floor => self.floor_ms,
             Tier::Reference => Some(self.reference_ms),
+            Tier::Laptop => self.floor_ms.map(|ms| ms * LAPTOP_FACTOR),
         }
     }
 }
@@ -132,6 +158,33 @@ mod tests {
         assert!(close(total(Processor::Gpu, Tier::Floor) + 5.3, 33.3));
         assert!(close(total(Processor::Gpu, Tier::Reference) + 2.8, 16.6));
         assert!(close(total(Processor::Cpu, Tier::Reference) + 7.1, 16.6));
+    }
+
+    #[test]
+    fn laptop_gets_twice_the_floor_budget() {
+        assert_eq!(Tier::Laptop.frame_ms(), 66.6);
+        for budget in &BUDGETS {
+            let twice = budget.ms(Tier::Floor).map(|ms| ms * 2.0);
+            assert_eq!(budget.ms(Tier::Laptop), twice, "{}", budget.name);
+        }
+    }
+
+    #[test]
+    fn laptop_is_recognised_by_its_graphics_card() {
+        for name in [
+            "AMD Radeon(TM) 610M",
+            "AMD Radeon 610M Graphics",
+            "AMD Radeon 610M (RADV RAPHAEL_MENDOCINO)",
+        ] {
+            assert_eq!(Tier::for_gpu(name), Some(Tier::Laptop), "{name}");
+        }
+        for name in [
+            "AMD Radeon RX 6600 XT",
+            "NVIDIA GeForce 610M",
+            "Radeon RX 6610M",
+        ] {
+            assert_eq!(Tier::for_gpu(name), None, "{name}");
+        }
     }
 
     #[test]

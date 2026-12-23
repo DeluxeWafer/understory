@@ -17,7 +17,7 @@ pub const WORLD_METRES: i32 = 15_000;
 /// view would show the empty space outside the world.
 const START_METRES: i32 = 100;
 /// How high a standing person's eyes are.
-const EYE_HEIGHT: f32 = 1.7;
+pub const EYE_HEIGHT: f32 = 1.7;
 /// Metres per second. The fastest crosses the world in 10 seconds.
 pub const WALKING_SPEED: f32 = 1.4;
 pub const TOP_SPEED: f32 = 1500.0;
@@ -30,7 +30,7 @@ const MOUSE_SENSITIVITY: f32 = 0.002;
 /// Radians per second while an arrow key is held.
 const KEY_TURN_SPEED: f32 = 1.5;
 /// 60 degrees.
-const VERTICAL_FOV: f32 = PI / 3.0;
+pub const VERTICAL_FOV: f32 = PI / 3.0;
 
 /// The keys that do something for as long as they are held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -9,6 +9,7 @@ mod font;
 mod gpu_timer;
 mod graph;
 mod history;
+mod recording;
 mod tracy;
 
 use std::time::Instant;
@@ -16,16 +17,18 @@ use std::time::Instant;
 use platform::{Frame, FramePhase};
 
 pub use budget::{Stage, Tier};
+pub use recording::{Series, Summary};
 pub use tracy::Zone;
 /// For the `zone!` macro, which other crates use without depending on Tracy.
 #[cfg(feature = "tracy")]
 #[doc(hidden)]
 pub use tracy_client;
 
-use budget::{BUDGETS, Processor};
+use budget::{BUDGETS, Budget, Processor};
 use gpu_timer::GpuTimer;
 use graph::{GraphRenderer, Mark, Row};
 use history::{History, Meter};
+use recording::Recorder;
 use tracy::Tracy;
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -62,10 +65,13 @@ pub struct Profiler {
     /// CPU work in the current frame so far.
     cpu_ms: f32,
     last_finish: Option<Instant>,
+    recorder: Recorder,
     gpu: Option<Gpu>,
 }
 
 impl Profiler {
+    /// `tier` is used unless the graphics card says otherwise: see
+    /// [`Tier::for_gpu`].
     pub fn new(tier: Tier) -> Self {
         Self {
             tier,
@@ -80,8 +86,25 @@ impl Profiler {
             record_start: None,
             cpu_ms: 0.0,
             last_finish: None,
+            recorder: Recorder::default(),
             gpu: None,
         }
+    }
+
+    /// The machine whose budgets are being used.
+    pub fn tier(&self) -> Tier {
+        self.tier
+    }
+
+    /// Starts keeping every timing, from the next frame on.
+    pub fn start_recording(&mut self) {
+        self.recorder.start(self.history.current() + 1);
+    }
+
+    /// Ends the recording and returns what was timed. Takes a moment, so don't
+    /// measure the frame that calls this.
+    pub fn stop_recording(&mut self) -> Vec<(Series, Summary)> {
+        self.recorder.stop()
     }
 
     /// Call as each phase of a frame begins.
@@ -112,6 +135,8 @@ impl Profiler {
                 if let Some(start) = self.record_start.take() {
                     self.record_cpu(Stage::RenderPrep, ms_between(start, now));
                     self.cpu_total.add(self.cpu_ms);
+                    let frame = self.history.current();
+                    self.recorder.add(frame, Series::CpuTotal, self.cpu_ms);
                     self.history.current_mut().cpu = Some(self.cpu_ms);
                 }
                 self.phase_zone = Some(zone!("present"));
@@ -123,6 +148,8 @@ impl Profiler {
 
     fn record_cpu(&mut self, stage: Stage, ms: f32) {
         self.stages[stage as usize].add(ms);
+        self.recorder
+            .add(self.history.current(), Series::Stage(stage), ms);
         self.tracy.plot_stage(stage, ms);
         self.cpu_ms += ms;
     }
@@ -131,6 +158,7 @@ impl Profiler {
         if let Some(last) = self.last_finish.replace(now) {
             let ms = ms_between(last, now);
             self.interval.add(ms);
+            self.recorder.add(self.history.current(), Series::Frame, ms);
             self.history.current_mut().interval = Some(ms);
         }
         self.tracy.end_frame();
@@ -162,6 +190,9 @@ impl Profiler {
     /// earlier frames and gets ready to time this one.
     pub fn begin_drawing(&mut self, frame: &Frame) {
         let gpu = self.gpu.get_or_insert_with(|| {
+            if let Some(tier) = Tier::for_gpu(&frame.gpu.name) {
+                self.tier = tier;
+            }
             let timer = GpuTimer::new(frame.device, frame.queue);
             if timer.is_none() {
                 log::warn!("this GPU can't time its work, so the graph shows CPU times only");
@@ -175,8 +206,11 @@ impl Profiler {
         while let Some(result) = timer.collect() {
             for (stage, ms) in result.stages() {
                 self.stages[stage as usize].add(ms);
+                self.recorder.add(result.frame, Series::Stage(stage), ms);
                 self.tracy.plot_stage(stage, ms);
             }
+            self.recorder
+                .add(result.frame, Series::GpuTotal, result.total_ms);
             self.gpu_total.add(result.total_ms);
             self.tracy.plot_gpu_total(result.total_ms);
             self.history.set_gpu(result.frame, result.total_ms);
@@ -190,8 +224,9 @@ impl Profiler {
         self.gpu.as_mut()?.timer.as_mut()?.time_pass(stage)
     }
 
-    /// Draws the panel with the table and graph.
-    pub fn draw_graph(&mut self, frame: &mut Frame) {
+    /// Draws the panel with the table and graph, and `message` below it. An
+    /// empty message takes no space.
+    pub fn draw_graph(&mut self, frame: &mut Frame, message: &str) {
         let _zone = zone!("frame graph");
         // Taken out while drawing, because `rows` borrows the rest of `self`.
         let Some(mut gpu) = self.gpu.take() else {
@@ -208,6 +243,7 @@ impl Profiler {
             &self.history,
             budget_ms,
             budget_ms * MISSED_FRAME_FACTOR,
+            message,
             timestamps,
         );
         self.gpu = Some(gpu);
@@ -218,6 +254,44 @@ impl Profiler {
         if let Some(timer) = self.gpu.as_mut().and_then(|gpu| gpu.timer.as_mut()) {
             timer.end_frame(&mut frame.encoder);
         }
+    }
+}
+
+impl Series {
+    /// For people to read, such as "GPU TERRAIN".
+    pub fn name(self) -> String {
+        match self {
+            Self::Frame => "FRAME".to_owned(),
+            Self::CpuTotal => "CPU TOTAL".to_owned(),
+            Self::GpuTotal => "GPU TOTAL".to_owned(),
+            Self::Stage(stage) => {
+                let budget = &BUDGETS[stage as usize];
+                format!("{}{}", prefix(budget), budget.name)
+            }
+        }
+    }
+
+    pub fn budget_ms(self, tier: Tier) -> Option<f32> {
+        match self {
+            Self::Stage(stage) => BUDGETS[stage as usize].ms(tier),
+            _ => Some(tier.frame_ms()),
+        }
+    }
+
+    /// True for work done by the graphics card.
+    pub fn is_gpu(self) -> bool {
+        match self {
+            Self::Frame | Self::CpuTotal => false,
+            Self::GpuTotal => true,
+            Self::Stage(stage) => BUDGETS[stage as usize].processor == Processor::Gpu,
+        }
+    }
+}
+
+fn prefix(budget: &Budget) -> &'static str {
+    match budget.processor {
+        Processor::Cpu => "CPU ",
+        Processor::Gpu => "GPU ",
     }
 }
 
@@ -243,10 +317,7 @@ fn rows(profiler: &Profiler) -> impl Iterator<Item = Row> + Clone {
     ];
     let stages = BUDGETS.iter().filter_map(move |budget| {
         Some(Row {
-            prefix: match budget.processor {
-                Processor::Cpu => "CPU ",
-                Processor::Gpu => "GPU ",
-            },
+            prefix: prefix(budget),
             name: budget.name,
             reading: profiler.stages[budget.stage as usize].reading()?,
             budget_ms: budget.ms(tier),
@@ -308,6 +379,29 @@ mod tests {
         assert!(prep.is_over_budget(), "4 ms against a budget of 1 ms");
         let logic = find(&profiler, "CPU ", "GAME LOGIC");
         assert!((logic.reading.average - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn recording_keeps_the_frames_after_the_one_it_starts_in() {
+        let mut profiler = Profiler::new(Tier::Reference);
+        let mut now = play_frame(&mut profiler, Instant::now(), 9, 100);
+        profiler.start_recording();
+        now = play_frame(&mut profiler, now, 9, 100);
+        for _ in 0..3 {
+            now = play_frame(&mut profiler, now, 5, 17);
+        }
+        let timings = profiler.stop_recording();
+        let find = |wanted| {
+            timings
+                .iter()
+                .find(|(series, _)| *series == wanted)
+                .unwrap()
+                .1
+        };
+        assert_eq!(find(Series::Frame).frames, 3);
+        assert!((find(Series::Frame).worst - 17.0).abs() < 0.01);
+        assert!((find(Series::CpuTotal).worst - 5.0).abs() < 0.01);
+        assert_eq!(Series::Stage(Stage::RenderPrep).name(), "CPU RENDER PREP");
     }
 
     #[test]

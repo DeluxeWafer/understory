@@ -176,14 +176,14 @@ impl Row {
     }
 }
 
-/// Lays out the whole panel in the top-left corner.
+/// Lays out the whole panel in the top-left corner. Returns its height.
 fn draw_panel(
     canvas: &mut Canvas,
     rows: impl Iterator<Item = Row> + Clone,
     history: &History,
     frame_budget_ms: f32,
     missed_ms: f32,
-) {
+) -> f32 {
     let lines = 1 + rows.clone().count();
     let table_height = lines as f32 * LINE_STEP;
     let panel_height = table_height + PLOT_HEIGHT + 3.0 * PADDING;
@@ -235,6 +235,23 @@ fn draw_panel(
             let width = if covers_cpu { 1.0 } else { FRAME_WIDTH };
             canvas.rectangle(x_of(index), y, width, 2.0, GPU);
         }
+    }
+    panel_height
+}
+
+/// A box with a few lines of text, `y` pixels from the top.
+fn draw_message(canvas: &mut Canvas, y: f32, message: &str) {
+    if message.is_empty() {
+        return;
+    }
+    let lines = message.lines().count();
+    let height = lines as f32 * LINE_STEP + 2.0 * PADDING;
+    let longest = message.lines().map(str::len).max().unwrap_or(0);
+    let width = (longest as f32 * CHARACTER_STEP + 2.0 * PADDING).max(PANEL_WIDTH);
+    canvas.rectangle(0.0, y, width, height, BACKGROUND);
+    for (index, line) in message.lines().enumerate() {
+        let y = y + PADDING + index as f32 * LINE_STEP;
+        canvas.text(PADDING, y, TEXT, format_args!("{line}"));
     }
 }
 
@@ -299,6 +316,7 @@ impl GraphRenderer {
         }
     }
 
+    #[expect(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         frame: &mut Frame,
@@ -306,10 +324,12 @@ impl GraphRenderer {
         history: &History,
         frame_budget_ms: f32,
         missed_ms: f32,
+        message: &str,
         timestamps: Option<wgpu::RenderPassTimestampWrites>,
     ) {
         self.canvas.clear(frame.width, frame.height);
-        draw_panel(&mut self.canvas, rows, history, frame_budget_ms, missed_ms);
+        let bottom = draw_panel(&mut self.canvas, rows, history, frame_budget_ms, missed_ms);
+        draw_message(&mut self.canvas, bottom + PADDING, message);
         frame
             .queue
             .write_buffer(&self.buffer, 0, &self.canvas.bytes);
@@ -418,6 +438,11 @@ mod tests {
         let mut canvas = canvas();
         let rows = std::iter::repeat_n(row(100.0, Some(0.3)), 3 + crate::budget::BUDGETS.len());
         draw_panel(&mut canvas, rows, &history, 16.6, 24.9);
+        draw_message(
+            &mut canvas,
+            0.0,
+            &"FOUR LINES OF THIRTY-FIVE LETTERS..\n".repeat(4),
+        );
         assert!(canvas.count() < MAX_RECTANGLES, "{}", canvas.count());
     }
 }

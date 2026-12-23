@@ -22,6 +22,11 @@ pub struct WorldPosition {
 }
 
 impl WorldPosition {
+    pub const ORIGIN: Self = Self {
+        tile: [0; 2],
+        local: [0.0; 3],
+    };
+
     /// `local` may lie outside the tile, even far outside.
     pub fn new(tile: [i32; 2], local: [f32; 3]) -> Self {
         let [x, y, z] = local;

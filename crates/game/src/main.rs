@@ -1,16 +1,18 @@
 //! Everything specific to this game.
 
+mod benchmark;
 mod fly_camera;
-
-use std::{thread::JoinHandle, time::Instant};
+mod report;
+mod world;
 
 use debug_ui::{DebugUi, egui};
 use platform::{App, Error, Frame, FramePhase, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
-use render::{Ground, LinearColor, Resolution, Scene, SceneRenderer};
-use sim::{HeightMap, Hills};
+use render::{LinearColor, Resolution, Scene, SceneRenderer};
+use sim::Hills;
 
-use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED, WORLD_METRES};
+use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
+use world::World;
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -39,49 +41,6 @@ const HILLS: Hills = Hills {
     // Down to 32 m wide.
     octaves: 8,
 };
-
-/// Enough tiles to cover the world. The last ones stick out by 104 m, so there
-/// is still ground past the place where the player is stopped.
-const WORLD_TILES: u32 = (WORLD_METRES as u32).div_ceil(ecs::TILE_SIZE as u32);
-
-/// The most CPU cores that background work may use.
-const BACKGROUND_THREADS: usize = 2;
-
-/// The ground is made on other threads, while the window already responds.
-enum World {
-    Growing(JoinHandle<HeightMap>),
-    Ready(HeightMap),
-    /// Only while going from one to the other.
-    Changing,
-}
-
-impl World {
-    fn start() -> Self {
-        Self::Growing(std::thread::spawn(|| {
-            let start = Instant::now();
-            let map = HeightMap::generate(SEED, &HILLS, WORLD_TILES, BACKGROUND_THREADS);
-            let [lowest, highest] = map.range();
-            log::info!(
-                "ground ready after {:.2} s: seed {SEED}, {lowest:.0} to {highest:.0} m high",
-                start.elapsed().as_secs_f32()
-            );
-            map
-        }))
-    }
-
-    /// The ground, once it is ready.
-    fn ground(&mut self) -> Option<&HeightMap> {
-        if matches!(self, Self::Growing(thread) if thread.is_finished())
-            && let Self::Growing(thread) = std::mem::replace(self, Self::Changing)
-        {
-            *self = Self::Ready(thread.join().expect("making the ground failed"));
-        }
-        match self {
-            Self::Ready(map) => Some(map),
-            _ => None,
-        }
-    }
-}
 
 struct Game {
     world: World,
@@ -112,18 +71,14 @@ impl App for Game {
             camera: self.camera.view(),
             background: LinearColor::from_srgb(self.background),
             resolution: self.resolution,
-            ground: self.world.ground().map(|map| Ground {
-                heights: map.heights(),
-                side: map.side(),
-                spacing: sim::SPACING,
-                range: map.range(),
-            }),
+            aspect: None,
+            ground: self.world.ground().map(world::for_renderer),
             grid_lines: self.grid_lines,
         };
         self.scene
             .get_or_insert_with(|| SceneRenderer::new(frame))
             .draw(frame, &scene, &mut self.profiler);
-        self.profiler.draw_graph(frame);
+        self.profiler.draw_graph(frame, "");
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
             background_panel(context, &mut self.background);
             camera_panel(
@@ -240,14 +195,22 @@ fn main() -> Result<(), Error> {
     let filter = env_logger::Env::default().default_filter_or("warn,platform=info,game=info");
     env_logger::Builder::from_env(filter).init();
 
+    if let Some(argument) = std::env::args().nth(1) {
+        if argument != "--benchmark" {
+            return Err("the only option is --benchmark".into());
+        }
+        return benchmark::run();
+    }
     platform::run(
         WindowSettings {
             title: "understory",
             width: 1280,
             height: 720,
+            resizable: true,
+            vsync: true,
         },
-        Game {
-            world: World::start(),
+        &mut Game {
+            world: World::start(SEED, HILLS),
             profiler: Profiler::new(Tier::Reference),
             debug_ui: DebugUi::default(),
             background: BACKGROUND,
@@ -268,15 +231,6 @@ mod tests {
     #[test]
     fn crate_is_wired_into_the_workspace() {
         assert_eq!(CRATE_NAME, "game");
-    }
-
-    #[test]
-    fn tiles_reach_past_where_the_player_stops() {
-        assert_eq!(WORLD_TILES, 59);
-        assert_eq!(
-            WORLD_TILES * ecs::TILE_SIZE as u32 - WORLD_METRES as u32,
-            104
-        );
     }
 
     #[test]

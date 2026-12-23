@@ -61,6 +61,7 @@ struct Heights {
     texture: wgpu::Texture,
     bind_group: wgpu::BindGroup,
     rows_sent: usize,
+    rows: usize,
 }
 
 pub(crate) struct Terrain {
@@ -141,6 +142,12 @@ impl Terrain {
             blocks: Vec::with_capacity(MAX_BLOCKS),
             bytes: Vec::new(),
         }
+    }
+
+    pub fn is_loaded(&self) -> bool {
+        self.heights
+            .as_ref()
+            .is_some_and(|heights| heights.rows_sent == heights.rows)
     }
 
     /// Sends the next slice of heights to the GPU. Returns true once they are
@@ -289,6 +296,7 @@ fn create_heights(
         texture,
         bind_group,
         rows_sent: 0,
+        rows: side,
     }
 }
 

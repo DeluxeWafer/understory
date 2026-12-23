@@ -6,6 +6,7 @@ Terms are added the first time they come up in a change.
 - **Backend:** the system graphics API that wgpu talks to underneath: DirectX 12 or Vulkan.
 - **Barrier:** an instruction that makes later GPU work wait until earlier work has finished and its results can be read. Without one, the GPU may run the two at the same time.
 - **Binary crate:** a crate that compiles to a program you can run. It starts at `fn main()` in `src/main.rs`.
+- **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.
 - **Closure:** a small function written in place, such as `|context| ...`, that can use the variables around it. Handing one to another function says what to do at the right moment.
@@ -15,8 +16,10 @@ Terms are added the first time they come up in a change.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
 - **Fixed point:** storing a fraction as a whole number of small steps, for example 1.5 m as 1536 steps of 1/1024 m. Whole numbers give the same results on every machine.
+- **Foreign function:** a function written in another language, such as one of Windows' own. Rust can't check what it does, so calling it needs `unsafe`.
 - **Frame capture:** a recording of everything sent to the GPU for one frame, which RenderDoc can replay step by step.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
+- **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
 - **Height map:** a grid of numbers that says how high the ground is at each point.
 - **Immediate-mode UI:** a style of user interface, used by egui, where the code describes every panel again each frame. Nothing has to be kept in step with the game's data, because each slider works on it directly.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
@@ -28,12 +31,14 @@ Terms are added the first time they come up in a change.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
 - **`Option`:** a Rust type for a value that may be missing: `Some(value)` or `None`. The compiler makes the code deal with both.
 - **Package:** a folder with a `Cargo.toml` that describes one or more crates. Here each package holds exactly one crate, so the two words are used interchangeably.
+- **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
+- **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
 - **Tile:** a 256 x 256 m square of the world. A position is a tile plus an offset inside it.
 - **Timestamp query:** a request for the GPU to note its clock at a certain point in its work. Two of them around a render pass give the time it took.
@@ -42,5 +47,6 @@ Terms are added the first time they come up in a change.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
+- **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.
 - **Workspace:** a group of packages that share one lock file, one build folder and common settings.
 - **Zone:** a named stretch of code that Tracy shows as a bar on its timeline.

@@ -40,6 +40,8 @@ pub struct Scene<'a> {
     /// The colour of the sky, and what far away ground fades to.
     pub background: LinearColor,
     pub resolution: Resolution,
+    /// The picture's width divided by its height. `None` for the window's own.
+    pub aspect: Option<f32>,
     /// `None` until the world has been made. Has to be the same every time
     /// after that.
     pub ground: Option<Ground<'a>>,
@@ -112,6 +114,11 @@ impl SceneRenderer {
         }
     }
 
+    /// True once the ground is on the GPU and gets drawn.
+    pub fn is_loaded(&self) -> bool {
+        self.terrain.is_loaded()
+    }
+
     pub fn draw(&mut self, frame: &mut Frame, scene: &Scene, profiler: &mut Profiler) {
         let resolution = scene.resolution;
         let size = match resolution {
@@ -134,7 +141,9 @@ impl SceneRenderer {
         clear(&mut frame.encoder, &target, scene.background, profiler);
         // The window's shape, not the image's: 960 x 600 is narrower than most
         // windows, and gets stretched back.
-        let aspect = frame.width as f32 / frame.height as f32;
+        let aspect = scene
+            .aspect
+            .unwrap_or(frame.width as f32 / frame.height as f32);
         if let Some(ground) = &scene.ground
             && self.terrain.load(frame.device, frame.queue, ground)
         {

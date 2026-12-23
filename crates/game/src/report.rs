@@ -1,0 +1,416 @@
+//! The benchmark's log: a text file beside the program. It has to be safe to
+//! send to anyone, so it never contains names of people or computers, or paths.
+
+use std::{
+    fmt::Write,
+    fs,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use platform::Power;
+use profiler::{Series, Summary, Tier};
+
+/// How the benchmark ended.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Outcome {
+    Running,
+    Complete,
+    Cancelled,
+    Failed(String),
+}
+
+/// The computer, as far as the timings depend on it.
+#[derive(Clone, Debug, Default)]
+pub struct Machine {
+    pub gpu: String,
+    pub driver: String,
+    pub backend: String,
+    pub window: [u32; 2],
+    pub vsync: bool,
+}
+
+/// The timings of one viewpoint at one resolution.
+#[derive(Clone, Debug)]
+pub struct Section {
+    pub view: &'static str,
+    pub size: [u32; 2],
+    /// Before and after measuring.
+    pub power: [Power; 2],
+    pub timings: Vec<(Series, Summary)>,
+}
+
+pub struct Report {
+    path: PathBuf,
+    /// "2026-12-22 18:05:59"
+    date: String,
+    processor: String,
+    power: Power,
+    pub tier: Tier,
+    pub machine: Option<Machine>,
+    pub seed: u64,
+    /// The hash of the heights, and the one the reference PC gets.
+    pub hash: Option<[u64; 2]>,
+    pub sections: Vec<Section>,
+    /// Times that a measurement started again because the window was hidden.
+    pub interruptions: u32,
+    pub outcome: Outcome,
+}
+
+impl Report {
+    pub fn new(seed: u64) -> Result<Self, platform::Error> {
+        let date = utc(SystemTime::now());
+        let name: String = date
+            .chars()
+            .filter(|letter| *letter != ':')
+            .map(|letter| if letter == ' ' { '-' } else { letter })
+            .collect();
+        let program = std::env::current_exe()?;
+        Ok(Self {
+            path: program.with_file_name(format!("benchmark-{name}.txt")),
+            date,
+            processor: platform::processor_name(),
+            power: platform::power(),
+            tier: Tier::Reference,
+            machine: None,
+            seed,
+            hash: None,
+            sections: Vec::new(),
+            interruptions: 0,
+            outcome: Outcome::Running,
+        })
+    }
+
+    /// The log's name, without its folder.
+    pub fn file_name(&self) -> String {
+        let name = self.path.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    }
+
+    /// Writes everything known so far, replacing the last version.
+    pub fn save(&self) -> std::io::Result<()> {
+        // Notepad needs these line ends on older versions of Windows.
+        fs::write(&self.path, self.text().replace('\n', "\r\n"))
+    }
+
+    fn text(&self) -> String {
+        let mut text = String::new();
+        // Writing to a String never fails.
+        let _ = self.write_text(&mut text);
+        text
+    }
+
+    fn write_text(&self, text: &mut String) -> std::fmt::Result {
+        writeln!(text, "understory benchmark\n")?;
+        match &self.outcome {
+            Outcome::Running => {
+                writeln!(
+                    text,
+                    "Result:      NOT FINISHED. If the program has closed, it crashed."
+                )?;
+            }
+            Outcome::Complete => writeln!(text, "Result:      complete")?,
+            Outcome::Cancelled => writeln!(text, "Result:      CANCELLED before the end")?,
+            Outcome::Failed(error) => writeln!(text, "Result:      FAILED: {}", scrub(error))?,
+        }
+        writeln!(text, "Date:        {} UTC", self.date)?;
+        writeln!(text, "Git commit:  {}", env!("GIT_COMMIT"))?;
+        writeln!(text, "Processor:   {}", self.processor)?;
+        if let Some(machine) = &self.machine {
+            writeln!(text, "GPU:         {}", machine.gpu)?;
+            writeln!(text, "GPU driver:  {}", scrub(&machine.driver))?;
+            writeln!(text, "Backend:     {}", machine.backend)?;
+        } else {
+            writeln!(text, "GPU:         not opened")?;
+        }
+        let powers = self.sections.iter().flat_map(|section| section.power);
+        let changed = powers.into_iter().any(|power| power != self.power);
+        let note = if changed {
+            ", but this changed later"
+        } else {
+            ""
+        };
+        writeln!(text, "Power:       {}{note}", power_name(self.power))?;
+        if let Some(machine) = &self.machine {
+            let [width, height] = machine.window;
+            writeln!(text, "Window:      {width} x {height}")?;
+            let vsync = if machine.vsync {
+                "ON: this screen doesn't allow turning it off"
+            } else {
+                "off"
+            };
+            writeln!(text, "Vsync:       {vsync}")?;
+        }
+        if let Some([hash, expected]) = self.hash {
+            let verdict = if hash == expected {
+                "same as the reference PC"
+            } else {
+                "DIFFERENT from the reference PC"
+            };
+            writeln!(
+                text,
+                "World:       seed {}, heights {hash:016x} ({verdict})",
+                self.seed
+            )?;
+        }
+        if self.interruptions > 0 {
+            writeln!(
+                text,
+                "Interrupted: {}x, because the window was hidden. Those measurements started again.",
+                self.interruptions
+            )?;
+        }
+        if self.sections.is_empty() {
+            return Ok(());
+        }
+
+        let [width, height] = self.tier.picture_size();
+        let machine = match self.tier {
+            Tier::Reference => "reference PC",
+            Tier::Floor => "Steam Deck",
+            Tier::Laptop => "test laptop, twice the Steam Deck's",
+        };
+        writeln!(
+            text,
+            "\nAll times are in milliseconds per frame. 99th %: 99 of every 100 frames took\n\
+             this long or less. Budgets are for the {machine}, at {width} x {height}.\n\
+             OVER: the average is over budget. GPU POST includes stretching the picture\n\
+             to the window."
+        )?;
+        for section in &self.sections {
+            self.write_section(text, section)?;
+        }
+        Ok(())
+    }
+
+    fn write_section(&self, text: &mut String, section: &Section) -> std::fmt::Result {
+        let [width, height] = section.size;
+        writeln!(text, "\n{}, {width} x {height}", section.view)?;
+        // CLAUDE.md: half the laptop's time at 960 x 600, plugged in.
+        let is_deck_size = self.tier == Tier::Laptop && section.size == self.tier.picture_size();
+        let estimates_deck = is_deck_size && section.power == [Power::PluggedIn; 2];
+        write!(
+            text,
+            "{:<16}{:>9}{:>9}{:>9}{:>9}{:>9}",
+            "", "average", "99th %", "maximum", "budget", "frames"
+        )?;
+        writeln!(
+            text,
+            "{}",
+            if estimates_deck {
+                "  Deck, estimated"
+            } else {
+                ""
+            }
+        )?;
+        let has_budget = section.size == self.tier.picture_size();
+        for (series, summary) in &section.timings {
+            let budget = series.budget_ms(self.tier).filter(|_| has_budget);
+            write!(
+                text,
+                "{:<16}{:>9.3}{:>9.3}{:>9.3}",
+                series.name(),
+                summary.average,
+                summary.percentile_99,
+                summary.worst
+            )?;
+            match budget {
+                Some(budget) => write!(text, "{budget:>9.1}")?,
+                None => write!(text, "{:>9}", "-")?,
+            }
+            write!(text, "{:>9}", summary.frames)?;
+            if estimates_deck && series.is_gpu() {
+                write!(text, "{:>17.3}", summary.average / 2.0)?;
+            }
+            let over = budget.is_some_and(|budget| summary.average > budget);
+            writeln!(text, "{}", if over { "  OVER" } else { "" })?;
+        }
+        if !section.timings.iter().any(|(series, _)| series.is_gpu()) {
+            writeln!(text, "This GPU can't time its work.")?;
+        }
+        if is_deck_size && !estimates_deck {
+            writeln!(
+                text,
+                "No Steam Deck estimate: the laptop wasn't plugged in."
+            )?;
+        }
+        Ok(())
+    }
+}
+
+fn power_name(power: Power) -> &'static str {
+    match power {
+        Power::PluggedIn => "plugged in",
+        Power::Battery => "on battery",
+        Power::Unknown => "unknown",
+    }
+}
+
+/// Takes paths and the names of the user and the computer out of a message.
+fn scrub(message: &str) -> String {
+    let names = ["USERNAME", "USER", "COMPUTERNAME", "HOSTNAME"].map(std::env::var);
+    let names: Vec<_> = names.into_iter().flatten().collect();
+    scrub_names(message, &names)
+}
+
+fn scrub_names(message: &str, names: &[String]) -> String {
+    let mut result = String::new();
+    for line in message.lines() {
+        let mut words = Vec::new();
+        for word in line.split_whitespace() {
+            let bare = word.trim_start_matches(|letter: char| "\"'`(<[".contains(letter));
+            let is_path = word.contains('\\') || word.contains(":/") || bare.starts_with('/');
+            if is_path {
+                words.push("(path)".to_owned());
+                // Paths can contain spaces, so nothing after one is safe.
+                break;
+            }
+            let is_name = |name: &String| {
+                !name.is_empty() && word.to_lowercase().contains(&name.to_lowercase())
+            };
+            let word = if names.iter().any(is_name) {
+                "(name)"
+            } else {
+                word
+            };
+            words.push(word.to_owned());
+        }
+        if !result.is_empty() {
+            result.push_str("\n  ");
+        }
+        result.push_str(&words.join(" "));
+    }
+    result
+}
+
+/// Date and time in the UTC time zone, because Rust's standard library doesn't
+/// know the local one.
+fn utc(time: SystemTime) -> String {
+    let seconds = time
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let (mut days, second) = (seconds / 86_400, seconds % 86_400);
+    let is_leap =
+        |year: u64| year.is_multiple_of(4) && !year.is_multiple_of(100) || year.is_multiple_of(400);
+    let mut year = 1970;
+    while days >= 365 + u64::from(is_leap(year)) {
+        days -= 365 + u64::from(is_leap(year));
+        year += 1;
+    }
+    let february = 28 + u64::from(is_leap(year));
+    let mut month = 1;
+    for length in [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] {
+        if days < length {
+            break;
+        }
+        days -= length;
+        month += 1;
+    }
+    format!(
+        "{year}-{month:02}-{:02} {:02}:{:02}:{:02}",
+        days + 1,
+        second / 3600,
+        second / 60 % 60,
+        second % 60
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use profiler::Stage;
+    use std::time::Duration;
+
+    fn report(tier: Tier, size: [u32; 2], power: Power) -> Report {
+        let summary = |average| Summary {
+            average,
+            percentile_99: 5.0,
+            worst: 6.5,
+            frames: 1234,
+        };
+        let mut report = Report::new(42).unwrap();
+        report.tier = tier;
+        report.power = power;
+        report.machine = Some(Machine {
+            gpu: "AMD Radeon(TM) 610M".to_owned(),
+            driver: "AMD 26.12.1".to_owned(),
+            backend: "vulkan".to_owned(),
+            window: [1280, 720],
+            vsync: false,
+        });
+        report.hash = Some([0xAB, 0xAB]);
+        report.sections.push(Section {
+            view: "Top down",
+            size,
+            power: [power; 2],
+            timings: vec![
+                (Series::Stage(Stage::Terrain), summary(3.0)),
+                (Series::Stage(Stage::Ui), summary(1.5)),
+                (Series::Stage(Stage::RenderPrep), summary(0.5)),
+            ],
+        });
+        report
+    }
+
+    #[test]
+    fn known_moments_have_the_right_date() {
+        let date = |seconds| utc(UNIX_EPOCH + Duration::from_secs(seconds));
+        assert_eq!(date(0), "1970-01-01 00:00:00");
+        assert_eq!(date(951_782_400), "2000-02-29 00:00:00");
+        assert_eq!(date(1_798_761_599), "2026-12-31 23:59:59");
+        assert_eq!(date(1_798_761_600), "2027-01-01 00:00:00");
+    }
+
+    #[test]
+    fn laptop_at_960_x_600_gets_budgets_and_a_deck_estimate() {
+        let text = report(Tier::Laptop, [960, 600], Power::PluggedIn).text();
+        let line = |name| text.lines().find(|line| line.starts_with(name)).unwrap();
+        let words = |name| line(name).split_whitespace().collect::<Vec<_>>();
+        assert!(text.contains("Deck, estimated"));
+        let terrain = [
+            "GPU", "TERRAIN", "3.000", "5.000", "6.500", "4.0", "1234", "1.500",
+        ];
+        assert_eq!(words("GPU TERRAIN"), terrain);
+        assert!(line("GPU UI").ends_with("OVER"));
+        // The Deck estimate and the floor budgets are for the GPU only.
+        let prep = [
+            "CPU", "RENDER", "PREP", "0.500", "5.000", "6.500", "-", "1234",
+        ];
+        assert_eq!(words("CPU RENDER PREP"), prep);
+        assert!(text.contains("same as the reference PC"));
+    }
+
+    #[test]
+    fn deck_is_only_estimated_on_a_plugged_in_laptop_at_960_x_600() {
+        let battery = report(Tier::Laptop, [960, 600], Power::Battery).text();
+        assert!(!battery.contains("Deck, estimated"));
+        assert!(battery.contains("No Steam Deck estimate"));
+        for (tier, size) in [
+            (Tier::Laptop, [1920, 1080]),
+            (Tier::Reference, [960, 600]),
+            (Tier::Reference, [1920, 1080]),
+        ] {
+            let text = report(tier, size, Power::PluggedIn).text();
+            assert!(!text.contains("stimate"), "{text}");
+        }
+    }
+
+    #[test]
+    fn errors_are_logged_without_names_or_paths() {
+        let names = ["Sam".to_owned(), "SAMS-LAPTOP".to_owned()];
+        let scrub = |message| scrub_names(message, &names);
+        assert_eq!(
+            scrub("lost device (code 5)\nfile \"C:\\Users\\Sam Smith\\a.rs\" is missing"),
+            "lost device (code 5)\n  file (path)"
+        );
+        assert_eq!(
+            scrub("opened by sam on sams-laptop"),
+            "opened by (name) on (name)"
+        );
+        assert_eq!(scrub("see /home/sam/x or C:/x"), "see (path)");
+        assert_eq!(scrub("Vulkan/DX12 failed"), "Vulkan/DX12 failed");
+        let mut report = report(Tier::Reference, [1920, 1080], Power::PluggedIn);
+        report.outcome = Outcome::Failed("broke at C:\\x".to_owned());
+        assert!(report.text().contains("FAILED: broke at (path)"));
+    }
+}

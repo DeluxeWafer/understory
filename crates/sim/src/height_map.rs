@@ -66,6 +66,32 @@ impl HeightMap {
         [self.lowest, self.highest]
     }
 
+    /// One number that changes if any bit of any height does (FNV-1a). Two
+    /// machines with the same number have the same ground.
+    pub fn hash(&self) -> u64 {
+        self.heights
+            .iter()
+            .fold(0xCBF2_9CE4_8422_2325, |hash, height| {
+                (hash ^ u64::from(height.to_bits())).wrapping_mul(0x100_0000_01B3)
+            })
+    }
+
+    /// The place of the highest height, at ground level. If several are equally
+    /// high, the first one.
+    pub fn highest_point(&self) -> WorldPosition {
+        let index = self
+            .heights
+            .iter()
+            .position(|height| *height == self.highest)
+            .unwrap_or(0);
+        let metres = |steps: usize| steps as i32 * SPACING;
+        WorldPosition::from_metres(
+            metres(index % self.side),
+            self.highest,
+            metres(index / self.side),
+        )
+    }
+
     /// The height of the ground at the position's x and z. Beyond the edge of
     /// the map, the height at the edge.
     pub fn height_at(&self, position: &WorldPosition) -> f32 {
@@ -114,15 +140,6 @@ mod tests {
         octaves: 8,
     };
 
-    /// One number that changes if any bit of any height does (FNV-1a).
-    fn checksum(map: &HeightMap) -> u64 {
-        map.heights
-            .iter()
-            .fold(0xCBF2_9CE4_8422_2325, |sum, height| {
-                (sum ^ u64::from(height.to_bits())).wrapping_mul(0x100_0000_01B3)
-            })
-    }
-
     #[test]
     fn same_seed_gives_identical_heights_on_every_machine() {
         // Recorded on the reference PC, for the full-size world. If this fails
@@ -130,12 +147,27 @@ mod tests {
         // the noise, every existing world has changed.
         let map = HeightMap::generate(42, &HILLS, 59, 4);
         assert_eq!(map.side(), 3777);
-        assert_eq!(checksum(&map), 18051576907802940319);
+        assert_eq!(map.hash(), 18051576907802940319);
+    }
+
+    #[test]
+    fn hash_depends_on_the_seed() {
+        let hash = |seed| HeightMap::generate(seed, &HILLS, 2, 2).hash();
+        assert_eq!(hash(9), hash(9));
+        assert_ne!(hash(9), hash(10));
+    }
+
+    #[test]
+    fn highest_point_is_the_top_of_the_highest_hill() {
+        let map = HeightMap::generate(5, &HILLS, 2, 1);
+        let top = map.highest_point();
+        assert_eq!(top.local()[1], map.range()[1]);
+        assert_eq!(map.height_at(&top), map.range()[1]);
     }
 
     #[test]
     fn number_of_threads_does_not_matter() {
-        let sums = [1, 2, 3, 7].map(|n| checksum(&HeightMap::generate(9, &HILLS, 2, n)));
+        let sums = [1, 2, 3, 7].map(|n| HeightMap::generate(9, &HILLS, 2, n).hash());
         assert_eq!(sums, [sums[0]; 4]);
     }
 
