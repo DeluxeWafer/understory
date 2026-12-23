@@ -40,7 +40,7 @@ Key design elements carried over from earlier sessions:
 - **Why there:** old, stable volcanic rock with hot springs for geothermal power, south of the ice age ice sheet.
 - **Climate:** like today, with snow on the peaks in winter and spring.
 - **Vaults:** some have collapsed, and that is an important part of the story. Equipment repair is a small part. Suggested by Claude, not yet decided: the storage vault at "Vault site 1", safe from landslides and ice, and its power station at Bagby Hot Springs, which is on landslide ground.
-- **Data:** elevation from the USGS 3D Elevation Program (public domain; they ask for credit).
+- **Data:** lidar heights and the geological map (OGDC-8) from the Oregon Department of Geology and Mineral Industries (DOGAMI; they ask for credit).
 
 ## Target hardware and performance budget
 

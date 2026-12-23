@@ -5,6 +5,7 @@ Terms are added the first time they come up in a change.
 - **Absolute and relative mouse input:** relative input says how far the mouse moved, and absolute input says where the pointer is. Remote desktops send the second kind.
 - **APK:** the file an Android app is installed from. It is a zip with the program inside, once for each kind of processor.
 - **Backend:** the system graphics API that wgpu talks to underneath: DirectX 12 or Vulkan.
+- **Bare-earth model:** heights of the ground itself, with trees and buildings taken out of the measurement.
 - **Barrier:** an instruction that makes later GPU work wait until earlier work has finished and its results can be read. Without one, the GPU may run the two at the same time.
 - **Binary crate:** a crate that compiles to a program you can run. It starts at `fn main()` in `src/main.rs`.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
@@ -33,6 +34,7 @@ Terms are added the first time they come up in a change.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
 - **Level of detail (LOD):** drawing far away things with fewer, larger triangles, because the difference is too small to see.
 - **Library crate:** a crate that other crates use. It can't be run by itself. Its code starts in `src/lib.rs`.
+- **Lidar:** measuring distance with laser light. From a plane, some of the pulses slip between the leaves and hit the ground, which gives its height even below thick forest.
 - **Lock file (`Cargo.lock`):** the record of the exact version of every dependency, so all machines build the same thing.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
 - **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
@@ -46,6 +48,7 @@ Terms are added the first time they come up in a change.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
+- **Scanline fill:** colouring in an outline row by row. Go along a row and note where it crosses the outline: after the first crossing you are inside, after the second outside again.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.

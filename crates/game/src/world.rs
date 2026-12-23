@@ -20,16 +20,17 @@ pub const WORLD_TILES: u32 = (WORLD_METRES as u32).div_ceil(ecs::TILE_SIZE as u3
 pub const GROUND_SIDE: usize = HeightMap::side_for(WORLD_TILES);
 
 /// The land the world is based on: the Old Cascades around Bagby Hot Springs in
-/// Oregon. Made by `tools/baker/fetch_terrain.ps1` from elevation data of the
-/// USGS 3D Elevation Program. North is towards lower z.
+/// Oregon. Made by `tools/baker/fetch_terrain.ps1` from laser measurements by
+/// the Oregon Department of Geology and Mineral Industries. North is towards
+/// lower z.
 const SURVEY: &[u8] = include_bytes!("../../../assets/old_cascades.heights");
 
 /// Decides the small bumps, which are too small for the survey.
 const SEED: u64 = 1;
 const BUMPS: Hills = Hills {
-    // 64 m and 32 m wide.
-    widest_log2: 6,
-    strength: 3,
+    // 16 m and 8 m wide.
+    widest_log2: 4,
+    strength: 1,
     roughness: 50,
     octaves: 2,
 };
@@ -38,7 +39,8 @@ const BUMPS: Hills = Hills {
 /// as it wears down, so 300,000 years change its shape very little.
 const EROSION: Erosion = Erosion {
     strength: 0,
-    steepest: 110,
+    // Real cliffs: 63 degrees. Only 1 place in 5000 is steeper.
+    steepest: 200,
 };
 
 /// Somewhere to look at.

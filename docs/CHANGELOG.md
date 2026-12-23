@@ -351,3 +351,22 @@ Known issues: The search steps across the land every 32 m, so a site may sit up 
 Concepts: shortlist by requirement then rank
 Unsafe / new dependencies: none
 
+## 2026-12-23: The land from laser measurements, and a baker for the real geological map (feat/ground-maps)
+What changed:
+- The shape of the land now comes from lidar: a plane measured the bare ground through the trees with a laser. The old data was partly made from contour lines on paper maps. The world starts from real heights 8 m apart instead of 16 m.
+- `tools/baker/fetch_terrain.ps1` downloads it in strips, because the server can't make the whole square at once. The baker turns feet into metres and now refuses data with gaps.
+- The game no longer smooths the land after loading it. That had moved the ground by 0.4 m on average and up to 14 m. Slopes may be up to 63 degrees instead of 48, so real cliffs stay. The made-up small bumps are smaller, 16 m wide instead of 64 m, because lidar now covers the larger ones.
+- New baker step: `tools/baker/fetch_geology.py` downloads the official geological map of Oregon (OGDC-8), cuts out our square, and `baker geology` turns it into `assets/old_cascades.geology`: for each 16 m patch the rock unit at the surface, and the solid rock beneath loose ground. The game does not use this file yet.
+Why: Ales asked for lidar and for a rock map that matches the real geology.
+Measured: reference PC, release build:
+- Old against new heights, 35,000 places: usually within 10 m, at most 52 m apart. Shifting one map against the other only makes the match worse, so both are in the right position.
+- GPU terrain 0.062-0.101 ms on average at 1920 x 1080 vs 1.0 ms, and render prep 0.21-0.22 ms vs 1.0 ms (Vulkan). Unchanged. No frame over budget. DirectX 12 gives about the same.
+- Making the world takes 2.1 s instead of 1.15 s, on 2 background threads. It has four times as many real heights to work through.
+- The heights file grew from 1.8 to 7.1 MB, and the geology file is 1.8 MB.
+- The baked geology agrees with a separate calculation in Python on 99.9994% of the patches.
+Tests: Same land and same ground maps in Ubuntu on WSL. New tests for feet, for gaps in the data, and for the geology baker: holes, the rock beneath, missing areas, and neighbours that share an edge. That last one caught a real rounding mistake.
+Correction: the entry above says a power station needs water nearby. The search never checked that.
+Credit: lidar and geological map by the Oregon Department of Geology and Mineral Industries (DOGAMI). They ask for it, so it has to be in the game's credits.
+Known issues: Lidar also shows today's forest roads, as faint benches in the hillsides. After 300,000 years they should be gone. Heights and ground maps have new hashes, so benchmark logs from before today can't be compared: the laptop needs a new package.
+Concepts: lidar, bare-earth model, scanline fill
+Unsafe / new dependencies: none in the game. `fetch_geology.py` needs three Python packages (pyogrio, pyproj, shapely; MIT or BSD), only to bake the map again.

@@ -30,7 +30,7 @@ pub struct Erosion {
 /// The coarse grids that water flows over: metres between their points, and how
 /// many rounds of erosion each gets. Rivers are long, so the first rounds use
 /// few points, which is quick, and the later ones add detail.
-const PASSES: [(i32, u32); 3] = [(64, 60), (32, 24), (16, 10)];
+const PASSES: [(i32, u32); 4] = [(64, 60), (32, 24), (16, 10), (8, 6)];
 
 /// Metres between the points of the finished erosion.
 pub const CELL: i32 = PASSES[PASSES.len() - 1].0;
@@ -42,7 +42,7 @@ const STRENGTH_STEP: i64 = 64;
 /// upstream, in steps of 1/1024 m: 20 cm per 100 m.
 const FLOOR_RISE: i32 = CELL * 2;
 
-/// How often the finished ground is smoothed.
+/// How often the ground is smoothed after cutting.
 const SMOOTHINGS: u32 = 2;
 
 /// The square root of a half, in steps of 1/65536. Diagonal neighbours are
@@ -63,15 +63,10 @@ const FULL_BUMPS: i32 = 256;
 /// Points between two points of the eroded ground, once it is made finer.
 const FINER: usize = (CELL / SPACING) as usize;
 
-/// How much each of the four nearest points counts at 0, 1, 2 and 3 quarters of
-/// the way between the middle two, in steps of 1/128. This is the Catmull-Rom
+/// How much each of the four nearest points counts at the first of the middle
+/// two and halfway between them, in steps of 1/128. This is the Catmull-Rom
 /// curve: smooth, and it passes through every point.
-const CURVE: [[i32; 4]; FINER] = [
-    [0, 128, 0, 0],
-    [-9, 111, 29, -3],
-    [-8, 72, 72, -8],
-    [-3, 29, 111, -9],
-];
+const CURVE: [[i32; 4]; FINER] = [[0, 128, 0, 0], [-8, 72, 72, -8]];
 
 impl Eroded {
     /// Fills `row` with the heights at `z` and every x, [`SPACING`] metres
@@ -139,8 +134,12 @@ fn wear_down(erosion: &Erosion, metres: i32, height: impl Fn(i32, i32) -> i32) -
         ground = Some(next);
     }
     let mut ground = ground.expect("there is at least one pass");
-    for _ in 0..SMOOTHINGS {
-        ground.smooth();
+    // Smooths over what the cutting left. Without cutting, there is only the
+    // real shape of the land.
+    if erosion.strength > 0 {
+        for _ in 0..SMOOTHINGS {
+            ground.smooth();
+        }
     }
     ground.find_ways_out();
     ground.fill_hollows();
@@ -432,9 +431,10 @@ impl Water {
                     return FULL_BUMPS;
                 }
                 // Less for every doubling of the water: all of it for streams
-                // from less than 16 points, none for rivers from 1024.
+                // from less than 64 points (0.4 hectares), none for rivers
+                // from 4096 (26 hectares).
                 let doublings = self.water[index].ilog2() as i32;
-                let dry = (FULL_BUMPS * (10 - doublings) / 6).clamp(0, FULL_BUMPS);
+                let dry = (FULL_BUMPS * (12 - doublings) / 6).clamp(0, FULL_BUMPS);
                 // All of it where the ground rises 15% or more.
                 let here = self.heights[index];
                 let rise = (self.neighbours(index).into_iter())
