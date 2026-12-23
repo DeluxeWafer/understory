@@ -243,4 +243,4 @@ Measured: reference PC, release build:
 - P1's exit test: met on the reference PC. Not yet shown for the Steam Deck (2.0 ms) and for identical heights on a second machine: both need the laptop's log.
 Tests: The result is the same at 24, 30, 60, 144 and 1000 frames per second. Heights are the same for any number of threads, and on Windows and in Ubuntu on WSL, on the same processor.
 Concepts: thread pool, entity component system (with system and tick)
-Unsafe / new dependencies: no unsafe of our own. New: rayon 1.12.0 and bevy_ecs 0.20.1 (both MIT or Apache-2.0), with 26 smaller crates, all permissively licensed. Approved by Ales.
+Unsafe / new dependencies: no unsafe of our own. New: rayon 1.12.0 and bevy_ecs 0.20.1 (both MIT or Apache-2.0), with 38 smaller crates that are new to the Windows build, all under MIT, Apache-2.0 or zlib. Ales approved the two crates and 26 smaller ones: 12 that were already in `Cargo.lock` for other systems were missing from that count.
