@@ -5,8 +5,6 @@
 //! as fixed point: a whole number that counts small steps. "Q16" below means
 //! steps of 1/65536 (2 to the power of 16).
 
-use std::ops::Range;
-
 /// Steps per metre in the heights this module returns. A power of two, so that
 /// heights convert to f32 without rounding.
 pub const STEPS_PER_METRE: i32 = 1024;
@@ -71,26 +69,9 @@ impl Noise {
         Self { octaves, count }
     }
 
-    pub fn count(&self) -> usize {
-        self.count
-    }
-
-    /// How many octaves have hills at least this wide. Those come first.
-    pub fn octaves_wider_than(&self, metres: i32) -> usize {
-        self.octaves[..self.count]
-            .iter()
-            .filter(|octave| 1 << octave.width_log2 >= metres)
-            .count()
-    }
-
     /// The height at a whole metre, in steps of 1 / [`STEPS_PER_METRE`] m.
     pub fn height(&self, x: i32, z: i32) -> i32 {
-        self.height_of(0..self.count, x, z)
-    }
-
-    /// The same, but only for some of the octaves.
-    pub fn height_of(&self, octaves: Range<usize>, x: i32, z: i32) -> i32 {
-        let sum: i64 = self.octaves[octaves]
+        let sum: i64 = self.octaves[..self.count]
             .iter()
             .map(|octave| octave.strength * i64::from(octave.value(x, z)))
             .sum();

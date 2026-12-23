@@ -215,3 +215,18 @@ Known issues: Narrow diagonal ridges have zigzag shading at medium distance, bec
 Note: The benchmark's world and its hash changed. Compare logs only if their "heights" value is the same.
 Concepts: erosion, mip level
 Unsafe / new dependencies: none
+
+## 2026-12-22: The real Old Cascades (feat/old-cascades)
+What changed: The world is now one fixed map of a real place: a 15.1 km square around Bagby Hot Springs in Oregon. `tools/baker` turns USGS elevation data into a 1.8 MB file that is built into the program. It is smoothed over about 16 m, because parts of the source have steps from old contour lines. Small bumps are still generated. The debug panel has a "Go to" row with three places, and the game starts at a possible vault site. Worlds made only from noise are gone.
+Why: Ales wants every player to have the same, real place.
+Measured: reference PC, release build, benchmark on Vulkan and DirectX 12:
+- GPU terrain: 0.059-0.101 ms on average at 1920 x 1080, vs 1.0 ms. 0.031-0.072 ms at 960 x 600.
+- Render prep: 0.21-0.22 ms on average at 1920 x 1080, vs 1.0 ms. MISS in single frames on DirectX 12: 3.6 ms once and 1.04 ms once, in about 90,000 frames.
+- Making the world takes 0.5 s, was 2.4 s.
+- Steam Deck and test laptop: no numbers yet.
+Decision: River erosion is switched off (strength 0). It cut straight, unnatural gullies into the real hills, and real rivers have already shaped them. Slopes that are too steep still slide, and water can still flow out from everywhere. The code is still there to try.
+Tests: The springs, a peak and the river have about their real heights. The world has the same hash on Windows and in Ubuntu on WSL, on the same processor. The window test now goes back to the start before it looks for the sky, because the far corner has a hillside there.
+Known issues: Detail finer than about 30 m isn't from the real place. A few faint straight lines come from the source data.
+Note: The benchmark now uses this world, so its logs can't be compared with older ones.
+Concepts: elevation model
+Unsafe / new dependencies: none

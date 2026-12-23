@@ -5,6 +5,7 @@ use ecs::{TILE_SIZE, WorldPosition};
 use crate::{
     erosion::{self, Erosion},
     noise::{Hills, Noise, STEPS_PER_METRE},
+    survey::Survey,
 };
 
 /// Metres between neighbouring heights.
@@ -30,24 +31,27 @@ impl HeightMap {
         tiles as usize * PER_TILE as usize + 1
     }
 
-    /// Makes a world of `tiles` x `tiles` with hills that rivers have worn down.
+    /// Makes the ground of a real place, as big as `survey`. First erosion wears
+    /// it down, then `bumps` adds detail that is too small for the survey. The
+    /// bumps depend on `seed`.
+    ///
     /// The erosion runs on one CPU thread and the rest on `threads` of them. The
     /// result doesn't depend on their number.
-    pub fn generate_eroded(
-        seed: u64,
-        hills: &Hills,
+    pub fn from_survey(
+        survey: &Survey,
         erosion: &Erosion,
-        tiles: u32,
+        seed: u64,
+        bumps: &Hills,
         threads: usize,
     ) -> Self {
-        let noise = Noise::new(seed, hills);
-        // Hills too narrow for the erosion's coarsest grid are added afterwards.
-        let wide = noise.octaves_wider_than(erosion::NARROWEST);
-        let metres = tiles as i32 * TILE_SIZE as i32;
-        let eroded = erosion::erode(erosion, metres, |x, z| noise.height_of(0..wide, x, z));
+        let tile = TILE_SIZE as i32;
+        assert_eq!(survey.metres() % tile, 0, "the survey must fill its tiles");
+        let noise = Noise::new(seed, bumps);
+        let eroded = erosion::erode(erosion, survey.metres(), |x, z| survey.height(x, z));
+        let tiles = (survey.metres() / tile) as u32;
         Self::from_rows(tiles, threads, |z, row| {
             eroded.finer_row(z, row, |x| {
-                noise.height_of(wide..noise.count(), x as i32 * SPACING, z as i32 * SPACING)
+                noise.height(x as i32 * SPACING, z as i32 * SPACING)
             });
         })
     }
@@ -201,7 +205,21 @@ mod tests {
 
     #[test]
     fn erosion_gives_identical_heights_whatever_the_threads() {
-        let hash = |seed, n| HeightMap::generate_eroded(seed, &HILLS, &EROSION, 4, n).hash();
+        // Four tiles of made-up hills, as if they had been measured.
+        let side = 4 * 256 / erosion::CELL + 1;
+        let noise = Noise::new(3, &HILLS);
+        let height = |i: i32| noise.height(i % side * erosion::CELL, i / side * erosion::CELL);
+        let file: Vec<u8> = (0..side * side)
+            .flat_map(|i| ((height(i) / 64 + 16_000) as u16).to_le_bytes())
+            .collect();
+        let survey = Survey::read(&file).unwrap();
+        let bumps = Hills {
+            widest_log2: 6,
+            strength: 6,
+            roughness: 50,
+            octaves: 2,
+        };
+        let hash = |seed, n| HeightMap::from_survey(&survey, &EROSION, seed, &bumps, n).hash();
         assert_eq!([1, 2, 5].map(|n| hash(9, n)), [hash(9, 3); 3]);
         assert_ne!(hash(9, 2), hash(10, 2));
     }

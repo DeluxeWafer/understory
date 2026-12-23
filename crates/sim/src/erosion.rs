@@ -19,7 +19,8 @@ use crate::{height_map::SPACING, noise::STEPS_PER_METRE};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Erosion {
     /// How fast water cuts into the ground. Higher gives wider valleys and
-    /// lower mountains.
+    /// lower mountains. 0 keeps the rivers where they are: slopes that are too
+    /// steep still slide, and hollows still fill up.
     pub strength: u32,
     /// The steepest that slopes can be before they slide down, in percent: 100
     /// is 45 degrees.
@@ -30,9 +31,6 @@ pub struct Erosion {
 /// many rounds of erosion each gets. Rivers are long, so the first rounds use
 /// few points, which is quick, and the later ones add detail.
 const PASSES: [(i32, u32); 3] = [(64, 60), (32, 24), (16, 10)];
-
-/// Hills narrower than this don't fit between the points of the first pass.
-pub const NARROWEST: i32 = PASSES[0].0 * 2;
 
 /// Metres between the points of the finished erosion.
 pub const CELL: i32 = PASSES[PASSES.len() - 1].0;
@@ -116,8 +114,14 @@ pub fn erode(erosion: &Erosion, metres: i32, height: impl Fn(i32, i32) -> i32) -
 }
 
 fn wear_down(erosion: &Erosion, metres: i32, height: impl Fn(i32, i32) -> i32) -> Water {
+    // Without cutting, every round after the first would change nothing.
+    let passes = if erosion.strength == 0 {
+        &[(CELL, 1)][..]
+    } else {
+        &PASSES
+    };
     let mut ground: Option<Water> = None;
-    for (cell, rounds) in PASSES {
+    for &(cell, rounds) in passes {
         let side = (metres / cell) as usize + 1;
         let mut next = Water::new(side, |x, z| {
             let start = height(x * cell, z * cell);
@@ -464,6 +468,21 @@ mod tests {
         };
         assert!(volume(5) > volume(15));
         assert!(volume(15) > volume(45));
+    }
+
+    #[test]
+    fn without_cutting_water_still_flows_out_and_hills_stay() {
+        let ground = eroded(0);
+        for start in 0..ground.heights.len() {
+            let there = ground.next[start] as usize;
+            let falls = ground.heights[there] < ground.heights[start];
+            assert!(falls || ground.is_edge(start), "stuck at {start}");
+        }
+        let highest = |heights: &mut dyn Iterator<Item = i32>| heights.max().unwrap();
+        let side = ground.side as i32;
+        let before = &mut (0..side * side).map(|i| hills(i % side * CELL, i / side * CELL));
+        let lost = highest(before) - highest(&mut ground.heights.iter().copied());
+        assert!(lost < 5 * STEPS_PER_METRE, "{lost}");
     }
 
     #[test]

@@ -48,7 +48,6 @@ pub struct Report {
     power: Power,
     pub tier: Tier,
     pub machine: Option<Machine>,
-    pub seed: u64,
     /// The hash of the heights, and the one the reference PC gets.
     pub hash: Option<[u64; 2]>,
     pub world_seconds: Option<f32>,
@@ -59,7 +58,7 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn new(seed: u64) -> Result<Self, platform::Error> {
+    pub fn new() -> Result<Self, platform::Error> {
         let date = utc(SystemTime::now());
         let name: String = date
             .chars()
@@ -74,7 +73,6 @@ impl Report {
             power: platform::power(),
             tier: Tier::Reference,
             machine: None,
-            seed,
             hash: None,
             world_seconds: None,
             sections: Vec::new(),
@@ -157,8 +155,7 @@ impl Report {
             };
             writeln!(
                 text,
-                "World:       seed {}, heights {hash:016x} ({verdict})",
-                self.seed
+                "World:       Old Cascades, heights {hash:016x} ({verdict})"
             )?;
         }
         if let Some(seconds) = self.world_seconds {
@@ -339,7 +336,7 @@ mod tests {
             worst: 6.5,
             frames: 1234,
         };
-        let mut report = Report::new(42).unwrap();
+        let mut report = Report::new().unwrap();
         report.tier = tier;
         report.power = power;
         report.machine = Some(Machine {

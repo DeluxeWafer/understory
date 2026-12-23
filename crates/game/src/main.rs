@@ -9,10 +9,9 @@ use debug_ui::{DebugUi, egui};
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{LinearColor, Resolution, Scene, SceneRenderer};
-use sim::{Erosion, Hills};
 
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
-use world::World;
+use world::{PLACES, World};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -28,25 +27,6 @@ const RESOLUTIONS: [(Resolution, &str); 3] = [
     // A Steam Deck stand-in: see "Platforms" in CLAUDE.md.
     (Resolution::Fixed(960, 600), "960 x 600 (Steam Deck)"),
 ];
-
-/// Another number gives another world.
-const SEED: u64 = 1;
-
-/// The shape of the land. Change these and run again to try something else.
-const HILLS: Hills = Hills {
-    // The largest hills are 4096 m wide.
-    widest_log2: 12,
-    strength: 700,
-    roughness: 47,
-    // Down to 32 m wide.
-    octaves: 8,
-};
-
-/// How far rivers have worn the land down.
-const EROSION: Erosion = Erosion {
-    strength: 14,
-    steepest: 110,
-};
 
 struct Game {
     world: World,
@@ -178,7 +158,7 @@ fn camera_panel(
                     camera.jump_to_far_corner();
                 }
                 if ui.button("Back to start").clicked() {
-                    camera.jump_to_start();
+                    camera.jump_to(&PLACES[0]);
                 }
             });
             ui.separator();
@@ -187,6 +167,15 @@ fn camera_panel(
                 ui.radio_value(resolution, choice, name);
             }
             ui.checkbox(grid_lines, "Grid lines every 1 m and 100 m");
+            ui.separator();
+            ui.label("Go to");
+            ui.horizontal_wrapped(|ui| {
+                for place in &PLACES {
+                    if ui.button(place.name).clicked() {
+                        camera.jump_to(place);
+                    }
+                }
+            });
             ui.separator();
             ui.label("Click the scene to fly, Escape to stop.");
             ui.label("WASD: move. Mouse or arrow keys: look.");
@@ -225,11 +214,11 @@ fn main() -> Result<(), Error> {
             vsync: true,
         },
         &mut Game {
-            world: World::start(SEED, HILLS, EROSION),
+            world: World::start(),
             profiler: Profiler::new(Tier::Reference),
             debug_ui: DebugUi::default(),
             background: BACKGROUND,
-            camera: FlyCamera::new(),
+            camera: FlyCamera::new(&PLACES[0]),
             resolution: Resolution::Window,
             grid_lines: false,
             scene: None,

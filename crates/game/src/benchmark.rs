@@ -14,7 +14,7 @@ use ecs::WorldPosition;
 use platform::{App, Error, Frame, FramePhase, Power, Setup, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{Camera, LinearColor, Resolution, Scene, SceneRenderer};
-use sim::{Erosion, HeightMap, Hills};
+use sim::HeightMap;
 
 use crate::{
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
@@ -22,21 +22,10 @@ use crate::{
     world::{self, World},
 };
 
-// Changing the seed, hills, views or times makes new logs impossible to compare
-// with old ones. They don't follow the game's own settings for that reason.
-const SEED: u64 = 42;
-const HILLS: Hills = Hills {
-    widest_log2: 12,
-    strength: 700,
-    roughness: 47,
-    octaves: 8,
-};
-const EROSION: Erosion = Erosion {
-    strength: 14,
-    steepest: 110,
-};
+// Changing the world, views or times makes new logs impossible to compare with
+// old ones. The log has the world's hash for that reason.
 /// The hash of the heights on the reference PC.
-const EXPECTED_HASH: u64 = 0x6470_F3A8_BC09_763F;
+const EXPECTED_HASH: u64 = 0x4507_94EF_35FD_ABA7;
 const SIZES: [[u32; 2]; 2] = [[1920, 1080], [960, 600]];
 const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(10);
@@ -49,9 +38,9 @@ const VIEW_NAMES: [&str; 3] = [
 const STEPS: usize = VIEW_NAMES.len() * SIZES.len();
 
 /// The second view's place in metres: a slope with a view over many ridges.
-const HILLS_VIEW: [i32; 2] = [3250, 750];
+const HILLS_VIEW: [i32; 2] = [5250, 5250];
 /// High enough for the narrower side of the picture to show all of the world.
-const TOP_DOWN_HEIGHT: f32 = 14_000.0;
+const TOP_DOWN_HEIGHT: f32 = 16_000.0;
 
 /// The cameras, in the order of `VIEW_NAMES`.
 fn views(map: &HeightMap) -> [Camera; 3] {
@@ -163,7 +152,7 @@ impl Benchmark {
         Self {
             profiler: Profiler::new(Tier::Reference),
             scene: None,
-            world: World::start(SEED, HILLS, EROSION),
+            world: World::start(),
             views: None,
             schedule: Schedule::default(),
             power_before: Power::Unknown,
@@ -318,7 +307,7 @@ pub fn run_and_wait() -> Result<(), Error> {
 /// Runs the whole benchmark. Whatever happens, there is a log afterwards,
 /// unless the log itself can't be written.
 pub fn run() -> Result<(), Error> {
-    let mut report = Report::new(SEED)?;
+    let mut report = Report::new()?;
     // Before anything that could fail, or crash without a chance to say so.
     if let Err(error) = report.save() {
         // Windows can stop unknown programs from writing to folders such as
@@ -389,10 +378,8 @@ mod tests {
     use crate::world::WORLD_TILES;
 
     #[test]
-    fn same_seed_gives_the_hash_in_the_log() {
-        let [a, b] = [1, 4].map(|threads| {
-            HeightMap::generate_eroded(SEED, &HILLS, &EROSION, WORLD_TILES, threads).hash()
-        });
+    fn same_input_gives_the_hash_in_the_log() {
+        let [a, b] = [1, 4].map(|threads| world::make(threads).hash());
         assert_eq!(a, b, "two runs on this machine");
         assert_eq!(a, EXPECTED_HASH, "this machine and the reference PC");
     }
@@ -410,7 +397,7 @@ mod tests {
 
     #[test]
     fn views_are_above_the_ground_and_look_the_right_way() {
-        let map = world::make(SEED, &HILLS, &EROSION);
+        let map = world::make(4);
         let [top_down, hills, highest] = views(&map);
         for eye_level in [hills, highest] {
             let above = eye_level.position.local()[1] - map.height_at(&eye_level.position);

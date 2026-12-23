@@ -18,7 +18,7 @@ Assumptions to confirm or correct (each changes the plan):
 
 ## Vision summary
 
-*Nurse Log* is an observation-driven survival game set in a procedurally generated Pacific Northwest temperate rainforest, 300,000 years after humans left. The player is a stasis-pod scout who wakes long after a 1,000-year restart program was meant to finish. They learn the evolved ecosystem (larger elk, toxic and bioluminescent species, rewilded domestic animals) partly from archives left by earlier scouts who failed.
+*Nurse Log* is an observation-driven survival game set in a Pacific Northwest temperate rainforest, 300,000 years after humans left. Every player explores the same map, based on the real Old Cascades around Bagby Hot Springs, Oregon. The player is a stasis-pod scout who wakes long after a 1,000-year restart program was meant to finish. They learn the evolved ecosystem (larger elk, toxic and bioluminescent species, rewilded domestic animals) partly from archives left by earlier scouts who failed.
 
 Key design elements carried over from earlier sessions:
 
@@ -28,11 +28,19 @@ Key design elements carried over from earlier sessions:
 
 ### Engineering pillars
 
-1. **Generate, don’t store.** The world comes from a seed; only player changes are saved.
+1. **Generate, don’t store.** The land starts from a 1.8 MB file of real heights. Everything else on it is generated, always the same way; only player changes are saved.
 2. **Every system has a budget.** Frame time and memory caps are set before features, and every build is measured against them.
 3. **Simulate in tiers.** Full detail near the player, then reduced detail, then population numbers far away.
 4. **Same game at every setting.** Low settings cut decoration, never sight lines or anything the player needs for observation or stealth.
-5. **Deterministic.** The same seed gives the same world on every machine.
+5. **Deterministic.** Every machine makes exactly the same world.
+
+### The place
+
+- **Where:** a 15.1 km square of the Old Cascades, about 75 km south-east of Portland. North-west corner at 558,248 m east, 4,984,520 m north in UTM zone 10N. Heights run from about 520 to 1680 m.
+- **Why there:** old, stable volcanic rock with hot springs for geothermal power, south of the ice age ice sheet.
+- **Climate:** like today, with snow on the peaks in winter and spring.
+- **Vaults:** some have collapsed, and that is an important part of the story. Equipment repair is a small part. Suggested by Claude, not yet decided: the storage vault at "Vault site 1", safe from landslides and ice, and its power station at Bagby Hot Springs, which is on landslide ground.
+- **Data:** elevation from the USGS 3D Elevation Program (public domain; they ask for credit).
 
 ## Target hardware and performance budget
 
@@ -151,7 +159,7 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | Window, camera, shader hot reload | Engine | Must | P0 | — |
 | Job system across all cores | Engine | Must | P1 | CPU |
 | Entity storage (ECS) | Engine | Must | P1 | CPU, RAM |
-| Seeded finite terrain (up to 15 × 15 km) with baked erosion | World | Must | P1 | Background CPU |
+| One fixed map (15 × 15 km) from real elevation data | World | Must | P1 | Background CPU |
 | Identical generation on every machine | World | Must | P1 | — |
 | Terrain rendering with distance-based detail | Rendering | Must | P1 | GPU terrain |
 | GPU culling and indirect drawing | Rendering | Must | P2 | GPU culling |
@@ -188,7 +196,6 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | Settings tiers with gameplay parity | Release | Must | P7 | All |
 | Settings parity test: fixed viewpoints rendered at every setting, with visible animals, sight lines, brightness and colour compared automatically | Engine | Must | P2, then every phase | — |
 | Controller support, Steam Deck Verified | Release | Should | P7 | — |
-| Seed sharing | Release | Could | P7 | — |
 | Mod support | Release | Could | After release | — |
 | Multiplayer | Release | Not in v1 | — | — |
 

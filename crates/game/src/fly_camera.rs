@@ -11,11 +11,10 @@ use platform::{
 };
 use render::Camera;
 
+use crate::world::Place;
+
 /// The length of the world's sides, from the origin along x and z.
 pub const WORLD_METRES: i32 = 15_000;
-/// The start is this many metres from both edges at the origin. Closer by, the
-/// view would show the empty space outside the world.
-const START_METRES: i32 = 100;
 /// How high a standing person's eyes are.
 pub const EYE_HEIGHT: f32 = 1.7;
 /// Metres per second. The fastest crosses the world in 10 seconds.
@@ -61,7 +60,8 @@ pub struct FlyCamera {
 }
 
 impl FlyCamera {
-    pub fn new() -> Self {
+    /// Starts at `place`.
+    pub fn new(place: &Place) -> Self {
         let mut camera = Self {
             position: WorldPosition::default(),
             yaw: 0.0,
@@ -71,22 +71,23 @@ impl FlyCamera {
             held: [false; CONTROLS],
             landing: true,
         };
-        camera.jump_to_start();
+        camera.jump_to(place);
         camera
-    }
-
-    /// To near the corner at the world's origin, looking across the world.
-    pub fn jump_to_start(&mut self) {
-        self.jump(START_METRES, -3.0 * FRAC_PI_4);
     }
 
     /// To the corner furthest from the origin, looking back across the world.
     pub fn jump_to_far_corner(&mut self) {
-        self.jump(WORLD_METRES, FRAC_PI_4);
+        self.jump([WORLD_METRES; 2], FRAC_PI_4);
     }
 
-    fn jump(&mut self, place: i32, yaw: f32) {
-        self.position = WorldPosition::from_metres(place, EYE_HEIGHT, place);
+    /// To a place, looking where it says.
+    pub fn jump_to(&mut self, place: &Place) {
+        let [east, south] = [0, 1].map(|axis| (place.towards[axis] - place.at[axis]) as f32);
+        self.jump(place.at, (-east).atan2(-south));
+    }
+
+    fn jump(&mut self, [x, z]: [i32; 2], yaw: f32) {
+        self.position = WorldPosition::from_metres(x, EYE_HEIGHT, z);
         self.yaw = yaw;
         self.pitch = -0.15;
         self.landing = true;
@@ -276,7 +277,7 @@ mod tests {
 
     /// Looking along -z from the origin, at 10 m/s, with these controls held.
     fn holding(controls: &[Control]) -> FlyCamera {
-        let mut camera = FlyCamera::new();
+        let mut camera = in_near_corner();
         camera.position = WorldPosition::default();
         camera.yaw = 0.0;
         camera.pitch = 0.0;
@@ -291,6 +292,29 @@ mod tests {
         let mut camera = holding(controls);
         camera.update(seconds);
         camera.position().metres()
+    }
+
+    fn in_near_corner() -> FlyCamera {
+        FlyCamera::new(&Place {
+            name: "",
+            at: [100, 100],
+            towards: [WORLD_METRES, WORLD_METRES],
+        })
+    }
+
+    #[test]
+    fn starts_at_a_place_looking_where_it_says() {
+        let place = Place {
+            name: "",
+            at: [5000, 6000],
+            towards: [5300, 5600],
+        };
+        let camera = FlyCamera::new(&place);
+        let [x, _, z] = camera.position().metres();
+        assert_eq!([x, z], [5000.0, 6000.0]);
+        let forward = camera.view().axes().forward;
+        assert!((forward[0] / forward[2] - 300.0 / -400.0).abs() < 0.001);
+        assert!(forward[0] > 0.5);
     }
 
     #[test]
@@ -360,7 +384,7 @@ mod tests {
 
     #[test]
     fn jumps_land_in_opposite_corners_facing_each_other() {
-        let mut camera = FlyCamera::new();
+        let mut camera = in_near_corner();
         assert_eq!(camera.position().tile(), [0, 0]);
         let axes = camera.view().axes();
         assert!(axes.forward[0] > 0.5 && axes.forward[2] > 0.5);
@@ -373,7 +397,7 @@ mod tests {
 
     #[test]
     fn stays_above_the_ground_and_inside_the_world() {
-        let mut camera = FlyCamera::new();
+        let mut camera = in_near_corner();
         // A jump lands on the ground, even if that is further down.
         camera.stay_in_world(|_| -50.0);
         assert_eq!(camera.position().local()[1], -50.0 + EYE_HEIGHT);
@@ -389,8 +413,8 @@ mod tests {
 
     #[test]
     fn walking_works_the_same_in_the_far_corner() {
-        let mut near = FlyCamera::new();
-        let mut far = FlyCamera::new();
+        let mut near = in_near_corner();
+        let mut far = in_near_corner();
         far.jump_to_far_corner();
         far.yaw = near.yaw;
         let starts = [near.position(), far.position()];
