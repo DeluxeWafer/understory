@@ -277,3 +277,11 @@ Why: Ales wants measurements from a phone and a Chromebook. A phone has a comple
 Measured: nothing on Android yet, because no device was connected. The app builds, its signature is valid, and clippy finds nothing for either processor. It has NOT been run. Don't turn phone timings into Deck estimates: phones draw in a very different way and slow down when warm.
 Concepts: APK
 Unsafe / new dependencies: `android_main` has an `unsafe(no_mangle)` attribute, because Android finds it by its name. No new crates: winit's `android-native-activity` feature is on (approved by Ales). To build the app: Android's NDK 28.2 and two Rust targets (approved by Ales).
+
+## 2026-12-23: Story decisions in the repository (feat/story-docs)
+What changed: Documents only. New `docs/STORY.md`, a dated copy of Ales's story and gameplay document. `docs/DESIGN.md` now has the player as a maintenance tech instead of a scout, and lists vaults, orienteering, skills and the minimap option as features. Answered questions are ticked, wording about world seeds is gone, and the rare slow frame is no longer described as a DirectX 12 problem. `CLAUDE.md` says when to read `STORY.md`.
+Why: The story was decided outside the repository, so the two had drifted apart.
+Decisions Ales may want to change: vaults and orienteering are must-haves, and skills and the minimap are should-haves. The hours for P6 were not raised for them.
+Measured: Nothing to measure; no code changed.
+Concepts: none
+Unsafe / new dependencies: none

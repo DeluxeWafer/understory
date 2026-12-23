@@ -1,6 +1,6 @@
 # CLAUDE.md: project "understory"
 
-Read this whole file at the start of every session, then `docs/DESIGN.md` and the latest entries in `docs/CHANGELOG.md`.
+Read this whole file at the start of every session, then `docs/DESIGN.md` and the latest entries in `docs/CHANGELOG.md`. Before work on story, vaults, wildlife, skills or survival, also read `docs/STORY.md`. It is a copy of a document Ales edits elsewhere: don't change its decisions, and build only on rows marked Decided.
 
 ## What this is
 
@@ -131,4 +131,4 @@ Unsafe / new dependencies: <none, or list>
 
 ## Current phase
 
-**P1: ground.** Job system, entity storage, seeded terrain and its rendering. Exit test: terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Steam Deck), and the map has identical heights on two machines.
+**P1: ground.** Job system, entity storage, terrain and its rendering. Exit test: terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Steam Deck), and the map has identical heights on two machines.

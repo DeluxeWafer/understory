@@ -18,7 +18,9 @@ Assumptions to confirm or correct (each changes the plan):
 
 ## Vision summary
 
-*Nurse Log* is an observation-driven survival game set in a Pacific Northwest temperate rainforest, 300,000 years after humans left. Every player explores the same map, based on the real Old Cascades around Bagby Hot Springs, Oregon. The player is a stasis-pod scout who wakes long after a 1,000-year restart program was meant to finish. They learn the evolved ecosystem (larger elk, toxic and bioluminescent species, rewilded domestic animals) partly from archives left by earlier scouts who failed.
+*Nurse Log* is an observation-driven survival game set in a Pacific Northwest temperate rainforest, 300,000 years after humans left. Every player explores the same map, based on the real Old Cascades around Bagby Hot Springs, Oregon. A disease drove people off the surface, and 10,000 of them were frozen in vaults for a restart planned for 1,000 years later. The player is a maintenance tech, woken long after every scout has died, and the last person alive in their vault. They must survive, learn the evolved ecosystem (larger elk, toxic and bioluminescent species, rewilded domestic animals) partly from archives the scouts left, and find a vault whose sleepers are still alive.
+
+The story and gameplay decisions are in `docs/STORY.md`, each marked Decided, Leaning, Suggested or Open. Where this file and `STORY.md` disagree about the story, disease, scouts, pods or skills, `STORY.md` wins.
 
 Key design elements carried over from earlier sessions:
 
@@ -39,7 +41,7 @@ Key design elements carried over from earlier sessions:
 - **Where:** a 15.1 km square of the Old Cascades, about 75 km south-east of Portland. North-west corner at 558,248 m east, 4,984,520 m north in UTM zone 10N. Heights run from about 520 to 1680 m.
 - **Why there:** old, stable volcanic rock with hot springs for geothermal power, south of the ice age ice sheet.
 - **Climate:** like today, with snow on the peaks in winter and spring.
-- **Vaults:** some have collapsed, and that is an important part of the story. Equipment repair is a small part. Suggested by Claude, not yet decided: the storage vault at "Vault site 1", safe from landslides and ice, and its power station at Bagby Hot Springs, which is on landslide ground.
+- **Vaults:** there is always one viable vault to find. The dead ones matter to the story: each is either mostly a nothing burger or critically important, and some have collapsed. The land is the same for everyone, but the vaults may vary between games (not yet decided how). Equipment repair is a small part. Suggested by Claude, not yet decided: the storage vault at "Vault site 1", safe from landslides and ice, and its power station at Bagby Hot Springs, which is on landslide ground.
 - **Data:** elevation from the USGS 3D Elevation Program (public domain; they ask for credit).
 
 ## Target hardware and performance budget
@@ -151,7 +153,7 @@ Each box is its own crate with its own tests and timing benchmark, so Claude can
 
 ## Feature list
 
-The first release needs 32 must-have features; 9 should-haves are added if time allows, and 3 more are deferred. Phases P0–P7 are defined in the roadmap below. The last column names the budget line each feature has to fit inside.
+The first release needs 36 must-have features; 11 should-haves are added if time allows, and 2 more are deferred. Phases P0–P7 are defined in the roadmap below. The last column names the budget line each feature has to fit inside.
 
 | Feature | Area | Tier | Phase | Draws on budget |
 | --- | --- | --- | --- | --- |
@@ -162,7 +164,7 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | One fixed map (15 × 15 km) from real elevation data | World | Must | P1 | Background CPU |
 | Identical generation on every machine | World | Must | P1 | — |
 | Terrain rendering with distance-based detail | Rendering | Must | P1 | GPU terrain |
-| First in P2: find and fix the rare slow frame on DirectX 12 (up to 3.6 ms of render prep, spent handing commands to DirectX) | Rendering | Must | P2 | CPU render prep |
+| First in P2: find and fix the rare slow frame (up to 3.9 ms of render prep, seen on DirectX 12 and Vulkan; the cause may lie outside the game, see the changelog) | Rendering | Must | P2 | CPU render prep |
 | GPU culling and indirect drawing | Rendering | Must | P2 | GPU culling |
 | Ground maps, 16 m per patch: rock type, rockiness, wetness, sunlight, soil depth and fertility. Made before any plants are placed | World | Must | P2 | Background CPU, RAM |
 | Parametric tree generator (skeleton and sweep) | World | Must | P2 | VRAM vegetation |
@@ -186,9 +188,13 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | Spatial audio and forest soundscape | Audio | Must | P5 | CPU audio, RAM |
 | First-person scout movement and observation tools | Game | Must | P6 | CPU game logic |
 | Knowledge system in tiers | Game | Must | P6 | — |
+| Vaults: home vault, dead vaults and one viable vault to find | Game | Must | P6 | VRAM, RAM |
+| Orienteering by landmarks, sun, compass and the old site map | Game | Must | P6 | CPU game logic |
+| Skills that grow with practice, skill pages and a journal of what the player did | Game | Should | P6 | — |
+| "You are here" minimap, only as an easier difficulty option | Game | Should | P6 | GPU UI |
 | Archives read with raking light, wetting, rubbings | Game | Should | P6 | GPU lighting |
 | Archaeologist scout journals | Game | Should | P6 | — |
-| Basic crafting and shelter | Game | Should | P6 | CPU game logic |
+| Basic crafting and shelter, where the player chooses the materials and the place | Game | Should | P6 | CPU game logic |
 | Hunting: tracking, shot placement, carcass use | Game | Must | P6 | CPU game logic, CPU AI |
 | Combat with predators | Game | Must | P6 | CPU AI, physics |
 | Survival needs: hunger, thirst, cold, injury | Game | Must | P6 | CPU game logic |
@@ -209,7 +215,7 @@ The plan runs in eight phases over roughly 2.5 to 4.5 years. The go/no-go gate c
 
 Eight phases, months at about 10 hours a week, 28 to 53 months in total\
 P0 · Toolchain and measurement · 0.5–1 month · Window, camera, profiler overlay, Claude Code workflow\
-P1 · Ground · 1.5–3 months · Job system, entity storage, seeded terrain and its rendering\
+P1 · Ground · 1.5–3 months · Job system, entity storage, terrain and its rendering\
 P2 · Forest renderer · 3.5–7 months · Tree generator, GPU culling, foliage level-of-detail ladder, wind\
 Go/no-go: 200k trees within budget on Steam Deck\
 P3 · Full world · 3–4.5 months · Streaming, background generation, saves, physics\
@@ -256,7 +262,7 @@ These are estimates for directing Claude, testing and measuring, not for writing
 | Item | Cost (USD) | Needed by | Notes |
 | --- | --- | --- | --- |
 | [Claude Max 5x](https://support.claude.com/en/articles/11049744-how-much-does-the-max-plan-cost) | $100 per month | P0 | $2,800–5,300 over the whole plan; the Pro plan may be enough during design months |
-| [Steam Deck OLED 512 GB](https://www.steamdeck.com/en/news?p=4) | $789 new | P1 | The LCD model is discontinued; a used one costs less |
+| [Steam Deck OLED 512 GB](https://www.steamdeck.com/en/news?p=4) | $789 new | P1 | Not bought yet: until then, Deck times are estimated from the test laptop. The LCD model is discontinued; a used one costs less |
 | [Steam Direct fee](https://partner.steamgames.com/doc/gettingstarted/appfee) | $100 one-time | P7 | Per game |
 | Sound and texture libraries | $0–500 (estimate) | P4–P5 | Use free CC0 sources first |
 | Playtester gift cards | $0–300 (estimate) | P6–P7 |  |
@@ -295,9 +301,9 @@ The biggest risk is scope, not technology: the ecology simulation and the game d
 | Scope creep | A phase passes 1.5× its high hour estimate | Cut to must-haves only; move the rest to after release |
 | Architecture drift in AI-written code | Fixes in one module keep breaking another | Update the design document; refactor before adding features |
 | wgpu can’t do a needed technique | A renderer feature has no wgpu path | Move only that module to raw Vulkan |
-| Different results on different GPUs | The same seed gives different worlds on two machines | Do world generation on the CPU with integer math |
+| Different results on different GPUs | The map has different heights on two machines | Do world generation on the CPU with integer math |
 | Steam Deck too slow | Floor numbers miss budget by more than 25% | Lower the floor to 720p with upscaling, or thin decorative foliage |
-| Procedural forest looks repetitive | Screenshots from different seeds look alike | Spend P2 time on variation rules before adding systems |
+| Procedural forest looks repetitive | Screenshots from different places look alike | Spend P2 time on variation rules before adding systems |
 | Hours run short | Under 5 hours a week for a month | Pause at the end of a phase; each phase leaves a working build |
 
 ### Kill and pivot points
@@ -306,18 +312,18 @@ The biggest risk is scope, not technology: the ecology simulation and the game d
 2. **After P5:** if the ecology isn’t interesting to watch, simplify it to scripted behavior before building game systems on it.
 3. **During P6:** if two outside playtests in a row find the core loop dull, stop adding content and rework the loop.
 
-## Open questions before Claude Code
+## Open questions
 
-The first three change the budgets the most. Recommendations are given where one option is clearly better.
+Ticked questions are answered. Ales's own words are below the list.
 
-- [ ] **Art direction: realistic or stylized?** Stylized (painterly, flat-shaded) roughly halves the foliage and lighting cost and hides procedural repetition. Recommended unless photorealism is central to the vision.
-- [ ] **World size: finite or endless?** A finite region (for example 16 × 16 km) allows baked erosion, rivers and hand-placed archive sites. Endless adds streaming risk for little gameplay gain. Recommended: finite.
-- [ ] **Floor device:** is Steam Deck at 30 fps the right floor, or is 720p with upscaling acceptable?
-- [ ] **Weekly hours:** is 10 a week realistic alongside other projects?
-- [ ] **Commercial or personal?** This decides whether P7 happens at all.
-- [ ] **Camera:** first person, third person, or both?
-- [ ] **Hunting and combat:** in scope, or observation only?
-- [ ] **Time scale:** how long is a day, and do seasons pass within one playthrough?
+- [x] **Art direction: realistic or stylized?** Realistic.
+- [x] **World size: finite or endless?** Finite, 15 × 15 km.
+- [x] **Floor device:** Steam Deck at 30 fps.
+- [x] **Weekly hours:** About 10.
+- [x] **Commercial or personal?** Personal, maybe commercial if it turns out playable.
+- [x] **Camera:** First person.
+- [x] **Hunting and combat:** In scope.
+- [ ] **Time scale:** a day lasts about 45 real minutes. Still open: do seasons pass within one playthrough?
 - [ ] **Title:** check *Nurse Log* against Steam and the trademark databases.
 
 \*User input:
