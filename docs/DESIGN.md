@@ -40,7 +40,7 @@ Key design elements carried over from earlier sessions:
 - **Why there:** old, stable volcanic rock with hot springs for geothermal power, south of the ice age ice sheet.
 - **Climate:** like today, with snow on the peaks in winter and spring.
 - **Vaults:** some have collapsed, and that is an important part of the story. Equipment repair is a small part. Suggested by Claude, not yet decided: the storage vault at "Vault site 1", safe from landslides and ice, and its power station at Bagby Hot Springs, which is on landslide ground.
-- **Data:** elevation from the USGS 3D Elevation Program (public domain; they ask for credit).
+- **Data:** lidar heights and the geological map (OGDC-8) from the Oregon Department of Geology and Mineral Industries (DOGAMI; they ask for credit).
 
 ## Target hardware and performance budget
 
@@ -151,7 +151,7 @@ Each box is its own crate with its own tests and timing benchmark, so Claude can
 
 ## Feature list
 
-The first release needs 32 must-have features; 9 should-haves are added if time allows, and 3 more are deferred. Phases P0–P7 are defined in the roadmap below. The last column names the budget line each feature has to fit inside.
+The first release needs 34 must-have features; 7 should-haves are added if time allows, and 3 more are deferred. Phases P0–P7 are defined in the roadmap below. The last column names the budget line each feature has to fit inside.
 
 | Feature | Area | Tier | Phase | Draws on budget |
 | --- | --- | --- | --- | --- |
@@ -164,7 +164,7 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | Terrain rendering with distance-based detail | Rendering | Must | P1 | GPU terrain |
 | Keep watching the slow-frame record in the benchmark log. The rare slow frame (up to 3.9 ms of render prep) also happens without the game, so there is probably nothing in our code to fix | Rendering | Must | P2 | CPU render prep |
 | GPU culling and indirect drawing | Rendering | Must | P2 | GPU culling |
-| Ground maps, 16 m per patch: rock type, rockiness, wetness, sunlight, soil depth and fertility. Made before any plants are placed | World | Must | P2 | Background CPU, RAM |
+| Ground maps, 16 m per patch: rock type, rockiness, wetness, sunlight, soil depth, fertility and night cold. Made before any plants are placed | World | Must | P2 | Background CPU, RAM |
 | Parametric tree generator (skeleton and sweep) | World | Must | P2 | VRAM vegetation |
 | Asset pipeline from Blender: glTF import, automatic LOD and impostor baking | Engine | Must | P2 | VRAM, disk |
 | Foliage level-of-detail ladder: mesh, cards, impostors, canopy volume | Rendering | Must | P2 | GPU foliage |
@@ -177,7 +177,7 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | Light probes and canopy-as-volume lighting | Rendering | Must | P4 | GPU lighting |
 | Fog and light shafts | Rendering | Should | P4 | GPU lighting |
 | Rain, wetness, fog banks | Rendering | Should | P4 | GPU lighting, particles |
-| Streams and rivers | World | Should | P4 | GPU water |
+| Streams and rivers, as one network across the whole map | World | Must | P4 | GPU water |
 | FSR upscaling | Rendering | Should | P4 | GPU post |
 | Wildlife AI in three detail tiers | Simulation | Must | P5 | CPU AI |
 | Skeletal animation: blending, foot placement on terrain, procedural secondary motion (breathing, head and ear turns) | Engine | Must | P5 | CPU animation |
@@ -188,7 +188,7 @@ The first release needs 32 must-have features; 9 should-haves are added if time 
 | Knowledge system in tiers | Game | Must | P6 | — |
 | Archives read with raking light, wetting, rubbings | Game | Should | P6 | GPU lighting |
 | Archaeologist scout journals | Game | Should | P6 | — |
-| Basic crafting and shelter | Game | Should | P6 | CPU game logic |
+| Crafting and shelter, where the player chooses the materials and the place | Game | Must | P6 | CPU game logic |
 | Hunting: tracking, shot placement, carcass use | Game | Must | P6 | CPU game logic, CPU AI |
 | Combat with predators | Game | Must | P6 | CPU AI, physics |
 | Survival needs: hunger, thirst, cold, injury | Game | Must | P6 | CPU game logic |

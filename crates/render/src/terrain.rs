@@ -29,6 +29,20 @@ pub struct Ground<'a> {
     pub range: [f32; 2],
 }
 
+/// Colours to show on the ground instead of its own, to look at a map. One for
+/// each square patch, covering all of the ground.
+#[derive(Clone, Copy)]
+pub struct Overlay<'a> {
+    /// Red, green, blue and an unused byte, as in a colour picker. Row after
+    /// row: x changes fastest, then z.
+    pub colors: &'a [[u8; 4]],
+    /// How many patches there are along each side. More than 1.
+    pub side: usize,
+    /// Another number for other colours. They are sent to the GPU only when it
+    /// changes, which holds up that frame a little.
+    pub version: u32,
+}
+
 /// Averaged heights for the coarser levels of detail, finest first. Each has
 /// every second point of the one before.
 ///
@@ -106,7 +120,6 @@ struct Block {
 /// The heights on the GPU.
 struct Heights {
     texture: wgpu::Texture,
-    bind_group: wgpu::BindGroup,
     /// How many heights there are along each side at level 0.
     side: usize,
     /// The level being sent, and how many of its rows have been. Finished once
@@ -121,6 +134,9 @@ pub(crate) struct Terrain {
     indices: wgpu::Buffer,
     placed: wgpu::Buffer,
     heights: Heights,
+    /// Which [`Overlay::version`] is on the GPU.
+    overlay: Option<u32>,
+    bind_group: wgpu::BindGroup,
     /// Kept from frame to frame, so that filling them needs no new memory.
     blocks: Vec<Block>,
     bytes: Vec<u8>,
@@ -187,8 +203,12 @@ impl Terrain {
         let index_bytes: Vec<u8> = block_indices().flat_map(u16::to_le_bytes).collect();
         queue.write_buffer(&indices, 0, &index_bytes);
         let view = buffer("terrain view", VIEW_BYTES, wgpu::BufferUsages::UNIFORM);
+        let heights = create_heights(device, side);
+        let no_overlay = create_overlay(device, queue, None);
         Self {
-            heights: create_heights(device, &pipeline, &view, side),
+            bind_group: bind(device, &pipeline, &view, &heights, &no_overlay),
+            overlay: None,
+            heights,
             pipeline,
             view,
             indices,
@@ -265,6 +285,21 @@ impl Terrain {
         true
     }
 
+    /// Shows these colours from now on, or the ground's own.
+    pub fn show_overlay(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        overlay: Option<Overlay>,
+    ) {
+        let version = overlay.map(|overlay| overlay.version);
+        if version != self.overlay {
+            let texture = create_overlay(device, queue, overlay);
+            self.bind_group = bind(device, &self.pipeline, &self.view, &self.heights, &texture);
+            self.overlay = version;
+        }
+    }
+
     /// Call only once [`Terrain::load`] has returned true.
     pub fn draw(
         &mut self,
@@ -311,7 +346,7 @@ impl Terrain {
             multiview_mask: None,
         });
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.heights.bind_group, &[]);
+        pass.set_bind_group(0, &self.bind_group, &[]);
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
         pass.set_vertex_buffer(0, self.placed.slice(..));
         // One draw call for all blocks, each one an "instance" of the same mesh.
@@ -319,12 +354,44 @@ impl Terrain {
     }
 }
 
-fn create_heights(
+/// A texture with the colours, or with a single pixel if there are none.
+fn create_overlay(
     device: &wgpu::Device,
-    pipeline: &wgpu::RenderPipeline,
-    view: &wgpu::Buffer,
-    side: usize,
-) -> Heights {
+    queue: &wgpu::Queue,
+    overlay: Option<Overlay>,
+) -> wgpu::Texture {
+    let (colors, side) =
+        overlay.map_or((&[[0; 4]][..], 1), |overlay| (overlay.colors, overlay.side));
+    let size = wgpu::Extent3d {
+        width: side as u32,
+        height: side as u32,
+        depth_or_array_layers: 1,
+    };
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("ground overlay"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    queue.write_texture(
+        texture.as_image_copy(),
+        colors.as_flattened(),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(side as u32 * 4),
+            rows_per_image: None,
+        },
+        size,
+    );
+    texture
+}
+
+fn create_heights(device: &wgpu::Device, side: usize) -> Heights {
     // Each level of a texture is exactly half as wide as the one before, rounded
     // down. Some space at the end makes room for the extra point that every
     // level of the heights has.
@@ -344,7 +411,23 @@ fn create_heights(
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+    Heights {
+        texture,
+        side,
+        level: 0,
+        rows_sent: 0,
+    }
+}
+
+fn bind(
+    device: &wgpu::Device,
+    pipeline: &wgpu::RenderPipeline,
+    view: &wgpu::Buffer,
+    heights: &Heights,
+    overlay: &wgpu::Texture,
+) -> wgpu::BindGroup {
+    let whole = |texture: &wgpu::Texture| texture.create_view(&Default::default());
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("terrain"),
         layout: &pipeline.get_bind_group_layout(0),
         entries: &[
@@ -354,19 +437,14 @@ fn create_heights(
             },
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: wgpu::BindingResource::TextureView(
-                    &texture.create_view(&Default::default()),
-                ),
+                resource: wgpu::BindingResource::TextureView(&whole(&heights.texture)),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(&whole(overlay)),
             },
         ],
-    });
-    Heights {
-        texture,
-        bind_group,
-        side,
-        level: 0,
-        rows_sent: 0,
-    }
+    })
 }
 
 /// The corners of every triangle in a block. Seen from above they go

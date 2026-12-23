@@ -30,6 +30,9 @@ struct View {
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var heights: texture_2d<f32>;
+// Colours to show instead of the ground's own, one per square patch, covering
+// the whole map. A single pixel means there are none.
+@group(0) @binding(2) var overlay: texture_2d<f32>;
 
 // Linear light, not sRGB.
 const MOSS = vec3f(0.105, 0.150, 0.045);
@@ -133,6 +136,15 @@ fn fragment(corner: Corner) -> @location(0) vec4f {
     let normal = normalize(corner.normal);
     // Moss where it is flat enough, bare soil where it is steep.
     var color = mix(SOIL, MOSS, smoothstep(0.80, 0.92, normal.y));
+
+    let patches = vec2i(textureDimensions(overlay));
+    if patches.x > 1 {
+        // From the corner of the world, in patches.
+        let place = vec2f(view.camera_index) * view.spacing + view.camera_past + corner.position.xz;
+        let patch_width = f32(view.last_index) * view.spacing / f32(patches.x);
+        let index = clamp(vec2i(floor(place / patch_width)), vec2i(0), patches - 1);
+        color = textureLoad(overlay, index, 0).rgb;
+    }
 
     let footprint = max(fwidth(corner.position.xz), vec2f(1e-6));
     let on_grid = corner.position.xz + view.phase;

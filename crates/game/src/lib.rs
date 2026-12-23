@@ -2,17 +2,21 @@
 
 mod benchmark;
 mod fly_camera;
+mod ground;
 mod report;
+mod sites;
 mod world;
 
 use debug_ui::{DebugUi, egui};
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
-use profiler::{Profiler, Tier};
-use render::{LinearColor, Resolution, Scene, SceneRenderer};
-use sim::{Clock, Simulation};
+use profiler::{DECK_FACTOR, Profiler, Tier};
+use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
+use sim::{Clock, GroundMaps, Patch, Simulation};
 
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
-use world::{PLACES, World};
+use ground::{LAYERS, Layers};
+use sites::Sites;
+use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -41,8 +45,47 @@ struct Game {
     resolution: Resolution,
     /// Changed by the debug panel.
     grid_lines: bool,
+    overlay: MapOverlay,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
+}
+
+/// A ground map shown as colours on the ground.
+#[derive(Default)]
+struct MapOverlay {
+    /// Changed by the debug panel.
+    shown: Option<Layers>,
+    /// What `colors` were made for.
+    made: Option<Layers>,
+    colors: Vec<[u8; 4]>,
+    version: u32,
+}
+
+impl MapOverlay {
+    /// Makes the colours if another map was chosen.
+    fn update(&mut self, maps: &GroundMaps) {
+        if let Some(shown) = self.shown
+            && self.made != self.shown
+        {
+            self.colors.clear();
+            let colors = maps
+                .patches()
+                .iter()
+                .map(|patch| ground::color(shown, patch));
+            self.colors.extend(colors);
+            self.made = self.shown;
+            self.version += 1;
+        }
+    }
+
+    fn for_renderer(&self, side: usize) -> Option<Overlay<'_>> {
+        // Nothing until the first `update`.
+        (self.shown.is_some() && self.made == self.shown).then_some(Overlay {
+            colors: &self.colors,
+            side,
+            version: self.version,
+        })
+    }
 }
 
 impl App for Game {
@@ -57,23 +100,29 @@ impl App for Game {
         self.camera.update(seconds);
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
+            self.overlay.update(&land.patches);
         }
     }
 
     fn draw(&mut self, frame: &mut Frame) {
         self.profiler.begin_drawing();
+        let land = self.world.land();
         let scene = Scene {
             camera: self.camera.view(),
             background: LinearColor::from_srgb(self.background),
             resolution: self.resolution,
             aspect: None,
-            ground: self.world.land().map(world::for_renderer),
+            ground: land.map(world::for_renderer),
             grid_lines: self.grid_lines,
+            overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
         }
         self.profiler.draw_graph(frame, "");
+        let patch = land.map(|land| land.patches.at(&self.camera.position()));
+        let mut jump_to = None;
+        let mut estimate_deck = self.profiler.estimate_deck;
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
             background_panel(context, &mut self.background);
             camera_panel(
@@ -83,7 +132,16 @@ impl App for Game {
                 &mut self.resolution,
                 &mut self.grid_lines,
             );
+            ground_panel(context, patch, &mut self.overlay.shown);
+            if let Some(land) = land {
+                sites_panel(context, &land.sites, &mut jump_to);
+            }
+            budget_panel(context, &mut estimate_deck, &mut self.resolution);
         });
+        self.profiler.estimate_deck = estimate_deck;
+        if let Some(place) = jump_to {
+            self.camera.jump_to(&place);
+        }
         self.profiler.end_drawing(frame);
     }
 
@@ -190,6 +248,76 @@ fn camera_panel(
         });
 }
 
+/// Shows the ground maps, and what the ground below the camera is like.
+fn ground_panel(context: &egui::Context, below: Option<Patch>, shown: &mut Option<Layers>) {
+    egui::Window::new("Ground")
+        // Below the frame graph.
+        .default_pos([10.0, 200.0])
+        .default_size([330.0, 30.0])
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            let Some(below) = below else {
+                ui.label("The world is still being made.");
+                return;
+            };
+            ui.label("Below the camera");
+            for line in ground::describe(&below) {
+                ui.monospace(line);
+            }
+            ui.separator();
+            ui.label("Colour the ground by");
+            ui.radio_value(shown, None, "Nothing");
+            for (layer, name) in LAYERS {
+                ui.radio_value(shown, Some(layer), name);
+            }
+        });
+}
+
+/// The places a vault or its power station could stand, with a button to fly
+/// to each one.
+fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Place>) {
+    egui::Window::new("Vault sites")
+        // Lower down, so that it and the ground maps can both be open.
+        .default_pos([10.0, 470.0])
+        .default_size([470.0, 30.0])
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            ui.label("Found in the ground maps, best first. Not decided yet.");
+            ui.monospace(format!("          {}", sites::Site::HEADINGS));
+            for site in sites.places() {
+                ui.horizontal(|ui| {
+                    if ui.button(site.place.name).clicked() {
+                        *jump_to = Some(site.place);
+                    }
+                    ui.monospace(site.numbers());
+                });
+            }
+        });
+}
+
+/// Switches the table of timings between this PC and an estimate.
+fn budget_panel(context: &egui::Context, estimate: &mut bool, resolution: &mut Resolution) {
+    egui::Window::new("Budgets")
+        // To the right of the background colours.
+        .default_pos([660.0, 10.0])
+        .default_size([180.0, 30.0])
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            let changed = ui.checkbox(estimate, "Estimate a Steam Deck").changed();
+            if changed && *estimate {
+                *resolution = Resolution::Fixed(960, 600);
+            }
+            ui.label(format!(
+                "Shows this PC's GPU times x {DECK_FACTOR}, against the Deck's budgets. \
+                 A rough guess that no real Deck has confirmed. Only meant for the \
+                 reference PC at 960 x 600."
+            ));
+        });
+}
+
 /// One slider per channel. Returns where each one is, for the tests.
 fn color_sliders(ui: &mut egui::Ui, color: &mut [u8; 3]) -> [egui::Rect; 3] {
     let [red, green, blue] = color;
@@ -210,6 +338,20 @@ fn android_main(app: platform::AndroidApp) {
     }
 }
 
+/// Prints where a vault or its power station could stand, and stops. Needs no
+/// window and no graphics card.
+fn print_sites() -> Result<(), Error> {
+    let pool = jobs::background();
+    let map = world::make(pool);
+    let maps = ground::make(&map, pool);
+    println!("Best places for a vault and for its power station, best first.");
+    println!("Only a shortlist: every one of these meets the requirements.");
+    for site in sites::find(&map, &maps, pool).places() {
+        println!("{}", site.describe());
+    }
+    Ok(())
+}
+
 /// Runs the game, or the benchmark if that was asked for.
 pub fn run() -> Result<(), Error> {
     // Our own messages at `info`, everyone else's at `warn`. Set the RUST_LOG
@@ -218,10 +360,11 @@ pub fn run() -> Result<(), Error> {
     env_logger::Builder::from_env(filter).init();
 
     if let Some(argument) = std::env::args().nth(1) {
-        if argument != "--benchmark" {
-            return Err("the only option is --benchmark".into());
+        match argument.as_str() {
+            "--benchmark" => return benchmark::run(),
+            "--sites" => return print_sites(),
+            _ => return Err("the options are --benchmark and --sites".into()),
         }
-        return benchmark::run();
     }
     if std::env::current_exe().is_ok_and(|program| benchmark::is_named_for_it(&program)) {
         return benchmark::run_and_wait();
@@ -243,6 +386,7 @@ pub fn run() -> Result<(), Error> {
             camera: FlyCamera::new(&PLACES[0]),
             resolution: Resolution::Window,
             grid_lines: false,
+            overlay: MapOverlay::default(),
             scene: None,
         },
     )?;

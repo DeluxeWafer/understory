@@ -85,7 +85,9 @@ mod tests {
     fn every_character_the_table_uses_exists() {
         let missing = glyph('\u{fffd}');
         let names = BUDGETS.iter().flat_map(|budget| budget.name.chars());
-        for character in names.chain("CPU GPU TOTAL FRAME AVG MAX MS 0123456789.!".chars()) {
+        for character in names.chain(
+            "CPU GPU TOTAL FRAME AVG MAX MS 0123456789.!-STEAM DECK ESTIMATE GPU ONLY".chars(),
+        ) {
             assert_ne!(glyph(character), missing, "{character:?}");
         }
     }

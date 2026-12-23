@@ -4,9 +4,13 @@ use std::time::Instant;
 
 use jobs::{Pool, Task};
 use render::Ground;
-use sim::{Erosion, HeightMap, Hills, Survey};
+use sim::{Erosion, GroundMaps, HeightMap, Hills, Survey};
 
-use crate::fly_camera::WORLD_METRES;
+use crate::{
+    fly_camera::WORLD_METRES,
+    ground,
+    sites::{self, Sites},
+};
 
 /// Enough tiles to cover the world. The last ones stick out by 104 m, so there
 /// is still ground past the place where the player is stopped.
@@ -16,16 +20,17 @@ pub const WORLD_TILES: u32 = (WORLD_METRES as u32).div_ceil(ecs::TILE_SIZE as u3
 pub const GROUND_SIDE: usize = HeightMap::side_for(WORLD_TILES);
 
 /// The land the world is based on: the Old Cascades around Bagby Hot Springs in
-/// Oregon. Made by `tools/baker/fetch_terrain.ps1` from elevation data of the
-/// USGS 3D Elevation Program. North is towards lower z.
+/// Oregon. Made by `tools/baker/fetch_terrain.ps1` from laser measurements by
+/// the Oregon Department of Geology and Mineral Industries. North is towards
+/// lower z.
 const SURVEY: &[u8] = include_bytes!("../../../assets/old_cascades.heights");
 
 /// Decides the small bumps, which are too small for the survey.
 const SEED: u64 = 1;
 const BUMPS: Hills = Hills {
-    // 64 m and 32 m wide.
-    widest_log2: 6,
-    strength: 3,
+    // 16 m and 8 m wide.
+    widest_log2: 4,
+    strength: 1,
     roughness: 50,
     octaves: 2,
 };
@@ -34,10 +39,12 @@ const BUMPS: Hills = Hills {
 /// as it wears down, so 300,000 years change its shape very little.
 const EROSION: Erosion = Erosion {
     strength: 0,
-    steepest: 110,
+    // Real cliffs: 63 degrees. Only 1 place in 5000 is steeper.
+    steepest: 200,
 };
 
 /// Somewhere to look at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub name: &'static str,
     /// Metres along x and z.
@@ -68,6 +75,10 @@ pub const PLACES: [Place; 3] = [
 /// The finished ground.
 pub struct Land {
     pub map: HeightMap,
+    /// Rock, water, sunlight and soil.
+    pub patches: GroundMaps,
+    /// Where a vault or its power station could stand.
+    pub sites: Sites,
     /// The same, averaged for the renderer. See [`render::coarser_heights`].
     coarser: Vec<Vec<f32>>,
     /// How long it took to make.
@@ -85,12 +96,19 @@ impl World {
         let task = jobs::background().start(|| {
             let start = Instant::now();
             let map = make(jobs::background());
+            let patches = ground::make(&map, jobs::background());
+            let sites = sites::find(&map, &patches, jobs::background());
+            for site in sites.places() {
+                log::info!("{}", site.describe());
+            }
             let [lowest, highest] = map.range();
             let coarser = render::coarser_heights(map.heights(), map.side());
             let seconds = start.elapsed().as_secs_f32();
             log::info!("ground ready after {seconds:.2} s: {lowest:.0} to {highest:.0} m high");
             Land {
                 map,
+                patches,
+                sites,
                 coarser,
                 seconds,
             }

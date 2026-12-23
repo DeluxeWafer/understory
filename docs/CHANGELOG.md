@@ -284,3 +284,89 @@ Why: The slow frame also happens in a loop without the game, so there is probabl
 Measured: nothing new. See "Slow frames in the benchmark log".
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-23: Same heights on a phone (feat/phone-results)
+What changed: Documents only. Ales ran the Android benchmark (commit 0da23060d706) on a Google Pixel 7a. It was the app's first run on a real device, and it finished without problems.
+Why: P1's exit test asks for identical heights on two machines. Every check until now used the same processor.
+Measured: Google Pixel 7a (chip GS201, GPU Mali-G710, Android 17), one run on Vulkan, on battery, no slowing down from heat. There are no budgets for phones.
+- Heights: `450794ef35fdaba7`, the same as the reference PC. That part of P1's exit test is met, on two different kinds of processor (x86-64 and ARM).
+- Whole frame, average: 2.8-3.9 ms at 1920 x 1080 and 2.4-3.4 ms at 960 x 600. The slowest single frame took 7.4 ms.
+- GPU total, average: 2.1-3.3 ms at 1920 x 1080 and 1.6-2.9 ms at 960 x 600.
+- Ignore the phone's times for single GPU stages, and "OVER" beside them. They add up to about three times the GPU total, so they overlap. The likely reason is that phone GPUs draw in tiles and work on several passes at once.
+- P1's exit test: still open for the Steam Deck's 2.0 ms of terrain, which needs the laptop's log. The phone can't stand in for it.
+Known issues: The log says "Processor: unknown" on the phone. The Chromebook (Acer CB3-431) wasn't tested: installing the app there needs ChromeOS's Linux environment, and it doesn't have enough space for that.
+Concepts: tile-based rendering
+Unsafe / new dependencies: none
+
+## 2026-12-23: Ground maps (feat/ground-maps)
+What changed: The world now knows what its ground is like. For every patch of 16 x 16 m there is a rock type, how much of it is bare rock, wetness, sunlight, soil depth and fertility. Nothing uses them yet; plants will.
+- Water flows downhill over the whole map. Where 25 hectares have drained together, there is a stream. Sunlight adds up 24 places of the sun over the year, including the shadows of hills. Soil is thin on steep slopes and ridges, and deep in hollows.
+- The debug panel has a "Ground" window. It describes the ground below the camera and can colour the land by any of the maps.
+- A new "Budgets" window can show a rough Steam Deck estimate: this PC's GPU times x 8, against the Deck's budgets. Its lines say EST. Logs and Tracy still get what was measured, and exit tests still go by the laptop.
+- The benchmark log has a hash of the ground maps, so other machines can confirm they make the same ones.
+Why: Trees need to grow where they really would. First must-have of P2. P1 stays open until the laptop's log is in.
+Decisions Ales may want to change: the rock layers are made up. They are typical for the area (lava flows with ash between them), but don't come from a geological map. They are in `crates/game/src/ground.rs`.
+Measured: reference PC, release build, one benchmark each on Vulkan and DirectX 12, with no map showing:
+- GPU terrain: 0.059-0.101 ms on average at 1920 x 1080, vs 1.0 ms. 0.031-0.072 ms at 960 x 600. As before.
+- Render prep: 0.21-0.22 ms on average at 1920 x 1080, vs 1.0 ms. MISS in one frame at 960 x 600 on DirectX 12: 1.4 ms.
+- Making the world takes 1.1-1.2 s in the background, was 0.5 s.
+- The maps take 5.3 MB of RAM, and showing one takes 3.6 MB of video memory. Both are calculated, not measured.
+- Steam Deck and test laptop: no numbers yet.
+Tests: The maps are the same for any number of threads, and on Windows and in Ubuntu on WSL, on the same processor. The sun's places are checked against the formula. Bagby has a stream beside it, as in reality.
+Known issues: Rivers only get rain that falls on the map, so ones that come in from outside are too small. Streams are 16 m wide on the maps, because that is the size of a patch. Clouds and trees don't affect sunlight. Choosing another map holds up one frame.
+Concepts: flow accumulation, topographic wetness index
+Unsafe / new dependencies: none
+
+## 2026-12-23: Ground maps answer to each other, and a night-cold map (feat/ground-maps)
+What changed: The maps no longer work each on their own.
+- Wet ground now grows deeper soil. Rock crumbles into soil fastest where it is wet and barely at all where it is dry, so the same rock carries deep soil in one place and almost none in another.
+- Bare rock now dries the ground out. It has no soil to hold water and sheds the rain that falls on it.
+- New map: how cold a patch gets on a still night, worked out from the other maps. Cold air slides downhill, so it collects where a whole hillside stands above a patch, and runs off ridges and shoulders. Damp ground and shade start the night colder. This is what the design calls a cold hollow.
+- `docs/DESIGN.md`: streams and rivers, and crafting and shelter, are now must-haves. Ales decided both.
+Why: Ales asked for wetness and soil to be linked, for bare rock to affect weathering, and for a cold map made from the others rather than from scratch.
+Measured: reference PC, release build, one benchmark each on Vulkan and DirectX 12:
+- GPU terrain: 0.059-0.101 ms on average at 1920 x 1080, vs 1.0 ms. 0.031-0.072 ms at 960 x 600. Unchanged.
+- Render prep: 0.21-0.22 ms on average at 1920 x 1080, vs 1.0 ms. Worst single frame 0.91 ms, so no miss in about 330,000 frames.
+- Making the world: 1.1 s in the background, as before. The maps now take 6.2 MB of RAM, was 5.3. Calculated, not measured.
+Tests: Hollows come out far colder than the ground above them, and ridges warmer. Wet ground has deeper soil than dry ground of the same rock on equally gentle slopes. Bare rock is drier than soil on the same slope. The maps are the same for any number of threads, and on Windows and in Ubuntu on WSL.
+Answering a question Ales asked: rock bands do point to outcrops. The layers lie nearly flat, so a band of hard rock crosses a hillside at about the same height all along it. A test walks 400 m along the slope at an unchanged height: of 314 places tried, the rock is the same in 92%, against 58% when walking the same distance uphill instead, and the bare-rock share matches within 40 of 255 in 78%. So finding one outcrop predicts where the next cliffs and the next thin soil are.
+Note: The ground maps' hash changed, so logs from before today can't be compared.
+Concepts: chemical weathering, cold-air pooling
+Unsafe / new dependencies: none
+
+## 2026-12-23: Where the vaults and the power station could stand (feat/ground-maps)
+What changed: The ground maps are now used to look for sites, instead of places being picked by hand.
+- Every patch is tested against plain requirements. A vault needs hard rock, a hillside it can tunnel into with at least 300 m of rock overhead, dry ground, at least 40 m above the valley floor so the entrance drains by itself, and no frost pocket at the door. A power station needs flat ground with room to build, hard rock to drill through, no flooding, water nearby and the hot rock of the springs below.
+- What passes is ranked, and sites are kept 1.5 km apart (800 m for stations) so each is its own place. The result is a shortlist of 8 vault sites and 3 station sites, not a decision.
+- `game --sites` prints the list and stops. It needs no window and no graphics card. A "Vault sites" panel in the game lists them with a button to fly to each.
+- Deep wells mean the station no longer has to stand on Bagby Hot Springs, which is on landslide ground. It only has to be within 4 km, over the same hot rock.
+Why: Ales decided the vaults sit in fixed, carefully chosen places, so each one has to be justified.
+Decisions for Ales: which of the eight vault sites are real, and which station. The old "Vault site 1" in the debug panel's "Go to" row is Claude's earlier guess and is not in this list.
+Measured: reference PC, release build, Vulkan benchmark:
+- The search itself takes about 0.1 s on 2 background threads. Making the whole world went from 1.10 s to 1.15 s, all of it in the background and off the critical path.
+- GPU terrain 0.062-0.101 ms on average at 1920 x 1080 vs 1.0 ms, and render prep 0.21-0.22 ms vs 1.0 ms. Both unchanged, and no frame over budget. The panel is not in the benchmark, which draws none.
+- The search keeps one extra height per patch while it runs: 3.6 MB, freed afterwards. Calculated, not measured.
+Tests: The sites are the same for any number of threads, and the same in Ubuntu on WSL. Every site on the list meets every requirement, the list is in order, sites are far enough apart, and all of them are inside the part of the world the player can reach.
+Known issues: The search steps across the land every 32 m, so a site may sit up to 32 m from the best spot nearby. Rock layer heights are still made up, so which rock a site sits in is not yet trustworthy.
+Concepts: shortlist by requirement then rank
+Unsafe / new dependencies: none
+
+## 2026-12-23: The land from laser measurements, and a baker for the real geological map (feat/ground-maps)
+What changed:
+- The shape of the land now comes from lidar: a plane measured the bare ground through the trees with a laser. The old data was partly made from contour lines on paper maps. The world starts from real heights 8 m apart instead of 16 m.
+- `tools/baker/fetch_terrain.ps1` downloads it in strips, because the server can't make the whole square at once. The baker turns feet into metres and now refuses data with gaps.
+- The game no longer smooths the land after loading it. That had moved the ground by 0.4 m on average and up to 14 m. Slopes may be up to 63 degrees instead of 48, so real cliffs stay. The made-up small bumps are smaller, 16 m wide instead of 64 m, because lidar now covers the larger ones.
+- New baker step: `tools/baker/fetch_geology.py` downloads the official geological map of Oregon (OGDC-8), cuts out our square, and `baker geology` turns it into `assets/old_cascades.geology`: for each 16 m patch the rock unit at the surface, and the solid rock beneath loose ground. The game does not use this file yet.
+Why: Ales asked for lidar and for a rock map that matches the real geology.
+Measured: reference PC, release build:
+- Old against new heights, 35,000 places: usually within 10 m, at most 52 m apart. Shifting one map against the other only makes the match worse, so both are in the right position.
+- GPU terrain 0.062-0.101 ms on average at 1920 x 1080 vs 1.0 ms, and render prep 0.21-0.22 ms vs 1.0 ms (Vulkan). Unchanged. No frame over budget. DirectX 12 gives about the same.
+- Making the world takes 2.1 s instead of 1.15 s, on 2 background threads. It has four times as many real heights to work through.
+- The heights file grew from 1.8 to 7.1 MB, and the geology file is 1.8 MB.
+- The baked geology agrees with a separate calculation in Python on 99.9994% of the patches.
+Tests: Same land and same ground maps in Ubuntu on WSL. New tests for feet, for gaps in the data, and for the geology baker: holes, the rock beneath, missing areas, and neighbours that share an edge. That last one caught a real rounding mistake.
+Correction: the entry above says a power station needs water nearby. The search never checked that.
+Credit: lidar and geological map by the Oregon Department of Geology and Mineral Industries (DOGAMI). They ask for it, so it has to be in the game's credits.
+Known issues: Lidar also shows today's forest roads, as faint benches in the hillsides. After 300,000 years they should be gone. Heights and ground maps have new hashes, so benchmark logs from before today can't be compared: the laptop needs a new package.
+Concepts: lidar, bare-earth model, scanline fill
+Unsafe / new dependencies: none in the game. `fetch_geology.py` needs three Python packages (pyogrio, pyproj, shapely; MIT or BSD), only to bake the map again.

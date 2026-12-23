@@ -25,7 +25,9 @@ use crate::{
 // Changing the world, views or times makes new logs impossible to compare with
 // old ones. The log has the world's hash for that reason.
 /// The hash of the heights on the reference PC.
-const EXPECTED_HASH: u64 = 0x4507_94EF_35FD_ABA7;
+const EXPECTED_HASH: u64 = 0xDC59_BAFB_218C_0117;
+/// The hash of the ground maps on the reference PC.
+const EXPECTED_PATCHES_HASH: u64 = 0x6330_0A6C_D645_83F1;
 const SIZES: [[u32; 2]; 2] = [[1920, 1080], [960, 600]];
 const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(10);
@@ -213,6 +215,7 @@ impl App for Benchmark {
             && let Some(land) = self.world.land()
         {
             self.report.hash = Some([land.map.hash(), EXPECTED_HASH]);
+            self.report.patches_hash = Some([land.patches.hash(), EXPECTED_PATCHES_HASH]);
             self.report.world_seconds = Some(land.seconds);
             self.views = Some(views(&land.map));
             self.save();
@@ -262,6 +265,7 @@ impl App for Benchmark {
             aspect: Some(width as f32 / height as f32),
             ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
+            overlay: None,
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -387,13 +391,24 @@ mod tests {
     use jobs::Pool;
 
     use super::*;
-    use crate::world::WORLD_TILES;
+    use crate::{ground, world::WORLD_TILES};
 
     #[test]
     fn same_input_gives_the_hash_in_the_log() {
         let [a, b] = [1, 4].map(|threads| world::make(&Pool::new("test", threads)).hash());
         assert_eq!(a, b, "two runs on this machine");
         assert_eq!(a, EXPECTED_HASH, "this machine and the reference PC");
+    }
+
+    #[test]
+    fn same_input_gives_the_ground_maps_hash_in_the_log() {
+        let map = world::make(jobs::background());
+        let [a, b] = [1, 4].map(|threads| ground::make(&map, &Pool::new("test", threads)).hash());
+        assert_eq!(a, b, "two runs on this machine");
+        assert_eq!(
+            a, EXPECTED_PATCHES_HASH,
+            "this machine and the reference PC"
+        );
     }
 
     #[test]
