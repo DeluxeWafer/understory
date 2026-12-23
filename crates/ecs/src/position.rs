@@ -22,6 +22,11 @@ pub struct WorldPosition {
 }
 
 impl WorldPosition {
+    pub const ORIGIN: Self = Self {
+        tile: [0; 2],
+        local: [0.0; 3],
+    };
+
     /// `local` may lie outside the tile, even far outside.
     pub fn new(tile: [i32; 2], local: [f32; 3]) -> Self {
         let [x, y, z] = local;
@@ -56,6 +61,36 @@ impl WorldPosition {
             self.tile,
             std::array::from_fn(|axis| self.local[axis] + offset[axis]),
         )
+    }
+
+    /// The nearest place with x and z between 0 and `limit` metres.
+    pub fn clamped(&self, limit: i32) -> Self {
+        let last = Self::from_metres(limit, 0.0, limit);
+        let clamp = |tile: i32, local: f32, last_tile: i32, last_local: f32| {
+            if tile < 0 {
+                (0, 0.0)
+            } else if (tile, local) > (last_tile, last_local) {
+                (last_tile, last_local)
+            } else {
+                (tile, local)
+            }
+        };
+        let [x, y, z] = self.local;
+        let (tile_x, x) = clamp(self.tile[0], x, last.tile[0], last.local[0]);
+        let (tile_z, z) = clamp(self.tile[1], z, last.tile[1], last.local[2]);
+        Self {
+            tile: [tile_x, tile_z],
+            local: [x, y, z],
+        }
+    }
+
+    /// The same x and z at another height.
+    pub fn at_height(&self, height: f32) -> Self {
+        let [x, _, z] = self.local;
+        Self {
+            tile: self.tile,
+            local: [x, height, z],
+        }
     }
 
     /// The offset in metres from `origin` to this position. With the camera as
@@ -198,6 +233,19 @@ mod tests {
         let first = WorldPosition::new([i32::MIN, 0], [0.0; 3]);
         let last = WorldPosition::new([i32::MAX, 0], [0.0; 3]);
         assert!(last.relative_to(&first)[0] > 1e12);
+    }
+
+    #[test]
+    fn clamping_stops_at_the_edges_and_changes_nothing_inside() {
+        let corner = WorldPosition::from_metres(WORLD, 3.0, WORLD);
+        let origin = WorldPosition::from_metres(0, 3.0, 0);
+        assert_eq!(corner.clamped(WORLD), corner);
+        assert_eq!(origin.clamped(WORLD), origin);
+        // The last tile sticks out: 15,000 m is in the middle of it.
+        assert_eq!(corner.translated([0.5, 0.0, 9e3]).clamped(WORLD), corner);
+        assert_eq!(origin.translated([-0.5, 0.0, -9e3]).clamped(WORLD), origin);
+        let inside = WorldPosition::from_metres(14_999, -8.0, 1);
+        assert_eq!(inside.clamped(WORLD), inside);
     }
 
     #[test]

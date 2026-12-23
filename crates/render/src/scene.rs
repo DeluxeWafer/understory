@@ -3,7 +3,12 @@
 use platform::Frame;
 use profiler::{Profiler, Stage};
 
-use crate::{LinearColor, camera::Camera, clear::clear, grid::Grid};
+use crate::{
+    LinearColor,
+    camera::Camera,
+    clear::clear,
+    terrain::{Ground, Look, Terrain, View},
+};
 
 /// The distance in metres that gets a depth of 1. Anything closer to the camera
 /// than this can't be drawn.
@@ -29,11 +34,25 @@ pub enum Resolution {
     Fixed(u32, u32),
 }
 
+/// Everything there is to draw.
+pub struct Scene<'a> {
+    pub camera: Camera,
+    /// The colour of the sky, and what far away ground fades to.
+    pub background: LinearColor,
+    pub resolution: Resolution,
+    /// The picture's width divided by its height. `None` for the window's own.
+    pub aspect: Option<f32>,
+    /// `None` until the world has been made. Has to be the same every time
+    /// after that.
+    pub ground: Option<Ground<'a>>,
+    /// Whether to draw lines on the ground every 1 m and every 100 m.
+    pub grid_lines: bool,
+}
+
 /// The images a pass draws to.
 pub(crate) struct Target<'a> {
     pub color: &'a wgpu::TextureView,
     pub depth: &'a wgpu::TextureView,
-    pub size: [u32; 2],
 }
 
 /// Images that are replaced when the resolution changes.
@@ -51,7 +70,7 @@ struct SceneImage {
 }
 
 pub struct SceneRenderer {
-    grid: Grid,
+    terrain: Terrain,
     upscale: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     images: Option<Images>,
@@ -83,7 +102,7 @@ impl SceneRenderer {
             cache: None,
         });
         Self {
-            grid: Grid::new(device, frame.format),
+            terrain: Terrain::new(device, frame.queue, frame.format),
             upscale,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("upscale"),
@@ -95,14 +114,13 @@ impl SceneRenderer {
         }
     }
 
-    pub fn draw(
-        &mut self,
-        frame: &mut Frame,
-        camera: &Camera,
-        background: LinearColor,
-        resolution: Resolution,
-        profiler: &mut Profiler,
-    ) {
+    /// True once the ground is on the GPU and gets drawn.
+    pub fn is_loaded(&self) -> bool {
+        self.terrain.is_loaded()
+    }
+
+    pub fn draw(&mut self, frame: &mut Frame, scene: &Scene, profiler: &mut Profiler) {
+        let resolution = scene.resolution;
         let size = match resolution {
             Resolution::Window => [frame.width, frame.height],
             Resolution::Fixed(width, height) => [width, height],
@@ -117,24 +135,33 @@ impl SceneRenderer {
             color: images
                 .scene
                 .as_ref()
-                .map_or(&frame.view, |scene| &scene.view),
+                .map_or(&frame.view, |image| &image.view),
             depth: &images.depth,
-            size,
         };
-        clear(&mut frame.encoder, &target, background, profiler);
+        clear(&mut frame.encoder, &target, scene.background, profiler);
         // The window's shape, not the image's: 960 x 600 is narrower than most
         // windows, and gets stretched back.
-        let aspect = frame.width as f32 / frame.height as f32;
-        self.grid.draw(
-            &mut frame.encoder,
-            frame.queue,
-            &target,
-            camera,
-            aspect,
-            profiler,
-        );
-        if let Some(scene) = &images.scene {
-            self.draw_upscaled(frame, scene, profiler);
+        let aspect = scene
+            .aspect
+            .unwrap_or(frame.width as f32 / frame.height as f32);
+        if let Some(ground) = &scene.ground
+            && self.terrain.load(frame.device, frame.queue, ground)
+        {
+            let look = Look {
+                haze: scene.background,
+                lines: scene.grid_lines,
+            };
+            self.terrain.draw(
+                &mut frame.encoder,
+                frame.queue,
+                &target,
+                &View::new(&scene.camera, aspect, ground),
+                look,
+                profiler,
+            );
+        }
+        if let Some(image) = &images.scene {
+            self.draw_upscaled(frame, image, profiler);
         }
     }
 

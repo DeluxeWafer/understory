@@ -16,3 +16,4 @@ log.workspace = true
 platform.workspace = true
 profiler.workspace = true
 render.workspace = true
+sim.workspace = true

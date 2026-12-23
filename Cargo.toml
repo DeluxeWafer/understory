@@ -32,3 +32,9 @@ ecs = { path = "crates/ecs" }
 platform = { path = "crates/platform" }
 profiler = { path = "crates/profiler" }
 render = { path = "crates/render" }
+sim = { path = "crates/sim" }
+
+# Making the world is millions of small sums, about 10 times slower without
+# optimization. So this crate is optimized in debug builds and tests too.
+[profile.dev.package.sim]
+opt-level = 3

@@ -135,3 +135,50 @@ Known gaps: nothing overlaps on a flat ground, so the depth buffer's precision i
 Tests: `window_test.ps1` now also flies, checks both Escapes, and uses the jump and the resolution switch.
 Concepts: reversed depth buffer, camera-relative rendering (plus the supporting terms absolute and relative mouse input, Option)
 Unsafe / new dependencies: none
+
+## 2026-12-22: Noisy hills (feat/noise-hills)
+What changed: The flat test grid is gone, and the world has hills made from a seed, from -333 to 413 m high.
+- `sim` has the noise and a map of heights, one every 4 m over 59 x 59 tiles. Two background threads make it in about 0.7 s while the window already responds. Only the sky shows until then, and for about a second more while the heights go to the GPU in slices.
+- `render` draws the map with triangles that get larger with distance, in 6 levels, all the way across the world. Parts out of view are skipped. The sun, moss, soil and haze are simple placeholders.
+- The camera stays at least 1.7 m above the ground and between 0 and 15,000 m, so flying low follows the hills upwards. The start is now 100 m from both edges, because closer by the view showed the empty space outside the world.
+- The Camera panel can switch on grid lines every 1 m and 100 m.
+Why: Seeded terrain is the core of P1.
+Things to change by hand: `SEED` and `HILLS` at the top of `crates/game/src/main.rs`, then run again.
+Decisions Ales may want to change:
+- Heights are 4 m apart. The map uses 57 MB of RAM and 57 MB of VRAM. Every 2 m would be 4 times that. Finer detail near the camera can be added later without storing it.
+- Height 0 is the average height. There is no sea level yet.
+Not done yet: erosion, rivers and the job system. The two threads are plain standard library ones for now.
+Measured: reference PC, release build, debug panel closed, from the start point and from high up looking across the world. Ranges are one-second averages on Vulkan and DirectX 12, in ms.
+- GPU at 1920 x 1080 vs the reference budget: terrain 0.10-0.11 vs 1.0 (worst frame 0.40). Lighting/sky 0.01-0.04 vs 2.0. Post 0.02-0.03 vs 1.5. UI 0.003-0.016 vs 0.3. Total 0.14-0.26 vs 16.6.
+- GPU at 960 x 600: terrain 0.064-0.086.
+- Steam Deck, ESTIMATED as 8 times the 960 x 600 time: terrain 0.5-0.7 vs 2.0.
+- CPU: game logic 0.001 vs 1.0. Render prep 0.22-0.27 vs 1.0 (worst frame 0.47).
+- MISS, already there before: the first frame needs about 10 ms of render prep on Vulkan, and 54-96 ms on DirectX 12, where it was 33-71 ms. Setting up pipelines before the first frame is still the suggested fix.
+- DirectX 12 missed one screen refresh (33 ms) in one of two runs after loading. CPU and GPU work were normal in that second.
+Tests: Heights for the whole world are compared with a recorded checksum. They match on Windows and in Ubuntu on WSL, but both use the same processor, so P1's exit test still needs a second machine. `window_test.ps1` passes on both backends, and now waits for the ground.
+Concepts: gradient noise and octaves, level of detail (plus the supporting terms culling, fixed point, height map, instance, normal, seed)
+Unsafe / new dependencies: none
+
+## 2026-12-22: Benchmark mode for other PCs (feat/benchmark)
+What changed: `game --benchmark` measures three fixed views of a fixed world, writes a log beside the program and closes. It takes about 80 seconds.
+- The views are top down over the whole terrain, eye level across the hills, and eye level from the highest point. Each is drawn at 1920 x 1080 and 960 x 600 with vsync off, for 3 seconds of warm-up and 10 seconds of measuring. Progress shows on screen, and Escape cancels.
+- The log has the date (UTC), git commit, processor, GPU, driver, backend, power source, the hash of the heights, and the average, 99th percentile and maximum of every stage. Errors go into it too. User names, computer names and paths are taken out. Nothing is sent anywhere.
+- The log is saved before the start and after every step, so a crash still leaves one, with what was measured until then.
+- `tools/harness/package_benchmark.ps1` makes a zip for PCs without Rust or the Visual C++ runtime.
+- The profiler has laptop budgets, twice the floor's, used automatically on a Radeon 610M. The floor has no CPU budgets, so the laptop has none either.
+- `CLAUDE.md` now bases Steam Deck estimates on that laptop: half its GPU time at 960 x 600, plugged in. This replaces 8 times the reference PC's. The log works the estimate out, but only when those conditions are met.
+Why: The laptop is much closer to a Steam Deck than the reference PC is, but it can only be reached by sending someone a file and getting a log back.
+Settings to know about:
+- The benchmark has its own seed, hills and views in `crates/game/src/benchmark.rs`, so changing the game's hills doesn't make logs impossible to compare. Changing how the ground is made does change the hash: record the new one there.
+- Every stage's budget in the log applies at the machine's own resolution: 1920 x 1080 for the reference PC, 960 x 600 for the laptop.
+- GPU POST stretches the picture to the window, whose size depends on the screen. The log gives the window's size.
+- If the window is hidden, the current measurement starts again, and the log says so.
+Measured: reference PC, packaged release build, one run each on Vulkan and DirectX 12. Ranges are the averages of the three views, in ms.
+- GPU at 1920 x 1080 vs the reference budget: terrain 0.077-0.154 vs 1.0 (top down is the slowest). Lighting/sky 0.010-0.014 vs 2.0. Post 0.017-0.019 vs 1.5. UI 0.003-0.005 vs 0.3. Total 0.115-0.198 vs 16.6.
+- GPU at 960 x 600: terrain 0.056-0.134. Total 0.085-0.168.
+- CPU: game logic 0.001 vs 1.0. Render prep 0.19-0.23 vs 1.0, 99th percentile 0.35.
+- MISS: single frames of render prep went over 1.0 ms, up to 3.8 on Vulkan and 1.2 on DirectX 12, out of more than 20,000 frames per view.
+- Steam Deck: no estimate until there is a log from the laptop.
+Tests: The benchmark's world has the recorded hash on Windows and in Ubuntu on WSL, on the same processor. The zip was tried on the reference PC only, with `PATH` cut down to Windows' own folders. The packaging script stops if the program needs the Visual C++ runtime. Nothing has run on the laptop yet, so recognising its graphics card is only tested with names it may report.
+Concepts: percentile, build script (plus the supporting terms hash, warm-up, static linking, foreign function)
+Unsafe / new dependencies: one `unsafe` block, in `crates/platform/src/machine.rs`: it calls Windows' `GetSystemPowerStatus` to find out whether the PC is plugged in. No new dependencies.

@@ -2,12 +2,13 @@
 
 mod camera;
 mod clear;
-mod grid;
 mod scene;
+mod terrain;
 
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
-pub use scene::{Resolution, SceneRenderer};
+pub use scene::{Resolution, Scene, SceneRenderer};
+pub use terrain::Ground;
 
 /// This crate's name, filled in by Cargo at compile time.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

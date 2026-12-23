@@ -4,10 +4,12 @@
 //! frame until the player closes it. Nothing in here knows what is being drawn.
 
 mod gpu;
+mod machine;
 mod mouse;
 mod window;
 
 pub use gpu::Frame;
+pub use machine::{Power, power, processor_name};
 pub use mouse::{capture_mouse, release_mouse};
 pub use window::{App, FramePhase, WindowSettings, run};
 /// Part of the [`App`] trait, so programs need these names too.

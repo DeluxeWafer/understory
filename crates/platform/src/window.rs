@@ -52,6 +52,11 @@ pub trait App {
     /// pointer's position, this keeps working at the edge of the screen.
     fn mouse_moved(&mut self, _right: f32, _down: f32) {}
 
+    /// Asked after every frame. Returning true closes the window.
+    fn finished(&self) -> bool {
+        false
+    }
+
     /// Called as each part of a frame begins, for timing. Does nothing unless
     /// the program provides its own version.
     fn phase(&mut self, _phase: FramePhase) {}
@@ -85,11 +90,16 @@ pub struct WindowSettings {
     pub title: &'static str,
     pub width: u32,
     pub height: u32,
+    /// Whether dragging the border can change the size.
+    pub resizable: bool,
+    /// Whether to wait for the monitor between frames. Benchmarks don't, so
+    /// that the GPU has no time to rest and slow its clock down.
+    pub vsync: bool,
 }
 
-/// Opens a window and draws `app` until the window is closed or Escape is
-/// pressed.
-pub fn run(settings: WindowSettings, app: impl App) -> Result<(), Error> {
+/// Opens a window and draws `app` until the window is closed, Escape is pressed
+/// or the app says it has finished.
+pub fn run(settings: WindowSettings, app: &mut impl App) -> Result<(), Error> {
     let event_loop = EventLoop::new()?;
     let mut runner = Runner {
         settings,
@@ -117,6 +127,7 @@ impl OpenWindow {
         let mut attributes = Window::default_attributes()
             .with_title(settings.title)
             .with_inner_size(size)
+            .with_resizable(settings.resizable)
             .with_min_inner_size(MIN_SIZE);
         // Wayland doesn't say which monitor is the primary one, and places
         // windows itself, so there the requested size is used as it is.
@@ -143,7 +154,7 @@ impl OpenWindow {
             ));
             window.set_visible(true);
         }
-        let gpu = Gpu::new(window.clone())?;
+        let gpu = Gpu::new(window.clone(), settings.vsync)?;
         Ok(Self { gpu, window })
     }
 
@@ -154,9 +165,9 @@ impl OpenWindow {
 }
 
 /// Receives events from winit and turns them into frames.
-struct Runner<A> {
+struct Runner<'app, A> {
     settings: WindowSettings,
-    app: A,
+    app: &'app mut A,
     open: Option<OpenWindow>,
     raw_mouse: RawMouse,
     /// winit's callbacks can't return errors, so the first one waits here for
@@ -164,7 +175,7 @@ struct Runner<A> {
     error: Option<Error>,
 }
 
-impl<A: App> Runner<A> {
+impl<A: App> Runner<'_, A> {
     fn fail(&mut self, event_loop: &ActiveEventLoop, error: Error) {
         self.error = Some(error);
         event_loop.exit();
@@ -178,7 +189,9 @@ impl<A: App> Runner<A> {
             self.app.phase(FramePhase::Paused);
             return;
         }
-        match open.gpu.draw_frame(&mut self.app) {
+        let outcome = open.gpu.draw_frame(self.app);
+        match outcome {
+            Ok(FrameOutcome::Presented) if self.app.finished() => event_loop.exit(),
             Ok(FrameOutcome::Presented) => {
                 // Ask for the next frame straight away. Vsync sets the pace.
                 event_loop.set_control_flow(ControlFlow::Wait);
@@ -194,7 +207,7 @@ impl<A: App> Runner<A> {
     }
 }
 
-impl<A: App> ApplicationHandler for Runner<A> {
+impl<A: App> ApplicationHandler for Runner<'_, A> {
     /// The event loop is ready, so a window can be created.
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.open.is_some() {

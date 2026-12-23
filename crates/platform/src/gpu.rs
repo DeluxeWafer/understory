@@ -24,6 +24,10 @@ pub struct Frame<'gpu> {
     pub width: u32,
     pub height: u32,
     pub window: &'gpu Window,
+    /// Which graphics card this is, and its driver.
+    pub gpu: &'gpu wgpu::AdapterInfo,
+    /// False if frames are shown without waiting for the monitor.
+    pub vsync: bool,
     /// For creating GPU resources, which should only happen on the first frame
     /// that needs them.
     pub device: &'gpu wgpu::Device,
@@ -45,6 +49,7 @@ pub(crate) enum FrameOutcome {
 pub(crate) struct Gpu {
     instance: wgpu::Instance,
     adapter: wgpu::Adapter,
+    info: wgpu::AdapterInfo,
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
@@ -55,7 +60,7 @@ pub(crate) struct Gpu {
 
 impl Gpu {
     /// Picks a graphics card, opens it and prepares the window for drawing.
-    pub(crate) fn new(window: Arc<Window>) -> Result<Self, Error> {
+    pub(crate) fn new(window: Arc<Window>, vsync: bool) -> Result<Self, Error> {
         let instance = wgpu::Instance::new(instance_settings().with_env());
         let surface = instance.create_surface(window.clone())?;
 
@@ -88,11 +93,16 @@ impl Gpu {
         let mut config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("this GPU cannot draw to the window")?;
-        config.present_mode = wgpu::PresentMode::AutoVsync;
+        let capabilities = surface.get_capabilities(&adapter);
+        config.present_mode = if vsync {
+            wgpu::PresentMode::AutoVsync
+        } else {
+            unlimited(&capabilities.present_modes)
+        };
         // Prefer an sRGB format: the GPU then converts our linear colours to
         // what the screen expects.
-        let formats = surface.get_capabilities(&adapter).formats;
-        if let Some(srgb) = formats
+        if let Some(srgb) = capabilities
+            .formats
             .into_iter()
             .find(wgpu::TextureFormat::has_srgb_suffix)
         {
@@ -102,6 +112,7 @@ impl Gpu {
         let mut gpu = Self {
             instance,
             adapter,
+            info,
             device,
             queue,
             surface,
@@ -168,6 +179,11 @@ impl Gpu {
             width: self.config.width,
             height: self.config.height,
             window: &self.window,
+            gpu: &self.info,
+            vsync: !matches!(
+                self.config.present_mode,
+                wgpu::PresentMode::Immediate | wgpu::PresentMode::Mailbox
+            ),
             device: &self.device,
             queue: &self.queue,
         };
@@ -180,6 +196,15 @@ impl Gpu {
         app.phase(FramePhase::Finished);
         Ok(FrameOutcome::Presented)
     }
+}
+
+/// The way of showing frames that waits least, out of the ones `supported`.
+fn unlimited(supported: &[wgpu::PresentMode]) -> wgpu::PresentMode {
+    [wgpu::PresentMode::Immediate, wgpu::PresentMode::Mailbox]
+        .into_iter()
+        .find(|mode| supported.contains(mode))
+        // Waits for the monitor, but always works.
+        .unwrap_or(wgpu::PresentMode::Fifo)
 }
 
 /// How wgpu should be set up. The caller applies wgpu's environment variables on
@@ -219,6 +244,14 @@ mod tests {
             settings.backend_options.dx12.shader_compiler,
             wgpu::Dx12Compiler::Fxc
         );
+    }
+
+    #[test]
+    fn vsync_is_off_whenever_the_screen_allows_it() {
+        use wgpu::PresentMode::{Fifo, Immediate, Mailbox};
+        assert_eq!(unlimited(&[Fifo, Mailbox, Immediate]), Immediate);
+        assert_eq!(unlimited(&[Fifo, Mailbox]), Mailbox);
+        assert_eq!(unlimited(&[Fifo]), Fifo);
     }
 
     #[test]
