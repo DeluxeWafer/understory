@@ -69,6 +69,13 @@ fn views(map: &HeightMap) -> [Camera; 3] {
     ]
 }
 
+/// The key that stops the benchmark.
+const CANCEL_KEY: &str = if cfg!(target_os = "android") {
+    "BACK"
+} else {
+    "ESCAPE"
+};
+
 /// Which step the benchmark is at. A step is one view at one size.
 #[derive(Default)]
 struct Schedule {
@@ -175,7 +182,7 @@ impl Benchmark {
             let (view, [width, height]) = view_and_size(self.schedule.step);
             write!(
                 self.message,
-                "BENCHMARK {}/{STEPS} - {}\n{}\n{width} X {height}\n{} S LEFT - ESCAPE CANCELS",
+                "BENCHMARK {}/{STEPS} - {}\n{}\n{width} X {height}\n{} S LEFT - {CANCEL_KEY} CANCELS",
                 self.schedule.step.min(STEPS - 1) + 1,
                 if self.schedule.measuring {
                     "MEASURING"
@@ -186,7 +193,10 @@ impl Benchmark {
                 self.schedule.seconds_left(now),
             )
         } else {
-            write!(self.message, "BENCHMARK - MAKING THE WORLD\nESCAPE CANCELS")
+            write!(
+                self.message,
+                "BENCHMARK - MAKING THE WORLD\n{CANCEL_KEY} CANCELS"
+            )
         };
     }
 }

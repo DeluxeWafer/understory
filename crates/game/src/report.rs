@@ -65,9 +65,8 @@ impl Report {
             .filter(|letter| *letter != ':')
             .map(|letter| if letter == ' ' { '-' } else { letter })
             .collect();
-        let program = std::env::current_exe()?;
         Ok(Self {
-            path: program.with_file_name(format!("benchmark-{name}.txt")),
+            path: platform::folder()?.join(format!("benchmark-{name}.txt")),
             date,
             processor: platform::processor_name(),
             power: platform::power(),

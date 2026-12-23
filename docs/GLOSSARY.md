@@ -3,6 +3,7 @@
 Terms are added the first time they come up in a change.
 
 - **Absolute and relative mouse input:** relative input says how far the mouse moved, and absolute input says where the pointer is. Remote desktops send the second kind.
+- **APK:** the file an Android app is installed from. It is a zip with the program inside, once for each kind of processor.
 - **Backend:** the system graphics API that wgpu talks to underneath: DirectX 12 or Vulkan.
 - **Barrier:** an instruction that makes later GPU work wait until earlier work has finished and its results can be read. Without one, the GPU may run the two at the same time.
 - **Binary crate:** a crate that compiles to a program you can run. It starts at `fn main()` in `src/main.rs`.

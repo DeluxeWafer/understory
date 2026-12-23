@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No permissions at all: without the one for the internet, Android itself
+     makes sure that this app can't send anything. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="game.understory.benchmark">
+    <!-- Not required, so that without Vulkan there is still a log that says so. -->
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <application
+        android:label="understory benchmark"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:hasCode="true"
+        android:theme="@android:style/Theme.Material">
+        <activity android:name=".StartActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Its own process, because the window library can only start once in
+             each. "configChanges": don't start over when the screen turns. -->
+        <activity
+            android:name=".BenchmarkActivity"
+            android:configChanges="density|keyboard|keyboardHidden|layoutDirection|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="false"
+            android:process=":benchmark"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+            <meta-data android:name="android.app.lib_name" android:value="understory" />
+        </activity>
+    </application>
+</manifest>

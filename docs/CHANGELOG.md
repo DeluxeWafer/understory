@@ -270,3 +270,10 @@ Measured: reference PC, one full benchmark per backend:
 - Averages are as before: GPU terrain 0.093 ms and render prep 0.20-0.22 ms on DirectX 12 at 1920 x 1080.
 Concepts: hypervisor
 Unsafe / new dependencies: `ThreadWork` in `platform` asks Windows, and Linux, how long a thread has run (two system calls and one processor instruction, once at the start and once at the end of each frame's work). No new dependencies.
+
+## 2026-12-23: The benchmark as an Android app (feat/android-benchmark)
+What changed: `tools/harness/package_android.ps1` makes an app (.apk) with the same benchmark, for Android 8 or newer on ARM phones and 64-bit Intel Chromebooks. Its first screen has a start button and shows and shares the log. Android adds the device's model, its battery and whether it slowed down from heat. To make this possible, the game is now a library with a tiny program beside it.
+Why: Ales wants measurements from a phone and a Chromebook. A phone has a completely different processor, so it also tests whether the heights are the same on every machine.
+Measured: nothing on Android yet, because no device was connected. The app builds, its signature is valid, and clippy finds nothing for either processor. It has NOT been run. Don't turn phone timings into Deck estimates: phones draw in a very different way and slow down when warm.
+Concepts: APK
+Unsafe / new dependencies: `android_main` has an `unsafe(no_mangle)` attribute, because Android finds it by its name. No new crates: winit's `android-native-activity` feature is on (approved by Ales). To build the app: Android's NDK 28.2 and two Rust targets (approved by Ales).
