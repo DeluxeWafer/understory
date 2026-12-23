@@ -4,6 +4,7 @@ mod benchmark;
 mod fly_camera;
 mod ground;
 mod report;
+mod sites;
 mod world;
 
 use debug_ui::{DebugUi, egui};
@@ -14,7 +15,8 @@ use sim::{Clock, GroundMaps, Patch, Simulation};
 
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use ground::{LAYERS, Layers};
-use world::{PLACES, World};
+use sites::Sites;
+use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -119,6 +121,7 @@ impl App for Game {
         }
         self.profiler.draw_graph(frame, "");
         let patch = land.map(|land| land.patches.at(&self.camera.position()));
+        let mut jump_to = None;
         let mut estimate_deck = self.profiler.estimate_deck;
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
             background_panel(context, &mut self.background);
@@ -130,9 +133,15 @@ impl App for Game {
                 &mut self.grid_lines,
             );
             ground_panel(context, patch, &mut self.overlay.shown);
+            if let Some(land) = land {
+                sites_panel(context, &land.sites, &mut jump_to);
+            }
             budget_panel(context, &mut estimate_deck, &mut self.resolution);
         });
         self.profiler.estimate_deck = estimate_deck;
+        if let Some(place) = jump_to {
+            self.camera.jump_to(&place);
+        }
         self.profiler.end_drawing(frame);
     }
 
@@ -265,6 +274,29 @@ fn ground_panel(context: &egui::Context, below: Option<Patch>, shown: &mut Optio
         });
 }
 
+/// The places a vault or its power station could stand, with a button to fly
+/// to each one.
+fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Place>) {
+    egui::Window::new("Vault sites")
+        // Lower down, so that it and the ground maps can both be open.
+        .default_pos([10.0, 470.0])
+        .default_size([470.0, 30.0])
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            ui.label("Found in the ground maps, best first. Not decided yet.");
+            ui.monospace(format!("          {}", sites::Site::HEADINGS));
+            for site in sites.places() {
+                ui.horizontal(|ui| {
+                    if ui.button(site.place.name).clicked() {
+                        *jump_to = Some(site.place);
+                    }
+                    ui.monospace(site.numbers());
+                });
+            }
+        });
+}
+
 /// Switches the table of timings between this PC and an estimate.
 fn budget_panel(context: &egui::Context, estimate: &mut bool, resolution: &mut Resolution) {
     egui::Window::new("Budgets")
@@ -306,6 +338,20 @@ fn android_main(app: platform::AndroidApp) {
     }
 }
 
+/// Prints where a vault or its power station could stand, and stops. Needs no
+/// window and no graphics card.
+fn print_sites() -> Result<(), Error> {
+    let pool = jobs::background();
+    let map = world::make(pool);
+    let maps = ground::make(&map, pool);
+    println!("Best places for a vault and for its power station, best first.");
+    println!("Only a shortlist: every one of these meets the requirements.");
+    for site in sites::find(&map, &maps, pool).places() {
+        println!("{}", site.describe());
+    }
+    Ok(())
+}
+
 /// Runs the game, or the benchmark if that was asked for.
 pub fn run() -> Result<(), Error> {
     // Our own messages at `info`, everyone else's at `warn`. Set the RUST_LOG
@@ -314,10 +360,11 @@ pub fn run() -> Result<(), Error> {
     env_logger::Builder::from_env(filter).init();
 
     if let Some(argument) = std::env::args().nth(1) {
-        if argument != "--benchmark" {
-            return Err("the only option is --benchmark".into());
+        match argument.as_str() {
+            "--benchmark" => return benchmark::run(),
+            "--sites" => return print_sites(),
+            _ => return Err("the options are --benchmark and --sites".into()),
         }
-        return benchmark::run();
     }
     if std::env::current_exe().is_ok_and(|program| benchmark::is_named_for_it(&program)) {
         return benchmark::run_and_wait();

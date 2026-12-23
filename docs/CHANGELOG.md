@@ -334,3 +334,20 @@ Note: The ground maps' hash changed, so logs from before today can't be compared
 Concepts: chemical weathering, cold-air pooling
 Unsafe / new dependencies: none
 
+## 2026-12-23: Where the vaults and the power station could stand (feat/ground-maps)
+What changed: The ground maps are now used to look for sites, instead of places being picked by hand.
+- Every patch is tested against plain requirements. A vault needs hard rock, a hillside it can tunnel into with at least 300 m of rock overhead, dry ground, at least 40 m above the valley floor so the entrance drains by itself, and no frost pocket at the door. A power station needs flat ground with room to build, hard rock to drill through, no flooding, water nearby and the hot rock of the springs below.
+- What passes is ranked, and sites are kept 1.5 km apart (800 m for stations) so each is its own place. The result is a shortlist of 8 vault sites and 3 station sites, not a decision.
+- `game --sites` prints the list and stops. It needs no window and no graphics card. A "Vault sites" panel in the game lists them with a button to fly to each.
+- Deep wells mean the station no longer has to stand on Bagby Hot Springs, which is on landslide ground. It only has to be within 4 km, over the same hot rock.
+Why: Ales decided the vaults sit in fixed, carefully chosen places, so each one has to be justified.
+Decisions for Ales: which of the eight vault sites are real, and which station. The old "Vault site 1" in the debug panel's "Go to" row is Claude's earlier guess and is not in this list.
+Measured: reference PC, release build, Vulkan benchmark:
+- The search itself takes about 0.1 s on 2 background threads. Making the whole world went from 1.10 s to 1.15 s, all of it in the background and off the critical path.
+- GPU terrain 0.062-0.101 ms on average at 1920 x 1080 vs 1.0 ms, and render prep 0.21-0.22 ms vs 1.0 ms. Both unchanged, and no frame over budget. The panel is not in the benchmark, which draws none.
+- The search keeps one extra height per patch while it runs: 3.6 MB, freed afterwards. Calculated, not measured.
+Tests: The sites are the same for any number of threads, and the same in Ubuntu on WSL. Every site on the list meets every requirement, the list is in order, sites are far enough apart, and all of them are inside the part of the world the player can reach.
+Known issues: The search steps across the land every 32 m, so a site may sit up to 32 m from the best spot nearby. Rock layer heights are still made up, so which rock a site sits in is not yet trustworthy.
+Concepts: shortlist by requirement then rank
+Unsafe / new dependencies: none
+

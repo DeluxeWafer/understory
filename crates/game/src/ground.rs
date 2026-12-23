@@ -24,6 +24,16 @@ const ROCKS: [Rock; 3] = [
     },
 ];
 const ROCK_NAMES: [&str; ROCKS.len()] = ["tuff", "andesite", "basalt"];
+
+/// What the rock under a patch is called.
+pub fn rock_name(rock: u8) -> &'static str {
+    ROCK_NAMES[usize::from(rock)]
+}
+
+/// How hard that rock is. See [`Rock::hardness`].
+pub fn hardness(rock: u8) -> u8 {
+    ROCKS[usize::from(rock)].hardness
+}
 const TUFF: u8 = 0;
 const ANDESITE: u8 = 1;
 const BASALT: u8 = 2;
@@ -108,7 +118,7 @@ pub fn describe(patch: &Patch) -> [String; 4] {
     [
         format!(
             "{}, {}% bare rock",
-            ROCK_NAMES[usize::from(patch.rock)],
+            rock_name(patch.rock),
             percent(patch.rockiness, 255)
         ),
         format!(

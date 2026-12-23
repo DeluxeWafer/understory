@@ -6,7 +6,11 @@ use jobs::{Pool, Task};
 use render::Ground;
 use sim::{Erosion, GroundMaps, HeightMap, Hills, Survey};
 
-use crate::{fly_camera::WORLD_METRES, ground};
+use crate::{
+    fly_camera::WORLD_METRES,
+    ground,
+    sites::{self, Sites},
+};
 
 /// Enough tiles to cover the world. The last ones stick out by 104 m, so there
 /// is still ground past the place where the player is stopped.
@@ -38,6 +42,7 @@ const EROSION: Erosion = Erosion {
 };
 
 /// Somewhere to look at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub name: &'static str,
     /// Metres along x and z.
@@ -70,6 +75,8 @@ pub struct Land {
     pub map: HeightMap,
     /// Rock, water, sunlight and soil.
     pub patches: GroundMaps,
+    /// Where a vault or its power station could stand.
+    pub sites: Sites,
     /// The same, averaged for the renderer. See [`render::coarser_heights`].
     coarser: Vec<Vec<f32>>,
     /// How long it took to make.
@@ -88,6 +95,10 @@ impl World {
             let start = Instant::now();
             let map = make(jobs::background());
             let patches = ground::make(&map, jobs::background());
+            let sites = sites::find(&map, &patches, jobs::background());
+            for site in sites.places() {
+                log::info!("{}", site.describe());
+            }
             let [lowest, highest] = map.range();
             let coarser = render::coarser_heights(map.heights(), map.side());
             let seconds = start.elapsed().as_secs_f32();
@@ -95,6 +106,7 @@ impl World {
             Land {
                 map,
                 patches,
+                sites,
                 coarser,
                 seconds,
             }
