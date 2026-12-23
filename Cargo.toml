@@ -28,6 +28,7 @@ winit = "0.30.13"
 
 # Our own crates.
 debug_ui = { path = "crates/debug_ui" }
+ecs = { path = "crates/ecs" }
 platform = { path = "crates/platform" }
 profiler = { path = "crates/profiler" }
 render = { path = "crates/render" }

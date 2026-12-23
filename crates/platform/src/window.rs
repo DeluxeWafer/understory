@@ -8,7 +8,7 @@ use std::{
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
-    event::{ElementState, StartCause, WindowEvent},
+    event::{DeviceEvent, DeviceId, ElementState, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, NamedKey},
     window::{Window, WindowId},
@@ -17,6 +17,7 @@ use winit::{
 use crate::{
     Error,
     gpu::{Frame, FrameOutcome, Gpu},
+    mouse::RawMouse,
 };
 
 /// How long to wait before trying again after a frame could not be drawn.
@@ -34,6 +35,10 @@ const MIN_SIZE: LogicalSize<u32> = LogicalSize::new(240, 1);
 
 /// What the program using this crate provides.
 pub trait App {
+    /// Moves things along by `seconds`, the time since the last frame. Runs
+    /// just before [`App::draw`].
+    fn update(&mut self, _seconds: f32) {}
+
     /// Records the drawing work for one frame.
     fn draw(&mut self, frame: &mut Frame);
 
@@ -42,6 +47,10 @@ pub trait App {
     fn event(&mut self, _window: &Window, _event: &WindowEvent) -> bool {
         false
     }
+
+    /// The mouse moved, by about this many pixels right and down. Unlike the
+    /// pointer's position, this keeps working at the edge of the screen.
+    fn mouse_moved(&mut self, _right: f32, _down: f32) {}
 
     /// Called as each part of a frame begins, for timing. Does nothing unless
     /// the program provides its own version.
@@ -54,6 +63,8 @@ pub enum FramePhase {
     /// Waiting for an image to draw to. With vsync on, most of the frame's
     /// spare time is spent here.
     WaitForScreen,
+    /// Handling input and game logic, which is when [`App::update`] runs.
+    Update,
     /// Recording drawing commands, which is when [`App::draw`] runs.
     Record,
     /// Handing the recorded commands to the GPU.
@@ -84,6 +95,7 @@ pub fn run(settings: WindowSettings, app: impl App) -> Result<(), Error> {
         settings,
         app,
         open: None,
+        raw_mouse: RawMouse::default(),
         error: None,
     };
     event_loop.run_app(&mut runner)?;
@@ -146,6 +158,7 @@ struct Runner<A> {
     settings: WindowSettings,
     app: A,
     open: Option<OpenWindow>,
+    raw_mouse: RawMouse,
     /// winit's callbacks can't return errors, so the first one waits here for
     /// `run` to return it.
     error: Option<Error>,
@@ -211,7 +224,9 @@ impl<A: App> ApplicationHandler for Runner<A> {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::KeyboardInput { event, .. }
-                if !used && is_exit_key(&event.logical_key, event.state) =>
+                // Only a new press: one long press must not first be used by
+                // `app` and then, by repeating, close the window.
+                if !used && !event.repeat && is_exit_key(&event.logical_key, event.state) =>
             {
                 event_loop.exit();
             }
@@ -224,6 +239,17 @@ impl<A: App> ApplicationHandler for Runner<A> {
             WindowEvent::RedrawRequested => self.redraw(event_loop),
             _ => {}
         }
+    }
+
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        let (DeviceEvent::MouseMotion { delta }, Some(open)) = (event, &self.open) else {
+            return;
+        };
+        let desktop = open.window.current_monitor().map(|monitor| monitor.size());
+        let [right, down] = self
+            .raw_mouse
+            .movement(delta.into(), desktop.unwrap_or_default());
+        self.app.mouse_moved(right as f32, down as f32);
     }
 
     /// Releases the GPU and window while the event loop still exists: on Linux

@@ -1,9 +1,13 @@
 //! Everything specific to this game.
 
+mod fly_camera;
+
 use debug_ui::{DebugUi, egui};
 use platform::{App, Error, Frame, FramePhase, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
-use render::LinearColor;
+use render::{LinearColor, Resolution, SceneRenderer};
+
+use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -11,27 +15,69 @@ const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 /// Dark forest green: red, green and blue as in a colour picker.
 const BACKGROUND: [u8; 3] = [0x10, 0x38, 0x19];
 
+/// What the scene can be drawn at. The window can't always be made this size:
+/// it may not fit on the screen.
+const RESOLUTIONS: [(Resolution, &str); 3] = [
+    (Resolution::Window, "Window size"),
+    (Resolution::Fixed(1920, 1080), "1920 x 1080 (reference)"),
+    // A Steam Deck stand-in: see "Platforms" in CLAUDE.md.
+    (Resolution::Fixed(960, 600), "960 x 600 (Steam Deck)"),
+];
+
 struct Game {
     profiler: Profiler,
     debug_ui: DebugUi,
     /// Changed by the debug panel.
     background: [u8; 3],
+    camera: FlyCamera,
+    /// Changed by the debug panel.
+    resolution: Resolution,
+    /// Created on the first frame.
+    scene: Option<SceneRenderer>,
 }
 
 impl App for Game {
+    fn update(&mut self, seconds: f32) {
+        self.camera.update(seconds);
+    }
+
     fn draw(&mut self, frame: &mut Frame) {
         self.profiler.begin_drawing(frame);
         let background = LinearColor::from_srgb(self.background);
-        render::clear_screen(frame, background, &mut self.profiler);
+        let scene = self.scene.get_or_insert_with(|| SceneRenderer::new(frame));
+        scene.draw(
+            frame,
+            &self.camera.view(),
+            background,
+            self.resolution,
+            &mut self.profiler,
+        );
         self.profiler.draw_graph(frame);
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
             background_panel(context, &mut self.background);
+            camera_panel(context, &mut self.camera, &mut self.resolution);
         });
         self.profiler.end_drawing(frame);
     }
 
     fn event(&mut self, window: &Window, event: &WindowEvent) -> bool {
-        self.debug_ui.event(window, event)
+        // The camera and the panels never use the mouse at the same time.
+        let captured = self.camera.is_captured();
+        if captured && self.camera.event(window, event) {
+            return true;
+        }
+        let was_open = self.debug_ui.is_open();
+        if self.debug_ui.event(window, event, !captured) {
+            if self.debug_ui.is_open() && !was_open {
+                self.camera.release(window);
+            }
+            return true;
+        }
+        !captured && self.camera.event(window, event)
+    }
+
+    fn mouse_moved(&mut self, right: f32, down: f32) {
+        self.camera.mouse_moved(right, down);
     }
 
     fn phase(&mut self, phase: FramePhase) {
@@ -47,12 +93,55 @@ fn background_panel(context: &egui::Context, color: &mut [u8; 3]) {
         // Without this, egui first assumes a much wider window and moves it
         // left to make that fit.
         .default_width(200.0)
+        // Just the title bar, to leave room for the camera panel.
+        .default_open(false)
         .resizable(false)
         .show(context, |ui| {
             color_sliders(ui, color);
             if ui.button("Reset").clicked() {
                 *color = BACKGROUND;
             }
+        });
+}
+
+/// Where the camera is and how fast it goes, and what the scene is drawn at.
+fn camera_panel(context: &egui::Context, camera: &mut FlyCamera, resolution: &mut Resolution) {
+    egui::Window::new("Camera")
+        // Below the title bar of the background colours.
+        .default_pos([450.0, 60.0])
+        .default_width(300.0)
+        .resizable(false)
+        .show(context, |ui| {
+            let [x, y, z] = camera.position().metres();
+            let [tile_x, tile_z] = camera.position().tile();
+            let [local_x, _, local_z] = camera.position().local();
+            // Fixed widths, so that the text doesn't jump around.
+            ui.monospace(format!("x {x:9.2} m = tile {tile_x:2} + {local_x:6.2} m"));
+            ui.monospace(format!("z {z:9.2} m = tile {tile_z:2} + {local_z:6.2} m"));
+            ui.monospace(format!("y {y:9.2} m (height)"));
+            ui.add(
+                egui::Slider::new(&mut camera.speed, WALKING_SPEED..=TOP_SPEED)
+                    .logarithmic(true)
+                    .suffix(" m/s")
+                    .text("Speed"),
+            );
+            ui.horizontal(|ui| {
+                if ui.button("Jump to far corner").clicked() {
+                    camera.jump_to_far_corner();
+                }
+                if ui.button("Back to start").clicked() {
+                    camera.jump_to_start();
+                }
+            });
+            ui.separator();
+            ui.label("Draw the scene at");
+            for (choice, name) in RESOLUTIONS {
+                ui.radio_value(resolution, choice, name);
+            }
+            ui.separator();
+            ui.label("Click the scene to fly, Escape to stop.");
+            ui.label("WASD: move. Mouse or arrow keys: look.");
+            ui.label("Mouse wheel or - and =: speed.");
         });
 }
 
@@ -79,6 +168,9 @@ fn main() -> Result<(), Error> {
             profiler: Profiler::new(Tier::Reference),
             debug_ui: DebugUi::default(),
             background: BACKGROUND,
+            camera: FlyCamera::new(),
+            resolution: Resolution::Window,
+            scene: None,
         },
     )?;
     log::info!("{CRATE_NAME} exited cleanly");

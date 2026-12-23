@@ -5,18 +5,19 @@ Drives the real game window and checks that it survives. Windows only.
     powershell -ExecutionPolicy Bypass -File tools/harness/window_test.ps1
 
 Takes about a minute. On each backend it checks that the window opens inside
-the usable screen area, shows the frame graph in the top-left corner and one
-even colour elsewhere, opens and closes the debug panel with F1, changes the
-colour from the panel, has a minimum size, survives resizing,
-minimising and maximising, idles while minimised, exits cleanly and reports
-plausible GPU timings. Messages go only to the window it starts. Exits with
-code 1 if any check fails.
+the usable screen area, shows the frame graph in the top-left corner with sky
+and ground behind it, flies after a click, gives the mouse back on Escape
+without closing, opens and closes the debug panel with F1, changes the colour
+and the scene's resolution and jumps to the far corner from the panel, has a
+minimum size, survives resizing, minimising and maximising, idles while
+minimised, exits cleanly and reports plausible GPU timings. Messages go only to
+the window it starts, but don't use the mouse meanwhile: the game holds it for a
+second per run. Exits with code 1 if any check fails.
 #>
 param(
     [string]$Exe = "$PSScriptRoot/../../target/debug/game.exe",
     [string[]]$Backends = @("vulkan", "dx12"),
-    # Must match BACKGROUND in crates/game/src/main.rs. Pass "" to accept any
-    # colour, for when the game draws more than a plain background.
+    # Must match BACKGROUND in crates/game/src/main.rs.
     [string]$Colour = "103819"
 )
 $ErrorActionPreference = "Stop"
@@ -70,25 +71,38 @@ public static class GameWindow {
     }
 
     // How many of the pixels right of the frame graph, sampled every 4 pixels,
-    // differ from the bottom-right corner. More than 0 means a panel is open.
+    // have the colour of an egui panel.
     public static int PanelPixels(IntPtr window) {
         using (var image = Capture(window)) {
             if (image == null) return -1;
-            var background = image.GetPixel(image.Width - 3, image.Height - 3);
+            var panel = Color.FromArgb(0x1b, 0x1b, 0x1b);
             var count = 0;
             for (var y = 0; y < image.Height; y += 4)
                 for (var x = 440; x < image.Width; x += 4)
-                    if (image.GetPixel(x, y) != background) count++;
+                    if (image.GetPixel(x, y) == panel) count++;
             return count;
         }
     }
 
-    // The colours at the centre, near the bottom-right corner and near the
-    // top-left corner, as "rrggbb rrggbb rrggbb".
+    // A number that changes when the lower half of the picture does. The frame
+    // graph, which always changes, is in the upper half or left of this.
+    public static int Ground(IntPtr window) {
+        using (var image = Capture(window)) {
+            if (image == null) return 0;
+            var hash = 17;
+            for (var y = image.Height / 2; y < image.Height; y += 4)
+                for (var x = 440; x < image.Width; x += 4)
+                    hash = unchecked(hash * 31 + image.GetPixel(x, y).ToArgb());
+            return hash;
+        }
+    }
+
+    // The colours near the top-right corner (sky), the bottom-right corner
+    // (ground) and the top-left corner (graph), as "rrggbb rrggbb rrggbb".
     public static string Colours(IntPtr window) {
         using (var image = Capture(window)) {
             if (image == null) return "nothing to read";
-            return image.GetPixel(image.Width / 2, image.Height / 2).Name.Substring(2) + " "
+            return image.GetPixel(image.Width - 3, 3).Name.Substring(2) + " "
                 + image.GetPixel(image.Width - 3, image.Height - 3).Name.Substring(2) + " "
                 + image.GetPixel(3, 3).Name.Substring(2);
         }
@@ -107,10 +121,10 @@ function Assert-Drawing($Name) {
     if ($game.HasExited) { Assert-That $Name $false "the game has exited"; return }
     $seen = [GameWindow]::Colours($window)
     if ($seen -eq "nothing to read") { Assert-That $Name $false $seen; return }
-    $centre, $corner, $graph = $seen -split " "
-    $expected = if ($Colour) { "$Colour $Colour" } else { "$centre $corner" }
-    Assert-That $Name ("$centre $corner" -eq $expected) "saw $centre $corner"
-    Assert-That "$Name, with the frame graph" ($graph -ne $centre) "the top-left corner is $graph, like the rest"
+    $sky, $ground, $graph = $seen -split " "
+    Assert-That $Name ($sky -eq $Colour) "the sky is $sky"
+    Assert-That "$Name, with the ground" ($ground -ne $sky) "the bottom-right corner is $ground, like the sky"
+    Assert-That "$Name, with the frame graph" ($graph -ne $sky) "the top-left corner is $graph, like the sky"
 }
 
 # Presses and releases a key. Scan codes above 0xFF are the "extended" keys.
@@ -123,6 +137,22 @@ function Send-Key($Key, $ScanCode, $Times = 1) {
     }
 }
 function Send-F1 { Send-Key 0x70 0x3B }
+function Send-Escape { Send-Key 0x1B 0x01 }
+# Presses the left mouse button. Where doesn't matter while no panel is open.
+function Send-Click {
+    [void][GameWindow]::PostMessage($window, 0x201, [IntPtr]1, [IntPtr]0)
+    [void][GameWindow]::PostMessage($window, 0x202, [IntPtr]0, [IntPtr]0)
+    Start-Sleep -Milliseconds 100
+}
+# Holds W for a moment. Returns whether the view of the ground changed.
+function Test-Flying {
+    $before = [GameWindow]::Ground($window)
+    [void][GameWindow]::PostMessage($window, 0x100, [IntPtr]0x57, [IntPtr]0x110001)
+    Start-Sleep -Milliseconds 200
+    [void][GameWindow]::PostMessage($window, 0x101, [IntPtr]0x57, [IntPtr]0xC0110001L)
+    Start-Sleep -Milliseconds 50
+    [GameWindow]::Ground($window) -ne $before
+}
 
 $minimise = 6; $maximise = 3; $restore = 9
 $log = [IO.Path]::GetTempFileName()
@@ -155,25 +185,51 @@ try {
             Assert-That "can't be dragged smaller than 240 x 1" ($width -ge 240 -and $height -ge 1) "the limit is $width x $height"
             Write-Output "  info  smallest drag: $width x $height"
 
+            Assert-That "W does nothing before a click" (!(Test-Flying)) "the view changed"
+            Send-Click
+            Assert-That "W flies after a click" (Test-Flying) "the view stayed the same"
+            Send-Escape; Start-Sleep -Milliseconds 200
+            $game.Refresh()
+            Assert-That "the first Escape doesn't exit" (!$game.HasExited) "the game has exited"
+            Assert-That "the first Escape stops flying" (!(Test-Flying)) "the view changed"
+
+            Send-Click
             Send-F1; Start-Sleep -Milliseconds 500
             $pixels = [GameWindow]::PanelPixels($window)
             Assert-That "F1 opens the debug panel" ($pixels -gt 100) "$pixels pixels changed"
             # Change a value with the keyboard: posted mouse messages don't work,
             # because Windows reports that the real mouse is somewhere else.
-            $before = ([GameWindow]::Colours($window) -split " ")[1]
-            Send-Key 0x09 0x0F 4       # Tab: title bar (twice), red slider, its number
+            $before = ([GameWindow]::Colours($window) -split " ")[0]
+            Send-Key 0x09 0x0F 1       # Tab: the arrow that unfolds "Background"
+            Send-Key 0x20 0x39         # Space
+            Start-Sleep -Milliseconds 300
+            Send-Key 0x09 0x0F 3       # Tab: title bar, red slider, its number
             Send-Key 0x26 0x148 10     # Up
             Start-Sleep -Milliseconds 200
-            $after = ([GameWindow]::Colours($window) -split " ")[1]
+            $after = ([GameWindow]::Colours($window) -split " ")[0]
             Assert-That "the panel changes the background" ($after -ne $before) "it stayed $before"
             Send-Key 0x28 0x150 10     # Down, back to where it was
+            $before = [GameWindow]::Ground($window)
+            # Tab: green and blue with their numbers, Reset, the title bar of
+            # "Camera" (twice), speed, its number, "Jump to far corner"
+            Send-Key 0x09 0x0F 10
+            Send-Key 0x20 0x39; Start-Sleep -Milliseconds 200
+            Assert-That "the panel jumps to another place" ([GameWindow]::Ground($window) -ne $before) "the view stayed the same"
+            Send-Key 0x09 0x0F 4       # Tab: "Back to start", then the resolutions
+            Send-Key 0x20 0x39
+            $upscaled = 0
+            for ($i = 0; $i -lt 15 -and !$upscaled; $i++) { # The log has a reading every second.
+                Start-Sleep -Milliseconds 200
+                $upscaled = @(Get-Content $log | Where-Object { $_ -match "GPU POST: " }).Count
+            }
+            Assert-That "the panel changes the resolution" ($upscaled -gt 0) "nothing was upscaled"
             Send-F1; Start-Sleep -Milliseconds 300
             Send-Key 0xC0 0x29; Start-Sleep -Milliseconds 300
             $pixels = [GameWindow]::PanelPixels($window)
             Assert-That "backtick opens the debug panel" ($pixels -gt 100) "$pixels pixels changed"
             Send-F1; Start-Sleep -Milliseconds 300
             $pixels = [GameWindow]::PanelPixels($window)
-            Assert-That "F1 closes the debug panel" ($pixels -eq 0) "$pixels pixels differ"
+            Assert-That "F1 closes the debug panel" ($pixels -eq 0) "$pixels pixels are a panel's"
 
             foreach ($i in 1..60) {
                 [void][GameWindow]::MoveWindow($window, 50, 50, 300 + $i * 17, 200 + ($i * 37) % 700, $true)

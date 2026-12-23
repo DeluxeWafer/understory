@@ -1,8 +1,13 @@
 //! Culling, passes, terrain, foliage, lighting and post-processing.
 
+mod camera;
 mod clear;
+mod grid;
+mod scene;
 
-pub use clear::{LinearColor, clear_screen};
+pub use camera::{Axes, Camera};
+pub use clear::LinearColor;
+pub use scene::{Resolution, SceneRenderer};
 
 /// This crate's name, filled in by Cargo at compile time.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

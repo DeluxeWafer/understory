@@ -41,9 +41,14 @@ struct Parts {
 }
 
 impl DebugUi {
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
     /// Call for every window event. Returns true if the panels used it, so that
-    /// the game can ignore it.
-    pub fn event(&mut self, window: &Window, event: &WindowEvent) -> bool {
+    /// the game can ignore it. `interactive` is false while the game has the
+    /// mouse and keyboard: open panels then stay visible but can't be used.
+    pub fn event(&mut self, window: &Window, event: &WindowEvent, interactive: bool) -> bool {
         if let WindowEvent::KeyboardInput { event, .. } = event
             // A held key repeats, which would make the panels flicker.
             && event.state == ElementState::Pressed
@@ -62,7 +67,17 @@ impl DebugUi {
             event,
             WindowEvent::ScaleFactorChanged { .. } | WindowEvent::ModifiersChanged(_)
         );
-        if !self.open && !needed_when_closed {
+        // Otherwise egui would think that a button pressed just before the game
+        // took the mouse is still down.
+        let needed_when_visible = matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: ElementState::Released,
+                ..
+            }
+        );
+        let needed = needed_when_closed || self.open && (interactive || needed_when_visible);
+        if !needed {
             return false;
         }
         parts.input.on_window_event(window, event).consumed

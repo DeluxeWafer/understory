@@ -1,0 +1,237 @@
+//! Draws the world, at the window's resolution or another one.
+
+use platform::Frame;
+use profiler::{Profiler, Stage};
+
+use crate::{LinearColor, camera::Camera, clear::clear, grid::Grid};
+
+/// The distance in metres that gets a depth of 1. Anything closer to the camera
+/// than this can't be drawn.
+///
+/// A depth buffer stores a depth for every pixel, so that near things cover far
+/// ones. Ours stores `NEAR / distance`: 1 up close, falling towards 0 at an
+/// infinite distance. This is called reversed depth, because the usual order is
+/// 0 up close and 1 far away. An f32 has its finest steps near 0, and dividing
+/// by the distance squeezes far things together. Putting far at 0 makes the two
+/// cancel out, so that depth is about equally precise, relative to the
+/// distance, from 10 cm to beyond 15 km.
+pub(crate) const NEAR: f32 = 0.1;
+
+pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// How many pixels the scene is drawn with. The debug panels and frame graph
+/// always use the window's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resolution {
+    /// The same as the window.
+    Window,
+    /// This width and height, then stretched to fill the window.
+    Fixed(u32, u32),
+}
+
+/// The images a pass draws to.
+pub(crate) struct Target<'a> {
+    pub color: &'a wgpu::TextureView,
+    pub depth: &'a wgpu::TextureView,
+    pub size: [u32; 2],
+}
+
+/// Images that are replaced when the resolution changes.
+struct Images {
+    resolution: Resolution,
+    size: [u32; 2],
+    depth: wgpu::TextureView,
+    /// `None` when drawing straight to the window.
+    scene: Option<SceneImage>,
+}
+
+struct SceneImage {
+    view: wgpu::TextureView,
+    bind_group: wgpu::BindGroup,
+}
+
+pub struct SceneRenderer {
+    grid: Grid,
+    upscale: wgpu::RenderPipeline,
+    sampler: wgpu::Sampler,
+    images: Option<Images>,
+}
+
+impl SceneRenderer {
+    pub fn new(frame: &Frame) -> Self {
+        let device = frame.device;
+        let shader = device.create_shader_module(wgpu::include_wgsl!("upscale.wgsl"));
+        let upscale = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("upscale"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vertex"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(frame.format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        Self {
+            grid: Grid::new(device, frame.format),
+            upscale,
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("upscale"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            }),
+            images: None,
+        }
+    }
+
+    pub fn draw(
+        &mut self,
+        frame: &mut Frame,
+        camera: &Camera,
+        background: LinearColor,
+        resolution: Resolution,
+        profiler: &mut Profiler,
+    ) {
+        let size = match resolution {
+            Resolution::Window => [frame.width, frame.height],
+            Resolution::Fixed(width, height) => [width, height],
+        };
+        let up_to_date = |images: &Images| images.resolution == resolution && images.size == size;
+        if !self.images.as_ref().is_some_and(up_to_date) {
+            self.images = Some(self.create_images(frame, resolution, size));
+        }
+        let Some(images) = &self.images else { return };
+
+        let target = Target {
+            color: images
+                .scene
+                .as_ref()
+                .map_or(&frame.view, |scene| &scene.view),
+            depth: &images.depth,
+            size,
+        };
+        clear(&mut frame.encoder, &target, background, profiler);
+        // The window's shape, not the image's: 960 x 600 is narrower than most
+        // windows, and gets stretched back.
+        let aspect = frame.width as f32 / frame.height as f32;
+        self.grid.draw(
+            &mut frame.encoder,
+            frame.queue,
+            &target,
+            camera,
+            aspect,
+            profiler,
+        );
+        if let Some(scene) = &images.scene {
+            self.draw_upscaled(frame, scene, profiler);
+        }
+    }
+
+    fn create_images(&self, frame: &Frame, resolution: Resolution, size: [u32; 2]) -> Images {
+        let image = |label, format, usage| {
+            frame.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: size[0],
+                    height: size[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: usage | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            })
+        };
+        let scene = (resolution != Resolution::Window).then(|| {
+            let usage = wgpu::TextureUsages::TEXTURE_BINDING;
+            let view = image("scene colour", frame.format, usage).create_view(&Default::default());
+            let bind_group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("upscale"),
+                layout: &self.upscale.get_bind_group_layout(0),
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                ],
+            });
+            SceneImage { view, bind_group }
+        });
+        let depth = image("scene depth", DEPTH_FORMAT, wgpu::TextureUsages::empty());
+        Images {
+            resolution,
+            size,
+            depth: depth.create_view(&Default::default()),
+            scene,
+        }
+    }
+
+    fn draw_upscaled(&self, frame: &mut Frame, scene: &SceneImage, profiler: &mut Profiler) {
+        let mut pass = frame
+            .encoder
+            .begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("upscale"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &frame.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        // Every pixel is about to be covered.
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: profiler.time_pass(Stage::PostProcessing),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        pass.set_pipeline(&self.upscale);
+        pass.set_bind_group(0, &scene.bind_group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the shaders write.
+    fn depth(distance: f32) -> f32 {
+        NEAR / distance
+    }
+
+    #[test]
+    fn nearer_things_have_a_larger_depth() {
+        assert_eq!(depth(NEAR), 1.0);
+        assert!(depth(1.0) > depth(2.0));
+        assert!(depth(1e7) > 0.0, "still in front of the cleared background");
+    }
+
+    #[test]
+    fn depth_tells_things_a_centimetre_apart_at_15_km() {
+        assert!(depth(15_000.0) > depth(15_000.01));
+        // The usual way around, 0 up close and 1 far away, can't tell things
+        // ten metres apart.
+        let usual = |distance: f32| 1.0 - NEAR / distance;
+        assert_eq!(usual(15_000.0), usual(15_010.0));
+    }
+}

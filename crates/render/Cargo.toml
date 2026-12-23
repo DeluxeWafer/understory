@@ -6,6 +6,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+ecs.workspace = true
 platform.workspace = true
 profiler.workspace = true
 wgpu.workspace = true

@@ -57,7 +57,10 @@ pub struct Profiler {
     gpu_total: Meter,
     /// In the order of `BUDGETS`.
     stages: [Meter; BUDGETS.len()],
+    update_start: Option<Instant>,
     record_start: Option<Instant>,
+    /// CPU work in the current frame so far.
+    cpu_ms: f32,
     last_finish: Option<Instant>,
     gpu: Option<Gpu>,
 }
@@ -73,7 +76,9 @@ impl Profiler {
             cpu_total: Meter::default(),
             gpu_total: Meter::default(),
             stages: [Meter::default(); BUDGETS.len()],
+            update_start: None,
             record_start: None,
+            cpu_ms: 0.0,
             last_finish: None,
             gpu: None,
         }
@@ -90,14 +95,24 @@ impl Profiler {
         self.phase_zone = None;
         match phase {
             FramePhase::WaitForScreen => self.phase_zone = Some(zone!("wait for screen")),
+            FramePhase::Update => {
+                self.phase_zone = Some(zone!("game logic"));
+                self.update_start = Some(now);
+                self.cpu_ms = 0.0;
+            }
             FramePhase::Record => {
+                if let Some(start) = self.update_start.take() {
+                    self.record_cpu(Stage::GameLogic, ms_between(start, now));
+                }
                 self.phase_zone = Some(zone!("render prep: record"));
                 self.record_start = Some(now);
             }
             FramePhase::Submit => self.phase_zone = Some(zone!("render prep: submit")),
             FramePhase::Present => {
                 if let Some(start) = self.record_start.take() {
-                    self.record_cpu(ms_between(start, now));
+                    self.record_cpu(Stage::RenderPrep, ms_between(start, now));
+                    self.cpu_total.add(self.cpu_ms);
+                    self.history.current_mut().cpu = Some(self.cpu_ms);
                 }
                 self.phase_zone = Some(zone!("present"));
             }
@@ -106,13 +121,10 @@ impl Profiler {
         }
     }
 
-    /// Render preparation is the only CPU stage so far, so it is also the
-    /// total. New stages will add to the total here.
-    fn record_cpu(&mut self, ms: f32) {
-        self.stages[Stage::RenderPrep as usize].add(ms);
-        self.tracy.plot_stage(Stage::RenderPrep, ms);
-        self.cpu_total.add(ms);
-        self.history.current_mut().cpu = Some(ms);
+    fn record_cpu(&mut self, stage: Stage, ms: f32) {
+        self.stages[stage as usize].add(ms);
+        self.tracy.plot_stage(stage, ms);
+        self.cpu_ms += ms;
     }
 
     fn finish_frame(&mut self, now: Instant) {
@@ -259,13 +271,14 @@ mod tests {
         assert_eq!(CRATE_NAME, "profiler");
     }
 
-    /// Plays one frame that waits, works for `work_ms`, then waits again, and
-    /// ends `total_ms` after `start`.
+    /// Plays one frame that waits, works for `work_ms`, of which 1 ms is game
+    /// logic, then waits again, and ends `total_ms` after `start`.
     fn play_frame(profiler: &mut Profiler, start: Instant, work_ms: u64, total_ms: u64) -> Instant {
         let at = |ms| start + Duration::from_millis(ms);
         profiler.phase_at(FramePhase::WaitForScreen, start);
-        profiler.phase_at(FramePhase::Record, at(2));
-        profiler.phase_at(FramePhase::Submit, at(3));
+        profiler.phase_at(FramePhase::Update, at(2));
+        profiler.phase_at(FramePhase::Record, at(3));
+        profiler.phase_at(FramePhase::Submit, at(4));
         profiler.phase_at(FramePhase::Present, at(2 + work_ms));
         profiler.phase_at(FramePhase::Finished, at(total_ms));
         at(total_ms)
@@ -291,7 +304,10 @@ mod tests {
         assert!((frame.reading.average - 17.0).abs() < 0.01);
         assert!(!frame.is_over_budget(), "vsync at 60 Hz is not a miss");
         let prep = find(&profiler, "CPU ", "RENDER PREP");
-        assert!(prep.is_over_budget(), "5 ms against a budget of 1 ms");
+        assert!((prep.reading.average - 4.0).abs() < 0.01);
+        assert!(prep.is_over_budget(), "4 ms against a budget of 1 ms");
+        let logic = find(&profiler, "CPU ", "GAME LOGIC");
+        assert!((logic.reading.average - 1.0).abs() < 0.01);
     }
 
     #[test]

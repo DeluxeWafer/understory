@@ -1,7 +1,10 @@
-//! World setup and schedules.
+//! World setup and schedules, and the position type everything in the world uses.
 
-/// This crate's name, filled in by Cargo at compile time. A placeholder until
-/// the crate has real contents.
+mod position;
+
+pub use position::{TILE_SIZE, WorldPosition};
+
+/// This crate's name, filled in by Cargo at compile time.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[cfg(test)]
