@@ -821,8 +821,8 @@ mod tests {
                 let materials = species.materials();
                 let seen = render::pictures(mesh, &materials, shape.height, shape.radius);
                 let mut cover = vec![0u32; 16 * 32];
-                for (index, pixel) in seen.colors[..128 * 256].iter().enumerate() {
-                    cover[index / 128 / 8 * 16 + index % 128 / 8] += u32::from(pixel[3] >= 128);
+                for (index, covered) in seen.outline(0).enumerate() {
+                    cover[index / 128 / 8 * 16 + index % 128 / 8] += u32::from(covered);
                 }
                 cover
             });

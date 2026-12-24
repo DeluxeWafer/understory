@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::{Forest, Materials, Tree, TreeMesh, TreeModel, TreeVertex, pictures};
+use render::{Forest, ForestData, Materials, Tree, TreeMesh, TreeModel, TreeVertex, pictures};
 use sim::HeightMap;
 
 use crate::fly_camera::WORLD_METRES;
@@ -32,7 +32,7 @@ const fn style(cards: bool, depth_first: bool) -> Style {
 /// A square of trees, each somewhere on its own smaller square.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stand {
-    /// Trees along each side.
+    /// Trees along each side. A multiple of 8.
     pub across: i32,
     /// Metres along each side of a tree's own square.
     pub spacing: i32,
@@ -43,9 +43,9 @@ pub const STAND: Stand = Stand {
     across: 448,
     spacing: 7,
 };
-/// 2,002,225 trees, about 160 per hectare: 11.3 of the world's 15 km.
+/// 2,005,056 trees, about 160 per hectare: 11.3 of the world's 15 km.
 pub const LARGE_STAND: Stand = Stand {
-    across: 1415,
+    across: 1416,
     spacing: 8,
 };
 const MODELS: u32 = 4;
@@ -59,11 +59,8 @@ const TWIG: u8 = 1;
 
 /// The same tree shapes with both kinds of leaves, and one place for each tree.
 pub struct StandIns {
-    solid: Vec<TreeModel>,
-    cards: Vec<TreeModel>,
-    /// In the order of `PLAIN` and `TWIG`.
-    images: Vec<Vec<[u8; 4]>>,
-    trees: Vec<Tree>,
+    solid: ForestData,
+    cards: ForestData,
     /// Changes with every new forest.
     version: u32,
 }
@@ -71,35 +68,35 @@ pub struct StandIns {
 impl StandIns {
     /// Plants a square of forest around a place, as far as the world reaches.
     pub fn plant(map: &HeightMap, around: &WorldPosition, version: u32, pool: &Pool) -> Self {
-        let images = vec![vec![[255; 4]; TWIG_SIDE * TWIG_SIDE], twig()];
-        let models = |cards: bool| {
+        // In the order of `PLAIN` and `TWIG`.
+        let images = [vec![[255; 4]; TWIG_SIDE * TWIG_SIDE], twig()];
+        let materials = Materials {
+            images: &images,
+            side: TWIG_SIDE,
+        };
+        let trees = trees(map, around, STAND);
+        let data = |cards: bool| {
             let mut models: Vec<Option<TreeModel>> = (0..MODELS).map(|_| None).collect();
             pool.for_each_chunk(&mut models, 1, |number, model| {
                 model[0] = Some(conifer(number as u32, cards, &images));
             });
-            models.into_iter().flatten().collect()
+            let models: Vec<_> = models.into_iter().flatten().collect();
+            ForestData::new(&models, &materials, &trees)
         };
         Self {
-            solid: models(false),
-            cards: models(true),
-            trees: trees(map, around, STAND),
-            images,
+            solid: data(false),
+            cards: data(true),
             version,
         }
     }
 
     pub fn for_renderer(&self, style: Style) -> Forest<'_> {
         Forest {
-            models: if style.cards {
+            data: if style.cards {
                 &self.cards
             } else {
                 &self.solid
             },
-            materials: Materials {
-                images: &self.images,
-                side: TWIG_SIDE,
-            },
-            trees: &self.trees,
             leaves_are_cards: style.cards,
             depth_first: style.depth_first,
             version: self.version * 2 + u32::from(style.cards),
@@ -130,10 +127,17 @@ pub fn trees(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree>
     let [x, _, z] = around.metres();
     // Moved so that the whole square fits in the world.
     let first = [x, z].map(|middle| (middle as i32 - across / 2).clamp(0, WORLD_METRES - across));
+    let blocks = stand.across / 8;
     (0..stand.across * stand.across)
         .map(|index| {
-            let mut random = Random(index as u64);
-            let square = [index % stand.across, index / stand.across];
+            // Every 64 that follow each other are on 8 x 8 squares, because the
+            // renderer leaves out as many at once if they are out of view.
+            let (block, within) = (index / 64, index % 64);
+            let square = [
+                block % blocks * 8 + within % 8,
+                block / blocks * 8 + within / 8,
+            ];
+            let mut random = Random((square[1] * stand.across + square[0]) as u64);
             let corner = [0, 1].map(|axis| first[axis] + square[axis] * stand.spacing);
             let within = [0, 1].map(|_| random.between(0.0, stand.spacing as f32));
             let place = WorldPosition::from_metres(corner[0], 0.0, corner[1])

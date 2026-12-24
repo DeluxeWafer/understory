@@ -6,10 +6,10 @@
 //! The CPU never knows which trees were drawn, so it has almost nothing to do.
 
 use profiler::{Profiler, Stage};
-use wgpu::util::DeviceExt;
 
 use crate::{
-    impostor::{HEIGHT, Materials, Pictures, WIDTH, mip_levels},
+    forest_data::{ForestData, Images, Lists, Part},
+    impostor::Pictures,
     scene::{DEPTH_FORMAT, Target},
     terrain::View,
 };
@@ -26,7 +26,7 @@ pub struct TreeVertex {
     /// The square root of the colour, which is close to what a colour picker
     /// shows.
     pub color: [u8; 3],
-    /// Its number in [`Materials::images`]. The colour is multiplied with that.
+    /// Its number in [`crate::Materials::images`]. The colour is multiplied with that.
     pub material: u8,
     /// The place in that image, which repeats after 1. From 0 to [`REPEATS`].
     pub uv: [f32; 2],
@@ -68,25 +68,22 @@ pub struct Tree {
     pub size: u8,
     /// From bluish and dark to yellowish and light.
     pub tint: u8,
-    /// Its number in [`Forest::models`].
+    /// Its number in the models of the [`ForestData`].
     pub model: u8,
 }
 
 const TREE_BYTES: usize = 16;
 
-/// All the trees.
+/// All the trees, and how to draw them.
 #[derive(Clone, Copy)]
 pub struct Forest<'a> {
-    /// At most [`MAX_MODELS`].
-    pub models: &'a [TreeModel],
-    pub materials: Materials<'a>,
-    pub trees: &'a [Tree],
+    pub data: &'a ForestData,
     /// Whether materials have holes. If not, leaves have to be meshes.
     pub leaves_are_cards: bool,
     /// Whether to draw only depths first, and then only the pixels in front.
     pub depth_first: bool,
-    /// Another number for other models or trees. They are sent to the GPU only
-    /// when it changes, which holds up that frame.
+    /// Another number for other data, which then gets sent to the GPU over the
+    /// next frames. Until it is there, no trees are drawn.
     pub version: u32,
 }
 
@@ -94,57 +91,43 @@ pub struct Forest<'a> {
 pub const MAX_MODELS: usize = 16;
 
 /// Must match `LEVELS` in choose_trees.wgsl. The last one is the picture.
-const LEVELS: usize = 3;
+pub(crate) const LEVELS: usize = 3;
 /// Trees at least this tall in the picture, in pixels, are drawn with every
 /// twig, or with the simpler mesh.
-const NEAR_PIXELS: f32 = 700.0;
-const MIDDLE_PIXELS: f32 = 180.0;
+pub(crate) const NEAR_PIXELS: f32 = 700.0;
+pub(crate) const MIDDLE_PIXELS: f32 = 180.0;
+/// Around those sizes, over this part of them, trees fade to the next level.
+pub(crate) const FADE: f32 = 0.16;
+/// Must match `BLOCK` in choose_trees.wgsl.
+pub(crate) const BLOCK: usize = 64;
+/// As many blocks as one dispatch can have on every GPU.
+pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
-const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * 16 + 16;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * 16 + 32;
 /// Must match `Draw` in choose_trees.wgsl.
 const DRAW_BYTES: usize = 20;
 
-/// Everything that depends on the forest.
+/// A forest on the GPU.
 struct Planted {
     version: u32,
-    count: u32,
-    /// Heights and radii.
-    measures: [[f32; 2]; MAX_MODELS],
-    lists: [Lists; MAX_MODELS],
-    vertices: wgpu::Buffer,
-    indices: wgpu::Buffer,
-    /// The draw calls before any tree has been counted.
-    empty_draws: Vec<u8>,
+    /// What still has to be sent, last part first.
+    parts: Vec<Part>,
+    /// In the order of `ForestData::buffers`.
+    buffers: [wgpu::Buffer; 4],
+    /// In the order of `ForestData::images`.
+    textures: [wgpu::Texture; 3],
     draws: wgpu::Buffer,
     chosen: wgpu::Buffer,
+    /// How many blocks are in view: a dispatch reads it.
+    seen: wgpu::Buffer,
+    blocks_group: wgpu::BindGroup,
     choose_group: wgpu::BindGroup,
     draw_group: wgpu::BindGroup,
 }
 
-/// The lists of trees to draw of one model: one for each level of detail.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Lists {
-    /// Where the first one begins, counted in trees. The others follow.
-    first: u32,
-    /// How many trees fit in each: all there are of this model, because all of
-    /// them may need the same level.
-    room: u32,
-}
-
-impl Lists {
-    fn new(trees: &[Tree]) -> [Self; MAX_MODELS] {
-        let mut lists = [Self::default(); MAX_MODELS];
-        for tree in trees {
-            lists[usize::from(tree.model)].room += 1;
-        }
-        let mut first = 0;
-        for list in &mut lists {
-            list.first = first;
-            first += list.room * LEVELS as u32;
-        }
-        lists
-    }
-}
+/// About as many bytes go to the GPU each frame while a forest gets planted.
+/// More would hold up the frame.
+const BYTES_PER_FRAME: usize = 3 << 20;
 
 /// The ways to draw one kind of thing.
 struct Pipelines {
@@ -156,6 +139,8 @@ struct Pipelines {
 }
 
 pub(crate) struct Trees {
+    /// Finds the blocks in view, and then the trees in those.
+    choose_blocks: wgpu::ComputePipeline,
     choose: wgpu::ComputePipeline,
     /// Leaves that are meshes, leaves that are cards, and pictures.
     solid: Pipelines,
@@ -263,15 +248,19 @@ impl Trees {
             depth: pipeline(vertex, depth, false),
             after_depth: pipeline(vertex, Some(after_depth), true),
         };
-        Self {
-            choose: device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some("choose trees"),
+        let compute = |name| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(name),
                 layout: None,
                 module: &choose,
-                entry_point: Some("choose"),
+                entry_point: Some(name),
                 compilation_options: Default::default(),
                 cache: None,
-            }),
+            })
+        };
+        Self {
+            choose_blocks: compute("choose_blocks"),
+            choose: compute("choose"),
             solid: pipelines("mesh_vertex", ["solid_fragment"; 2], None),
             cards: pipelines(
                 "mesh_vertex",
@@ -299,7 +288,7 @@ impl Trees {
         }
     }
 
-    /// Sends the forest to the GPU if it is a new one.
+    /// Sends the next part of the forest to the GPU, until it is all there.
     pub fn plant(
         &mut self,
         device: &wgpu::Device,
@@ -307,130 +296,116 @@ impl Trees {
         view: &wgpu::Buffer,
         forest: Option<&Forest>,
     ) {
+        let forest = forest.filter(|forest| forest.data.count > 0);
         let version = forest.map(|forest| forest.version);
-        if version == self.planted.as_ref().map(|planted| planted.version) {
-            return;
+        if version != self.planted.as_ref().map(|planted| planted.version) {
+            // The old one goes first, so that there is never memory for two.
+            self.planted = None;
+            self.planted = forest.map(|forest| self.make(device, view, forest));
         }
-        let _zone = profiler::zone!("plant trees");
-        self.planted = forest
-            .filter(|forest| !forest.trees.is_empty())
-            .map(|forest| self.make(device, queue, view, forest));
+        if let (Some(planted), Some(forest)) = (&mut self.planted, forest)
+            && !planted.parts.is_empty()
+        {
+            let _zone = profiler::zone!("send trees");
+            planted.send(queue, forest.data);
+        }
     }
 
-    fn make(
-        &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        view: &wgpu::Buffer,
-        forest: &Forest,
-    ) -> Planted {
-        assert!(forest.models.len() <= MAX_MODELS, "too many tree models");
-        let meshes = || forest.models.iter().flat_map(|model| &model.meshes);
-        let mut empty_draws = Vec::new();
-        let (mut first_index, mut base_vertex) = (0u32, 0u32);
-        for model in forest.models {
-            for mesh in &model.meshes {
-                let indices = mesh.indices.len() as u32;
-                for number in [indices, 0, first_index, base_vertex, 0] {
-                    empty_draws.extend(number.to_le_bytes());
-                }
-                first_index += indices;
-                base_vertex += mesh.vertices.len() as u32;
-            }
-            // Four corners. The rest is for draw calls without indices, which
-            // have one number less.
-            for number in [4u32, 0, 0, 0, 0] {
-                empty_draws.extend(number.to_le_bytes());
-            }
-        }
-        let filled = |label, contents: &[u8], usage| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+    /// Makes room for the forest.
+    fn make(&self, device: &wgpu::Device, view: &wgpu::Buffer, forest: &Forest) -> Planted {
+        let data = forest.data;
+        let buffer = |label, bytes: usize, usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
-                contents,
-                usage,
+                size: bytes as u64,
+                usage: usage | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
             })
         };
-        let vertices: Vec<u8> = meshes()
-            .flat_map(|mesh| mesh.vertices.iter().flat_map(vertex_bytes))
-            .collect();
-        let indices: Vec<u8> = meshes()
-            .flat_map(|mesh| mesh.indices.iter().flat_map(|index| index.to_le_bytes()))
-            .collect();
-        let trees: Vec<u8> = forest.trees.iter().flat_map(tree_bytes).collect();
-        let trees = filled("trees", &trees, wgpu::BufferUsages::STORAGE);
-        let draws = filled(
-            "tree draw calls",
-            &empty_draws,
-            wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::INDIRECT
-                | wgpu::BufferUsages::COPY_DST,
+        let storage = wgpu::BufferUsages::STORAGE;
+        let indirect = storage | wgpu::BufferUsages::INDIRECT;
+        let contents = data.buffers();
+        let vertices = buffer(
+            "tree corners",
+            contents[0].len(),
+            wgpu::BufferUsages::VERTEX,
         );
-        let chosen = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("chosen trees"),
-            size: (forest.trees.len() * LEVELS * 4) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX,
-            mapped_at_creation: false,
+        let indices = buffer(
+            "tree triangles",
+            contents[1].len(),
+            wgpu::BufferUsages::INDEX,
+        );
+        let trees = buffer("trees", contents[2].len(), storage);
+        let blocks = buffer("tree blocks", contents[3].len(), storage);
+        let seen_blocks = buffer("tree blocks in view", contents[3].len() / 4, storage);
+        let seen = buffer("number of tree blocks in view", NO_BLOCKS.len(), indirect);
+        let draws = buffer(
+            "tree draw calls",
+            MAX_MODELS * LEVELS * DRAW_BYTES,
+            indirect,
+        );
+        let chosen = buffer(
+            "chosen trees",
+            data.count as usize * LEVELS * 4,
+            storage | wgpu::BufferUsages::VERTEX,
+        );
+        let textures = data.images().map(|images| texture(device, images));
+        let views = textures.each_ref().map(|texture| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            })
         });
-        let images: Vec<_> = (forest.materials.images.iter())
-            .map(Vec::as_slice)
-            .collect();
-        let side = forest.materials.side;
-        let materials = texture(device, queue, "tree materials", &images, [side; 2], true);
-        let pictures = |label, choose: fn(&Pictures) -> &[[u8; 4]], keep_cover| {
-            let sides: Vec<_> = (forest.models.iter())
-                .flat_map(|model| choose(&model.pictures).as_chunks::<{ WIDTH * HEIGHT }>().0)
-                .map(|side| side.as_slice())
-                .collect();
-            texture(device, queue, label, &sides, [WIDTH, HEIGHT], keep_cover)
-        };
-        let colors = pictures("tree pictures", |pictures| &pictures.colors, true);
-        let normals = pictures("tree picture normals", |pictures| &pictures.normals, false);
-        let shared = [
+        let resources = [
             view.as_entire_binding(),
             self.forest.as_entire_binding(),
             trees.as_entire_binding(),
+            wgpu::BindingResource::Sampler(&self.material_sampler),
+            wgpu::BindingResource::TextureView(&views[0]),
+            wgpu::BindingResource::TextureView(&views[1]),
+            wgpu::BindingResource::TextureView(&views[2]),
+            wgpu::BindingResource::Sampler(&self.picture_sampler),
         ];
-        let group = |label, layout: &wgpu::BindGroupLayout, more: &[wgpu::BindingResource]| {
-            let entries: Vec<_> = (shared.iter().chain(more).cloned().enumerate())
-                .map(|(binding, resource)| wgpu::BindGroupEntry {
-                    binding: binding as u32,
-                    resource,
-                })
-                .collect();
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout,
-                entries: &entries,
+        let entries: Vec<_> = (resources.into_iter().enumerate())
+            .map(|(binding, resource)| wgpu::BindGroupEntry {
+                binding: binding as u32,
+                resource,
             })
-        };
-        let mut measures = [[0.0; 2]; MAX_MODELS];
-        for (measure, model) in measures.iter_mut().zip(forest.models) {
-            *measure = [model.height, model.radius];
-        }
+            .collect();
         Planted {
             version: forest.version,
-            count: forest.trees.len() as u32,
-            measures,
-            lists: Lists::new(forest.trees),
-            choose_group: group(
-                "choose trees",
-                &self.choose.get_bind_group_layout(0),
-                &[draws.as_entire_binding(), chosen.as_entire_binding()],
-            ),
-            draw_group: group(
-                "trees",
-                &self.draw_layout,
+            parts: data.parts(),
+            blocks_group: buffers_group(
+                device,
+                &self.choose_blocks,
                 &[
-                    wgpu::BindingResource::Sampler(&self.material_sampler),
-                    wgpu::BindingResource::TextureView(&materials),
-                    wgpu::BindingResource::TextureView(&colors),
-                    wgpu::BindingResource::TextureView(&normals),
-                    wgpu::BindingResource::Sampler(&self.picture_sampler),
+                    (0, view),
+                    (1, &self.forest),
+                    (5, &blocks),
+                    (6, &seen_blocks),
+                    (7, &seen),
                 ],
             ),
-            vertices: filled("tree corners", &vertices, wgpu::BufferUsages::VERTEX),
-            indices: filled("tree triangles", &indices, wgpu::BufferUsages::INDEX),
-            empty_draws,
+            choose_group: buffers_group(
+                device,
+                &self.choose,
+                &[
+                    (0, view),
+                    (1, &self.forest),
+                    (2, &trees),
+                    (3, &draws),
+                    (4, &chosen),
+                    (6, &seen_blocks),
+                ],
+            ),
+            draw_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("trees"),
+                layout: &self.draw_layout,
+                entries: &entries,
+            }),
+            buffers: [vertices, indices, trees, blocks],
+            textures,
+            seen,
             draws,
             chosen,
         }
@@ -453,17 +428,30 @@ impl Trees {
         profiler: &mut Profiler,
     ) {
         let Some(planted) = &self.planted else { return };
+        if !planted.parts.is_empty() {
+            return;
+        }
+        let data = forest.data;
         let _zone = profiler::zone!("trees");
-        queue.write_buffer(&self.forest, 0, &planted.forest_bytes(view, height));
-        queue.write_buffer(&planted.draws, 0, &planted.empty_draws);
+        queue.write_buffer(
+            &self.forest,
+            0,
+            &data.forest_bytes(view, height, forest.leaves_are_cards),
+        );
+        queue.write_buffer(&planted.draws, 0, &data.empty_draws);
+        queue.write_buffer(&planted.seen, 0, &NO_BLOCKS);
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("choose trees"),
             timestamp_writes: profiler.time_compute_pass(Stage::Culling),
         });
+        pass.set_pipeline(&self.choose_blocks);
+        pass.set_bind_group(0, &planted.blocks_group, &[]);
+        // 64 blocks at a time: see `workgroup_size`.
+        let blocks = data.count.div_ceil(BLOCK as u32);
+        pass.dispatch_workgroups(blocks.div_ceil(64), 1, 1);
         pass.set_pipeline(&self.choose);
         pass.set_bind_group(0, &planted.choose_group, &[]);
-        // 64 trees at a time: see `workgroup_size`.
-        pass.dispatch_workgroups(planted.count.div_ceil(64), 1, 1);
+        pass.dispatch_workgroups_indirect(&planted.seen, 0);
         drop(pass);
 
         let leaves = if forest.leaves_are_cards {
@@ -473,22 +461,73 @@ impl Trees {
         };
         if forest.depth_first {
             let pipelines = [&leaves.depth, &self.pictures.depth];
-            planted.pass(encoder, target, pipelines, false, profiler);
+            planted.pass(encoder, target, data, pipelines, false, profiler);
             let pipelines = [&leaves.after_depth, &self.pictures.after_depth];
-            planted.pass(encoder, target, pipelines, true, profiler);
+            planted.pass(encoder, target, data, pipelines, true, profiler);
         } else {
             let pipelines = [&leaves.alone, &self.pictures.alone];
-            planted.pass(encoder, target, pipelines, true, profiler);
+            planted.pass(encoder, target, data, pipelines, true, profiler);
         }
     }
 }
 
 impl Planted {
+    /// Sends a few parts.
+    fn send(&mut self, queue: &wgpu::Queue, data: &ForestData) {
+        let mut sent = 0;
+        while sent < BYTES_PER_FRAME
+            && let Some(part) = self.parts.pop()
+        {
+            match part {
+                Part::Buffer { number, bytes } => {
+                    sent += bytes.len();
+                    let start = bytes.start as u64;
+                    let contents = &data.buffers()[number][bytes];
+                    queue.write_buffer(&self.buffers[number], start, contents);
+                }
+                Part::Image {
+                    number,
+                    layer,
+                    level,
+                } => {
+                    let images = data.images()[number];
+                    let image = &images.layers[layer][level];
+                    sent += image.len() * 4;
+                    let [width, height] = images.size.map(|side| (side >> level) as u32);
+                    queue.write_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &self.textures[number],
+                            mip_level: level as u32,
+                            origin: wgpu::Origin3d {
+                                x: 0,
+                                y: 0,
+                                z: layer as u32,
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        image.as_flattened(),
+                        wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(width * 4),
+                            rows_per_image: None,
+                        },
+                        wgpu::Extent3d {
+                            width,
+                            height,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
     /// Draws all lists. `pipelines` are for meshes and for pictures.
     fn pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target: &Target,
+        data: &ForestData,
         [meshes, pictures]: [&wgpu::RenderPipeline; 2],
         has_color: bool,
         profiler: &mut Profiler,
@@ -518,15 +557,15 @@ impl Planted {
             multiview_mask: None,
         });
         pass.set_bind_group(0, &self.draw_group, &[]);
-        pass.set_vertex_buffer(1, self.vertices.slice(..));
-        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-        let models = self.empty_draws.len() / DRAW_BYTES / LEVELS;
+        pass.set_vertex_buffer(1, self.buffers[0].slice(..));
+        pass.set_index_buffer(self.buffers[1].slice(..), wgpu::IndexFormat::Uint32);
+        let models = data.empty_draws.len() / DRAW_BYTES / LEVELS;
         // The nearest level first: near trees hide the ones behind them, and
         // hidden pixels cost less.
         for level in 0..LEVELS {
             let is_picture = level == LEVELS - 1;
             pass.set_pipeline(if is_picture { pictures } else { meshes });
-            for (model, Lists { first, room }) in self.lists[..models].iter().enumerate() {
+            for (model, Lists { first, room }) in data.lists[..models].iter().enumerate() {
                 if *room == 0 {
                     continue;
                 }
@@ -542,31 +581,29 @@ impl Planted {
             }
         }
     }
-
-    /// The contents of `Forest` in tree_data.wgsl.
-    fn forest_bytes(&self, view: &View, height: u32) -> [u8; FOREST_BYTES] {
-        let mut bytes = [0; FOREST_BYTES];
-        let sides = view.sides().map(|[x, y, z]| [x, y, z, 0.0]);
-        let sides = sides.iter().flatten().map(|number| number.to_le_bytes());
-        let models = (self.measures.iter().zip(&self.lists)).flat_map(|(measure, lists)| {
-            let [height, radius] = measure.map(f32::to_le_bytes);
-            [
-                height,
-                radius,
-                lists.first.to_le_bytes(),
-                lists.room.to_le_bytes(),
-            ]
-        });
-        let sizes = [view.pixels_per_metre(height), NEAR_PIXELS, MIDDLE_PIXELS];
-        let all = (sides.chain(models))
-            .chain([self.count.to_le_bytes()])
-            .chain(sizes.map(f32::to_le_bytes));
-        for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
-            *place = number;
-        }
-        bytes
-    }
 }
+
+/// The buffers that a compute shader uses, with their binding numbers.
+fn buffers_group(
+    device: &wgpu::Device,
+    pipeline: &wgpu::ComputePipeline,
+    buffers: &[(u32, &wgpu::Buffer)],
+) -> wgpu::BindGroup {
+    let entries: Vec<_> = (buffers.iter())
+        .map(|(binding, buffer)| wgpu::BindGroupEntry {
+            binding: *binding,
+            resource: buffer.as_entire_binding(),
+        })
+        .collect();
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("choose trees"),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &entries,
+    })
+}
+
+/// What a dispatch reads if nothing is in view: 0 x 1 x 1 workgroups.
+const NO_BLOCKS: [u8; 12] = [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
 
 /// Smooth in between pixels and mip levels. `slant` is how many more times the
 /// image is read where it is seen at a slant.
@@ -601,7 +638,7 @@ pub(crate) fn vertex_bytes(vertex: &TreeVertex) -> [u8; VERTEX_BYTES] {
     bytes
 }
 
-fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
+pub(crate) fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
     let mut bytes = [0; TREE_BYTES];
     let numbers = [tree.at[0], tree.ground, tree.at[1]].map(f32::to_le_bytes);
     bytes[..12].copy_from_slice(numbers.as_flattened());
@@ -609,60 +646,23 @@ fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
     bytes
 }
 
-/// A texture with one or more layers, and smaller versions of each.
-fn texture(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    label: &str,
-    layers: &[&[[u8; 4]]],
-    [width, height]: [usize; 2],
-    keep_cover: bool,
-) -> wgpu::TextureView {
-    let levels = width.ilog2() + 1;
-    let size = |level: u32, layers: usize| wgpu::Extent3d {
-        width: width as u32 >> level,
-        height: height as u32 >> level,
-        depth_or_array_layers: layers as u32,
-    };
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: size(0, layers.len()),
-        mip_level_count: levels,
+/// Room for images with one or more layers, and smaller versions of each.
+fn texture(device: &wgpu::Device, images: &Images) -> wgpu::Texture {
+    let [width, height] = images.size;
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("tree images"),
+        size: wgpu::Extent3d {
+            width: width as u32,
+            height: height as u32,
+            depth_or_array_layers: images.layers.len() as u32,
+        },
+        mip_level_count: images.layers[0].len() as u32,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
         texture_binding_view_dimension: None,
-    });
-    for (layer, image) in layers.iter().enumerate() {
-        let smaller = mip_levels(image, width, levels, keep_cover);
-        for (level, image) in smaller.iter().enumerate() {
-            let size = size(level as u32, 1);
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level: level as u32,
-                    origin: wgpu::Origin3d {
-                        x: 0,
-                        y: 0,
-                        z: layer as u32,
-                    },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                image.as_flattened(),
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(size.width * 4),
-                    rows_per_image: None,
-                },
-                size,
-            );
-        }
-    }
-    texture.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(wgpu::TextureViewDimension::D2Array),
-        ..Default::default()
     })
 }
 
@@ -705,25 +705,6 @@ fn draw_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn every_tree_has_room_in_every_list_of_its_model() {
-        let tree = |model| Tree {
-            at: [0.0; 2],
-            ground: 0.0,
-            turn: 0,
-            size: 0,
-            tint: 0,
-            model,
-        };
-        let lists = Lists::new(&[2, 0, 2, 2, 3].map(tree));
-        let [a, b, c, d, ..] = lists.map(|list| [list.first, list.room]);
-        assert_eq!([a, b, c, d], [[0, 1], [3, 0], [3, 3], [12, 1]]);
-        // The last one ends where the buffer does.
-        let end = |list: &Lists| list.first as usize + list.room as usize * LEVELS;
-        assert!(lists.iter().all(|list| end(list) <= 5 * LEVELS));
-        assert_eq!(end(&lists[MAX_MODELS - 1]), 5 * LEVELS);
-    }
 
     #[test]
     fn trees_and_corners_are_laid_out_as_the_shaders_expect() {

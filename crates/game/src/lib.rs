@@ -108,8 +108,8 @@ struct PlantedTrees {
 }
 
 enum Planted {
-    Firs(Firs),
-    Crude(StandIns),
+    Firs(Box<Firs>),
+    Crude(Box<StandIns>),
 }
 
 /// What to plant.
@@ -191,9 +191,12 @@ impl App for Game {
             let pool = jobs::background();
             self.trees.planting = Some(pool.start(move || match choice {
                 Choice::Firs(layout) => {
-                    Planted::Firs(Firs::plant(&map, &around, yaw, layout, version, pool))
+                    let firs = Firs::plant(&map, &around, yaw, layout, version, pool);
+                    Planted::Firs(Box::new(firs))
                 }
-                Choice::Crude => Planted::Crude(StandIns::plant(&map, &around, version, pool)),
+                Choice::Crude => {
+                    Planted::Crude(Box::new(StandIns::plant(&map, &around, version, pool)))
+                }
             }));
         }
         if let Some(place) = jump_to {

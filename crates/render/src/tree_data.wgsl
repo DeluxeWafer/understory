@@ -28,16 +28,40 @@ struct Forest {
     near_pixels: f32,
     // The same for the simpler mesh. Smaller ones are pictures.
     middle_pixels: f32,
+    // Around those sizes, a tree fades from one level to the next. The width of
+    // that range, as a part of the size.
+    fade: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<uniform> forest: Forest;
 @group(0) @binding(2) var<storage, read> trees: array<Tree>;
 
-fn relative_place(tree: Tree) -> vec3f {
+// Where a place in the world is, seen from the camera.
+fn relative(place: vec3f) -> vec3f {
     // Whole steps first: those are exact.
-    let place = tree.place.xz - vec2f(view.camera_index) * view.spacing - view.camera_past;
-    return vec3f(place.x, tree.place.y - view.camera_height, place.y);
+    let flat = place.xz - vec2f(view.camera_index) * view.spacing - view.camera_past;
+    return vec3f(flat.x, place.y - view.camera_height, flat.y);
+}
+
+fn relative_place(tree: Tree) -> vec3f {
+    return relative(tree.place);
+}
+
+// The height and radius of a tree.
+fn measure(tree: Tree) -> vec2f {
+    let model = forest.models[tree.look >> 24];
+    return vec2f(model.height, model.radius) * size(tree);
+}
+
+// How much of a tree the near mesh draws, and how much either mesh does, from 0
+// to 1. The picture draws the rest.
+fn shares(tree: Tree) -> vec2f {
+    let tall = measure(tree).x;
+    let center = relative_place(tree) + vec3f(0.0, tall * 0.5, 0.0);
+    let pixels = tall * forest.pixels / max(length(center), 0.1);
+    let sizes = vec2f(forest.near_pixels, forest.middle_pixels);
+    return saturate((pixels / sizes - 1.0) / forest.fade + 0.5);
 }
 
 fn size(tree: Tree) -> f32 {

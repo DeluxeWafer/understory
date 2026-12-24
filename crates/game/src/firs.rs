@@ -3,14 +3,13 @@
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::{Forest, Species, Tree, TreeModel, pictures};
+use render::{Forest, ForestData, Species, Tree, TreeModel, pictures};
 use sim::HeightMap;
 
 use crate::stand_ins::{self, Random, Stand};
 
 /// Made by `baker trees`: see `tools/baker/src/trees.rs`. From a sapling to an
-/// old giant, then a dead one, and three
-/// whose top has folded over.
+/// old giant, then a dead one, and three whose top has folded over.
 const DOUGLAS_FIR: &[u8] = include_bytes!("../../../assets/douglas_fir.trees");
 
 /// How many of every 1000 trees have each shape. Ales's estimate for folded tops:
@@ -27,9 +26,7 @@ pub enum Layout {
 }
 
 pub struct Firs {
-    species: Species,
-    models: Vec<TreeModel>,
-    trees: Vec<Tree>,
+    data: ForestData,
     /// Changes with every new forest.
     version: u32,
 }
@@ -44,43 +41,45 @@ impl Firs {
         version: u32,
         pool: &Pool,
     ) -> Self {
-        let mut species = Species::read(DOUGLAS_FIR).expect("the tree file is damaged");
-        let shapes = std::mem::take(&mut species.shapes);
-        let mut models: Vec<_> = shapes.into_iter().map(|shape| (shape, None)).collect();
-        let materials = species.materials();
-        pool.for_each_chunk(&mut models, 1, |_, model| {
-            let (shape, finished) = &mut model[0];
-            let (height, radius) = (shape.height, shape.radius);
-            *finished = Some(TreeModel {
-                pictures: pictures(&shape.meshes[0], &materials, height, radius),
-                meshes: std::mem::take(&mut shape.meshes),
-                height,
-                radius,
-            });
-        });
-        let models: Vec<_> = models.into_iter().filter_map(|(_, model)| model).collect();
+        let (species, models) = models(pool);
         let trees = match layout {
             Layout::Forest(stand) => forest(map, around, stand),
             Layout::Row => row(map, around, yaw, &models),
         };
         Self {
-            species,
-            models,
-            trees,
+            data: ForestData::new(&models, &species.materials(), &trees),
             version,
         }
     }
 
     pub fn for_renderer(&self, depth_first: bool) -> Forest<'_> {
         Forest {
-            models: &self.models,
-            materials: self.species.materials(),
-            trees: &self.trees,
+            data: &self.data,
             leaves_are_cards: true,
             depth_first,
             version: self.version,
         }
     }
+}
+
+/// Reads the shapes, and draws their pictures.
+fn models(pool: &Pool) -> (Species, Vec<TreeModel>) {
+    let mut species = Species::read(DOUGLAS_FIR).expect("the tree file is damaged");
+    let shapes = std::mem::take(&mut species.shapes);
+    let mut models: Vec<_> = shapes.into_iter().map(|shape| (shape, None)).collect();
+    let materials = species.materials();
+    pool.for_each_chunk(&mut models, 1, |_, model| {
+        let (shape, finished) = &mut model[0];
+        let (height, radius) = (shape.height, shape.radius);
+        *finished = Some(TreeModel {
+            pictures: pictures(&shape.meshes[0], &materials, height, radius),
+            meshes: std::mem::take(&mut shape.meshes),
+            height,
+            radius,
+        });
+    });
+    let models = models.into_iter().filter_map(|(_, model)| model).collect();
+    (species, models)
 }
 
 fn forest(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
@@ -150,12 +149,12 @@ mod tests {
         let map = world::make(jobs::background());
         let middle = WorldPosition::from_metres(7000, 0.0, 7000);
         let pool = jobs::background();
-        let firs = Firs::plant(&map, &middle, 0.0, Layout::Row, 1, pool);
-        let models: Vec<_> = firs.trees.iter().map(|tree| tree.model).collect();
+        let trees = row(&map, &middle, 0.0, &models(pool).1);
+        let models: Vec<_> = trees.iter().map(|tree| tree.model).collect();
         assert_eq!(models, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
         // North of the camera, which is where it looks, from west to east.
-        assert!(firs.trees.iter().all(|tree| tree.at[1] < 7000.0));
-        assert!(firs.trees.is_sorted_by(|a, b| a.at[0] < b.at[0]));
+        assert!(trees.iter().all(|tree| tree.at[1] < 7000.0));
+        assert!(trees.is_sorted_by(|a, b| a.at[0] < b.at[0]));
         // From a corner, where the square has to move to fit in.
         let corner = WorldPosition::from_metres(10, 0.0, 14_990);
         let large = forest(&map, &corner, LARGE_STAND);

@@ -21,6 +21,7 @@ Terms are added the first time they come up in a change.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
 - **Depth prepass:** drawing only the depths first, and then the colours of just the pixels in front. It saves work where many things overlap, but everything is drawn twice.
+- **Dithering:** choosing for each pixel separately, with a pattern that looks random, which of two things to show. From a distance it looks like a blend, but costs much less.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
@@ -37,6 +38,7 @@ Terms are added the first time they come up in a change.
 - **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
 - **Immediate-mode UI:** a style of user interface, used by egui, where the code describes every panel again each frame. Nothing has to be kept in step with the game's data, because each slider works on it directly.
 - **Impostor:** a flat picture of something, drawn instead of it when it is far away.
+- **Indirect dispatch:** starting a compute shader as many times as a number in GPU memory says. An earlier shader can write that number, so the CPU never has to know it.
 - **Indirect drawing:** draw calls that read from GPU memory how much to draw. The GPU can then decide that by itself, without waiting for the CPU.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
 - **Landscape evolution model:** a simulation of how land changes over thousands of years, by repeating small steps of uplift, rivers cutting, soil creeping and landslides.

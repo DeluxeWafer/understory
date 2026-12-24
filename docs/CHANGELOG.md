@@ -546,3 +546,23 @@ Tests: Folded tops hang beside the trunk. Changed test: simple trees must share 
 Known issues: The simple trees are still too bright seen from the shaded side.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-23: Fading between detail levels, trees from above, faster culling (feat/detail-levels)
+What changed:
+- Trees no longer switch to another level of detail in one frame. Around the switch, both levels are drawn, each in its own share of the pixels.
+- Far-away pictures exist from three heights: level with the tree, 30 degrees above it and 60 degrees above it. Before, trees seen from above were cardboard standing upright.
+- The GPU first leaves out whole blocks of 64 neighbouring trees, and then looks only at the trees in the other blocks.
+- Planting no longer holds up a frame. The data gets ready on another thread and is sent in pieces of about 3 MB per frame.
+- The large forest has 2,005,056 trees instead of 2,002,225, so that it divides into blocks.
+Why: Step 3 of docs/TREES.md. The jumps were what Ales noticed first, and culling two million trees was over its budget.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. 200,000 trees, then two million:
+- GPU culling vs 0.5 ms: 0.01 and 0.05-0.17 ms. Before, 0.02-0.03 and 0.26-0.51 ms, which was a miss.
+- GPU foliage vs 4.0 ms: inside the forest 1.10 and 1.37 ms, over the treetops 1.03 and 1.80 ms, 90 m above the highest point 0.78 and 2.48 ms, and looking down from there 1.57 and 3.18 ms. Slower than before by 0.1 to 0.5 ms: fading costs about 0.1 to 0.2 ms, and from above the trees now cover the pixels that they should.
+- CPU render prep vs 1.0 ms: 0.25-0.28 ms. While two million trees are being sent, up to about 5 ms in a frame, which is over the budget but not over the frame: no frame took longer than 20 ms at 60 fps, where one took 331 ms with the first version of this change.
+- GPU memory: about 92 MB for the pictures of the 11 models, by calculation, vs a pool of 128 MB (floor) and 512 MB (reference). The 36 planned models would need about 300 MB, too much for the floor. They need compression first.
+- Colours seen from above, compared with near trees: simple trees 0.90 to 1.08 times as bright, pictures 0.92 to 1.07 times (green).
+Alternatives: Blending two heights in every pixel looked no better than choosing one per tree and cost up to 0.7 ms.
+Tests: Balls around blocks hold all of their trees, pictures from above fit the tree, and the pieces sent to the GPU cover every byte once.
+Known issues: While a tree fades, a fine pattern of dots is visible up close in a still picture. The renderer has no antialiasing yet that would hide it.
+Concepts: dithering, indirect dispatch
+Unsafe / new dependencies: none

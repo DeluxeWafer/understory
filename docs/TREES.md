@@ -27,7 +27,7 @@ Names from the 2018 species list of Opal Creek, the wilderness next to our map. 
 
 1. Stress test with crude trees, in four ways of drawing leaves. Done, except on the laptop.
 2. Generator, with Douglas-fir. Done: eight trees from a 5 m sapling to a 74 m giant that lost its top, and a dead one. Try them with "Trees" in the debug panels.
-3. Detail levels and far-away pictures from real trees.
+3. Detail levels and far-away pictures from real trees. Done: levels fade into each other, and pictures exist from three heights.
 4. More species: western hemlock, Pacific silver fir and redcedar; then noble fir, mountain hemlock, red alder and vine maple; then the rest.
 5. Placement from the ground maps.
 6. Wind, a canopy layer for far hills, and the full benchmark.

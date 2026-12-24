@@ -5,6 +5,10 @@ use crate::trees::{TreeMesh, TreeVertex};
 
 /// From how many sides. Must match `SIDES` in trees.wgsl.
 pub const SIDES: usize = 8;
+/// From how many heights, and how much higher each is than the one before, in
+/// radians. The first is level with the tree. Must match trees.wgsl.
+pub const ROWS: usize = 3;
+const ROW_ANGLE: f32 = std::f32::consts::PI / 6.0;
 pub(crate) const WIDTH: usize = 128;
 pub(crate) const HEIGHT: usize = 256;
 /// Drawn this many times as large first, so that thin twigs get averaged.
@@ -21,31 +25,53 @@ pub struct Materials<'a> {
     pub side: usize,
 }
 
-/// One after the other, for every side.
+/// One image for every height, with all sides next to each other.
 pub struct Pictures {
     /// The square root of the colour, and whether there is any tree.
-    pub colors: Vec<[u8; 4]>,
+    pub colors: [Vec<[u8; 4]>; ROWS],
     /// Which way the surface faces: 0 to 255 for -1 to 1.
-    pub normals: Vec<[u8; 4]>,
+    pub normals: [Vec<[u8; 4]>; ROWS],
+}
+
+/// How wide those images are.
+pub(crate) const ALL_SIDES: usize = WIDTH * SIDES;
+
+impl Pictures {
+    /// Whether there is any tree, for every pixel of one side seen from the
+    /// ground. For tests.
+    pub fn outline(&self, side: usize) -> impl Iterator<Item = bool> {
+        let rows = self.colors[0].chunks(ALL_SIDES);
+        rows.flat_map(move |row| {
+            let side = &row[side * WIDTH..][..WIDTH];
+            side.iter().map(|pixel| pixel[3] >= 128)
+        })
+    }
 }
 
 /// Draws `mesh` from every side. It stands on the ground at 0, and fits a
 /// cylinder with this height and radius.
 pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32) -> Pictures {
+    let empty = || std::array::from_fn(|_| vec![[0; 4]; ALL_SIDES * HEIGHT]);
     let mut result = Pictures {
-        colors: Vec::with_capacity(SIDES * WIDTH * HEIGHT),
-        normals: Vec::with_capacity(SIDES * WIDTH * HEIGHT),
+        colors: empty(),
+        normals: empty(),
     };
-    for side in 0..SIDES {
+    for (row, side) in (0..ROWS).flat_map(|row| (0..SIDES).map(move |side| (row, side))) {
         let (sin, cos) = (side as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+        let (above, level) = (row as f32 * ROW_ANGLE).sin_cos();
+        // From here, the lowest part of the cylinder is the near edge of its
+        // foot, and the highest is the far edge of its top.
+        let (low, high) = (-radius * above, height * level + radius * above);
         // Across the picture, down it, and towards the camera.
         let place = |vertex: &TreeVertex| {
             let [x, y, z] = vertex.position;
             let across = (x * cos - z * sin) / radius * 0.5 + 0.5;
+            let ahead = x * sin + z * cos;
+            let up = y * level - ahead * above;
             [
                 across * (WIDTH * FINER) as f32,
-                (1.0 - y / height) * (HEIGHT * FINER) as f32,
-                x * sin + z * cos,
+                (high - up) / (high - low) * (HEIGHT * FINER) as f32,
+                ahead * level + y * above,
             ]
         };
         let pixels = WIDTH * HEIGHT * FINER * FINER;
@@ -94,13 +120,14 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
             })
             .collect();
         let filled = fill_holes(&whole, WIDTH);
-        for ((_, cover), [color, normal]) in whole.iter().zip(filled) {
+        for (index, ((_, cover), [color, normal])) in whole.iter().zip(filled).enumerate() {
+            let at = index / WIDTH * ALL_SIDES + side * WIDTH + index % WIDTH;
             let [r, g, b] = color.map(|part| (part.sqrt() * 255.0) as u8);
             let cover = cover / (FINER * FINER) as f32;
-            result.colors.push([r, g, b, (cover * 255.0) as u8]);
+            result.colors[row][at] = [r, g, b, (cover * 255.0) as u8];
             let long = normal.map(|part| part * part).iter().sum::<f32>().sqrt();
             let [x, y, z] = normal.map(|part| (part / long.max(0.01) * 127.0 + 128.0) as u8);
-            result.normals.push([x, y, z, 0]);
+            result.normals[row][at] = [x, y, z, 0];
         }
     }
     result
@@ -274,16 +301,45 @@ mod tests {
             side: 1,
         };
         let pictures = pictures(&wall(), &materials, 2.0, 1.0);
-        assert_eq!(pictures.colors.len(), SIDES * WIDTH * HEIGHT);
-        let at = |side: usize, x: usize| {
-            pictures.colors[(side * HEIGHT + HEIGHT / 2) * WIDTH + x][3] == 255
-        };
+        let at =
+            |side: usize, x: usize| pictures.outline(side).nth(HEIGHT / 2 * WIDTH + x).unwrap();
         // From +z, x goes to the right. From the other side, to the left.
         let (left, right) = (WIDTH / 4, WIDTH * 3 / 4);
         assert!(at(0, right) && !at(0, left));
         assert!(at(SIDES / 2, left) && !at(SIDES / 2, right));
         // From +x it is seen edge-on, which has no area.
         assert!(!at(SIDES / 4, left) && !at(SIDES / 4, right));
+    }
+
+    #[test]
+    fn pictures_from_above_fit_the_whole_tree() {
+        let materials = Materials {
+            images: &[vec![[255; 4]]],
+            side: 1,
+        };
+        let mut floor = wall();
+        // On the ground from the trunk towards z.
+        for vertex in &mut floor.vertices {
+            let [x, y, _] = vertex.position;
+            vertex.position = [x, 0.0, y / 2.0];
+        }
+        let pictures = pictures(&floor, &materials, 2.0, 1.0);
+        let rows = pictures.colors.map(|image| {
+            let first_side = |index: &usize| index % ALL_SIDES < WIDTH;
+            let covered = (0..image.len()).filter(|index| image[*index][3] >= 128);
+            let lines: Vec<_> = covered
+                .filter(first_side)
+                .map(|at| at / ALL_SIDES)
+                .collect();
+            (lines.first().copied(), lines.last().copied())
+        });
+        // Edge-on from the ground. From 60 degrees above, it begins where the
+        // tree stands, and ends at the near edge, which is the lowest line.
+        assert_eq!(rows[0], (None, None));
+        assert_eq!(rows[2].1, Some(HEIGHT - 1));
+        let tall = 2.0 * 0.5 + 2.0 * 0.75f32.sqrt();
+        let foot = HEIGHT as f32 * (1.0 - 0.75f32.sqrt() / tall);
+        assert!((rows[2].0.unwrap() as f32 - foot).abs() < 2.0, "{rows:?}");
     }
 
     #[test]
