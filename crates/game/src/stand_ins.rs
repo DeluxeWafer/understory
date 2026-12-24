@@ -29,10 +29,25 @@ const fn style(cards: bool, depth_first: bool) -> Style {
     Style { cards, depth_first }
 }
 
-/// Trees along each side of the square that gets planted: 200,704 in all.
-const TREES_ACROSS: i32 = 448;
-/// One tree on every square of 7 x 7 m: about 200 per hectare.
-const TREE_SPACING: i32 = 7;
+/// A square of trees, each somewhere on its own smaller square.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stand {
+    /// Trees along each side.
+    pub across: i32,
+    /// Metres along each side of a tree's own square.
+    pub spacing: i32,
+}
+
+/// 200,704 trees, about 200 per hectare.
+pub const STAND: Stand = Stand {
+    across: 448,
+    spacing: 7,
+};
+/// 2,002,225 trees, about 160 per hectare: 11.3 of the world's 15 km.
+pub const LARGE_STAND: Stand = Stand {
+    across: 1415,
+    spacing: 8,
+};
 const MODELS: u32 = 4;
 /// The models' height and radius in metres. Trees are half to 1.5 times that.
 const HEIGHT: f32 = 40.0;
@@ -67,7 +82,7 @@ impl StandIns {
         Self {
             solid: models(false),
             cards: models(true),
-            trees: trees(map, around),
+            trees: trees(map, around, STAND),
             images,
             version,
         }
@@ -110,17 +125,17 @@ impl Random {
 }
 
 /// The square of trees around a place, with random shapes and sizes.
-pub fn trees(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
-    let across = TREES_ACROSS * TREE_SPACING;
+pub fn trees(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
+    let across = stand.across * stand.spacing;
     let [x, _, z] = around.metres();
     // Moved so that the whole square fits in the world.
     let first = [x, z].map(|middle| (middle as i32 - across / 2).clamp(0, WORLD_METRES - across));
-    (0..TREES_ACROSS * TREES_ACROSS)
+    (0..stand.across * stand.across)
         .map(|index| {
             let mut random = Random(index as u64);
-            let square = [index % TREES_ACROSS, index / TREES_ACROSS];
-            let corner = [0, 1].map(|axis| first[axis] + square[axis] * TREE_SPACING);
-            let within = [0, 1].map(|_| random.between(0.0, TREE_SPACING as f32));
+            let square = [index % stand.across, index / stand.across];
+            let corner = [0, 1].map(|axis| first[axis] + square[axis] * stand.spacing);
+            let within = [0, 1].map(|_| random.between(0.0, stand.spacing as f32));
             let place = WorldPosition::from_metres(corner[0], 0.0, corner[1])
                 .translated([within[0], 0.0, within[1]]);
             let [turn, size, tint, model, ..] = random.next().to_le_bytes();
@@ -392,7 +407,7 @@ mod tests {
     fn two_hundred_thousand_trees_stand_on_the_ground_inside_the_world() {
         let map = world::make(jobs::background());
         let corner = WorldPosition::from_metres(WORLD_METRES, 0.0, 0);
-        let trees = trees(&map, &corner);
+        let trees = trees(&map, &corner, STAND);
         assert!(trees.len() >= 200_000);
         for tree in trees.iter().step_by(997) {
             let [x, z] = tree.at;
@@ -400,6 +415,10 @@ mod tests {
             let place = WorldPosition::from_metres(x as i32, 0.0, z as i32);
             assert!((map.height_at(&place) - tree.ground).abs() < 10.0);
         }
-        assert_eq!(trees, super::trees(&map, &corner), "the same every time");
+        assert_eq!(
+            trees,
+            super::trees(&map, &corner, STAND),
+            "the same every time"
+        );
     }
 }

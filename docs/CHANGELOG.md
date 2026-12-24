@@ -511,3 +511,21 @@ Tests: Trees have the size they were given, trunks only get thinner, meshes stay
 Known issues: Trees change detail with a visible jump, and planting holds up a frame. No shadows, so the forest floor is too bright. Trees stand anywhere, also in streams. Branches end inside the trunk without a collar. Far-away pictures are still made while planting instead of by the baker.
 Concepts: anisotropic filtering, `Result` and `?` (plus the supporting term whorl)
 Unsafe / new dependencies: none. `baker` now uses our own `render` crate.
+
+## 2026-12-24: Two million trees, and detail levels that match (feat/douglas-fir)
+What changed:
+- "Trees" in the debug panels can plant 2,002,225 Douglas-firs, on 8 m squares instead of 7 m: about 160 per hectare instead of 200. They fill 11.3 of the world's 15 km.
+- The simpler mesh of a tree now has its branches in the same places as the near one, and they are as wide. The near meshes haven't changed at all.
+- The lists of trees to draw take much less memory: 24 MB for two million trees instead of 192 MB, which would have been too much for one binding by default. Each list now has room for all trees of its own model, not for all trees.
+Why: Ales asked for a larger test, and found the changes between detail levels jarring.
+What was wrong with the levels: Both meshes took their random numbers from the same sequence, but the near one used extra numbers for twigs. After the first branch, all others were in different places. The simpler branches were also about twice as wide as the real ones.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. 200,000 trees, then two million:
+- GPU foliage vs 4.0 ms: inside the forest 0.94 and 1.25 ms, over the treetops 0.79 and 1.47 ms, 90 m above the highest point 0.60 and 2.10 ms, and looking down from there 1.18 and 2.67 ms.
+- GPU culling vs 0.5 ms: 0.02-0.03 and 0.27-0.51 ms. MISS: 0.51 ms from above the highest point with two million trees. Leaving out whole tiles of trees first would fix that.
+- No frame over 16.6 ms. Drawing depths first is still slower everywhere.
+- How much of the near tree's shape the simpler one covers: 0.77 to 0.90, before 0.63 to 0.78.
+- Planting two million trees takes 0.18 s in the background, and then holds up one frame for 0.10 s. With 200,000 it is 0.08 and 0.07 s.
+Tests: The simpler mesh looks like the near one, every tree has room in the lists of its model, and the large forest fits in the world even when planted from a corner.
+Known issues: Levels still change in one frame, without a blend.
+Concepts: none new (level of detail and impostor again)
+Unsafe / new dependencies: none

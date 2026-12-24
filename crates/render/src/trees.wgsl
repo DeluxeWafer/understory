@@ -115,7 +115,7 @@ fn picture_vertex(
 ) -> PictureCorner {
     let tree = trees[number];
     let model = tree.look >> 24;
-    let measure = forest.models[model].xy * size(tree);
+    let measure = vec2f(forest.models[model].height, forest.models[model].radius) * size(tree);
     let place = relative_place(tree);
     let to_camera = normalize(-place.xz + vec2f(1e-4, 0.0));
     let uv = vec2f(f32(corner & 1), f32(corner >> 1));

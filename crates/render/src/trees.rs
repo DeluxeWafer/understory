@@ -99,7 +99,7 @@ const LEVELS: usize = 3;
 const NEAR_PIXELS: f32 = 700.0;
 const MIDDLE_PIXELS: f32 = 180.0;
 /// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
-const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * 16 + 32;
+const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * 16 + 16;
 /// Must match `Draw` in choose_trees.wgsl.
 const DRAW_BYTES: usize = 20;
 
@@ -107,9 +107,9 @@ const DRAW_BYTES: usize = 20;
 struct Planted {
     version: u32,
     count: u32,
-    room: u32,
-    /// Heights and radii, as the shaders want them.
-    measures: [[f32; 4]; MAX_MODELS],
+    /// Heights and radii.
+    measures: [[f32; 2]; MAX_MODELS],
+    lists: [Lists; MAX_MODELS],
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     /// The draw calls before any tree has been counted.
@@ -118,6 +118,31 @@ struct Planted {
     chosen: wgpu::Buffer,
     choose_group: wgpu::BindGroup,
     draw_group: wgpu::BindGroup,
+}
+
+/// The lists of trees to draw of one model: one for each level of detail.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Lists {
+    /// Where the first one begins, counted in trees. The others follow.
+    first: u32,
+    /// How many trees fit in each: all there are of this model, because all of
+    /// them may need the same level.
+    room: u32,
+}
+
+impl Lists {
+    fn new(trees: &[Tree]) -> [Self; MAX_MODELS] {
+        let mut lists = [Self::default(); MAX_MODELS];
+        for tree in trees {
+            lists[usize::from(tree.model)].room += 1;
+        }
+        let mut first = 0;
+        for list in &mut lists {
+            list.first = first;
+            first += list.room * LEVELS as u32;
+        }
+        lists
+    }
 }
 
 /// The ways to draw one kind of thing.
@@ -339,10 +364,9 @@ impl Trees {
                 | wgpu::BufferUsages::INDIRECT
                 | wgpu::BufferUsages::COPY_DST,
         );
-        let room = forest.trees.len() as u32;
         let chosen = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("chosen trees"),
-            size: u64::from(room) * 4 * (forest.models.len() * LEVELS) as u64,
+            size: (forest.trees.len() * LEVELS * 4) as u64,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX,
             mapped_at_creation: false,
         });
@@ -378,15 +402,15 @@ impl Trees {
                 entries: &entries,
             })
         };
-        let mut measures = [[0.0; 4]; MAX_MODELS];
+        let mut measures = [[0.0; 2]; MAX_MODELS];
         for (measure, model) in measures.iter_mut().zip(forest.models) {
-            *measure = [model.height, model.radius, 0.0, 0.0];
+            *measure = [model.height, model.radius];
         }
         Planted {
             version: forest.version,
-            count: room,
-            room,
+            count: forest.trees.len() as u32,
             measures,
+            lists: Lists::new(forest.trees),
             choose_group: group(
                 "choose trees",
                 &self.choose.get_bind_group_layout(0),
@@ -501,11 +525,14 @@ impl Planted {
         for level in 0..LEVELS {
             let is_picture = level == LEVELS - 1;
             pass.set_pipeline(if is_picture { pictures } else { meshes });
-            for model in 0..models {
-                let list = (model * LEVELS + level) as u64;
-                let bytes = u64::from(self.room) * 4;
-                pass.set_vertex_buffer(0, self.chosen.slice(list * bytes..(list + 1) * bytes));
-                let call = list * DRAW_BYTES as u64;
+            for (model, Lists { first, room }) in self.lists[..models].iter().enumerate() {
+                if *room == 0 {
+                    continue;
+                }
+                let start = u64::from(first + room * level as u32) * 4;
+                let end = start + u64::from(*room) * 4;
+                pass.set_vertex_buffer(0, self.chosen.slice(start..end));
+                let call = ((model * LEVELS + level) * DRAW_BYTES) as u64;
                 if is_picture {
                     pass.draw_indirect(&self.draws, call);
                 } else {
@@ -519,11 +546,19 @@ impl Planted {
     fn forest_bytes(&self, view: &View, height: u32) -> [u8; FOREST_BYTES] {
         let mut bytes = [0; FOREST_BYTES];
         let sides = view.sides().map(|[x, y, z]| [x, y, z, 0.0]);
-        let numbers = sides.iter().chain(&self.measures).flatten();
-        let counts = [self.count, self.room].map(u32::to_le_bytes);
+        let sides = sides.iter().flatten().map(|number| number.to_le_bytes());
+        let models = (self.measures.iter().zip(&self.lists)).flat_map(|(measure, lists)| {
+            let [height, radius] = measure.map(f32::to_le_bytes);
+            [
+                height,
+                radius,
+                lists.first.to_le_bytes(),
+                lists.room.to_le_bytes(),
+            ]
+        });
         let sizes = [view.pixels_per_metre(height), NEAR_PIXELS, MIDDLE_PIXELS];
-        let all = (numbers.map(|number| number.to_le_bytes()))
-            .chain(counts)
+        let all = (sides.chain(models))
+            .chain([self.count.to_le_bytes()])
             .chain(sizes.map(f32::to_le_bytes));
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
             *place = number;
@@ -669,6 +704,25 @@ fn draw_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_tree_has_room_in_every_list_of_its_model() {
+        let tree = |model| Tree {
+            at: [0.0; 2],
+            ground: 0.0,
+            turn: 0,
+            size: 0,
+            tint: 0,
+            model,
+        };
+        let lists = Lists::new(&[2, 0, 2, 2, 3].map(tree));
+        let [a, b, c, d, ..] = lists.map(|list| [list.first, list.room]);
+        assert_eq!([a, b, c, d], [[0, 1], [3, 0], [3, 3], [12, 1]]);
+        // The last one ends where the buffer does.
+        let end = |list: &Lists| list.first as usize + list.room as usize * LEVELS;
+        assert!(lists.iter().all(|list| end(list) <= 5 * LEVELS));
+        assert_eq!(end(&lists[MAX_MODELS - 1]), 5 * LEVELS);
+    }
 
     #[test]
     fn trees_and_corners_are_laid_out_as_the_shaders_expect() {

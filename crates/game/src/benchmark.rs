@@ -23,7 +23,7 @@ use crate::{
     firs::{Firs, Layout},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
     report::{Machine, Outcome, Report, Section},
-    stand_ins::{STYLES, StandIns, Style},
+    stand_ins::{STAND, STYLES, StandIns, Style},
     world::{self, World},
 };
 
@@ -323,7 +323,7 @@ impl App for Benchmark {
                 let pool = jobs::background();
                 self.trees = Some((
                     StandIns::plant(&land.map, &around, 1, pool),
-                    Firs::plant(&land.map, &around, 0.0, Layout::Forest, 2, pool),
+                    Firs::plant(&land.map, &around, 0.0, Layout::Forest(STAND), 2, pool),
                 ));
             } else {
                 self.views = views(&land.map).to_vec();

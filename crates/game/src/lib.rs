@@ -24,7 +24,7 @@ use firs::{Firs, Layout};
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use ground::{LAYERS, Layers};
 use sites::Sites;
-use stand_ins::{STYLES, StandIns, Style};
+use stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style};
 use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -376,7 +376,11 @@ fn trees_panel(context: &egui::Context, trees: &mut PlantedTrees) -> Option<Choi
                     ),
                     (
                         "Plant 200,000 around the camera",
-                        Choice::Firs(Layout::Forest),
+                        Choice::Firs(Layout::Forest(STAND)),
+                    ),
+                    (
+                        "Plant 2,000,000, a little sparser",
+                        Choice::Firs(Layout::Forest(LARGE_STAND)),
                     ),
                     ("Plant 200,000 crude ones, to test the speed", Choice::Crude),
                 ];

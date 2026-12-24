@@ -279,9 +279,7 @@ impl Maker<'_> {
             let up = self.random.between(0.35, 1.0);
             let turn = self.random.between(0.0, 1.0);
             let long = fir.reach * self.random.between(0.08, 0.4);
-            if self.detailed {
-                self.stub(start * up, turn, long);
-            }
+            self.stub(start * up, turn, long, self.detailed);
         }
     }
 
@@ -331,9 +329,14 @@ impl Maker<'_> {
         [cos, 0.0, sin]
     }
 
-    fn stub(&mut self, height: f32, turn: f32, long: f32) {
+    /// Not `drawn` in a simpler mesh, but that has to use up as many random
+    /// numbers, or the next branches would be in other places.
+    fn stub(&mut self, height: f32, turn: f32, long: f32, drawn: bool) {
         let from = self.fir.trunk_at(height);
         let droop = self.random.between(-0.5, 0.1);
+        if !drawn {
+            return;
+        }
         let along = unit(add(Self::outwards(turn), [0.0, 1.0, 0.0], droop));
         // Only the thick ones are left on a dead tree.
         let much = if self.fir.alive { 1.0 } else { 2.0 };
@@ -346,7 +349,15 @@ impl Maker<'_> {
             let across = unit(cross(along, [0.0, 1.0, 0.0]));
             let start = add(from, along, long * 0.4);
             let size = long * 0.8;
-            self.card(start, along, across, size, 0.1, Material::DeadTwig, 200);
+            self.card(
+                start,
+                along,
+                across,
+                [size; 2],
+                0.1,
+                Material::DeadTwig,
+                200,
+            );
         }
     }
 
@@ -357,9 +368,7 @@ impl Maker<'_> {
         let mut long = fir.branch_length(up) * mix(mix(0.8, 0.45, fir.age), 1.0, luck);
         if !fir.alive {
             long *= 0.2 + luck * luck * 0.9;
-            if self.detailed || luck > 0.5 {
-                self.stub(height, turn, long);
-            }
+            self.stub(height, turn, long, self.detailed || luck > 0.5);
             return;
         }
         let out = Self::outwards(turn);
@@ -377,10 +386,6 @@ impl Maker<'_> {
             add(add(from, out, far * 0.96), [0.0, 1.0, 0.0], lift + up_turn)
         };
         let thick = (0.008 + long * 0.0105) * mix(1.0, 1.25, fir.age);
-        if !self.detailed {
-            self.simple_branch(&place, across, long, luck);
-            return;
-        }
         let pieces = match long {
             2.0.. => 4,
             0.8.. => 3,
@@ -393,7 +398,11 @@ impl Maker<'_> {
                 (place(part_long), thick * (1.0 - part) + 0.004)
             })
             .collect();
-        self.tube(&path, 3, Material::YoungBark, [215, 205, 195], 1.0);
+        if self.detailed {
+            self.tube(&path, 3, Material::YoungBark, [215, 205, 195], 1.0);
+        } else {
+            self.simple_branch(&place, across, long, luck);
+        }
 
         // Twigs to the left and right in turn. The part near the trunk is bare.
         let count = (3.0 + long * 1.25).round() as u32;
@@ -423,7 +432,11 @@ impl Maker<'_> {
                 Material::OtherTwig
             };
             let shade = self.random.between(205.0, 255.0) as u8;
-            self.card(start, along, flat, size, 0.12, material, shade);
+            // The simpler mesh does everything but this, to use up as many
+            // random numbers. Otherwise its next branch would be elsewhere.
+            if self.detailed {
+                self.card(start, along, flat, [size; 2], 0.12, material, shade);
+            }
         }
     }
 
@@ -438,23 +451,20 @@ impl Maker<'_> {
         let start = place(0.0);
         let along = unit(add(place(0.8), start, -1.0));
         let up = [0.0, 1.0, 0.0];
-        let size = long * 1.12 + 0.25;
-        let tilt = (luck - 0.5) * 0.8;
+        // As far as the twigs of the near mesh reach, ahead and to both sides.
+        let twig = 0.32 + long * 0.31;
+        let size = [
+            long * 0.9 + twig * 0.8,
+            twig * mix(1.45, 1.75, self.fir.age),
+        ];
+        let tilt = (luck - 0.5) * 0.6;
         let flat = unit(add(across, up, tilt));
-        self.card(start, along, flat, size, 0.1, Material::Branch, 240);
-        // Hangs below the first, and hides the gap to the next branch.
-        let hang = 0.2 + 0.5 * self.fir.age;
-        let along = unit(add(along, up, -hang));
+        self.card(start, along, flat, size, 0.05, Material::Branch, 230);
+        // Hangs a little below the first, as twigs do on old trees.
+        let along = unit(add(along, up, -0.1 * self.fir.age));
         let flat = unit(add(across, up, tilt - 0.7));
-        self.card(
-            place(0.15),
-            along,
-            flat,
-            size * 0.72,
-            0.1,
-            Material::Branch,
-            215,
-        );
+        let size = size.map(|size| size * 0.8);
+        self.card(place(0.1), along, flat, size, 0.1, Material::Branch, 230);
     }
 
     /// How much of the sky's light reaches a place in the crown.
@@ -526,8 +536,8 @@ impl Maker<'_> {
         }
     }
 
-    /// A picture of a twig, as long as it is wide. `along` and `across` are 1
-    /// long, and `sag` is how much the tip hangs down.
+    /// A picture of a twig. `along` and `across` are 1 long, `long` and `wide`
+    /// are its size, and `sag` is how much the tip hangs down.
     #[expect(
         clippy::too_many_arguments,
         reason = "all of them are different things"
@@ -537,15 +547,15 @@ impl Maker<'_> {
         from: Vector,
         along: Vector,
         across: Vector,
-        size: f32,
+        [long, wide]: [f32; 2],
         sag: f32,
         material: Material,
         shade: u8,
     ) {
         let first = self.mesh.vertices.len() as u32;
         for [u, v] in OUTLINE {
-            let mut position = add(add(from, along, v * size), across, (u - 0.5) * size);
-            position[1] -= sag * size * v * v;
+            let mut position = add(add(from, along, v * long), across, (u - 0.5) * wide);
+            position[1] -= sag * long * v * v;
             position[1] = position[1].max(0.0);
             let [x, y, z] = position;
             // Away from the middle of the crown, and upwards near the top.
@@ -599,6 +609,41 @@ mod tests {
             println!("{} m: {near} and {middle} triangles", fir.height);
             assert!(near < 16_000, "{near}");
             assert!(middle < 2_600 && middle * 2 < near, "{middle}");
+        }
+    }
+
+    #[test]
+    fn the_simpler_mesh_looks_like_the_near_one() {
+        let species = bake();
+        for (fir, shape) in FIRS.iter().zip(&species.shapes) {
+            // How much of every 8 x 8 pixels is covered, seen from one side.
+            let covers = shape.meshes.each_ref().map(|mesh| {
+                let materials = species.materials();
+                let seen = render::pictures(mesh, &materials, shape.height, shape.radius);
+                let mut cover = vec![0u32; 16 * 32];
+                for (index, pixel) in seen.colors[..128 * 256].iter().enumerate() {
+                    cover[index / 128 / 8 * 16 + index % 128 / 8] += u32::from(pixel[3] >= 128);
+                }
+                cover
+            });
+            let [near, simple] = covers
+                .each_ref()
+                .map(|cover| cover.iter().sum::<u32>() as f32);
+            assert!(
+                (0.82..1.18).contains(&(simple / near)),
+                "{fir:?} {}",
+                simple / near
+            );
+            let both = covers[0].iter().zip(&covers[1]);
+            let shared: u32 = both.map(|(near, simple)| near.min(simple)).sum();
+            // Living trees had 0.63 to 0.74 when their branches were elsewhere.
+            let shared = shared as f32 / near.max(simple);
+            println!(
+                "{} m: {shared:.2} shared, {:.2} covered",
+                fir.height,
+                simple / near
+            );
+            assert!(shared > 0.76, "{fir:?} {shared}");
         }
     }
 

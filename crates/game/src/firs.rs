@@ -6,7 +6,7 @@ use jobs::Pool;
 use render::{Forest, Species, Tree, TreeModel, pictures};
 use sim::HeightMap;
 
-use crate::stand_ins::{self, Random};
+use crate::stand_ins::{self, Random, Stand};
 
 /// Made by `baker trees`: see `tools/baker/src/trees.rs`. From a sapling to an
 /// old giant, and a dead one last.
@@ -18,8 +18,8 @@ const SHARES: [u8; 8] = [14, 16, 22, 18, 12, 9, 4, 5];
 /// Where to plant them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
-    /// 200,704 around the camera.
-    Forest,
+    /// Many, around the camera.
+    Forest(Stand),
     /// One of each, side by side in front of the camera.
     Row,
 }
@@ -58,7 +58,7 @@ impl Firs {
         });
         let models: Vec<_> = models.into_iter().filter_map(|(_, model)| model).collect();
         let trees = match layout {
-            Layout::Forest => forest(map, around),
+            Layout::Forest(stand) => forest(map, around, stand),
             Layout::Row => row(map, around, yaw, &models),
         };
         Self {
@@ -81,8 +81,8 @@ impl Firs {
     }
 }
 
-fn forest(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
-    let mut trees = stand_ins::trees(map, around);
+fn forest(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
+    let mut trees = stand_ins::trees(map, around, stand);
     for (index, tree) in trees.iter_mut().enumerate() {
         let mut random = Random(index as u64 + 1_000_000);
         let luck = random.between(0.0, 100.0);
@@ -134,7 +134,10 @@ fn row(map: &HeightMap, from: &WorldPosition, yaw: f32, models: &[TreeModel]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world;
+    use crate::{
+        stand_ins::{LARGE_STAND, STAND},
+        world,
+    };
 
     #[test]
     fn every_shape_gets_planted() {
@@ -151,7 +154,13 @@ mod tests {
         // North of the camera, which is where it looks, from west to east.
         assert!(firs.trees.iter().all(|tree| tree.at[1] < 7000.0));
         assert!(firs.trees.is_sorted_by(|a, b| a.at[0] < b.at[0]));
-        let forest = forest(&map, &middle);
+        // From a corner, where the square has to move to fit in.
+        let corner = WorldPosition::from_metres(10, 0.0, 14_990);
+        let large = forest(&map, &corner, LARGE_STAND);
+        assert!(large.len() >= 2_000_000);
+        let inside = |at: &f32| (0.0..15_000.0).contains(at);
+        assert!(large.iter().all(|tree| tree.at.iter().all(inside)));
+        let forest = forest(&map, &middle, STAND);
         assert!(forest.len() >= 200_000);
         for shape in 0..8 {
             let count = forest.iter().filter(|tree| tree.model == shape).count();
