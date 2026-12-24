@@ -3,8 +3,8 @@
 use ecs::WorldPosition;
 use jobs::Pool;
 use sim::{
-    Beds, FLAT_SUNLIGHT, Geology, GroundMaps, HeightMap, Hills, OPEN_WATER, ORDINARY_COLD, Patch,
-    Rock, Sun, Unit,
+    Bedrock, Beds, FLAT_SUNLIGHT, Geology, GroundMaps, HeightMap, Hills, OPEN_WATER, ORDINARY_COLD,
+    Patch, Rock, Sun, Unit,
 };
 
 /// How hard and how fertile each kind is are estimates. The map only says which
@@ -246,16 +246,26 @@ const fn sun(towards: [i32; 3], weight: i32) -> Sun {
 /// Always the same, whatever the number of threads.
 pub fn make(map: &HeightMap, pool: &Pool) -> GroundMaps {
     let (names, patches) = geological_map();
-    let units: Vec<Unit> = names
-        .map(|name| {
-            let unit = UNITS.iter().find(|unit| unit.0 == name);
-            unit.unwrap_or_else(|| panic!("no rock for {name}")).1
-        })
-        .collect();
+    let units = units(names);
+    GroundMaps::new(map, &bedrock(&units, patches), &SUNS, SEED, pool)
+}
+
+/// The rock of every unit on a map with these names.
+pub fn units<'a>(names: impl Iterator<Item = &'a str>) -> Vec<Unit> {
+    let unit = |name| {
+        let unit = UNITS.iter().find(|unit| unit.0 == name);
+        unit.unwrap_or_else(|| panic!("no rock for {name}")).1
+    };
+    names.map(unit).collect()
+}
+
+/// The rock under the world. `patches` is which unit is at the surface of every
+/// patch, then which one is beneath the loose ground.
+pub fn bedrock<'a>(units: &'a [Unit], patches: &'a [u8]) -> Bedrock<'a> {
     let (surface, beneath) = patches.split_at(patches.len() / 2);
     let geology = Geology {
         rocks: &ROCKS,
-        units: &units,
+        units,
         surface,
         beneath,
         tilt: TILT,
@@ -266,7 +276,7 @@ pub fn make(map: &HeightMap, pool: &Pool) -> GroundMaps {
             octaves: 4,
         },
     };
-    GroundMaps::new(map, &geology, &SUNS, SEED, pool)
+    Bedrock::new(geology, SEED)
 }
 
 /// What a patch is like, for the debug panel.

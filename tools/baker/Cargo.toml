@@ -4,3 +4,7 @@ description = "Blender glTF to engine formats, LOD and impostor baking"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+game = { path = "../../crates/game" }
+sim.workspace = true

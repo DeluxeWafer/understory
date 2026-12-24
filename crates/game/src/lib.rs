@@ -7,6 +7,9 @@ mod report;
 mod sites;
 mod world;
 
+/// For the baker, so that it wears down the same rock that the game shows.
+pub use ground::{bedrock, units};
+
 use debug_ui::{DebugUi, egui};
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{DECK_FACTOR, Profiler, Tier};

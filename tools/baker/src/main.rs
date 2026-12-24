@@ -1,10 +1,13 @@
 //! Turns source data into the files the game uses: the shape of the land, see
 //! `terrain.rs`, and its rock, see `geology.rs`. Later also Blender models.
 
+mod evolve;
 mod geology;
 mod terrain;
 
 use std::{error::Error, fs};
+
+use evolve::{Land, NewGround};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -17,10 +20,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             let (outlines, heights) = (fs::read_to_string(input)?, fs::read(heights)?);
             (output, geology::bake(&outlines, &heights)?)
         }
+        ["evolve", heights, geology, new_heights, new_geology] => {
+            let (heights, geology) = (fs::read(heights)?, fs::read(geology)?);
+            let (heights, geology) = evolve(&heights, &geology)?;
+            fs::write(new_heights, heights)?;
+            (new_geology, geology)
+        }
         _ => {
             return Err(
                 "usage: baker terrain <input> <output> <metres per unit of height>\n\
-                 or: baker geology <input> <baked heights> <output>"
+                 or: baker geology <input> <baked heights> <output>\n\
+                 or: baker evolve <baked heights> <baked geology> <new heights> <new geology>"
                     .into(),
             );
         }
@@ -28,4 +38,29 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::write(output, &baked)?;
     println!("{} bytes", baked.len());
     Ok(())
+}
+
+/// Both files as they are after 300,000 years.
+fn evolve(heights: &[u8], geology: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
+    let end = geology.windows(2).position(|pair| pair == b"\n\n");
+    let (names, patches) = geology.split_at(end.ok_or("the map has no list of names")?);
+    let patches = &patches[2..];
+    let name = |wanted: &str| {
+        let mut all = names.split(|byte| *byte == b'\n');
+        let at = all.position(|name| name == wanted.as_bytes());
+        at.map(|at| at as u8)
+            .ok_or("the map has no slides or gravel")
+    };
+    let new_ground = NewGround {
+        slide: name("Landslide deposits")?,
+        washed: name("Alluvium")?,
+    };
+    let units = game::units(std::str::from_utf8(names)?.split('\n'));
+    let bedrock = game::bedrock(&units, patches);
+    let mut land = Land::read(heights, &bedrock)?;
+    land.evolve();
+    println!("{} landslides", land.slides);
+    let surface = land.surface(new_ground);
+    let beneath = &patches[patches.len() / 2..];
+    Ok((land.heights(), [names, b"\n\n", &surface, beneath].concat()))
 }

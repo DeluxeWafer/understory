@@ -100,6 +100,45 @@ pub struct Geology<'a> {
     pub unevenness: Hills,
 }
 
+/// The rock at any depth, not only at the surface.
+pub struct Bedrock<'a> {
+    pub geology: Geology<'a>,
+    unevenness: Noise,
+}
+
+impl<'a> Bedrock<'a> {
+    pub fn new(geology: Geology<'a>, seed: u64) -> Self {
+        Self {
+            unevenness: Noise::new(seed, &geology.unevenness),
+            geology,
+        }
+    }
+
+    /// Which of [`Geology::rocks`] is in `unit` at a place, both in metres, and
+    /// a height in steps of 1 / [`STEPS_PER_METRE`] m. The beds are `thinner`
+    /// metres thinner than usual.
+    pub fn rock(&self, unit: u8, [east, south]: [i32; 2], height: i32, thinner: i32) -> u8 {
+        let unit = &self.geology.units[usize::from(unit)];
+        let Some(beds) = unit.beds else {
+            return unit.rock;
+        };
+        let [tilt_x, tilt_z] = self.geology.tilt;
+        // Metres times 1024 divided by 1000 m.
+        let tilt = (i64::from(east) * i64::from(tilt_x) + i64::from(south) * i64::from(tilt_z))
+            * i64::from(STEPS_PER_METRE)
+            / 1000;
+        let raised = tilt as i32 + self.unevenness.height(east, south);
+        let height = (height - raised) / STEPS_PER_METRE;
+        let from_middle = (height.rem_euclid(beds.every) - beds.every / 2).abs();
+        let half = (beds.thickness - thinner).clamp(0, beds.thickness * 2) / 2;
+        if from_middle < half {
+            beds.rock
+        } else {
+            unit.rock
+        }
+    }
+}
+
 /// Loose ground slides off slopes steeper than this, in percent: 35 degrees.
 const LOOSE_LIES: i32 = 70;
 
@@ -142,7 +181,8 @@ impl GroundMaps {
     /// Works out the maps for `map`. `suns` are places of the sun spread evenly
     /// over the year's daylight. The result doesn't depend on the number of
     /// threads in `pool`.
-    pub fn new(map: &HeightMap, geology: &Geology, suns: &[Sun], seed: u64, pool: &Pool) -> Self {
+    pub fn new(map: &HeightMap, bedrock: &Bedrock, suns: &[Sun], seed: u64, pool: &Pool) -> Self {
+        let geology = &bedrock.geology;
         let side = (map.side() - 1) / HEIGHTS_ACROSS;
         assert_eq!(geology.surface.len(), side * side, "one unit per patch");
         assert_eq!(geology.beneath.len(), side * side, "one unit per patch");
@@ -157,10 +197,9 @@ impl GroundMaps {
             water: spread_water(side, &heights, STREAM),
             highest: heights.iter().copied().max().unwrap_or(0),
             heights,
-            geology,
+            bedrock,
             suns,
             sun_on_flat: suns.iter().map(|sun| sun.weight * sun.towards[1]).sum(),
-            unevenness: Noise::new(seed, &geology.unevenness),
             stones: Noise::new(!seed, &STONES),
         };
         let mut patches = vec![Patch::default(); side * side];
@@ -239,11 +278,10 @@ struct Builder<'a> {
     highest: i32,
     /// See [`spread_water`].
     water: Vec<u32>,
-    geology: &'a Geology<'a>,
+    bedrock: &'a Bedrock<'a>,
     suns: &'a [Sun],
     /// What flat, open ground gets from all of `suns`.
     sun_on_flat: i32,
-    unevenness: Noise,
     stones: Noise,
 }
 
@@ -271,7 +309,7 @@ impl Builder<'_> {
     fn patch(&self, x: i32, z: i32) -> Patch {
         let shape = self.shape(x, z);
         let rock = self.rock(x, z, shape.steepness);
-        let kind = &self.geology.rocks[usize::from(rock)];
+        let kind = &self.bedrock.geology.rocks[usize::from(rock)];
         let sunlight = self.sunlight(x, z, shape.rise);
         let water = self.water[z as usize * self.side + x as usize];
 
@@ -367,34 +405,20 @@ impl Builder<'_> {
     /// The map says which unit is here. What it is too coarse for, the shape of
     /// the ground decides.
     fn rock(&self, x: i32, z: i32, steepness: i32) -> u8 {
-        let geology = self.geology;
+        let geology = &self.bedrock.geology;
         let index = z as usize * self.side + x as usize;
-        let mut unit = &geology.units[usize::from(geology.surface[index])];
-        if geology.rocks[usize::from(unit.rock)].loose && steepness > LOOSE_LIES {
-            unit = &geology.units[usize::from(geology.beneath[index])];
+        let mut unit = geology.surface[index];
+        let mostly = geology.units[usize::from(unit)].rock;
+        if geology.rocks[usize::from(mostly)].loose && steepness > LOOSE_LIES {
+            unit = geology.beneath[index];
         }
-        let Some(beds) = unit.beds else {
-            return unit.rock;
-        };
-        let (east, south) = (x * PATCH, z * PATCH);
-        let [tilt_x, tilt_z] = geology.tilt;
-        // Metres times 1024 divided by 1000 m.
-        let tilt = (i64::from(east) * i64::from(tilt_x) + i64::from(south) * i64::from(tilt_z))
-            * i64::from(STEPS_PER_METRE)
-            / 1000;
-        let raised = tilt as i32 + self.unevenness.height(east, south);
-        let height = (self.height(x, z) - raised) / STEPS_PER_METRE;
-        let from_middle = (height.rem_euclid(beds.every) - beds.every / 2).abs();
         // Hard rock stands out as cliffs, and softer rock wears back into
         // benches. So where it is steeper than the hillside around it, the bed
         // is thinner than usual, and where it is flatter, thicker.
         let stands_out = steepness - self.hillside(x, z);
-        let half = (beds.thickness - stands_out).clamp(0, beds.thickness * 2) / 2;
-        if from_middle < half {
-            beds.rock
-        } else {
-            unit.rock
-        }
+        let place = [x * PATCH, z * PATCH];
+        self.bedrock
+            .rock(unit, place, self.height(x, z), stands_out)
     }
 
     /// How steep the hillside around a patch is as a whole, in percent.
@@ -565,7 +589,13 @@ mod tests {
     fn maps(map: &HeightMap, threads: usize) -> GroundMaps {
         let rock = chessboard();
         let pool = Pool::new("test", threads);
-        GroundMaps::new(map, &geology(&rock, &rock), &SUNS, 5, &pool)
+        GroundMaps::new(
+            map,
+            &Bedrock::new(geology(&rock, &rock), 5),
+            &SUNS,
+            5,
+            &pool,
+        )
     }
 
     /// The average of `value` over the patches that `choose` picks.
@@ -590,7 +620,13 @@ mod tests {
         assert_eq!(hashes, [hashes[0]; 3]);
         let rock = chessboard();
         let pool = Pool::new("test", 2);
-        let other = GroundMaps::new(&map, &geology(&rock, &rock), &SUNS, 6, &pool);
+        let other = GroundMaps::new(
+            &map,
+            &Bedrock::new(geology(&rock, &rock), 6),
+            &SUNS,
+            6,
+            &pool,
+        );
         assert_ne!(other.hash(), hashes[0]);
     }
 
@@ -640,8 +676,8 @@ mod tests {
         let map = hills();
         let (loose, solid) = (vec![2; SIDE * SIDE], vec![1; SIDE * SIDE]);
         let pool = Pool::new("test", 2);
-        let geology = geology(&loose, &solid);
-        let maps = GroundMaps::new(&map, &geology, &SUNS, 5, &pool);
+        let bedrock = Bedrock::new(geology(&loose, &solid), 5);
+        let maps = GroundMaps::new(&map, &bedrock, &SUNS, 5, &pool);
         let shown = |rock| maps.patches().iter().filter(|p| p.rock == rock).count();
         assert!(shown(1) > 50 && shown(2) > shown(1));
         assert_eq!(shown(1) + shown(2), SIDE * SIDE);
@@ -667,7 +703,13 @@ mod tests {
         let map = hills();
         let layered = vec![3; SIDE * SIDE];
         let pool = Pool::new("test", 2);
-        let maps = GroundMaps::new(&map, &geology(&layered, &layered), &SUNS, 5, &pool);
+        let maps = GroundMaps::new(
+            &map,
+            &Bedrock::new(geology(&layered, &layered), 5),
+            &SUNS,
+            5,
+            &pool,
+        );
         let steepness = |rock: u8| {
             let rises: Vec<i32> = (0..SIDE * SIDE)
                 .filter(|index| maps.patches()[*index].rock == rock && index % SIDE < SIDE - 1)

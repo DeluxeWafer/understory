@@ -404,3 +404,18 @@ Tests: New ones for a slide cut off by a border, for edges inside one survey, wh
 Known issues: Which solid rock lies where still changes at the borders, because the surveys disagree and the shape of the land can't settle it. Where one survey drew a landslide and the other till, the straight edge is still there. The thickness of the tuff and lava beds is made up.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-23: 300,000 years of erosion, as a baker step (feat/land-evolution)
+What changed: `baker evolve` takes the land of today and wears it down for 300,000 years. In every step the land rises, rivers cut into the rock that is at the surface at that moment, slopes wear back, soil creeps downhill, hollows fill with gravel, and hillsides that got too steep for their rock and their water fail as landslides, which leave debris. It makes new heights and a new geological map. The game still uses the land of today: switching over is a separate step. Today's land is now kept in `tools/baker/data`.
+Why: Ales asked for erosion that takes uplift, exposed rock and landslides into account. In the baker it costs nothing while the game starts, and everybody gets the same land.
+How it is set:
+- Uplift and average wear are both 0.15 mm a year, 45 m in all. This is an estimate: measured are 0.06 to 0.12 mm in the Oregon Coast Range and 0.08 to 0.57 mm in the Cascades of Washington. Nothing was found for the Old Cascades themselves.
+- How hard each rock is to cut follows from how steep today's rivers are in it (39 in gravel to 95 in basalt, for one square metre of land). That fits the hardness table of the game, so both use the same one.
+- 80% of how a place differs from the usual one counts as being in balance already. With 0% all gullies melted away, and the roughness fell to a fifth.
+- How often landslides happen was set so that they cover about as much as today.
+Measured, on the new land: 90% of it changes by less than 23 m downwards, on average it sinks 11 m. 816 landslides. Slides cover 21% (today 23%), till 12% (12%), median slope 40% (41%), roughness 0.23 (0.25). Reference PC, Vulkan, 1920 x 1080: GPU terrain 0.061-0.101 ms vs 1.0 ms, render prep 0.21 ms vs 1.0 ms, one frame of 4.0 ms, the rare slow frame that is known already.
+Also measured, on the test laptop at 960 x 600 with commit d5fff0f: GPU terrain 0.52-1.13 ms vs 4.0 ms, no frame over budget. It ran on battery, so this doesn't count as a Steam Deck estimate yet. Heights and ground maps are the same as on the reference PC.
+Tests: Hard rock ends up higher, two runs are the same, water gets out from everywhere, landslides neither make nor lose ground, slopes that were always steep hold, ice ages keep the till. The rock lookup moved to `sim::Bedrock`, and the ground maps kept their hash.
+Known issues: The edges of the world keep their height. Glaciers aren't simulated, they only bring the till back. Rock contacts go straight down. The baker rounds decimal numbers, so another computer could bake slightly different land. That is why the finished files are in the repository.
+Concepts: landscape evolution model, uplift
+Unsafe / new dependencies: none. The baker now uses `game` and `sim`.
