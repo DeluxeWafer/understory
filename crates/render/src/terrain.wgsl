@@ -1,32 +1,6 @@
 // Hills from a map of heights. The mesh is a set of flat square blocks, and
 // each corner looks up its height here. All positions are relative to the
-// camera.
-
-struct View {
-    // For each clip space axis: the direction it measures along.
-    right: vec3f,
-    camera_height: f32,
-    up: vec3f,
-    // The distance that has depth 1.
-    near: f32,
-    forward: vec3f,
-    // Metres between neighbouring heights in the map.
-    spacing: f32,
-    // The last height before the camera, along x and z, and how many metres
-    // the camera is past it.
-    camera_index: vec2i,
-    camera_past: vec2f,
-    // How far the camera is past the last 100 m line, along x and z.
-    phase: vec2f,
-    // The index of the last height along each side of the map.
-    last_index: i32,
-    // 1 to draw grid lines, 0 not to.
-    lines: f32,
-    // The colour far away things fade to.
-    haze: vec3f,
-    // The coarsest level of detail.
-    last_level: u32,
-}
+// camera. shared.wgsl goes before this file.
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var heights: texture_2d<f32>;
@@ -42,13 +16,6 @@ const MOSS = vec3f(0.105, 0.150, 0.045);
 const SOIL = vec3f(0.150, 0.110, 0.075);
 const SMALL_LINE = vec3f(0.060, 0.075, 0.045);
 const LARGE_LINE = vec3f(0.300, 0.160, 0.030);
-
-// Towards the sun, 1 long. Low enough for hills to have a shaded side.
-const TO_SUN = vec3f(0.6396, 0.5330, 0.5543);
-const SUNLIGHT = vec3f(2.0, 1.85, 1.55);
-const SKYLIGHT = vec3f(0.25, 0.32, 0.40);
-// After this many metres, haze hides 63% of the ground.
-const HAZE_DISTANCE = 9000.0;
 
 // Must match terrain.rs. Distances are in mesh squares.
 const BLOCK_CORNERS = 33u;
@@ -110,13 +77,7 @@ fn vertex(
     let coarse = point(origin + (corner & vec2i(~1)) * step, min(level + 1u, view.last_level));
     let position = mix(fine, coarse, morph);
 
-    let clip = vec4f(
-        dot(position, view.right),
-        dot(position, view.up),
-        view.near,
-        dot(position, view.forward),
-    );
-    return Corner(clip, position);
+    return Corner(to_clip(position, view), position);
 }
 
 // How strongly lines `spacing` metres apart cover a pixel, from 0 to 1.
@@ -153,9 +114,5 @@ fn fragment(corner: Corner) -> @location(0) vec4f {
     color = mix(color, SMALL_LINE, view.lines * lines(on_grid, footprint, 1.0, 0.02));
     color = mix(color, LARGE_LINE, view.lines * lines(on_grid, footprint, 100.0, 0.2));
 
-    let sun = SUNLIGHT * saturate(dot(normal, TO_SUN));
-    let sky = SKYLIGHT * (0.5 + 0.5 * normal.y);
-    color *= sun + sky;
-    let clear = exp(-length(corner.position) / HAZE_DISTANCE);
-    return vec4f(mix(view.haze, color, clear), 1.0);
+    return vec4f(lit(color, normal, 1.0, corner.position, view.haze), 1.0);
 }

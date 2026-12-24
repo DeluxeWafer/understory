@@ -470,3 +470,20 @@ Tests: Normals point away from a slope, up to and past the edges; far away, both
 Known issues: Ridges far away still have a slightly simpler outline against the sky than up close.
 Concepts: normal map (and mip levels again)
 Unsafe / new dependencies: none
+
+## 2026-12-24: 200,000 crude trees, as a stress test (feat/tree-stress-test)
+What changed: The renderer can draw a forest. Every frame the GPU goes through all the trees, leaves out those outside the picture, and sorts the rest by how tall they are on screen: every twig, a simpler mesh, or a flat picture taken from 8 sides. The trees are crude conifers made by the game itself, and go once real ones exist. "Stand-in trees" in the debug panels plants 200,704 of them around the camera. `--tree-benchmark` compares four ways to draw their leaves, and `package_benchmark.ps1` makes a third zip that runs it. `docs/TREES.md` has the plan and the species.
+Why: Step 1 of the forest renderer. Drawing leaves is the riskiest part of the engine, so it gets measured before any real tree is made.
+Measured: Reference PC, release build, 1920 x 1080, 200 trees per hectare, Vulkan. GPU foliage on average, vs 4.0 ms:
+- Inside the forest: solid leaves 0.57 ms, depth first 1.10; leaf cards 0.59 ms, depth first 1.12.
+- Over the treetops: solid leaves 0.82 ms, depth first 0.91; leaf cards 0.83 ms, depth first 0.89.
+- GPU culling 0.02-0.03 ms vs 0.5 ms. Render prep 0.23-0.26 ms vs 1.0 ms. No frame over budget.
+- DirectX 12: foliage 0.56-1.12 ms. It reports 0.000 ms for culling, which can't be right.
+- Near trees have 4,700 (cards) or 7,300 (solid) triangles, simpler ones 800 or 1,320. An experiment with three times the twigs took 0.86 ms inside the forest.
+- Not measured on the laptop yet, so there is no Steam Deck estimate.
+What it says so far: On the reference PC, drawing depths first costs more than it saves, and solid leaves and cards are equally fast. Cards look much better. The laptop may differ.
+Not in these numbers: shadows, wind, undergrowth, and blending more than two far-away pictures. Real trees will be heavier.
+Tests: Trees and corners have the layout that the shaders expect; the view's edges match the picture; far-away pictures show the right side, and smaller versions don't get bald; meshes fit the size that culling uses; the forest is the same every time and stands on the ground. The old benchmark's steps are unchanged.
+Known issues: Trees change detail with a visible jump. Seen from far above, the flat pictures look wrong. Hills beyond the planted square are bare. Planting holds up one frame.
+Concepts: compute shader, indirect drawing, overdraw, depth prepass, impostor
+Unsafe / new dependencies: none

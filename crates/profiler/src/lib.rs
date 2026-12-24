@@ -247,6 +247,14 @@ impl Profiler {
         self.gpu.as_mut()?.timer.as_mut()?.time_pass(stage)
     }
 
+    /// The same for a compute pass.
+    pub fn time_compute_pass(
+        &mut self,
+        stage: Stage,
+    ) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+        (self.gpu.as_mut()?.timer.as_mut()?).time_compute_pass(stage)
+    }
+
     /// Draws the panel with the table and graph, and `message` below it. An
     /// empty message takes no space.
     pub fn draw_graph(&mut self, frame: &mut Frame, message: &str) {

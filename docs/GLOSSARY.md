@@ -15,9 +15,11 @@ Terms are added the first time they come up in a change.
 - **Chemical weathering:** rock crumbling into soil because water dissolves it, rather than because frost or roots break it apart. It is many times faster in wet ground than in dry.
 - **Closure:** a small function written in place, such as `|context| ...`, that can use the variables around it. Handing one to another function says what to do at the right moment.
 - **Cold-air pooling:** on a still, clear night the ground cools the air touching it, that heavier air slides downhill, and it gathers in hollows and valley floors, which end up several degrees colder than the slopes above them.
+- **Compute shader:** a program on the GPU that calculates something instead of drawing it, for example which trees are in view.
 - **Crate:** the unit Rust compiles at one time, either a library or a program.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
+- **Depth prepass:** drawing only the depths first, and then the colours of just the pixels in front. It saves work where many things overlap, but everything is drawn twice.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
@@ -33,8 +35,11 @@ Terms are added the first time they come up in a change.
 - **Height map:** a grid of numbers that says how high the ground is at each point.
 - **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
 - **Immediate-mode UI:** a style of user interface, used by egui, where the code describes every panel again each frame. Nothing has to be kept in step with the game's data, because each slider works on it directly.
+- **Impostor:** a flat picture of something, drawn instead of it when it is far away.
+- **Indirect drawing:** draw calls that read from GPU memory how much to draw. The GPU can then decide that by itself, without waiting for the CPU.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
 - **Landscape evolution model:** a simulation of how land changes over thousands of years, by repeating small steps of uplift, rivers cutting, soil creeping and landslides.
+- **Leaf card:** a flat shape with a picture of a twig on it, cut out along the needles. A few of them look like hundreds of leaves.
 - **Level of detail (LOD):** drawing far away things with fewer, larger triangles, because the difference is too small to see.
 - **Library crate:** a crate that other crates use. It can't be run by itself. Its code starts in `src/lib.rs`.
 - **Lidar:** measuring distance with laser light. From a plane, some of the pulses slip between the leaves and hit the ground, which gives its height even below thick forest.
@@ -47,6 +52,7 @@ Terms are added the first time they come up in a change.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
 - **`OnceLock`:** a Rust box that is filled in once, the first time anything asks for it, and shared from then on. Later askers wait for the first to finish and then get the same value. The tests use one so that the world is built once instead of once per test.
 - **`Option`:** a Rust type for a value that may be missing: `Some(value)` or `None`. The compiler makes the code deal with both.
+- **Overdraw:** drawing the same pixel several times, because things overlap. Leaves have a lot of it.
 - **Package:** a folder with a `Cargo.toml` that describes one or more crates. Here each package holds exactly one crate, so the two words are used interchangeably.
 - **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
