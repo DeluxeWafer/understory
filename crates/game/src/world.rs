@@ -21,8 +21,8 @@ pub const GROUND_SIDE: usize = HeightMap::side_for(WORLD_TILES);
 
 /// The land the world is based on: the Old Cascades around Bagby Hot Springs in
 /// Oregon. Made by `tools/baker/fetch_terrain.ps1` from laser measurements by
-/// the Oregon Department of Geology and Mineral Industries. North is towards
-/// lower z.
+/// the Oregon Department of Geology and Mineral Industries, and then worn down
+/// for 300,000 years by the baker's `evolve.rs`. North is towards lower z.
 const SURVEY: &[u8] = include_bytes!("../../../assets/old_cascades.heights");
 
 /// Decides the small bumps, which are too small for the survey.
@@ -35,8 +35,7 @@ const BUMPS: Hills = Hills {
     octaves: 2,
 };
 
-/// Real rivers have already shaped this land. Here it also rises about as fast
-/// as it wears down, so 300,000 years change its shape very little.
+/// The baker has already worn this land down.
 const EROSION: Erosion = Erosion {
     strength: 0,
     // Real cliffs: 63 degrees. Only 1 place in 5000 is steeper.
@@ -127,7 +126,12 @@ impl World {
 
 /// Makes the whole ground. Always the same, whatever the number of threads.
 pub fn make(pool: &Pool) -> HeightMap {
-    let survey = Survey::read(SURVEY).expect("the survey file is damaged");
+    make_from(SURVEY, pool)
+}
+
+/// The same from other heights.
+pub fn make_from(survey: &[u8], pool: &Pool) -> HeightMap {
+    let survey = Survey::read(survey).expect("the survey file is damaged");
     HeightMap::from_survey(&survey, &EROSION, SEED, &BUMPS, pool)
 }
 

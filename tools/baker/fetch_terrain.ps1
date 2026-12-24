@@ -1,7 +1,8 @@
 <#
 Downloads the elevation data for the game's world and bakes it into
-assets/old_cascades.heights. Only needed to change the area or how it is baked:
-the finished file is part of the repository.
+tools/baker/data/today.heights. Only needed to change the area or how it is
+baked: the finished file is part of the repository. `baker evolve` turns it into
+the land of the game.
 
     powershell -ExecutionPolicy Bypass -File tools/baker/fetch_terrain.ps1
 
@@ -20,7 +21,7 @@ $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $extra = 32 + 2
 $pixels = (15104 + 2 * $extra) / 4
 $service = "https://gis.dogami.oregon.gov/arcgis/rest/services/lidar/DIGITAL_TERRAIN_MODEL_MOSAIC/ImageServer/exportImage"
-New-Item -ItemType Directory -Force "$root/target", "$root/assets" | Out-Null
+New-Item -ItemType Directory -Force "$root/target", "$root/tools/baker/data" | Out-Null
 $raw = "$root/target/old_cascades.bsq"
 [Net.ServicePointManager]::SecurityProtocol = "Tls12"
 
@@ -50,5 +51,5 @@ $has_data.WriteTo($file)
 $file.Close()
 
 # The lidar's heights are in feet.
-cargo run --release -p baker --manifest-path "$root/Cargo.toml" -- terrain $raw "$root/assets/old_cascades.heights" 0.3048
+cargo run --release -p baker --manifest-path "$root/Cargo.toml" -- terrain $raw "$root/tools/baker/data/today.heights" 0.3048
 if ($LASTEXITCODE) { throw "baking failed" }

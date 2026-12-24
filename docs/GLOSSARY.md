@@ -33,6 +33,7 @@ Terms are added the first time they come up in a change.
 - **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
 - **Immediate-mode UI:** a style of user interface, used by egui, where the code describes every panel again each frame. Nothing has to be kept in step with the game's data, because each slider works on it directly.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
+- **Landscape evolution model:** a simulation of how land changes over thousands of years, by repeating small steps of uplift, rivers cutting, soil creeping and landslides.
 - **Level of detail (LOD):** drawing far away things with fewer, larger triangles, because the difference is too small to see.
 - **Library crate:** a crate that other crates use. It can't be run by itself. Its code starts in `src/lib.rs`.
 - **Lidar:** measuring distance with laser light. From a plane, some of the pulses slip between the leaves and hit the ground, which gives its height even below thick forest.
@@ -66,6 +67,7 @@ Terms are added the first time they come up in a change.
 - **Tracy:** a separate program that connects to the running game and shows where each frame's time went.
 - **Trait:** a list of functions a type promises to provide. Code can then work with any type that keeps the promise, without knowing which one it is.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
+- **Uplift:** the slow rise of land, pushed up from below. Where it is as fast as erosion, mountains keep their height while their rock is replaced.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
 - **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.

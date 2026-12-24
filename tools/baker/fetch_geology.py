@@ -1,6 +1,7 @@
 """Downloads the geological map of the game's world and bakes it into
-assets/old_cascades.geology. Only needed to change the area or how it is baked:
-the finished file is part of the repository.
+tools/baker/data/today.geology. Only needed to change the area or how it is
+baked: the finished file is part of the repository. `baker evolve` turns it into
+the map of the game.
 
     python -m venv target/geology
     target/geology/Scripts/pip install pyogrio pyproj shapely
@@ -77,7 +78,7 @@ outlines = target / "old_cascades.outlines"
 outlines.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 subprocess.run(
     ["cargo", "run", "--release", "-p", "baker", "--manifest-path", root / "Cargo.toml", "--"]
-    + ["geology", outlines, root / "assets/old_cascades.heights"]
-    + [root / "assets/old_cascades.geology"],
+    + ["geology", outlines, root / "tools/baker/data/today.heights"]
+    + [root / "tools/baker/data/today.geology"],
     check=True,
 )
