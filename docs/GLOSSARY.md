@@ -37,6 +37,7 @@ Terms are added the first time they come up in a change.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
 - **Height map:** a grid of numbers that says how high the ground is at each point.
+- **Hexadecimal:** a way to write numbers with 16 digits, 0 to 9 and then A to F. In Rust they begin with `0x`: `0x35` is 3 x 16 + 5 = 53. Two digits go from 0 to 255, so colours are often written that way. Ordinary numbers work just as well.
 - **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
 - **Immediate-mode UI:** a style of user interface, used by egui, where the code describes every panel again each frame. Nothing has to be kept in step with the game's data, because each slider works on it directly.
 - **Impostor:** a flat picture of something, drawn instead of it when it is far away.

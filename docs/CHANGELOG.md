@@ -675,3 +675,11 @@ Tests: Old twigs are sparser than even ones, both meshes of every test tree cove
 Known issues: Dead trees have no bark of their own. Stumps have no moss or rot yet.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: A scroll bar for the trees panel, and a light sky (fix/trees-panel)
+What changed: "Trees" in the debug panels has a scroll bar where it would be taller than the screen. The sky, and what distant hills fade to, is now the light blue Ales chose: red 220, green 220, blue 255.
+Why: The panel had grown to 950 pixels, and its lower end couldn't be reached.
+Measured: Reference PC, only read from the table on screen: CPU render prep takes about 0.9 ms vs 1.0 ms with the panels open and 0.4 ms with them closed. It was 0.8 ms with the panels open before the bar could be seen. Single frames go over the budget with open panels.
+Tests: The open panel fits on a screen 600 pixels high. Removed test: the background had to be a dark green, which is no longer wanted. The one in its place accepts any colour.
+Concepts: hexadecimal numbers
+Unsafe / new dependencies: none

@@ -34,8 +34,9 @@ const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 /// How close trees keep every twig, with "A" in the debug panel.
 const NEAR_METRES: f32 = 30.0;
 
-/// Dark forest green: red, green and blue as in a colour picker.
-const BACKGROUND: [u8; 3] = [0x10, 0x38, 0x19];
+/// The sky, and what distant hills fade to: red, green and blue from 0 to 255, as
+/// in a colour picker. Here a light blue.
+const BACKGROUND: [u8; 3] = [220, 220, 255];
 
 /// What the scene can be drawn at. The window can't always be made this size:
 /// it may not fit on the screen.
@@ -116,6 +117,21 @@ struct PlantedTrees {
     near_metres: f32,
     volume: VolumeTest,
     version: u32,
+}
+
+impl Default for PlantedTrees {
+    fn default() -> Self {
+        Self {
+            planting: None,
+            planted: None,
+            style: STYLES[2].0,
+            wind: trees::BREEZE,
+            seconds: 0.0,
+            near_metres: 0.0,
+            volume: VolumeTest::default(),
+            version: 0,
+        }
+    }
 }
 
 /// What the debug panel shows of the ways to give trees more volume.
@@ -401,63 +417,75 @@ fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Plac
         });
 }
 
+/// Tells the panel for trees apart from others.
+const TREES_PANEL: &str = "trees panel";
+
 /// Chooses trees and how they are drawn. Returns what to plant, if anything.
 fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Choice> {
     let mut plant = None;
+    // The rest of the screen is for its title, and for what is above it.
+    let tallest = (context.content_rect().height() - 110.0).max(100.0);
     egui::Window::new("Trees")
+        .id(egui::Id::unique(TREES_PANEL))
         // To the right of the camera, where small screens have room too.
         .default_pos([760.0, 60.0])
-        .default_size([165.0, 30.0])
+        .default_size([165.0, tallest])
         .default_open(false)
         .resizable(false)
         .show(context, |ui| {
-            if planted.planting.is_some() {
-                ui.label("Planting...");
-            } else {
-                if ui.button("The forest of the whole world").clicked() {
-                    plant = Some(Choice::Grown(Layout::World));
-                }
-                ui.separator();
-                ui.label("All shapes of one species, in front of the camera");
-                for (number, (name, _)) in trees::SPECIES.iter().enumerate() {
-                    if ui.button(*name).clicked() {
-                        plant = Some(Choice::Grown(Layout::Row(number)));
+            // A bar that is there all the time, not only below the mouse.
+            ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+            egui::ScrollArea::vertical()
+                .max_height(tallest)
+                .show(ui, |ui| {
+                    if planted.planting.is_some() {
+                        ui.label("Planting...");
+                    } else {
+                        if ui.button("The forest of the whole world").clicked() {
+                            plant = Some(Choice::Grown(Layout::World));
+                        }
+                        ui.separator();
+                        ui.label("All shapes of one species, in front of the camera");
+                        for (number, (name, _)) in trees::SPECIES.iter().enumerate() {
+                            if ui.button(*name).clicked() {
+                                plant = Some(Choice::Grown(Layout::Row(number)));
+                            }
+                        }
+                        ui.separator();
+                        ui.label("Douglas-firs");
+                        let choices = [
+                            (
+                                "Plant 200,000 around the camera",
+                                Choice::Grown(Layout::Firs(STAND)),
+                            ),
+                            (
+                                "Plant 2,000,000, a little sparser",
+                                Choice::Grown(Layout::Firs(LARGE_STAND)),
+                            ),
+                            ("Plant 200,000 crude ones, to test the speed", Choice::Crude),
+                        ];
+                        for (name, choice) in choices {
+                            if ui.button(name).clicked() {
+                                plant = Some(choice);
+                            }
+                        }
+                        if planted.planted.is_some() && ui.button("Remove them").clicked() {
+                            planted.planted = None;
+                        }
                     }
-                }
-                ui.separator();
-                ui.label("Douglas-firs");
-                let choices = [
-                    (
-                        "Plant 200,000 around the camera",
-                        Choice::Grown(Layout::Firs(STAND)),
-                    ),
-                    (
-                        "Plant 2,000,000, a little sparser",
-                        Choice::Grown(Layout::Firs(LARGE_STAND)),
-                    ),
-                    ("Plant 200,000 crude ones, to test the speed", Choice::Crude),
-                ];
-                for (name, choice) in choices {
-                    if ui.button(name).clicked() {
-                        plant = Some(choice);
+                    ui.separator();
+                    if let Some(view) = volume_controls(ui, planted) {
+                        plant = Some(Choice::Grown(Layout::Volume(view)));
                     }
-                }
-                if planted.planted.is_some() && ui.button("Remove them").clicked() {
-                    planted.planted = None;
-                }
-            }
-            ui.separator();
-            if let Some(view) = volume_controls(ui, planted) {
-                plant = Some(Choice::Grown(Layout::Volume(view)));
-            }
-            ui.separator();
-            ui.label("Wind");
-            ui.add(egui::Slider::new(&mut planted.wind, 0.0..=1.0));
-            ui.separator();
-            ui.label("How to draw leaves. Only crude trees have solid ones.");
-            for (style, name) in STYLES {
-                ui.radio_value(&mut planted.style, style, name);
-            }
+                    ui.separator();
+                    ui.label("Wind");
+                    ui.add(egui::Slider::new(&mut planted.wind, 0.0..=1.0));
+                    ui.separator();
+                    ui.label("How to draw leaves. Only crude trees have solid ones.");
+                    for (style, name) in STYLES {
+                        ui.radio_value(&mut planted.style, style, name);
+                    }
+                });
         });
     plant
 }
@@ -603,16 +631,7 @@ pub fn run() -> Result<(), Error> {
             resolution: Resolution::Window,
             grid_lines: false,
             overlay: MapOverlay::default(),
-            trees: PlantedTrees {
-                planting: None,
-                wind: trees::BREEZE,
-                seconds: 0.0,
-                near_metres: 0.0,
-                volume: VolumeTest::default(),
-                planted: None,
-                style: STYLES[2].0,
-                version: 0,
-            },
+            trees: PlantedTrees::default(),
             scene: None,
         },
     )?;
@@ -630,10 +649,44 @@ mod tests {
     }
 
     #[test]
-    fn background_is_a_dark_green() {
+    fn the_background_can_be_any_colour() {
         let LinearColor { r, g, b } = LinearColor::from_srgb(BACKGROUND);
-        assert!(g > r && g > b, "green is the strongest channel");
-        assert!(g < 0.1, "dark");
+        assert!([r, g, b].iter().all(|part| (0.0..=1.0).contains(part)));
+    }
+
+    #[test]
+    fn the_trees_panel_fits_on_a_small_screen() {
+        let context = egui::Context::default();
+        let mut planted = PlantedTrees::default();
+        let id = egui::Id::unique(TREES_PANEL);
+        let size = egui::vec2(1280.0, 600.0);
+        // It takes some frames to open and find its size.
+        for frame in 0..30 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                time: Some(f64::from(frame) * 0.1),
+                ..Default::default()
+            };
+            let output = context.run_ui(input, |ui| {
+                let context = ui.ctx();
+                let state = egui::collapsing_header::CollapsingState::load_with_default_open(
+                    context,
+                    id.with("collapsing"),
+                    false,
+                );
+                if !state.is_open() {
+                    let mut state = state;
+                    state.set_open(true);
+                    state.store(context);
+                }
+                trees_panel(context, &mut planted);
+            });
+            output.drop_without_applying_deltas();
+        }
+        let panel = context.memory(|memory| memory.area_rect(id)).unwrap();
+        // Open, and all of it on the screen.
+        assert!(panel.height() > 400.0, "{panel:?}");
+        assert!(panel.top() >= 0.0 && panel.bottom() <= size.y, "{panel:?}");
     }
 
     /// Runs one frame of the sliders without a window or GPU.
