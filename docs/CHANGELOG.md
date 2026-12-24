@@ -370,3 +370,21 @@ Credit: lidar and geological map by the Oregon Department of Geology and Mineral
 Known issues: Lidar also shows today's forest roads, as faint benches in the hillsides. After 300,000 years they should be gone. Heights and ground maps have new hashes, so benchmark logs from before today can't be compared: the laptop needs a new package.
 Concepts: lidar, bare-earth model, scanline fill
 Unsafe / new dependencies: none in the game. `fetch_geology.py` needs three Python packages (pyogrio, pyproj, shapely; MIT or BSD), only to bake the map again.
+
+## 2026-12-23: The real rocks of the Old Cascades (feat/real-rock-map)
+What changed:
+- The rock under the world now comes from the geological map of Oregon: 28 named units, shown as 9 kinds of rock and loose ground. The invented stack of layers is gone.
+- The map draws a whole pile of lava flows as one unit, so the old layer model fills in the beds between the flows. It now uses the average of 32 measured tilts, and the shape of the land decides close calls: a cliff keeps its hard lava, a bench gets the softer bed.
+- Landslide debris, till and gravel are loose ground. On slopes steeper than 70% they are gone, and the rock beneath shows.
+- Vaults and stations must stand on solid rock with nothing loose within 48 m. A station also needs a stream or river within 800 m. The shortlist is new, so the letters mean other places than before.
+- The "Ground" panel names the geological unit below the camera.
+Why: Ales asked for a rock map that matches the real geology, with the old model filling in what the map is too coarse for.
+Changed test, approved by Ales: "a band of rock keeps its height along a hillside" was true for invented level layers, not for the real ones. It walked 400 m at the same height across any rock, and gave 52% of the 80% it asks for. It now walks 100 m in the same layered formation and follows the tilt: the same rock in 83% of 1986 places, against 57% when walking uphill. The check that neighbouring outcrops are about equally bare is dropped: 58% along the bed and 58% uphill, so a bed says nothing about that. The earlier claim in this file that one outcrop predicts the next cliffs and thin soil is no longer true.
+Corrections: rock type can't be read from steepness here. The welded tuff is steeper (61%) than the lava (46%), and only loose ground stands out (27%).
+Measured: reference PC, release build, Vulkan:
+- GPU terrain 0.062-0.101 ms on average at 1920 x 1080 vs 1.0 ms, render prep 0.21-0.22 ms vs 1.0 ms. Unchanged, and no frame over budget at that size. At 960 x 600 one frame took 3.9 ms of render prep, the rare slow frame that is known already.
+- Making the world takes 2.1 s in the background, as before.
+Tests: Same rocks in Ubuntu on WSL. New tests for loose ground on steep slopes, for benches and cliffs, and that every unit on the map has a rock.
+Known issues: Straight seams where two surveys meet and disagree, clearest in the south-east. How hard and fertile each rock is, and at which heights the beds lie, are estimates. DOGAMI's landslide database marks about 19% more of the map as landslide than the geological map; vaults A, D and F are on such ground. The ground maps have a new hash.
+Concepts: formation, strike and dip
+Unsafe / new dependencies: none

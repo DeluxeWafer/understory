@@ -1,29 +1,90 @@
 //! The rocks and the sun of this place, and how to show the ground maps.
 
+use ecs::WorldPosition;
 use jobs::Pool;
 use sim::{
-    FLAT_SUNLIGHT, Geology, GroundMaps, HeightMap, Hills, Layer, OPEN_WATER, ORDINARY_COLD, Patch,
-    Rock, Sun,
+    Beds, FLAT_SUNLIGHT, Geology, GroundMaps, HeightMap, Hills, OPEN_WATER, ORDINARY_COLD, Patch,
+    Rock, Sun, Unit,
 };
 
-const ROCKS: [Rock; 3] = [
-    // Tuff: volcanic ash pressed into soft rock.
-    Rock {
-        hardness: 60,
-        nutrients: 180,
-    },
-    // Andesite lava.
+/// How hard and how fertile each kind is are estimates. The map only says which
+/// kind it is.
+const ROCKS: [Rock; 9] = [
+    // Andesite: the grey lava most of the Old Cascades are made of.
     Rock {
         hardness: 200,
         nutrients: 170,
+        loose: false,
     },
-    // Basalt lava.
+    // Basalt, and lava halfway between it and andesite.
     Rock {
-        hardness: 235,
+        hardness: 215,
         nutrients: 220,
+        loose: false,
+    },
+    // What lies between two lava flows: broken crust and volcanic ash.
+    Rock {
+        hardness: 90,
+        nutrients: 190,
+        loose: false,
+    },
+    // Old volcanic mudflows and the river sand between them, now rock.
+    Rock {
+        hardness: 120,
+        nutrients: 180,
+        loose: false,
+    },
+    // Ash that fell so hot that it melted together. As steep as the lava in the
+    // measured ground, so it must be about as hard.
+    Rock {
+        hardness: 200,
+        nutrients: 130,
+        loose: false,
+    },
+    // Magma that set underground: the hardest rock here.
+    Rock {
+        hardness: 240,
+        nutrients: 140,
+        loose: false,
+    },
+    // Boulders and clay from old landslides.
+    Rock {
+        hardness: 30,
+        nutrients: 190,
+        loose: true,
+    },
+    // Stones and clay that glaciers left.
+    Rock {
+        hardness: 40,
+        nutrients: 180,
+        loose: true,
+    },
+    Rock {
+        hardness: 20,
+        nutrients: 200,
+        loose: true,
     },
 ];
-const ROCK_NAMES: [&str; ROCKS.len()] = ["tuff", "andesite", "basalt"];
+const ROCK_NAMES: [&str; ROCKS.len()] = [
+    "andesite lava",
+    "basalt lava",
+    "lava rubble and ash",
+    "mudflow rock",
+    "welded tuff",
+    "intrusion",
+    "landslide debris",
+    "glacial till",
+    "river gravel",
+];
+const LAVA: u8 = 0;
+const BASALT: u8 = 1;
+const RUBBLE: u8 = 2;
+const MUDFLOW: u8 = 3;
+const TUFF: u8 = 4;
+const INTRUSION: u8 = 5;
+const SLIDE: u8 = 6;
+const TILL: u8 = 7;
+const GRAVEL: u8 = 8;
 
 /// What the rock under a patch is called.
 pub fn rock_name(rock: u8) -> &'static str {
@@ -34,38 +95,115 @@ pub fn rock_name(rock: u8) -> &'static str {
 pub fn hardness(rock: u8) -> u8 {
     ROCKS[usize::from(rock)].hardness
 }
-const TUFF: u8 = 0;
-const ANDESITE: u8 = 1;
-const BASALT: u8 = 2;
 
-/// Lava flows with ash between them, as in the real Old Cascades. The heights
-/// of the layers are made up: they don't come from a geological map.
-const GEOLOGY: Geology = Geology {
-    rocks: &ROCKS,
-    layers: &[
-        layer(TUFF, 680),
-        layer(ANDESITE, 830),
-        layer(TUFF, 940),
-        layer(BASALT, 1060),
-        layer(TUFF, 1130),
-        layer(ANDESITE, 1330),
-        layer(TUFF, 1390),
-        layer(BASALT, 2000),
-    ],
-    tilt: [6, 3],
-    unevenness: Hills {
-        widest_log2: 12,
-        strength: 120,
-        roughness: 45,
-        octaves: 4,
-    },
-};
-
-const fn layer(rock: u8, top: i32) -> Layer {
-    Layer { rock, top }
+/// Whether it is rubble or gravel instead of solid rock.
+pub fn is_loose(rock: u8) -> bool {
+    ROCKS[usize::from(rock)].loose
 }
 
-/// Decides the unevenness of the rock layers, and where the stones are.
+/// Which geological unit is where, from the Oregon Geologic Data Compilation
+/// (OGDC-8) of the Oregon Department of Geology and Mineral Industries. Made by
+/// `tools/baker/fetch_geology.py`, and described in the baker's `geology.rs`.
+const GEOLOGICAL_MAP: &[u8] = include_bytes!("../../../assets/old_cascades.geology");
+
+/// Lava flows with rubble and ash between them. The map draws a whole pile of
+/// flows as one unit. How thick they are is typical for the area, but at which
+/// heights the beds lie is made up.
+const FLOWS: Unit = with_beds(LAVA, RUBBLE, 80, 20);
+const BASALT_FLOWS: Unit = with_beds(BASALT, RUBBLE, 80, 20);
+/// About as much mudflow as lava.
+const MIXED: Unit = with_beds(LAVA, MUDFLOW, 80, 36);
+
+/// The units by the names they have on the map.
+const UNITS: [(&str, Unit); 28] = [
+    ("Alluvium", only(GRAVEL)),
+    ("Andesite of Nohorn Creek", FLOWS),
+    ("Andesitic and basaltic rocks", BASALT_FLOWS),
+    (
+        "Basalt and basaltic andesite flows and flow breccias",
+        BASALT_FLOWS,
+    ),
+    ("Beds of Bull Creek", only(MUDFLOW)),
+    ("Flows and clastic rocks, undivided", MIXED),
+    ("Glacial drift", only(TILL)),
+    ("Glacio-fluvial deposits", only(GRAVEL)),
+    ("Hewlit Granodiorite", only(INTRUSION)),
+    (
+        "Hornblende Andesite Porphyry of Bull-of-the-Woods",
+        only(INTRUSION),
+    ),
+    (
+        "Hornblende Quartz Diorite Porphyry of Twin Lakes",
+        only(INTRUSION),
+    ),
+    ("Landslide debris", only(SLIDE)),
+    ("Landslide deposits", only(SLIDE)),
+    ("Mafic intrusions", only(INTRUSION)),
+    (
+        "Pyroxene Andesite Porphyry of Big Slide Mountain",
+        only(INTRUSION),
+    ),
+    ("Pyroxene Andesite/Diorite", only(INTRUSION)),
+    (
+        "Pyroxene-Hornblende Dacite of South Dickey Peak",
+        only(INTRUSION),
+    ),
+    ("Quartz Andesite", only(INTRUSION)),
+    ("Rhododendron Formation", MIXED),
+    ("Sardine Formation, Andesite Lava of Schreine Peak", FLOWS),
+    (
+        "Sardine Formation, Hornblende Ignimbrite of North Dickey Peak",
+        only(TUFF),
+    ),
+    ("Sardine Formation, Tuff of Pansy Basin", only(TUFF)),
+    ("Sardine Formation, lower member", MIXED),
+    ("Sardine Formation, upper member", BASALT_FLOWS),
+    ("Tertiary andesitic rocks", FLOWS),
+    (
+        "Tuffaceous sedimentary rocks, basalt flows, and tuffs, undivided",
+        only(MUDFLOW),
+    ),
+    ("Undifferentiated Tertiary intrusions", only(INTRUSION)),
+    ("Younger till", only(TILL)),
+];
+
+const fn only(rock: u8) -> Unit {
+    Unit { rock, beds: None }
+}
+
+const fn with_beds(rock: u8, between: u8, every: i32, thickness: i32) -> Unit {
+    let beds = Beds {
+        rock: between,
+        every,
+        thickness,
+    };
+    Unit {
+        rock,
+        beds: Some(beds),
+    }
+}
+
+/// The names on the map, then one unit per patch.
+fn geological_map() -> (impl Iterator<Item = &'static str>, &'static [u8]) {
+    let end = GEOLOGICAL_MAP.windows(2).position(|pair| pair == b"\n\n");
+    let (names, patches) = GEOLOGICAL_MAP.split_at(end.expect("the map has a list of names"));
+    let names = str::from_utf8(names).expect("the names are text");
+    (names.split('\n'), &patches[2..])
+}
+
+/// What the map calls the ground at a position.
+pub fn unit_name(maps: &GroundMaps, position: &WorldPosition) -> &'static str {
+    let (mut names, patches) = geological_map();
+    let unit = patches[maps.index(position)];
+    names.nth(usize::from(unit)).expect("every unit has a name")
+}
+
+/// How many metres the beds rise per kilometre towards the east and the south.
+/// The average of the 32 places in and beside the world where the map has a
+/// measured tilt. They differ a lot: up to 40 degrees, in all directions.
+const TILT: [i32; 2] = [13, 110];
+
+/// Decides the unevenness of the beds, and where the stones are.
 const SEED: u64 = 2;
 
 /// Where the sun is at 45 degrees north: every hour and a half on the longest
@@ -105,7 +243,28 @@ const fn sun(towards: [i32; 3], weight: i32) -> Sun {
 
 /// Always the same, whatever the number of threads.
 pub fn make(map: &HeightMap, pool: &Pool) -> GroundMaps {
-    GroundMaps::new(map, &GEOLOGY, &SUNS, SEED, pool)
+    let (names, patches) = geological_map();
+    let units: Vec<Unit> = names
+        .map(|name| {
+            let unit = UNITS.iter().find(|unit| unit.0 == name);
+            unit.unwrap_or_else(|| panic!("no rock for {name}")).1
+        })
+        .collect();
+    let (surface, beneath) = patches.split_at(patches.len() / 2);
+    let geology = Geology {
+        rocks: &ROCKS,
+        units: &units,
+        surface,
+        beneath,
+        tilt: TILT,
+        unevenness: Hills {
+            widest_log2: 12,
+            strength: 120,
+            roughness: 45,
+            octaves: 4,
+        },
+    };
+    GroundMaps::new(map, &geology, &SUNS, SEED, pool)
 }
 
 /// What a patch is like, for the debug panel.
@@ -150,7 +309,7 @@ pub enum Layers {
 }
 
 pub const LAYERS: [(Layers, &str); 7] = [
-    (Layers::Rock, "Rock: tuff tan, andesite grey, basalt violet"),
+    (Layers::Rock, "Rock: lava grey, slides yellow, till blue"),
     (Layers::Rockiness, "Bare rock: white is most"),
     (Layers::Wetness, "Wetness: blue is wet, white is open water"),
     (Layers::Sunlight, "Sunlight: yellow is most"),
@@ -162,12 +321,22 @@ pub const LAYERS: [(Layers, &str); 7] = [
 /// Red, green and blue as in a colour picker.
 type Color = [u8; 3];
 
+const ROCK_COLORS: [Color; ROCKS.len()] = [
+    [0x80, 0x88, 0x8C],
+    [0x40, 0x48, 0x58],
+    [0xC0, 0x90, 0x80],
+    [0xA0, 0x60, 0x40],
+    [0xC0, 0x60, 0xB0],
+    [0xE0, 0x20, 0x20],
+    [0xE8, 0xC8, 0x30],
+    [0x60, 0xB0, 0xD0],
+    [0xF0, 0xF0, 0xE0],
+];
+
 /// The colour of a patch on a map.
 pub fn color(map: Layers, patch: &Patch) -> [u8; 4] {
     let [r, g, b] = match map {
-        Layers::Rock => {
-            [[0xD9, 0xB3, 0x7A], [0x80, 0x88, 0x8C], [0x5C, 0x3F, 0x78]][usize::from(patch.rock)]
-        }
+        Layers::Rock => ROCK_COLORS[usize::from(patch.rock)],
         Layers::Rockiness => blend([0x20, 0x30, 0x20], [0xFF; 3], patch.rockiness),
         Layers::Wetness if patch.wetness == OPEN_WATER => [0xFF; 3],
         Layers::Wetness => blend([0xC8, 0xA0, 0x50], [0x10, 0x40, 0xC0], patch.wetness),
@@ -188,8 +357,6 @@ fn blend(from: Color, to: Color, amount: u8) -> Color {
 
 #[cfg(test)]
 mod tests {
-    use ecs::WorldPosition;
-
     use super::*;
     use crate::world::PLACES;
 
@@ -238,6 +405,22 @@ mod tests {
     }
 
     #[test]
+    fn places_have_the_rock_that_the_real_map_shows() {
+        let map = crate::world::make(jobs::background());
+        let maps = make(&map, jobs::background());
+        let [_, springs, _] = PLACES.map(|place| {
+            let [x, z] = place.at;
+            WorldPosition::from_metres(x, 0.0, z)
+        });
+        // The hot springs come up through an old landslide.
+        assert_eq!(unit_name(&maps, &springs), "Landslide deposits");
+        // Every unit in the table is really on the map.
+        for (name, _) in UNITS {
+            assert!(geological_map().0.any(|on_map| on_map == name), "{name}");
+        }
+    }
+
+    #[test]
     fn every_kind_of_ground_exists() {
         let map = crate::world::make(jobs::background());
         let maps = make(&map, jobs::background());
@@ -245,10 +428,16 @@ mod tests {
             let chosen = maps.patches().iter().filter(|patch| choose(patch));
             chosen.count() as f32 / maps.patches().len() as f32
         };
-        for rock in [TUFF, ANDESITE, BASALT] {
-            let count = maps.patches().iter().filter(|patch| patch.rock == rock);
-            assert!(count.count() * 10 > maps.patches().len(), "{rock}");
-        }
+        let shares: [f32; ROCKS.len()] = std::array::from_fn(|rock| {
+            let count = (maps.patches().iter()).filter(|patch| usize::from(patch.rock) == rock);
+            count.count() as f32 / maps.patches().len() as f32
+        });
+        assert!(shares.iter().all(|share| *share > 0.002), "{shares:?}");
+        let [lava, .., slide, till, _] = shares;
+        assert!(lava > 0.25, "{lava}");
+        // On the real map 23% and 12%, less what is too steep for them.
+        assert!((0.19..0.24).contains(&slide), "{slide}");
+        assert!((0.09..0.13).contains(&till), "{till}");
         let water = share(|patch| patch.wetness == OPEN_WATER);
         assert!((0.005..0.03).contains(&water), "{water}");
         let cliffs = share(|patch| patch.rockiness > 128);
@@ -257,48 +446,65 @@ mod tests {
         assert!((0.4..0.9).contains(&deep), "{deep}");
     }
 
-    /// The rock layers lie nearly flat, so a band of one rock crosses a
-    /// hillside at about the same height all the way along. That is what makes
-    /// an outcrop a clue: find one, follow its height, and the same rock, the
-    /// same cliffs and the same thin soil are there too.
+    /// Beds of rock lie nearly level across a hillside, so finding an outcrop is
+    /// a clue to where the next one is: stay in the same formation, and keep
+    /// the same height above the beds, which means following their tilt. It
+    /// doesn't tell how bare the rock is there: that depends on how steep the
+    /// ground is.
     #[test]
-    fn a_band_of_rock_keeps_its_height_along_a_hillside() {
+    fn a_band_of_rock_can_be_followed_along_a_hillside() {
+        const AWAY: i32 = 100;
         let map = crate::world::make(jobs::background());
         let maps = make(&map, jobs::background());
-        let at = |x, z| {
+        // The patch, its height above a tilted bed, and its formation.
+        let at = |x: i32, z: i32| {
             let place = WorldPosition::from_metres(x, 0.0, z);
-            (maps.at(&place), map.height_at(&place))
+            let raised = (x * TILT[0] + z * TILT[1]) as f32 / 1000.0;
+            let height = map.height_at(&place) - raised;
+            (maps.at(&place), height, unit_name(&maps, &place))
         };
-        let (mut along, mut across) = (0, 0);
-        let (mut pairs, mut rises) = (0, 0);
-        for x in (500..14_500).step_by(500) {
-            for z in (500..14_500).step_by(500) {
-                let (here, height) = at(x, z);
-                // 400 m away, and the nearest place there of the same height.
-                let (there, moved) = at(x + 400, z);
-                let (mut best, mut best_off) = (f32::MAX, 0);
-                for off in (-400..=400).step_by(16) {
-                    let (_, found) = at(x + 400, z + off);
-                    if (found - height).abs() < best {
-                        best = (found - height).abs();
-                        best_off = off;
-                    }
-                }
-                if best > 10.0 || (moved - height).abs() < 20.0 {
+        let layered =
+            |name| (UNITS.iter()).any(|(unit, rock)| *unit == name && rock.beds.is_some());
+        let (mut pairs, mut along) = (0, 0);
+        let (mut uphill, mut across) = (0, 0);
+        for x in (500..14_500).step_by(100) {
+            for z in (500..14_500).step_by(100) {
+                let (here, height, formation) = at(x, z);
+                // Landslides and till are the same all through, so they would
+                // match without proving anything.
+                if !layered(formation) || is_loose(here.rock) {
                     continue;
                 }
-                let (level, _) = at(x + 400, z + best_off);
-                pairs += 1;
-                along += i32::from(level.rock == here.rock);
-                across += i32::from(there.rock == here.rock);
-                rises += i32::from(level.rockiness.abs_diff(here.rockiness) < 40);
+                let off = |(_, found, _): &(Patch, f32, &str)| (found - height).abs();
+                let moved = at(x + AWAY, z);
+                let level = (-AWAY..=AWAY)
+                    .step_by(16)
+                    .map(|down| at(x + AWAY, z + down))
+                    .min_by(|a, b| off(a).total_cmp(&off(b)))
+                    .expect("there are places to look");
+                if off(&level) > 5.0 || off(&moved) < 20.0 {
+                    continue;
+                }
+                if level.2 == formation {
+                    pairs += 1;
+                    along += i32::from(level.0.rock == here.rock);
+                }
+                if moved.2 == formation {
+                    uphill += 1;
+                    across += i32::from(moved.0.rock == here.rock);
+                }
             }
         }
-        assert!(pairs > 100, "only {pairs} places to compare");
-        // Following the height keeps the rock; walking uphill loses it.
+        assert!(
+            pairs > 100 && uphill > 100,
+            "only {pairs} and {uphill} places"
+        );
+        // Following the bed keeps the rock; walking uphill loses it.
         assert!(along * 10 > pairs * 8, "{along} of {pairs}");
-        assert!(along > across * 13 / 10, "{along} along, {across} across");
-        assert!(rises * 10 > pairs * 7, "{rises} of {pairs}");
+        assert!(
+            along * uphill * 10 > across * pairs * 13,
+            "{along} of {pairs} along, {across} of {uphill} uphill"
+        );
     }
 
     #[test]
@@ -316,6 +522,6 @@ mod tests {
         for (map, name) in LAYERS {
             assert_ne!(color(map, &dry), color(map, &full), "{name}");
         }
-        assert!(describe(&full)[0].starts_with("basalt, 100%"));
+        assert!(describe(&full)[0].starts_with("basalt lava, 100%"));
     }
 }
