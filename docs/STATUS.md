@@ -1,0 +1,62 @@
+# Where things stand
+
+Written on 2026-12-24, at the end of a long session. Read it after `CLAUDE.md`. Update or delete lines as they get done. Details are in `TREES.md`, `CHANGELOG.md` and `DESIGN.md`.
+
+## In short
+
+- **P1 (ground):** its exit test is met. `CLAUDE.md` still names P1 as the current phase. Changing that is up to Ales.
+- **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. They take about 1.6 ms of the 4.0 ms for foliage at 1080p on the reference PC. There are no shadows, undergrowth or ground textures yet.
+- All tree work up to `feat/shaped-trees` is merged into `main`.
+
+## Being worked on
+
+**Ales: pictures and colours of leaves.** Steps are in `TREES.md`, "Pictures and colours of leaves".
+- Douglas-fir is set: 77 104 58 near the branch and 81 131 112 at the tips. The other seven species still have the colours of the baker's own pictures.
+- Edited pictures go in `assets/tree_images/<species>/`, which doesn't exist until the first one is saved. Exported copies are in `assets/experiments/tree_images`, which git ignores.
+- Then `cargo run --release -p baker trees assets`. Pictures end up in the `.trees` files, so those have to be committed with them.
+- "Save all species" in the "Leaf colours" panel overwrites `assets/leaf_colors.txt`, also from an old game that is still open.
+
+**To look at in the game:** the newest shapes, which Ales hasn't judged yet. Each has a number to turn:
+
+| What | Where |
+| --- | --- |
+| How far trees lean (4.5% of their height at most) | `lean` in `crates/render/src/trees.wgsl`, and `LEAN` in `forest_data.rs`, which must match |
+| How one-sided branches are (up to 30% longer, 60% shorter) | `reach` in `trees.wgsl`; the 0.3 is in `blocks` in `forest_data.rs` too |
+| How much wind, neighbours, slope and sun count | `pull` and `exposure` in `crates/game/src/forest.rs` |
+| How many firs have a short crown (31% of the canopy) | `CROWDED` in `forest.rs` |
+| Turn of the twigs (5 degrees at most) | `ROLL` in `tools/baker/src/trees.rs` |
+| Grey of the branches (104, and 116 for dead ones) | `shape` in `tools/baker/src/trees.rs` |
+| Weak sides and gaps | `Sides` in `tools/baker/src/trees.rs` |
+
+Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED` change the world, so `EXPECTED_HASH` in `forest.rs` changes too: only on purpose, and say so in the changelog.
+
+## Next for the trees, in the agreed order
+
+1. **Light, C and D.** C lights each branch like a rounded thing, with a dark inner crown. D puts dark, ragged cards around the trunk. Both exist only as test trees: `cargo run --release -p baker volume assets/experiments`, then "Douglas-firs around the camera" with the "C + D" switch. Claude suggested waiting for Ales's pictures, because those change how bright crowns look.
+2. **Far-away pictures** made from the middle model instead of the near one.
+3. **A denser forest.** Now there is one tree at most per 8 x 8 m, about 100 per hectare. Idea: 0 to 4 per square, in clumps, some very close together. Things that depend on one per square: `Around` and `shade` in `forest.rs`, the blocks of 64 trees, `MAX_TREES`, and the test that trunks never touch.
+4. **Giants:** 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, on low, moist, deep soil that hasn't burned for long.
+5. **Wind from the land:** often calm, strong on ridges, weak in valleys. `exposure` in `forest.rs` is a start. The wind that moves trees is the same everywhere now, from the southwest.
+
+Steps 3 and 4 don't depend on the pictures, so they can come first if Ales agrees.
+
+Known gaps: young trees show small gaps along the trunk; old trees lean as much as young ones; far-away pictures can't lean towards the viewer; the near models of the largest hemlocks are close to the limit of 16,000 triangles, which must not be raised.
+
+## Waiting for Ales
+
+- **Laptop:** a log from the tree benchmark. It decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. The zip in `understory-builds` is from commit 60743c5, before the new limbs and shapes. Make a new one with `tools/harness/package_benchmark.ps1` first.
+- **A in the forest?** "A" keeps the near model of a tree up to 30 m away. It is a switch for the test trees only.
+- **Sites:** which vault sites and which power station are the real ones. `cargo run --release -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.
+- **`feat/story-docs`:** the only branch that isn't merged. It adds `docs/STORY.md` and changes `DESIGN.md` and `CLAUDE.md`. It is older than the tree work, so expect small conflicts in the changelog.
+- **Story:** yes or no to the 33 proposed species. The premise and the dates of the scout waves are to be discussed once the technical work is done down to shrubs.
+
+## After the big trees
+
+More tree species (list in `TREES.md`), then shrubs and ground plants, shadows, water that can be seen, and ground textures. Ideas without a place in the plan: snowfall and game trails.
+
+## Good to know
+
+- `git stash` holds an unfinished removal of the forest roads. Ales decided to keep the roads. Don't apply it, and don't drop it without asking.
+- The game can't be rebuilt in `target` while it is open. Set `CARGO_TARGET_DIR` to another folder to build next to a running game.
+- Ales edits files too, so check `git diff` before committing.
+- In WSL, run the crates `render`, `game`, `sim` and `baker`.
