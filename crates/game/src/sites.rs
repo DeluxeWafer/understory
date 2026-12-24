@@ -38,7 +38,7 @@ const STATION_APART: i32 = 800;
 /// there to look at.
 const FROM_EDGE: i32 = 300;
 
-/// Hard rock: andesite and basalt, not tuff.
+/// Hard rock: lava, welded tuff and intrusions, not mudflows or rubble.
 const HARD: i32 = 150;
 
 /// Bagby Hot Springs. The heat that feeds them is what the wells would reach,
@@ -150,6 +150,10 @@ struct Look {
     /// How much of the ground within 112 m is gentle enough to build on, as a
     /// share of 16 places looked at.
     bench: i32,
+    /// Whether there is no landslide debris, till or gravel within 48 m.
+    firm: bool,
+    /// Whether there is a stream or river within 800 m.
+    water: bool,
 }
 
 impl<'a> Land<'a> {
@@ -190,7 +194,7 @@ impl<'a> Land<'a> {
         let here = self.height(x, z);
         // How far the valley floor is below: the whole way is looked at,
         // because that is where water, cold air and the player come from.
-        let mut low = here;
+        let (mut low, mut water) = (here, false);
         for [right, down] in AROUND {
             for step in (STEP..=VALLEY).step_by(STEP as usize) {
                 let (there_x, there_z) = (x + right * step, z + down * step);
@@ -198,6 +202,7 @@ impl<'a> Land<'a> {
                     break;
                 }
                 low = low.min(self.height(there_x, there_z));
+                water |= self.patch(there_x, there_z).wetness == OPEN_WATER;
             }
         }
         // The rock a level tunnel could get above it. This one stops at the
@@ -233,7 +238,16 @@ impl<'a> Land<'a> {
                 }
             }
         }
+        let firm = (-3..=3).all(|right| {
+            (-3..=3).all(|down| {
+                let (there_x, there_z) = (x + right, z + down);
+                !self.inside(there_x, there_z)
+                    || !ground::is_loose(self.patch(there_x, there_z).rock)
+            })
+        });
         Look {
+            firm,
+            water,
             cover,
             above: here - low,
             into_hill,
@@ -329,7 +343,8 @@ fn worth_looking_at(patch: &Patch) -> bool {
 fn vault_score(patch: &Patch, look: &Look, _at: [i32; 2]) -> Option<i32> {
     let wetness = i32::from(patch.wetness);
     let cold = i32::from(patch.cold);
-    let meets = look.cover >= COVER
+    let meets = look.firm
+        && look.cover >= COVER
         && look.above >= DRAINAGE
         && wetness < 140
         && cold <= 110
@@ -351,12 +366,15 @@ fn vault_score(patch: &Patch, look: &Look, _at: [i32; 2]) -> Option<i32> {
 }
 
 /// What the power station needs: flat ground big enough to build on, hard rock
-/// to drill through, no flooding, and the hot rock of the springs below.
+/// to drill through that no landslide can carry off, a river to cool with but no
+/// flooding, and the hot rock of the springs below.
 /// Deep wells mean it doesn't have to stand on the springs themselves.
 fn station_score(patch: &Patch, look: &Look, at: [i32; 2]) -> Option<i32> {
     let from_springs = (at[0] - SPRINGS[0]).abs().max((at[1] - SPRINGS[1]).abs());
     let wetness = i32::from(patch.wetness);
-    let meets = from_springs <= FROM_SPRINGS
+    let meets = look.firm
+        && look.water
+        && from_springs <= FROM_SPRINGS
         && look.slope <= 15
         && look.bench >= 8
         && (15..=150).contains(&look.above)
@@ -431,6 +449,15 @@ mod tests {
             let from_springs = (x - SPRINGS[0]).abs().max((z - SPRINGS[1]).abs());
             assert!(from_springs <= FROM_SPRINGS, "{what}");
             assert!((15..=150).contains(&site.above), "{what}");
+            assert!(ground::hardness(site.patch.rock) >= HARD as u8, "{what}");
+        }
+        for site in sites.places() {
+            let [x, z] = site.place.at;
+            for (right, down) in [(0, 0), (48, 0), (-48, 0), (0, 48), (0, -48)] {
+                let place = WorldPosition::from_metres(x + right, 0.0, z + down);
+                let rock = world().1.at(&place).rock;
+                assert!(!ground::is_loose(rock), "{}", site.describe());
+            }
         }
     }
 

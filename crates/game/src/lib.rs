@@ -120,7 +120,11 @@ impl App for Game {
             renderer.draw(frame, &scene, &mut self.profiler);
         }
         self.profiler.draw_graph(frame, "");
-        let patch = land.map(|land| land.patches.at(&self.camera.position()));
+        let patch = land.map(|land| {
+            let position = self.camera.position();
+            let unit = ground::unit_name(&land.patches, &position);
+            (land.patches.at(&position), unit)
+        });
         let mut jump_to = None;
         let mut estimate_deck = self.profiler.estimate_deck;
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
@@ -249,7 +253,7 @@ fn camera_panel(
 }
 
 /// Shows the ground maps, and what the ground below the camera is like.
-fn ground_panel(context: &egui::Context, below: Option<Patch>, shown: &mut Option<Layers>) {
+fn ground_panel(context: &egui::Context, below: Option<(Patch, &str)>, shown: &mut Option<Layers>) {
     egui::Window::new("Ground")
         // Below the frame graph.
         .default_pos([10.0, 200.0])
@@ -257,11 +261,12 @@ fn ground_panel(context: &egui::Context, below: Option<Patch>, shown: &mut Optio
         .default_open(false)
         .resizable(false)
         .show(context, |ui| {
-            let Some(below) = below else {
+            let Some((below, unit)) = below else {
                 ui.label("The world is still being made.");
                 return;
             };
             ui.label("Below the camera");
+            ui.label(unit);
             for line in ground::describe(&below) {
                 ui.monospace(line);
             }
