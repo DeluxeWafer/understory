@@ -33,7 +33,7 @@ pub struct Machine {
 /// The timings of one viewpoint at one resolution.
 #[derive(Clone, Debug)]
 pub struct Section {
-    pub view: &'static str,
+    pub view: String,
     pub size: [u32; 2],
     /// Before and after measuring.
     pub power: [Power; 2],
@@ -42,6 +42,7 @@ pub struct Section {
 
 pub struct Report {
     path: PathBuf,
+    title: &'static str,
     /// "2026-12-22 18:05:59"
     date: String,
     processor: String,
@@ -60,7 +61,9 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn new() -> Result<Self, platform::Error> {
+    /// `kind` is "benchmark" or another word that fits a file name. `title` is
+    /// the first line.
+    pub fn new(kind: &str, title: &'static str) -> Result<Self, platform::Error> {
         let date = utc(SystemTime::now());
         let name: String = date
             .chars()
@@ -68,7 +71,8 @@ impl Report {
             .map(|letter| if letter == ' ' { '-' } else { letter })
             .collect();
         Ok(Self {
-            path: platform::folder()?.join(format!("benchmark-{name}.txt")),
+            path: platform::folder()?.join(format!("{kind}-{name}.txt")),
+            title,
             date,
             processor: platform::processor_name(),
             power: platform::power(),
@@ -109,7 +113,7 @@ impl Report {
     }
 
     fn write_text(&self, text: &mut String) -> std::fmt::Result {
-        writeln!(text, "understory benchmark\n")?;
+        writeln!(text, "{}\n", self.title)?;
         match &self.outcome {
             Outcome::Running => {
                 writeln!(
@@ -381,7 +385,7 @@ mod tests {
             frames: 1234,
             over_budget: 7,
         };
-        let mut report = Report::new().unwrap();
+        let mut report = Report::new("benchmark", "understory benchmark").unwrap();
         report.tier = tier;
         report.power = power;
         report.machine = Some(Machine {
@@ -393,7 +397,7 @@ mod tests {
         });
         report.hash = Some([0xAB, 0xAB]);
         report.sections.push(Section {
-            view: "Top down",
+            view: "Top down".to_owned(),
             size,
             power: [power; 2],
             recording: Recording {

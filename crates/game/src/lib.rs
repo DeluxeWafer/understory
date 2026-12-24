@@ -5,20 +5,24 @@ mod fly_camera;
 mod ground;
 mod report;
 mod sites;
+mod stand_ins;
 mod world;
 
 /// For the baker, so that it wears down the same rock that the game shows.
 pub use ground::{bedrock, units};
 
 use debug_ui::{DebugUi, egui};
+use jobs::Task;
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{DECK_FACTOR, Profiler, Tier};
 use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
 use sim::{Clock, GroundMaps, Patch, Simulation};
 
+use benchmark::Kind;
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use ground::{LAYERS, Layers};
 use sites::Sites;
+use stand_ins::{STYLES, StandIns, Style};
 use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -49,6 +53,7 @@ struct Game {
     /// Changed by the debug panel.
     grid_lines: bool,
     overlay: MapOverlay,
+    trees: StandInTrees,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -91,6 +96,15 @@ impl MapOverlay {
     }
 }
 
+/// The crude forest, planted from the debug panel.
+struct StandInTrees {
+    planting: Option<Task<StandIns>>,
+    planted: Option<StandIns>,
+    /// Changed by the debug panel.
+    style: Style,
+    version: u32,
+}
+
 impl App for Game {
     fn prepare(&mut self, setup: &Setup) {
         self.profiler.prepare(setup);
@@ -105,6 +119,10 @@ impl App for Game {
             self.camera.stay_in_world(|place| land.map.height_at(place));
             self.overlay.update(&land.patches);
         }
+        if let Some(planted) = self.trees.planting.as_mut().and_then(Task::take) {
+            self.trees.planted = Some(planted);
+            self.trees.planting = None;
+        }
     }
 
     fn draw(&mut self, frame: &mut Frame) {
@@ -118,6 +136,7 @@ impl App for Game {
             ground: land.map(world::for_renderer),
             grid_lines: self.grid_lines,
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
+            forest: (self.trees.planted.as_ref()).map(|trees| trees.for_renderer(self.trees.style)),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -129,6 +148,7 @@ impl App for Game {
             (land.patches.at(&position), unit)
         });
         let mut jump_to = None;
+        let mut plant = false;
         let mut estimate_deck = self.profiler.estimate_deck;
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
             background_panel(context, &mut self.background);
@@ -142,10 +162,20 @@ impl App for Game {
             ground_panel(context, patch, &mut self.overlay.shown);
             if let Some(land) = land {
                 sites_panel(context, &land.sites, &mut jump_to);
+                plant = trees_panel(context, &mut self.trees);
             }
             budget_panel(context, &mut estimate_deck, &mut self.resolution);
         });
         self.profiler.estimate_deck = estimate_deck;
+        if plant && let Some(land) = land {
+            self.trees.version += 1;
+            let (map, version) = (land.map.clone(), self.trees.version);
+            let around = self.camera.position();
+            self.trees.planting = Some(
+                jobs::background()
+                    .start(move || StandIns::plant(&map, &around, version, jobs::background())),
+            );
+        }
         if let Some(place) = jump_to {
             self.camera.jump_to(&place);
         }
@@ -305,6 +335,33 @@ fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Plac
         });
 }
 
+/// Plants a crude forest and chooses how it is drawn. True to plant one.
+fn trees_panel(context: &egui::Context, trees: &mut StandInTrees) -> bool {
+    let mut plant = false;
+    egui::Window::new("Stand-in trees")
+        // To the right of the budgets.
+        .default_pos([860.0, 10.0])
+        .default_size([230.0, 30.0])
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            ui.label("Crude trees, to test the speed. Not how the forest will look.");
+            if trees.planting.is_some() {
+                ui.label("Planting...");
+            } else {
+                plant = ui.button("Plant 200,000 around the camera").clicked();
+                if trees.planted.is_some() && ui.button("Remove them").clicked() {
+                    trees.planted = None;
+                }
+            }
+            ui.separator();
+            for (style, name) in STYLES {
+                ui.radio_value(&mut trees.style, style, name);
+            }
+        });
+    plant
+}
+
 /// Switches the table of timings between this PC and an estimate.
 fn budget_panel(context: &egui::Context, estimate: &mut bool, resolution: &mut Resolution) {
     egui::Window::new("Budgets")
@@ -369,13 +426,15 @@ pub fn run() -> Result<(), Error> {
 
     if let Some(argument) = std::env::args().nth(1) {
         match argument.as_str() {
-            "--benchmark" => return benchmark::run(),
+            "--benchmark" => return benchmark::run(Kind::Ground),
+            "--tree-benchmark" => return benchmark::run(Kind::Trees),
             "--sites" => return print_sites(),
-            _ => return Err("the options are --benchmark and --sites".into()),
+            _ => return Err("the options are --benchmark, --tree-benchmark and --sites".into()),
         }
     }
-    if std::env::current_exe().is_ok_and(|program| benchmark::is_named_for_it(&program)) {
-        return benchmark::run_and_wait();
+    let program = std::env::current_exe().ok();
+    if let Some(kind) = program.and_then(|program| benchmark::is_named_for_it(&program)) {
+        return benchmark::run_and_wait(kind);
     }
     platform::run(
         WindowSettings {
@@ -395,6 +454,12 @@ pub fn run() -> Result<(), Error> {
             resolution: Resolution::Window,
             grid_lines: false,
             overlay: MapOverlay::default(),
+            trees: StandInTrees {
+                planting: None,
+                planted: None,
+                style: STYLES[2].0,
+                version: 0,
+            },
             scene: None,
         },
     )?;

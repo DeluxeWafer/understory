@@ -1,5 +1,8 @@
 //! `--benchmark`: measures fixed views of a fixed world, writes a log and
 //! closes. Everything is the same on every machine, so logs can be compared.
+//!
+//! `--tree-benchmark` does the same with 200,000 crude trees, drawn in several
+//! ways, to find out which is fastest.
 
 use std::{
     f32::consts::{FRAC_PI_2, FRAC_PI_4},
@@ -19,6 +22,7 @@ use sim::HeightMap;
 use crate::{
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
     report::{Machine, Outcome, Report, Section},
+    stand_ins::{STYLES, StandIns, Style},
     world::{self, World},
 };
 
@@ -37,7 +41,53 @@ const VIEW_NAMES: [&str; 3] = [
     "Eye level across the hills",
     "Eye level from the highest point",
 ];
-const STEPS: usize = VIEW_NAMES.len() * SIZES.len();
+
+/// The views of the tree benchmark, both from the middle of the forest.
+const TREE_VIEW_NAMES: [&str; 2] = ["Inside the forest", "Over the treetops"];
+/// Metres above the ground: higher than the tallest tree next to the camera.
+const TREETOPS_HEIGHT: f32 = 75.0;
+
+/// What to measure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Ground,
+    Trees,
+}
+
+/// One view at one size, drawn in one way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Step {
+    name: &'static str,
+    /// Its number in `Benchmark::views`.
+    view: usize,
+    /// `None` for the size that this machine's budgets are for.
+    size: Option<[u32; 2]>,
+    /// How trees are drawn, with its name. `None` for no trees.
+    trees: Option<(Style, &'static str)>,
+}
+
+fn steps(kind: Kind) -> Vec<Step> {
+    let ground = VIEW_NAMES.iter().enumerate().flat_map(|(view, name)| {
+        SIZES.map(|size| Step {
+            name,
+            view,
+            size: Some(size),
+            trees: None,
+        })
+    });
+    let trees = TREE_VIEW_NAMES.iter().enumerate().flat_map(|(view, name)| {
+        STYLES.map(|style| Step {
+            name,
+            view,
+            size: None,
+            trees: Some(style),
+        })
+    });
+    match kind {
+        Kind::Ground => ground.collect(),
+        Kind::Trees => trees.collect(),
+    }
+}
 
 /// The second view's place in metres: a slope with a view over many ridges.
 const HILLS_VIEW: [i32; 2] = [5250, 5250];
@@ -71,6 +121,18 @@ fn views(map: &HeightMap) -> [Camera; 3] {
     ]
 }
 
+/// The cameras of the tree benchmark, in the order of `TREE_VIEW_NAMES`.
+fn tree_views(map: &HeightMap) -> [Camera; 2] {
+    let [_, hills, _] = views(map);
+    let above = map.height_at(&hills.position) + TREETOPS_HEIGHT;
+    let treetops = Camera {
+        position: hills.position.at_height(above),
+        pitch: -0.15,
+        ..hills
+    };
+    [hills, treetops]
+}
+
 /// The key that stops the benchmark.
 const CANCEL_KEY: &str = if cfg!(target_os = "android") {
     "BACK"
@@ -78,9 +140,10 @@ const CANCEL_KEY: &str = if cfg!(target_os = "android") {
     "ESCAPE"
 };
 
-/// Which step the benchmark is at. A step is one view at one size.
-#[derive(Default)]
+/// Which step the benchmark is at.
 struct Schedule {
+    /// How many there are.
+    steps: usize,
     step: usize,
     /// When this step's warm-up began. `None` before its first frame.
     started: Option<Instant>,
@@ -97,6 +160,15 @@ enum Event {
 }
 
 impl Schedule {
+    fn new(steps: usize) -> Self {
+        Self {
+            steps,
+            step: 0,
+            started: None,
+            measuring: false,
+        }
+    }
+
     /// Call once per frame.
     fn advance(&mut self, now: Instant) -> Event {
         let passed = now - *self.started.get_or_insert(now);
@@ -110,7 +182,7 @@ impl Schedule {
             let step = self.step;
             *self = Self {
                 step: step + 1,
-                ..Self::default()
+                ..Self::new(self.steps)
             };
             Event::Measured(step)
         } else {
@@ -125,28 +197,25 @@ impl Schedule {
     }
 
     fn is_finished(&self) -> bool {
-        self.step == STEPS
+        self.step == self.steps
     }
 
     fn seconds_left(&self, now: Instant) -> u64 {
         let passed = self.started.map_or(Duration::ZERO, |started| now - started);
-        let left = (WARM_UP + MEASURE) * (STEPS - self.step) as u32;
+        let left = (WARM_UP + MEASURE) * (self.steps - self.step) as u32;
         left.saturating_sub(passed).as_secs_f32().ceil() as u64
     }
-}
-
-/// The view and size of a step.
-fn view_and_size(step: usize) -> (usize, [u32; 2]) {
-    // `min`, because the last frame is drawn after the last step.
-    let step = step.min(STEPS - 1);
-    (step / SIZES.len(), SIZES[step % SIZES.len()])
 }
 
 struct Benchmark {
     profiler: Profiler,
     scene: Option<SceneRenderer>,
     world: World,
-    views: Option<[Camera; 3]>,
+    steps: Vec<Step>,
+    /// Empty until the world has been made.
+    views: Vec<Camera>,
+    /// Planted once the world has been made, for the tree benchmark.
+    trees: Option<StandIns>,
     schedule: Schedule,
     power_before: Power,
     report: Report,
@@ -157,13 +226,16 @@ struct Benchmark {
 }
 
 impl Benchmark {
-    fn new(report: Report) -> Self {
+    fn new(kind: Kind, report: Report) -> Self {
+        let steps = steps(kind);
         Self {
             profiler: Profiler::new(Tier::Reference),
             scene: None,
             world: World::start(),
-            views: None,
-            schedule: Schedule::default(),
+            views: Vec::new(),
+            trees: None,
+            schedule: Schedule::new(steps.len()),
+            steps,
             power_before: Power::Unknown,
             report,
             save_error: None,
@@ -177,21 +249,32 @@ impl Benchmark {
         }
     }
 
+    /// The current step, or the last one if it is over.
+    fn step(&self) -> &Step {
+        &self.steps[self.schedule.step.min(self.steps.len() - 1)]
+    }
+
+    fn size(&self, step: &Step) -> [u32; 2] {
+        step.size.unwrap_or(self.profiler.tier().picture_size())
+    }
+
     fn write_message(&mut self, now: Instant) {
         self.message.clear();
         // The font has no colon. Writing to a String never fails.
         let _ = if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded) {
-            let (view, [width, height]) = view_and_size(self.schedule.step);
+            let (step, steps) = (*self.step(), self.steps.len());
+            let [width, height] = self.size(&step);
+            let style = step.trees.map_or("NO TREES", |(_, name)| name);
             write!(
                 self.message,
-                "BENCHMARK {}/{STEPS} - {}\n{}\n{width} X {height}\n{} S LEFT - {CANCEL_KEY} CANCELS",
-                self.schedule.step.min(STEPS - 1) + 1,
+                "BENCHMARK {}/{steps} - {}\n{}\n{style}\n{width} X {height}\n{} S LEFT - {CANCEL_KEY} CANCELS",
+                self.schedule.step.min(steps - 1) + 1,
                 if self.schedule.measuring {
                     "MEASURING"
                 } else {
                     "WARMING UP"
                 },
-                VIEW_NAMES[view],
+                step.name,
                 self.schedule.seconds_left(now),
             )
         } else {
@@ -211,13 +294,21 @@ impl App for Benchmark {
 
     fn update(&mut self, _seconds: f32) {
         let now = Instant::now();
-        if self.views.is_none()
+        if self.views.is_empty()
             && let Some(land) = self.world.land()
         {
             self.report.hash = Some([land.map.hash(), EXPECTED_HASH]);
             self.report.patches_hash = Some([land.patches.hash(), EXPECTED_PATCHES_HASH]);
             self.report.world_seconds = Some(land.seconds);
-            self.views = Some(views(&land.map));
+            if self.steps.iter().any(|step| step.trees.is_some()) {
+                self.views = tree_views(&land.map).to_vec();
+                // Nothing is measured yet, so the window may wait for this.
+                let around = self.views[0].position;
+                let trees = StandIns::plant(&land.map, &around, 1, jobs::background());
+                self.trees = Some(trees);
+            } else {
+                self.views = views(&land.map).to_vec();
+            }
             self.save();
         }
         if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded) && !self.schedule.is_finished()
@@ -229,10 +320,14 @@ impl App for Benchmark {
                     self.profiler.start_recording();
                 }
                 Event::Measured(step) => {
-                    let (view, size) = view_and_size(step);
+                    let step = self.steps[step];
+                    let view = match step.trees {
+                        Some((_, style)) => format!("{}, {style}", step.name),
+                        None => step.name.to_owned(),
+                    };
                     self.report.sections.push(Section {
-                        view: VIEW_NAMES[view],
-                        size,
+                        view,
+                        size: self.size(&step),
                         power: [self.power_before, platform::power()],
                         recording: self.profiler.stop_recording(),
                     });
@@ -256,9 +351,10 @@ impl App for Benchmark {
             });
             self.save();
         }
-        let (view, [width, height]) = view_and_size(self.schedule.step);
+        let step = *self.step();
+        let [width, height] = self.size(&step);
         let scene = Scene {
-            camera: self.views.map_or(EMPTY_VIEW, |views| views[view]),
+            camera: self.views.get(step.view).copied().unwrap_or(EMPTY_VIEW),
             background: LinearColor::from_srgb(crate::BACKGROUND),
             resolution: Resolution::Fixed(width, height),
             // Not the window's shape, which depends on the screen.
@@ -266,6 +362,8 @@ impl App for Benchmark {
             ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
             overlay: None,
+            forest: (self.trees.as_ref().zip(step.trees))
+                .map(|(trees, (style, _))| trees.for_renderer(style)),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -296,19 +394,24 @@ const EMPTY_VIEW: Camera = Camera {
     vertical_fov: VERTICAL_FOV,
 };
 
-/// Whether the program's own name asks for the benchmark. That lets it be
+/// Whether the program's own name asks for a benchmark. That lets it be
 /// started with a double-click where Windows doesn't allow a .bat file.
-pub fn is_named_for_it(program: &Path) -> bool {
-    program
-        .file_stem()
-        .is_some_and(|name| name.to_string_lossy().to_lowercase().contains("benchmark"))
+pub fn is_named_for_it(program: &Path) -> Option<Kind> {
+    let name = program.file_stem()?.to_string_lossy().to_lowercase();
+    name.contains("benchmark").then(|| {
+        if name.contains("tree") {
+            Kind::Trees
+        } else {
+            Kind::Ground
+        }
+    })
 }
 
 /// Runs the benchmark and leaves its messages up. The text window of a program
 /// started with a double-click disappears as soon as the program ends.
-pub fn run_and_wait() -> Result<(), Error> {
+pub fn run_and_wait(kind: Kind) -> Result<(), Error> {
     println!("Leave the computer alone until the picture closes. Escape cancels.");
-    let result = run();
+    let result = run(kind);
     if let Err(error) = &result {
         println!("Something went wrong: {error}");
     }
@@ -320,8 +423,11 @@ pub fn run_and_wait() -> Result<(), Error> {
 
 /// Runs the whole benchmark. Whatever happens, there is a log afterwards,
 /// unless the log itself can't be written.
-pub fn run() -> Result<(), Error> {
-    let mut report = Report::new()?;
+pub fn run(kind: Kind) -> Result<(), Error> {
+    let mut report = match kind {
+        Kind::Ground => Report::new("benchmark", "understory benchmark"),
+        Kind::Trees => Report::new("tree-benchmark", "understory tree benchmark"),
+    }?;
     // Before anything that could fail, or crash without a chance to say so.
     if let Err(error) = report.save() {
         // Windows can stop unknown programs from writing to folders such as
@@ -332,7 +438,7 @@ pub fn run() -> Result<(), Error> {
             .save()
             .map_err(|error| format!("can't write the log anywhere: {error}"))?;
     }
-    println!("Benchmark running. It takes about a minute and a half.");
+    println!("Benchmark running. It takes about two minutes.");
 
     // A panic is how Rust stops after a mistake in the code. The first message
     // is the interesting one.
@@ -347,7 +453,7 @@ pub fn run() -> Result<(), Error> {
         print_panic(panic);
     }));
 
-    let mut benchmark = Benchmark::new(report);
+    let mut benchmark = Benchmark::new(kind, report);
     let settings = WindowSettings {
         title: "understory benchmark",
         width: 1280,
@@ -414,12 +520,18 @@ mod tests {
     #[test]
     fn only_a_program_named_benchmark_starts_it_by_itself() {
         for name in ["understory-benchmark.exe", "Benchmark (1).exe"] {
-            assert!(is_named_for_it(Path::new(name)), "{name}");
+            assert_eq!(
+                is_named_for_it(Path::new(name)),
+                Some(Kind::Ground),
+                "{name}"
+            );
         }
         // The folder's name doesn't count.
         for name in ["understory.exe", "game", "benchmark/understory.exe"] {
-            assert!(!is_named_for_it(Path::new(name)), "{name}");
+            assert_eq!(is_named_for_it(Path::new(name)), None, "{name}");
         }
+        let trees = is_named_for_it(Path::new("understory-tree-benchmark.exe"));
+        assert_eq!(trees, Some(Kind::Trees));
     }
 
     #[test]
@@ -446,7 +558,7 @@ mod tests {
 
     #[test]
     fn every_view_is_measured_at_every_size_for_10_seconds() {
-        let mut schedule = Schedule::default();
+        let mut schedule = Schedule::new(steps(Kind::Ground).len());
         let start = Instant::now();
         let mut measuring_since = None;
         let mut measured = Vec::new();
@@ -457,7 +569,8 @@ mod tests {
                 Event::Measure => measuring_since = Some(now),
                 Event::Measured(step) => {
                     assert_eq!(now - measuring_since.take().unwrap(), MEASURE);
-                    measured.push(view_and_size(step));
+                    let step = steps(Kind::Ground)[step];
+                    measured.push((step.view, step.size.unwrap()));
                 }
             }
             if schedule.is_finished() {
@@ -471,8 +584,18 @@ mod tests {
     }
 
     #[test]
+    fn trees_are_measured_in_every_view_and_style() {
+        let steps = steps(Kind::Trees);
+        assert_eq!(steps.len(), 8);
+        for (index, step) in steps.iter().enumerate() {
+            assert!(step.view < 2 && step.trees.is_some());
+            assert!(!steps[..index].contains(step));
+        }
+    }
+
+    #[test]
     fn hiding_the_window_starts_the_step_again() {
-        let mut schedule = Schedule::default();
+        let mut schedule = Schedule::new(steps(Kind::Ground).len());
         let start = Instant::now();
         let at = |seconds| start + Duration::from_secs(seconds);
         assert!(!schedule.restart(), "nothing to start again");
@@ -482,6 +605,9 @@ mod tests {
         assert_eq!(schedule.advance(at(60)), Event::Nothing);
         assert_eq!(schedule.advance(at(63)), Event::Measure);
         assert_eq!(schedule.advance(at(73)), Event::Measured(0));
-        assert_eq!(schedule.seconds_left(at(73)), 13 * (STEPS as u64 - 1));
+        assert_eq!(
+            schedule.seconds_left(at(73)),
+            13 * (schedule.steps as u64 - 1)
+        );
     }
 }

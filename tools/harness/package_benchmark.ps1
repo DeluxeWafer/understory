@@ -1,5 +1,5 @@
 <#
-Makes two zips with the benchmark, for a Windows PC without Rust or anything
+Makes three zips with the benchmark, for a Windows PC without Rust or anything
 else installed.
 
     powershell -ExecutionPolicy Bypass -File tools/harness/package_benchmark.ps1
@@ -7,7 +7,8 @@ else installed.
 The zips go to ../understory-builds, outside the repository. One holds the game,
 "Run benchmark.bat" and a README. The other, whose name has "single" in it, has
 no .bat, for PCs where Windows blocks those: its program starts the benchmark by
-itself, because it has "benchmark" in its name. Commit first: the log names the commit, and
+itself, because it has "benchmark" in its name. The one with "tree" in its name
+is like that too, and measures ways to draw a forest instead of the ground. Commit first: the log names the commit, and
 with uncommitted changes that would point to the wrong code. To try things out
 anyway, add -AllowUncommitted. The first build takes about a minute.
 #>
@@ -62,19 +63,19 @@ pause
 $readme = @'
 understory benchmark, version COMMIT
 
-Measures how fast this PC draws a forest world that is still only bare hills.
+Measures how fast this PC draws WHAT.
 Needs 64-bit Windows 10 or 11 and a graphics card with DirectX 12 or Vulkan.
 There is nothing to install.
 
 1. Unzip the whole folder. Don't run it from inside the zip.
-2. On a laptop, plug in the charger. Close other programs.
+2. Close other programs. A laptop may run on battery, with more than half left.
 3. Double-click "START". Windows may warn about an unknown
    publisher, because the program isn't signed: choose "More info", then
    "Run anyway".
-4. Leave the computer alone for about a minute and a half. Don't cover or
+4. Leave the computer alone for about two minutes. Don't cover or
    minimise the picture. It closes by itself. Escape cancels.
 5. Send back the new text file in this folder. Its name starts with
-   "benchmark" and has the date and time in it. If it isn't there, the text
+   "KIND" and has the date and time in it. If it isn't there, the text
    window says where it was saved.
 
 If Windows blocks the program: delete the unzipped folder, right-click the zip,
@@ -100,16 +101,27 @@ function New-Zip($Folder, $ZipName, $Names) {
 }
 $version = $name -replace "understory-benchmark-", ""
 $readme = $readme -replace "COMMIT", $version
+function Get-Readme($Start, $Kind, $What) {
+    $readme -creplace "START", $Start -creplace "KIND", $Kind -creplace "WHAT", $What
+}
+$hills = "a forest world that is still only bare hills"
 
 $folder = "$target\$name"
 [void](New-Item -ItemType Directory -Force $folder)
 Copy-Item $exe "$folder\understory.exe" -Force
 Write-Text "$folder\Run benchmark.bat" $bat
-Write-Text "$folder\README.txt" ($readme -creplace "START", "Run benchmark.bat")
+Write-Text "$folder\README.txt" (Get-Readme "Run benchmark.bat" "benchmark" $hills)
 New-Zip $folder $name @("understory.exe", "Run benchmark.bat", "README.txt")
 
 $folder = "$target\$name-single"
 [void](New-Item -ItemType Directory -Force $folder)
 Copy-Item $exe "$folder\understory-benchmark.exe" -Force
-Write-Text "$folder\README.txt" ($readme -creplace "START", "understory-benchmark.exe")
+Write-Text "$folder\README.txt" (Get-Readme "understory-benchmark.exe" "benchmark" $hills)
 New-Zip $folder "understory-benchmark-single-$version" @("understory-benchmark.exe", "README.txt")
+
+$folder = "$target\$name-tree"
+[void](New-Item -ItemType Directory -Force $folder)
+Copy-Item $exe "$folder\understory-tree-benchmark.exe" -Force
+$what = "200,000 crude trees, in four different ways"
+Write-Text "$folder\README.txt" (Get-Readme "understory-tree-benchmark.exe" "tree-benchmark" $what)
+New-Zip $folder "understory-tree-benchmark-$version" @("understory-tree-benchmark.exe", "README.txt")

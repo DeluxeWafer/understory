@@ -160,6 +160,29 @@ impl GpuTimer {
 
     /// What to put in a render pass's `timestamp_writes` to have it timed.
     pub fn time_pass(&mut self, stage: Stage) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let start = self.first_query(stage)?;
+        Some(wgpu::RenderPassTimestampWrites {
+            query_set: &self.queries,
+            beginning_of_pass_write_index: Some(start),
+            end_of_pass_write_index: Some(start + 1),
+        })
+    }
+
+    /// The same for a compute pass.
+    pub fn time_compute_pass(
+        &mut self,
+        stage: Stage,
+    ) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+        let start = self.first_query(stage)?;
+        Some(wgpu::ComputePassTimestampWrites {
+            query_set: &self.queries,
+            beginning_of_pass_write_index: Some(start),
+            end_of_pass_write_index: Some(start + 1),
+        })
+    }
+
+    /// Notes another pass, and returns the number of its first timestamp.
+    fn first_query(&mut self, stage: Stage) -> Option<u32> {
         let passes = &mut self.slots[self.recording?].passes;
         if passes.count == MAX_PASSES {
             return None;
@@ -167,11 +190,7 @@ impl GpuTimer {
         let start = passes.count as u32 * 2;
         passes.stages[passes.count] = stage;
         passes.count += 1;
-        Some(wgpu::RenderPassTimestampWrites {
-            query_set: &self.queries,
-            beginning_of_pass_write_index: Some(start),
-            end_of_pass_write_index: Some(start + 1),
-        })
+        Some(start)
     }
 
     /// Has the GPU hand over this frame's timestamps when it is done. Call it

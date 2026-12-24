@@ -174,7 +174,7 @@ const LEVELS: u32 = 6;
 /// All of level 0, and the other levels without their holes.
 const MAX_BLOCKS: usize = 64 + 48 * (LEVELS as usize - 1);
 
-/// Must match `View` in terrain.wgsl.
+/// Must match `View` in shared.wgsl.
 const VIEW_BYTES: usize = 6 * 4 * 4;
 /// Three 4-byte numbers.
 const PLACED_BLOCK_BYTES: usize = 12;
@@ -227,7 +227,12 @@ impl Terrain {
         format: wgpu::TextureFormat,
         side: usize,
     ) -> Self {
-        let shader = device.create_shader_module(wgpu::include_wgsl!("terrain.wgsl"));
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("terrain"),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(include_str!("shared.wgsl"), include_str!("terrain.wgsl")).into(),
+            ),
+        });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("terrain"),
             layout: None,
@@ -307,6 +312,12 @@ impl Terrain {
             blocks: Vec::with_capacity(MAX_BLOCKS),
             bytes: Vec::new(),
         }
+    }
+
+    /// What the camera sees, as `View` in shared.wgsl. Written by
+    /// [`Terrain::draw`].
+    pub fn view_buffer(&self) -> &wgpu::Buffer {
+        &self.view
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -634,7 +645,7 @@ impl View {
         }
     }
 
-    /// The contents of `View` in terrain.wgsl.
+    /// The contents of `View` in shared.wgsl.
     fn bytes(&self, look: Look) -> [u8; VIEW_BYTES] {
         let float = f32::to_le_bytes;
         let [right_x, right_y, right_z] = self.right.map(float);
@@ -661,6 +672,29 @@ impl View {
         let mut bytes = [0; VIEW_BYTES];
         bytes.copy_from_slice(numbers.as_flattened().as_flattened());
         bytes
+    }
+
+    /// Directions that point into the view from its left, right, bottom and top
+    /// edge, 1 long.
+    pub fn sides(&self) -> [[f32; 3]; 4] {
+        [
+            (self.right, 1.0),
+            (self.right, -1.0),
+            (self.up, 1.0),
+            (self.up, -1.0),
+        ]
+        .map(|(axis, sign)| {
+            let inwards: [f32; 3] = std::array::from_fn(|i| self.forward[i] + sign * axis[i]);
+            let length = inwards.iter().map(|part| part * part).sum::<f32>().sqrt();
+            inwards.map(|part| part / length)
+        })
+    }
+
+    /// How many pixels tall something of 1 m is at 1 m away, in a picture with
+    /// this height.
+    pub fn pixels_per_metre(&self, height: u32) -> f32 {
+        let up = self.up.iter().map(|part| part * part).sum::<f32>().sqrt();
+        up * height as f32 / 2.0
     }
 
     /// False if a box is certainly out of view. The box is given by its lowest
@@ -957,6 +991,28 @@ mod tests {
         // At 90 degrees, a point as high as it is far is on the top edge.
         assert!((view.up[1] - 1.0).abs() < 1e-6);
         assert!((view.right[0] * 1.5 - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn sides_and_sizes_match_the_picture() {
+        let camera = Camera {
+            position: WorldPosition::default(),
+            yaw: 0.0,
+            pitch: 0.0,
+            vertical_fov: FRAC_PI_2,
+        };
+        let view = View::new(&camera, 1.5, &GROUND);
+        // 1 m up at 1 m away is the top edge, half the picture from its middle.
+        assert!((view.pixels_per_metre(600) - 300.0).abs() < 0.01);
+        let inside = |point: [f32; 3]| {
+            let dot = |side: [f32; 3]| -> f32 { (0..3).map(|i| side[i] * point[i]).sum() };
+            view.sides().map(|side| dot(side) >= 0.0)
+        };
+        assert_eq!(inside([0.0, 0.0, -10.0]), [true; 4]);
+        assert_eq!(inside([-16.0, 0.0, -10.0]), [false, true, true, true]);
+        assert_eq!(inside([16.0, 0.0, -10.0]), [true, false, true, true]);
+        assert_eq!(inside([0.0, -11.0, -10.0]), [true, true, false, true]);
+        assert_eq!(inside([0.0, 11.0, -10.0]), [true, true, true, false]);
     }
 
     #[test]

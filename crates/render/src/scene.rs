@@ -8,6 +8,7 @@ use crate::{
     camera::Camera,
     clear::clear,
     terrain::{Ground, Look, Overlay, Terrain, View},
+    trees::{Forest, Trees},
 };
 
 /// The distance in metres that gets a depth of 1. Anything closer to the camera
@@ -49,6 +50,8 @@ pub struct Scene<'a> {
     pub grid_lines: bool,
     /// Colours to show on the ground instead of its own.
     pub overlay: Option<Overlay<'a>>,
+    /// Only drawn together with the ground.
+    pub forest: Option<Forest<'a>>,
 }
 
 /// The images a pass draws to.
@@ -73,6 +76,7 @@ struct SceneImage {
 
 pub struct SceneRenderer {
     terrain: Terrain,
+    trees: Trees,
     upscale: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     images: Option<Images>,
@@ -107,6 +111,7 @@ impl SceneRenderer {
         });
         Self {
             terrain: Terrain::new(device, setup.queue, setup.format, ground_side),
+            trees: Trees::new(device, setup.format),
             upscale,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("upscale"),
@@ -156,14 +161,33 @@ impl SceneRenderer {
                 lines: scene.grid_lines,
             };
             (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
+            let view = View::new(&scene.camera, aspect, ground);
             self.terrain.draw(
                 &mut frame.encoder,
                 frame.queue,
                 &target,
-                &View::new(&scene.camera, aspect, ground),
+                &view,
                 look,
                 profiler,
             );
+            let view_buffer = self.terrain.view_buffer();
+            (self.trees).plant(
+                frame.device,
+                frame.queue,
+                view_buffer,
+                scene.forest.as_ref(),
+            );
+            if let Some(forest) = &scene.forest {
+                self.trees.draw(
+                    &mut frame.encoder,
+                    frame.queue,
+                    &target,
+                    &view,
+                    size[1],
+                    forest,
+                    profiler,
+                );
+            }
         }
         if let Some(image) = &images.scene {
             self.draw_upscaled(frame, image, profiler);

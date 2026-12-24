@@ -1,6 +1,6 @@
 //! Making the ground on other threads, while the window already responds.
 
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 
 use jobs::{Pool, Task};
 use render::Ground;
@@ -73,7 +73,8 @@ pub const PLACES: [Place; 3] = [
 
 /// The finished ground.
 pub struct Land {
-    pub map: HeightMap,
+    /// Shared with work on other threads.
+    pub map: Arc<HeightMap>,
     /// Rock, water, sunlight and soil.
     pub patches: GroundMaps,
     /// Where a vault or its power station could stand.
@@ -108,7 +109,7 @@ impl World {
             let seconds = start.elapsed().as_secs_f32();
             log::info!("ground ready after {seconds:.2} s: {lowest:.0} to {highest:.0} m high");
             Land {
-                map,
+                map: Arc::new(map),
                 patches,
                 sites,
                 coarser,
