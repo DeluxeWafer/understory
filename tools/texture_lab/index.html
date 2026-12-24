@@ -77,6 +77,11 @@ const GROUPS=[
  ['bend','Bend',0,2.5,.01,.12],['jag','Ragged edges',0,1.5,.01,.6],
  ['shape','Crack shape',.25,3,.01,1,'Low is plates with thin cracks, high is sharp ridges'],
  ['sheet','Years per sheet',0,60,1,20,'Steps on the sides of ridges']]],
+['Layers','Bark is made in layers, like tree rings. They show on the walls of cracks.',[
+ ['lay','Layers in the cracks',0,1,.01,.8],['layn','Years per layer',3,60,1,16],
+ ['dome','Rounded ridge tops (mm)',0,30,.5,6],
+ ['sep','Ridges pulled apart (mm)',0,80,1,22,'Breaks across a ridge. They open with age'],['segl','Length of a piece (widths)',1,20,.5,4],
+ ['grad','Colour by age of the layer',0,1,.01,.85,'Silver where it weathered longest, red-brown where it is new']]],
 ['Flakes','Small plates that lift and fall off. They follow the ridges.',[
  ['peel','Flaking',0,2,.01,.7],['shal','Colour starts this deep (cm)',0,8,.1,.5],
  ['fx','Flakes across',2,90,1,38],['fy','Flakes down',2,120,1,44],
@@ -93,24 +98,27 @@ const GROUPS=[
  ['lich','Lichen',0,1,.01,.35,'Brown without, then grey, then white splotches'],['char','Charcoal',0,1,.01,0],['glow','Glow in the cracks',0,1,.01,0]]],
 ['Colours','',[
  ['cf','Colour of fresh flakes',0,1.5,.01,1],['vary','Differences between flakes',0,1,.01,.45],['dark','Dark cracks',0,1.5,.01,1]]]];
-const COLORS=[['hard','Hard bark','#6c5648'],['old','Weathered','#746458'],['f1','Flake 1','#965c42'],['f2','Flake 2','#a87e5c'],['f3','Flake 3','#7a5c5c'],['f4','Flake 4','#b89e80'],['deep','Cracks','#261f1b'],['mossc','Moss','#5d7430'],['film','Thin lichen','#74736e'],['lichc','Lichen splotches','#d6dacd'],['glowc','Glow','#ff6a1f']];
+const COLORS=[['hard','Hard bark','#6c5648'],['old','Weathered','#746458'],['silv','Weathered longest','#a09d97'],['newc','Newest bark','#7f4b37'],['f1','Flake 1','#965c42'],['f2','Flake 2','#a87e5c'],['f3','Flake 3','#7a5c5c'],['f4','Flake 4','#b89e80'],['deep','Cracks','#261f1b'],['mossc','Moss','#5d7430'],['film','Thin lichen','#74736e'],['lichc','Lichen splotches','#d6dacd'],['glowc','Glow','#ff6a1f']];
 const LISTS={kind:['Soft blobs','Hills','Sharp ridges','Puffy clouds','Cells'],pat:['Net of ridges','Separate plates']};
 const P=GROUPS.flatMap(g=>g[2]);
 const base=()=>({v:1,seed:7,p:Object.fromEntries(P.map(d=>[d[0],d[5]])),c:Object.fromEntries(COLORS.map(d=>[d[0],d[2]]))});
 // Tiles are square, unless the recipe says how tall.
 const square=p=>+Math.min(8,Math.max(.1,p.girth*(p.age/600)**.7*Math.PI/p.rep)).toFixed(2);
 const make=(p,c={},seed=7)=>{const s=base();Object.assign(s.p,p);s.p.tall=p.tall??square(s.p);Object.assign(s.c,c);s.seed=seed;return s};
+// The bark that Ales tuned by eye, on 2026-12-24.
+const FIR={age:303,girth:2,depth:.15,first:.16,soft:200,tall:5,wear:.68,lw:20,sw:17,xl:5.1,net:1,odd:.8,diag:2.28,rx:6,rep:2,finen:4,cross:245,thin:7.05,big:.63,fine:.96,bend:.2,jag:1.37,shape:.92,sheet:15,peel:1,shal:.5,fx:12,fy:7,rag:2.69,size:180,lich:.35};
+const NONE={lay:0,dome:0,sep:0,grad:0};
 const PRESETS=[
-['Old Douglas-fir',make({tall:6.4})],
-['Worn side',make({age:600,wear:1,tall:6.4,rx:4,rep:3,moss:.12})],
-['Young fir',make({age:90,tall:4,rx:12,rep:1,lich:.75})],
-['Sheltered giant',make({age:600,wear:0,tall:6.4,rx:4,rep:3,moss:.45,mossat:.1})],
-['Redcedar',make({age:260,tall:2.8,rx:8,rep:3,ry:2,sw:16,finen:2.6,fdown:1.6,cross:60,bend:.5,shape:.8,depth:.6,soft:700,fib:9,fibn:80,split:0,fx:14,fy:4,vary:.4,amt:2,long:9,lich:.15},{hard:'#80604e',deep:'#3a2219',film:'#8d8379'})],
-['Red alder',make({age:45,rep:1,rx:10,finen:2.6,fdown:1.6,fx:24,fy:11,first:.8,girth:1.6,soft:700,band:2.2,bandn:22,blis:1.5,amt:2.5,size:30,long:.6,lich:.9,split:0,vary:.2},{hard:'#75695c',film:'#96958d',lichc:'#dfe2d8'})],
-['Ponderosa pine',make({age:420,pat:1,rx:6,rep:5,ry:3,finen:2.6,fdown:1.6,size:60,thin:.7,shape:.7,soft:60,wear:.62,peel:1.4,fx:16,fy:9,split:1.8,cf:1.3,lich:0,cross:60},{hard:'#8a5a3c',old:'#a86b43',f1:'#c4743c',f2:'#d99a5c',f3:'#a4573a',f4:'#e0b27a',deep:'#22150f'})],
-['Dry mud',make({age:200,pat:1,rx:8,rep:4,ry:8,finen:2.6,fdown:1.6,thin:.2,cross:20,big:1,fine:.3,bend:.5,shape:.6,depth:.9,soft:700,sheet:0,split:0,fx:40,fy:40,amt:3,size:24,long:1,vary:.12,jag:.15,dark:1.2,lich:0},{hard:'#a58b6c',deep:'#3f2f22'})],
-['Dragon skin',make({age:500,pat:1,rx:12,rep:3,ry:14,finen:2.6,fdown:1.6,thin:.9,cross:20,big:1,fine:0,bend:.15,shape:1.6,depth:.4,soft:0,wear:.45,peel:2,shal:0,size:90,sheet:22,split:0,jag:0,amt:.6,cf:.9,vary:.5,fx:12,fy:14,lich:0},{hard:'#2f5a52',old:'#2f6a5a',f1:'#3f8a68',f2:'#7fae5a',f3:'#255a6a',f4:'#c0b45a',deep:'#0d1a1c'})],
-['Lava crust',make({age:430,pat:1,rx:6,rep:5,ry:5,finen:2.6,fdown:1.6,thin:.75,fy:17,cross:60,big:1,fine:.7,bend:1.8,shape:.8,depth:.6,soft:700,jag:.7,amt:14,size:14,long:1,oct:5,kind:3,swirl:.35,glow:1,split:.6,lich:0},{hard:'#3b3534',deep:'#160a08'})]];
+['Old Douglas-fir',make(FIR)],
+['Worn side',make({...FIR,age:600,wear:1,tall:6.4,rx:4,rep:3,moss:.12})],
+['Young fir',make({...FIR,age:90,tall:4,rx:12,rep:1,lich:.75})],
+['Sheltered giant',make({...FIR,depth:.4,age:600,wear:0,tall:6.4,rx:4,rep:3,moss:.45,mossat:.1})],
+['Redcedar',make({...NONE,lay:.4,dome:4,age:260,tall:2.8,rx:8,rep:3,ry:2,sw:16,finen:2.6,fdown:1.6,cross:60,bend:.5,shape:.8,depth:.6,soft:700,fib:9,fibn:80,split:0,fx:14,fy:4,vary:.4,amt:2,long:9,lich:.15},{hard:'#80604e',deep:'#3a2219',film:'#8d8379'})],
+['Red alder',make({...NONE,age:45,rep:1,rx:10,finen:2.6,fdown:1.6,fx:24,fy:11,first:.8,girth:1.6,soft:700,band:2.2,bandn:22,blis:1.5,amt:2.5,size:30,long:.6,lich:.9,split:0,vary:.2},{hard:'#75695c',film:'#96958d',lichc:'#dfe2d8'})],
+['Ponderosa pine',make({...NONE,lay:.7,dome:5,age:420,pat:1,rx:6,rep:5,ry:3,finen:2.6,fdown:1.6,size:60,thin:.7,shape:.7,soft:60,wear:.62,peel:1.4,fx:16,fy:9,split:1.8,cf:1.3,lich:0,cross:60},{hard:'#8a5a3c',old:'#a86b43',f1:'#c4743c',f2:'#d99a5c',f3:'#a4573a',f4:'#e0b27a',deep:'#22150f'})],
+['Dry mud',make({...NONE,age:200,pat:1,rx:8,rep:4,ry:8,finen:2.6,fdown:1.6,thin:.2,cross:20,big:1,fine:.3,bend:.5,shape:.6,depth:.9,soft:700,sheet:0,split:0,fx:40,fy:40,amt:3,size:24,long:1,vary:.12,jag:.15,dark:1.2,lich:0},{hard:'#a58b6c',deep:'#3f2f22'})],
+['Dragon skin',make({...NONE,age:500,pat:1,rx:12,rep:3,ry:14,finen:2.6,fdown:1.6,thin:.9,cross:20,big:1,fine:0,bend:.15,shape:1.6,depth:.4,soft:0,wear:.45,peel:2,shal:0,size:90,sheet:22,split:0,jag:0,amt:.6,cf:.9,vary:.5,fx:12,fy:14,lich:0},{hard:'#2f5a52',old:'#2f6a5a',f1:'#3f8a68',f2:'#7fae5a',f3:'#255a6a',f4:'#c0b45a',deep:'#0d1a1c'})],
+['Lava crust',make({...NONE,age:430,pat:1,rx:6,rep:5,ry:5,finen:2.6,fdown:1.6,thin:.75,fy:17,cross:60,big:1,fine:.7,bend:1.8,shape:.8,depth:.6,soft:700,jag:.7,amt:14,size:14,long:1,oct:5,kind:3,swirl:.35,glow:1,split:.6,lich:0},{hard:'#3b3534',deep:'#160a08'})]];
 // ---------------------------------------------------------------- shaders
 const HEAD='#version 300 es\nprecision highp float;precision highp int;\n';
 const SAME=`uniform float p[${P.length}];uniform vec3 c[${COLORS.length}];uniform int SEED;uniform float T,HM;
@@ -184,8 +192,12 @@ vec3 ridges(vec2 u,vec2 m,float widths,int s){m=max(vec2(1),round(m));if(P_PAT<.
  vec3 r=ridge(u,m,s);return vec3(1.-r.x,floor(r.y*997.),u.x*m.x);}
 // Growth in metres of thickness: what small cracks took of it up to thickness d.
 // Large cracks took the rest. It soon levels off: then small ones are done.
-float small(float d,float X){return X*tanh(min(d/X,9.));}
+float small(float d,float X){return d*pow(1.+pow(d/X,6.),-1./6.);}
 float year_of(float d){return 600.*pow(d/P_GIRTH,1./.7);}
+// The nearest break across a ridge: how many metres away, and its luck.
+vec2 gap(float id,float y,float n,int s){float t=y*n,b=9.,l=0.;
+ for(int k=-1;k<2;k++){float c=floor(t)+float(k);vec3 r=rnd(ivec2(int(id),int(c)),ivec2(4096,int(n)),s);float d=abs(t-c-.5-.8*(r.x-.5));if(d<b){b=d;l=r.y;}}
+ return vec2(b*P_TALL/n,l);}
 void main(){vec2 u=gl_FragCoord.xy/SIDES;
  u+=(vec2(V(u,vec2(3,3.*KY),1),V(u,vec2(3,3.*KY),2))-.5)*P_SWIRL*.55+(vec2(V(u,vec2(8,8.*KY),3),V(u,vec2(8,8.*KY),4))-.5)*P_SWIRL*.18;
  float yrs=P_AGE,D=across();
@@ -195,33 +207,52 @@ void main(){vec2 u=gl_FragCoord.xy/SIDES;
  q.x+=((V(u,vec2(1,KY),17)-.5)*.75+(V(u,vec2(2,KY*2.),18)-.5)*.25)*2.4*P_DIAG/P_RX;
  vec2 m1=vec2(P_RX,P_RY),m2=vec2(round(P_RX*P_FINEN),max(1.,round(P_RY*P_FDOWN)));
  vec3 r1=ridges(q,m1,P_LW,20);
- // Small ridges run partly along the large ones.
- vec2 q2=vec2(mix(q.x,r1.z/m1.x,.45),q.y)+vec2(V(u,vec2(P_RX*4.,17.*KY),15)-.5,V(u,vec2(P_RX*3.,29.*KY),16)-.5)*P_BEND*.35/vec2(P_RX,max(P_RY,2.)*2.);
+ // The outermost layer that is left. Layers never change size, so the oldest are
+ // narrow strips on top of high ridges. Those break off, on some ridges sooner.
+ float K=P_THIN*(.54+1.11*rnd(ivec2(int(r1.y),7),ivec2(30011),42).x)*3.14159/(P_RX*P_REP),lo=min(P_FIRST,D),hi=D;
+ if(D>P_FIRST&&(yrs-year_of(lo))*bark()>K*lo)for(int i=0;i<14;i++){float d=(lo+hi)*.5;if((yrs-year_of(d))*bark()>K*d)lo=d;else hi=d;}
+ float top_=lo;
+ float X=P_GIRTH*pow(P_CROSS/600.,.7)/.966,s1=small(D,X),l1=D-s1,s2=s1-.004*D;
+ // Small ridges sit on the large one that they are part of. Its old surface has kept
+ // its width, so a large crack moves them apart and doesn't eat into them.
+ float left=max(1.-(l1-(top_-small(top_,X)))/D,.02),mid=floor(r1.z+.5),side=2.*(r1.z-mid),on=P_PAT<.5?max(r1.x/left,abs(side)):0.;
+ float along=P_PAT<.5?mid+.5*sign(side)*min(on,1.):r1.z;
+ vec2 q2=vec2(along/m1.x,q.y)+vec2(V(u,vec2(P_RX*4.,17.*KY),15)-.5,V(u,vec2(P_RX*3.,29.*KY),16)-.5)*P_BEND*.35/vec2(P_RX,max(P_RY,2.)*2.);
  vec3 r2=ridges(q2,m2,P_SW,120);
+ // They end where its walls begin.
+ if(P_PAT<.5)r2.x*=smoothstep(1.02,.9,r1.x/left);
  // So do flakes, and none reaches across a crack.
  vec2 fu=q2+(vec2(V(u,vec2(38,24.*KY),31),V(u,vec2(24,30.*KY),32))-.5)*P_RAG*vec2(.018,.03)+(vec2(V(u,vec2(130,90.*KY),33),V(u,vec2(90,110.*KY),34))-.5)*P_RAG*.008;
  vec4 fl=cell(fu,vec2(P_FX,P_FY),40);
  vec3 luck=rnd(ivec2(fl.zw*9999.)+ivec2(int(r1.y)*131,int(r2.y)*71),ivec2(30011),41),mine=rnd(ivec2(int(r1.y),int(r2.y)),ivec2(30011),42);
  float rough=(V(u,vec2(100,64.*KY),51)-.5)*.6+(V(u,vec2(240,150.*KY),52)-.5)*.4;
- vec2 F=vec2(r1.x,r2.x);F=clamp(F+rough*P_JAG*smoothstep(0.,.25,F)*vec2(.25,.7),0.,1.);
- // The outermost layer that is left. Layers never change size, so the oldest are
- // narrow strips on top of high ridges. Those break off, on some ridges sooner.
- float K=P_THIN*(.6+.9*mine.x)*(.9+.2*mine.y)*3.14159/(P_RX*P_REP),lo=min(P_FIRST,D),hi=D;
- if(D>P_FIRST&&(yrs-year_of(lo))*bark()>K*lo)for(int i=0;i<14;i++){float d=(lo+hi)*.5;if((yrs-year_of(d))*bark()>K*d)lo=d;else hi=d;}
- float top_=lo;
+ vec2 F=vec2(r1.x,r2.x);F=clamp(F+rough*P_JAG*smoothstep(0.,.25,F)*vec2(.25*(1.-.7*P_LAY),.7),0.,1.);
  // A layer from when the trunk was d thick still covers pi * d of the way around.
  // All growth since then is crack: small(D)-small(d) of it small ones, the rest
  // large ones. This place shows the first layer that reaches it, past both.
- float X=P_GIRTH*pow(P_CROSS/600.,.7)/.88,s1=small(D,X),l1=D-s1,s2=s1-.004*D;
- float goal=l1-(1.-F.x)*D;vec2 a=vec2(0),b=vec2(D);
- for(int i=0;i<16;i++){vec2 d=(a+b)*.5;
+ float goal=l1-(1.-F.x)*D,goal0=l1-(1.-r1.x)*D;vec3 a=vec3(0),b=vec3(D);
+ for(int i=0;i<16;i++){vec3 d=(a+b)*.5;
   // Small cracks are only in what the large ones leave over.
-  bvec2 more=bvec2(d.x-small(d.x,X)<goal,d.y*(1.-F.y)<F.y*(s2-small(d.y,X)));
-  a=mix(a,d,vec2(more));b=mix(d,b,vec2(more));}
+  bvec3 more=bvec3(d.x-small(d.x,X)<goal,d.y*(1.-F.y)<F.y*(s2-small(d.y,X)),d.z-small(d.z,X)<goal0);
+  a=mix(a,d,vec3(more));b=mix(d,b,vec3(more));}
+ // The same wall without its roughness: layers run along that.
+ float clean=year_of(clamp(b.z,top_,D));
  float base=year_of(top_),span=max(yrs-base,.001);
  vec2 cut=vec2(year_of(clamp(b.x,top_,D)),year_of(clamp(b.y,top_,D)));
  cut=pow(clamp((cut-base)/span,0.,1.),vec2(1./P_SHAPE))*vec2(P_BIG,P_FINE);
- float open=span*max(cut.x,cut.y);
+ // Breaks across ridges pull their pieces apart. As with cracks, layers made since
+ // then reach further into the gap, so its sides are steps too.
+ float w1=3.14159*P_GIRTH*.6156/(P_REP*m1.x),apart=0.;
+ if(P_SEP>0.){float yy=u.y+((V(u,vec2(11,6.*KY),56)-.5)*.2+(V(u,vec2(34,18.*KY),60)-.5)*.06+(V(u,vec2(110,50.*KY),57)-.5)*.02)/P_TALL;
+  vec2 g1=gap(r1.y,yy,max(1.,round(P_TALL/(P_SEGL*w1))),58),g2=gap(r2.y,yy,max(1.,round(P_TALL*P_FINEN/(P_SEGL*w1))),59);
+  float since=1.-top_/D,wide=P_SEP*.0005*since*(.35+1.3*V(u,vec2(26,9.*KY),61));
+  apart=max(1.-g1.x/(wide*(.5+1.5*g1.y)+1e-5),(1.-g2.x/(wide*(.1+1.1*g2.y)+1e-5))*.8);
+  apart=clamp(apart,0.,1.);}
+ float open=span*max(max(cut.x,cut.y),pow(apart,.7)*.6*max(P_BIG,P_FINE));
+ // Ridge tops are a little round: highest in the middle, both large and small ones.
+ vec2 edge=vec2(1.-(l1-(top_-small(top_,X)))/D,top_/(top_+s1-small(top_,X)));
+ vec2 e2=clamp(F/max(edge,.02),0.,1.);e2*=e2;
+ float dome=P_DOME*.001*sqrt(1.-e2.x)*(.45+.55*(1.-e2.y))*sqrt(1.-apart);
  // Flakes. Each ridge has its own luck, and the crowns weather before the cracks.
  // A flake takes away whole layers, and the one beneath is a little wider.
  float late=max(yrs-P_SOFT,0.),here=(1.-.8*F.x)*(1.-.4*F.y);
@@ -231,22 +262,38 @@ void main(){vec2 u=gl_FragCoord.xy/SIDES;
  off=max(off,smoothstep(.5,1.,P_WEAR)*min(late*(.5+.3*mine.y+.45*luck.x),span*(.7+.2*luck.x)));
  float year=min(max(open,off),span),gone=(year-open)*100.*bark();
  float fresh=gone>0.?mix(.35,1.,luck.z)*(.55+.45*here):0.;
- if(P_SHEET>.5)year=mix(year,max(0.,(floor(year/P_SHEET+luck.y+rough*P_JAG*.6)-luck.y+.35*luck.z*smoothstep(0.,1.,year/P_SHEET))*P_SHEET),.8);
+ // Layers like tree rings: on a wall they are ledges at the same depth everywhere,
+ // some hard and some soft. Too thin for the picture, they fade away.
+ // Only where a wall really cuts through layers: flat places show just one of them.
+ float ring=clean/P_LAYN+(V(u,vec2(20,9.*KY),64)-.5)*.5,part_=fract(ring);vec3 band_=rnd(ivec2(int(floor(ring)),3),ivec2(4096),62);
+ float each=fwidth(clean)/P_LAYN,wall=smoothstep(.02,.1,(clean-base)/span)*smoothstep(1.,.97,(clean-base)/span)*step(gone,.0001)*smoothstep(8.,25.,each*SIDES.x/tile().x);
+ float show=P_LAY*wall*(1.-smoothstep(.35,.9,each));
+ if(P_SHEET>.5)year=mix(year,max(0.,(floor(year/P_SHEET+luck.y+rough*P_JAG*.6)-luck.y+.35*luck.z*smoothstep(0.,1.,year/P_SHEET))*P_SHEET),.8*(1.-.85*P_LAY*wall));
+ year=clamp(year+show*P_LAYN*(smoothstep(.45,.95,part_)-part_+(band_.x-.5)*.7*sin(3.14159*part_)),0.,span);
  float mm=.001,grit=layers(u),grain=grit*P_AMT*mm,cracked=clamp((D-P_FIRST)/.2,0.,1.);
  float fib=(1.-abs(G(u+vec2((V(u,vec2(9,5),70)-.5)*.05,0),vec2(P_FIBN,3),71)*2.-1.))*.65+(1.-abs(G(u,vec2(P_FIBN*2.3,6),72)*2.-1.))*.35;
  float bw=u.y*P_BANDN+(V(u,vec2(4,6),73)-.5)*2.;float band=pow(.5+.5*cos(6.2832*bw),6.)*V(u,vec2(9,P_BANDN),74);
  float blis=smoothstep(.62,.95,I(u,64.,75));
  float layer=(span-year)*bark();
- float high=layer+grain+fib*P_FIB*mm+band*P_BAND*mm+blis*P_BLIS*mm+.004-max(0.,1.-fl.y*6.)*.004*min(P_SPLIT,1.)*cracked*step(.001,P_SPLIT)-max(P_SPLIT-1.,0.)*max(0.,1.-fl.y*4.)*.003*cracked;
+ float high=layer+dome+show*.0035*(smoothstep(0.,.7,1.-part_)*.6+(band_.x-.5)*.8+.4)+grain*(1.-.55*P_LAY*wall)+fib*P_FIB*mm+band*P_BAND*mm+blis*P_BLIS*mm+.004-max(0.,1.-fl.y*6.)*.004*min(P_SPLIT,1.)*cracked*step(.001,P_SPLIT)-max(P_SPLIT-1.,0.)*max(0.,1.-fl.y*4.)*.003*cracked;
  float rel=clamp(1.-open/(span*max(P_BIG,P_FINE)),0.,1.),top=smoothstep(.25,.7,rel);
  // Colour
  float soft=smoothstep(P_SHAL*.4,P_SHAL+.05,gone)*smoothstep(P_SOFT,P_SOFT+60.,yrs);
  vec3 facet=luck.y<.27?C_F1:luck.y<.54?C_F2:luck.y<.77?C_F3:C_F4;
  // Thin lichen turns brown bark grey first, but not where a flake just came off.
  float film=smoothstep(0.,.6,P_LICH+(I(u,9.,92)-.5)*.5*min(P_LICH*4.,1.)+(rel-.8)*.25*min(P_LICH*4.,1.))*step(.001,P_LICH);
- vec3 col=mix(mix(C_HARD,C_FILM,film),mix(mix(C_OLD,C_FILM,film*.5),facet,clamp(fresh*fresh*1.1*P_CF,0.,1.)),soft);
+ // How long this place has been in the weather: old layers for centuries, the floor
+ // of a crack hardly, and under a flake only since it fell.
+ float worn=clamp((yrs-base-year)/span,0.,1.)*(gone>0.?1.-.75*luck.z:1.);
+ vec3 aged=mix(C_NEWC,C_HARD,smoothstep(.1,.55,worn));aged=mix(aged,C_SILV,smoothstep(.5,1.,worn+(I(u,14.,63)-.5)*.35));
+ vec3 hard=mix(C_HARD,aged,P_GRAD),old=mix(C_OLD,aged,P_GRAD);facet=mix(facet,mix(facet,C_NEWC,.55),P_GRAD);
+ film*=mix(1.,smoothstep(.35,.9,worn),P_GRAD);
+ vec3 col=mix(mix(hard,C_FILM,film*(1.-.5*P_GRAD)),mix(mix(old,C_FILM,film*.5),facet,clamp(fresh*fresh*1.1*P_CF,0.,1.)),soft);
  float worst=span*bark();
- col=mix(col,C_DEEP,clamp(pow(1.-rel,2.)*min(worst/.03,1.)*P_DARK*smoothstep(0.,.02,open),0.,1.));
+ col=mix(col,C_DEEP,clamp(pow(1.-rel,2.)*min(worst/.03,1.)*P_DARK*(1.-.6*P_GRAD)*smoothstep(0.,.02,open),0.,1.));
+ // Each layer has a shade of its own, and shade gathers under its ledge.
+ col*=1.+show*((band_.y-.5)*.5-.45*smoothstep(.5,.85,part_)*smoothstep(1.,.92,part_));
+ col=mix(col,C_F4*.85,show*.45*step(.72,band_.z)*smoothstep(0.,.2,part_)*smoothstep(.6,.4,part_));
  col*=1.+(fract(luck.y*7.)-.5)*P_VARY*.7+(grit-.5)*min(P_AMT*.09,.6)+(fib-.6)*min(P_FIB*.06,.7);
  col*=1.-band*min(P_BAND*.2,.55);
  // Things on it
@@ -322,7 +369,7 @@ const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const deep=s=>{const p=s.p,D=wide(s),k=p.thin*1.65*Math.PI/(p.rx*p.rep),high=d=>(p.age-600*(d/p.girth)**(1/.7))*.0003*p.depth*p.girth;let a=Math.min(p.first,D),b=D;if(high(a)>k*a)for(let i=0;i<20;i++){const d=(a+b)/2;if(high(d)>k*d)a=d;else b=d}return high(a)};
 // The trunk with its bark on.
 const outer=s=>wide(s)+2*Math.max(0,deep(s));
-const most=s=>Math.max(0,deep(s))+(s.p.amt+s.p.fib+s.p.band+s.p.blis)*.001+.014;
+const most=s=>Math.max(0,deep(s))+(s.p.amt+s.p.fib+s.p.band+s.p.blis+s.p.dome+(s.p.lay?5:0))*.001+.014;
 const wide=s=>s.p.girth*(s.p.age/600)**.7;
 let drift=0;
 const common=(g,s)=>{gl.useProgram(g.g);gl.uniform1fv(g.u('p[0]'),P.map(d=>s.p[d[0]]));gl.uniform3fv(g.u('c[0]'),COLORS.flatMap(d=>rgb(s.c[d[0]])));gl.uniform1i(g.u('SEED'),s.seed);gl.uniform1f(g.u('T'),drift);gl.uniform1f(g.u('HM'),most(s))};
@@ -339,7 +386,7 @@ const small=(s,el,w,h,side=256)=>{el.width=w;el.height=h;const m=growMap(s,side)
 const clone=s=>JSON.parse(JSON.stringify(s));
 // Whatever a recipe lacks or has wrong becomes the usual value.
 const clean=r=>{const s=base();if(!r||typeof r!='object')throw Error('not a recipe');for(const[k,,lo,hi]of P)if(Number.isFinite(r.p?.[k]))s.p[k]=Math.min(hi,Math.max(lo,r.p[k]));// Older recipes had square tiles.
- if(r.p&&!Number.isFinite(r.p.rep)&&Number.isFinite(r.p.rx))s.p.rep=Math.min(24,Math.max(1,Math.round(32/s.p.rx)));if(r.p&&!Number.isFinite(r.p.fdown)){s.p.fdown=+Math.min(16,s.p.finen*.6).toFixed(1);s.p.odd=0}if(r.p&&!Number.isFinite(r.p.tall))s.p.tall=square(s.p);for(const[k]of COLORS)if(/^#[0-9a-f]{6}$/i.test(r.c?.[k]))s.c[k]=r.c[k];if(Number.isInteger(r.seed))s.seed=Math.abs(r.seed)%100000;return s};
+ if(r.p&&!Number.isFinite(r.p.rep)&&Number.isFinite(r.p.rx))s.p.rep=Math.min(24,Math.max(1,Math.round(32/s.p.rx)));if(r.p?.pat==1&&!Number.isFinite(r.p.lay))Object.assign(s.p,NONE);if(r.p&&!Number.isFinite(r.p.fdown)){s.p.fdown=+Math.min(16,s.p.finen*.6).toFixed(1);s.p.odd=0}if(r.p&&!Number.isFinite(r.p.tall))s.p.tall=square(s.p);for(const[k]of COLORS)if(/^#[0-9a-f]{6}$/i.test(r.c?.[k]))s.c[k]=r.c[k];if(Number.isInteger(r.seed))s.seed=Math.abs(r.seed)%100000;return s};
 const store={get(k){try{return JSON.parse(localStorage.getItem('barklab.'+k))}catch{return null}},set(k,v){try{localStorage.setItem('barklab.'+k,JSON.stringify(v))}catch{}}};
 let now=clone(PRESETS[0][1]),past=[],next=[],stale=true,fresh=true,mode=0,play=false,alive=false,detail=1024,dragLight=false,kept=[],keepGroups=new Set(),last=0,slow=0;
 let settled=clone(now);
@@ -441,16 +488,19 @@ function check(){const bad=[],info=[],T0=performance.now();const say=(ok,t)=>{if
   say(jump(i=>at(n-1,i),i=>at(0,i))<=across*1.05,name+' has a seam left to right');say(jump(i=>at(i,n-1),i=>at(i,0))<=down*1.05,name+' has a seam top to bottom');
   let lo=255;for(let i=0;i<px.length;i+=4)lo=Math.min(lo,px[i]);say(lo<235,name+' is flat');
   const again=pixels(s,11,n);say(px.every((v,i)=>v==again[i]),name+' differs the second time');say(JSON.stringify(clean(JSON.parse(JSON.stringify(s))))==JSON.stringify(s),name+' recipe changes')}
- const open=age=>{const s=clone(PRESETS[0][1]);Object.assign(s.p,{age,soft:700,amt:0});const px=pixels(s,11,512);let k=0;for(let i=0;i<px.length;i+=4)k+=px[i]<128;return k/(512*512)*wide(s)};
+ const open=age=>{const s=make({tall:6.4});Object.assign(s.p,{...NONE,age,soft:700,amt:0});const px=pixels(s,11,512);let k=0;for(let i=0;i<px.length;i+=4)k+=px[i]<128;return k/(512*512)*wide(s)};
  const w=[60,180,600].map(open);say(w[0]<w[1]&&w[1]<w[2],'cracks do not open with age: '+w);say(open(10)<.01,'a sapling has cracks');
  // Bark alone, without flakes and noise.
- const bare=(age,p={})=>{const s=clone(PRESETS[0][1]);Object.assign(s.p,{age,soft:700,amt:0,jag:0,sheet:0,split:0,tall:1.6,...p});return s};
+ const bare=(age,p={})=>{const s=make({tall:6.4});Object.assign(s.p,{...NONE,age,soft:700,amt:0,jag:0,sheet:0,split:0,tall:1.6,...p});return s};
  // The layer of the first cracks has to cover 1.6 m x pi x 0.6 m for ever, if nothing breaks off.
  for(const net of[0,.5,1]){const tops=[150,250,330,500,700].map(age=>{const s=bare(age,{net,first:.6,thin:1e4,lich:0}),px=pixels(s,11,1024);let k=0;for(let i=0;i<px.length;i+=4)k+=px[i]>252;return k/(1024*1024)*wide(s)/.6});
   info.push(`first layer, net ${net}: ${tops.map(t=>t.toFixed(2))}`);say(tops.every(t=>t>.93&&t<1.15),'a layer changes size: '+tops)}
  // Bark keeps its share of the trunk, whatever the size of the tree, and the trunk below is the same with rough bark.
  const share=[1,2,4].map(girth=>{const s=bare(330,{girth,lich:0});return pixels(s,11,512).high/wide(s)});info.push('ridge for trunk: '+share.map(x=>x.toFixed(3)));say(Math.max(...share)<Math.min(...share)*1.1,'bark does not grow with the trunk: '+share);
  const hole=amt=>{const s=bare(330,{amt,lich:0}),px=pixels(s,11,512);let lo=255;for(let i=0;i<px.length;i+=4)lo=Math.min(lo,px[i]);return lo/255*px.high};const dip=[0,40].map(hole);info.push('crack floor above the trunk: '+dip.map(x=>x.toFixed(3)));say(dip.every(x=>x>=0&&x<.03),'the floor of the cracks moves: '+dip);
+ // How much is missing from ridges because of small cracks, in cubic decimetres on a metre of trunk: it has to stop growing.
+ const lost=(age,fine)=>{const s=bare(age,{lich:0,big:.05,fine,thin:1e4,net:0,bend:0}),px=pixels(s,11,1024);let k=0;for(let i=0;i<px.length;i+=4)k+=255-px[i];return k/255/(1024*1024)*px.high*wide(s)*Math.PI*1000};
+ const little=[60,120,300,600].map(age=>lost(age,1)-lost(age,0));info.push('small cracks: '+little.map(x=>x.toFixed(1)));say(little[1]>little[0]*1.3&&little[3]<little[2]*1.15,'small cracks do not stop: '+little);
  // How alike the bark is to itself, moved up by one swing: 1 is a copy.
  const like=odd=>{const s=bare(330,{odd,tall:6.4,lw:2.482,xl:.5,net:.8,bend:0,diag:0,fine:.05,lich:0}),n=512,px=pixels(s,11,n),d=n/4;let a=0,b=0,c=0;const v=(x,y)=>px[((y%n)*n+x)*4];for(let x=0;x<n;x++){let m=0;for(let y=0;y<n;y++)m+=v(x,y)/n;for(let y=0;y<n;y++){a+=(v(x,y)-m)*(v(x,y+d)-m);b+=(v(x,y)-m)**2}}return a/b};
  const al=[0,.8].map(like);info.push('alike: '+al.map(x=>x.toFixed(2)));say(al[1]<al[0]-.15&&al[1]<.35,'the rhythm is too even: '+al);

@@ -843,3 +843,12 @@ Tests: `#check` found that layers lost 8 to 15% of their size where ridges meet.
 Known issues: "Make a tile 1.6 m wide and tall" leaves room for few large crossings. `bark.rs` still has the first version of the rule.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Layers, rounded tops and pulled-apart ridges in the lab (feat/texture-lab)
+What changed: "Old Douglas-fir" in the lab is now the recipe Ales tuned by eye, and the other fir presets start from it. New sliders in a group "Layers": layers like tree rings on the walls of cracks, rounded ridge tops, breaks across ridges that open with age, and colour by the age of the layer (silver-grey where it weathered longest, red-brown where it is new). Small ridges now sit on the large ridge they belong to, so a large crack moves them apart where it used to cut through them. Small cracks stop growing more sharply at the takeover age.
+Why: Ales compared the lab with live trees.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has a new part: small cracks must grow between 60 and 120 years, and grow less than 15% between 300 and 600. Bark missing because of them, per metre of trunk: 7.4, 21.4, 26.0 and 25.6 cubic decimetres at 60, 120, 300 and 600 years (with a takeover at 90 years). The older parts of the check run with the four new effects off. All fine in Chrome.
+Known issues: Layers are thin, so they show up close and fade at a distance or at low detail. The lab makes a height map, so a layer can't hang over the one below. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
