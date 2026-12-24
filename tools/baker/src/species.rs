@@ -365,7 +365,7 @@ const SILVER_FIR: Tree = Tree {
         sag: 0.03,
         tip_up: 0.05,
         old_hang: 0.45,
-        simple: 0.84,
+        simple: 0.92,
         twigs: 0.95,
         foot: [0.3, 0.9],
         old_bark: 0.8,

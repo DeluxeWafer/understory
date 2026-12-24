@@ -80,39 +80,23 @@ pub enum Layout {
     Firs(Stand),
     /// Every shape of one of the `SPECIES`, side by side in front of the camera.
     Row(usize),
-    /// Young Douglas-firs with more volume. See [`VOLUME_FILE`].
-    Volume(VolumeView),
+    /// Many young Douglas-firs around the camera. `shaded` ones come from
+    /// [`SHADED_FILE`].
+    Grove { shaded: bool },
 }
 
-/// Trees to judge, in ways that give them more volume: see "Better conifers" in
+/// Trees with another kind of light, to be judged: see "Better conifers" in
 /// docs/TREES.md. Not part of the game, so not in the repository either.
-pub const VOLUME_FILE: &str = concat!(
+pub const SHADED_FILE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../assets/experiments/volume.trees"
 );
 /// What makes that file.
-pub const VOLUME_COMMAND: &str = "cargo run --release -p baker volume assets/experiments";
+pub const SHADED_COMMAND: &str = "cargo run --release -p baker volume assets/experiments";
 
-/// Which of the ways to use: H, I, and C with D. A is `Forest::near_metres`.
-pub type Ways = [bool; 3];
-/// How many trees there are for each combination: 5, 18 and 64 m tall.
-const VOLUME_TREES: usize = 3;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VolumeView {
-    /// Many young trees, around the camera.
-    Grove(Ways),
-    /// Trees in front of the camera: as in the forest, with H, with I, with both,
-    /// and with everything.
-    SideBySide,
-}
-
-/// The first shape of a combination in the file. Must match `volume::bake` in the
-/// baker.
-fn volume_shape(ways: Ways) -> usize {
-    let bits = (0..3).map(|bit| usize::from(ways[bit]) << bit);
-    bits.sum::<usize>() * VOLUME_TREES
-}
+/// Which Douglas-firs stand in a grove: 5, 18 and 64 m tall. Must match
+/// `volume::TREES` in the baker.
+const GROVE_TREES: [u8; 3] = [0, 1, 5];
 
 /// Trees that have been planted.
 pub struct Grown {
@@ -142,7 +126,7 @@ impl Grown {
         let start = Instant::now();
         let numbers = match layout {
             Layout::World => (0..SPECIES.len()).collect(),
-            Layout::Firs(_) | Layout::Volume(_) => vec![DOUGLAS_FIR],
+            Layout::Firs(_) | Layout::Grove { .. } => vec![DOUGLAS_FIR],
             Layout::Row(species) => vec![species],
         };
         let (models, trees) = match layout {
@@ -157,13 +141,12 @@ impl Grown {
                 let trees = row(map, around, yaw, &models.models);
                 (models, trees)
             }
-            Layout::Volume(view) => {
-                let models = load(vec![volume_species(view)], pool);
-                let trees = match view {
-                    VolumeView::Grove(_) => grove(map, around),
-                    VolumeView::SideBySide => sets(map, around, yaw, models.models.len()),
-                };
-                (models, trees)
+            Layout::Grove { shaded } => {
+                let mut species = read(&numbers);
+                if shaded {
+                    shade_firs(&mut species[0]);
+                }
+                (load(species, pool), grove(map, around))
             }
         };
         let materials = Materials {
@@ -225,37 +208,18 @@ fn read(species: &[usize]) -> Vec<Species> {
     species.expect("the tree file is damaged")
 }
 
-/// The trees of the experiment that are needed. Two of the game's own if the
-/// file can't be read: the panel checks that it is there.
-fn volume_species(view: VolumeView) -> Species {
-    let file = std::fs::read(VOLUME_FILE).unwrap_or_default();
-    let mut all = match Species::read(&file) {
-        Ok(all) if all.shapes.len() == 8 * VOLUME_TREES => all,
-        other => {
-            log::error!("can't use {VOLUME_FILE}: {:?}", other.err());
-            let mut firs = read(&[DOUGLAS_FIR]).remove(0);
-            firs.shapes.truncate(VOLUME_TREES);
-            return firs;
+/// Puts the trees of the experiment in the place of the game's own. Those stay
+/// if the file can't be read: the panel checks that it is there.
+fn shade_firs(firs: &mut Species) {
+    let file = std::fs::read(SHADED_FILE).unwrap_or_default();
+    match Species::read(&file) {
+        Ok(shaded) if shaded.shapes.len() == GROVE_TREES.len() => {
+            for (number, shape) in GROVE_TREES.into_iter().zip(shaded.shapes) {
+                firs.shapes[usize::from(number)] = shape;
+            }
         }
-    };
-    let ways = match view {
-        VolumeView::Grove(ways) => vec![ways],
-        VolumeView::SideBySide => vec![
-            [false; 3],
-            [true, false, false],
-            [false, true, false],
-            [true, true, false],
-            [true; 3],
-        ],
-    };
-    let shapes = ways.into_iter().flat_map(|ways| {
-        let first = volume_shape(ways);
-        first..first + VOLUME_TREES
-    });
-    all.shapes = shapes
-        .map(|shape| std::mem::take(&mut all.shapes[shape]))
-        .collect();
-    all
+        other => log::error!("can't use {SHADED_FILE}: {:?}", other.err()),
+    }
 }
 
 /// Combines species, and draws their pictures.
@@ -336,9 +300,9 @@ fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
         let [model, turn, size, tint] =
             [1.0, 256.0, 1.0, 1.0].map(|most| random.between(0.0, most));
         let model = match model {
-            ..0.45 => 0,
-            0.45..0.88 => 1,
-            _ => 2,
+            ..0.45 => GROVE_TREES[0],
+            0.45..0.88 => GROVE_TREES[1],
+            _ => GROVE_TREES[2],
         };
         if x.hypot(z) < 5.0 {
             return None;
@@ -374,21 +338,6 @@ fn row(map: &HeightMap, from: &WorldPosition, yaw: f32, models: &[TreeModel]) ->
         .enumerate()
         .map(|(model, place)| in_front(map, from, yaw, [place - across / 2.0, away], model as u8))
         .collect()
-}
-
-/// Every third model is an old tree. The two smaller ones that belong to it stand
-/// in front of it.
-fn sets(map: &HeightMap, from: &WorldPosition, yaw: f32, models: usize) -> Vec<Tree> {
-    let trees = (0..models).map(|model| {
-        // How far apart, and how far from the camera.
-        // Side by side as seen from the camera, to see all three.
-        let views = [[3.8, 11.0, 1.2], [9.0, 26.0, -1.6], [21.0, 60.0, 3.0]];
-        let [apart, away, aside] = views[model % VOLUME_TREES];
-        let sets = models / VOLUME_TREES;
-        let place = (model / VOLUME_TREES) as f32 - (sets - 1) as f32 / 2.0;
-        in_front(map, from, yaw, [place * apart + aside, away], model as u8)
-    });
-    trees.collect()
 }
 
 /// A tree as large as its model, so far to the right of the camera and so far
@@ -441,15 +390,11 @@ mod tests {
         assert!(trees.len() > 850);
         let away = |tree: &Tree| (tree.at[0] - 7000.0).hypot(tree.at[1] - 7000.0);
         assert!(trees.iter().all(|tree| away(tree) > 4.9));
-        assert!((0..3).all(|model| trees.iter().any(|tree| tree.model == model)));
-        // In front of a camera that looks west, from its left to its right.
-        let sets = sets(&map, &middle, std::f32::consts::FRAC_PI_2, 15);
-        assert!(sets.iter().all(|tree| tree.at[0] < 6990.0));
-        let large = sets.iter().skip(1).step_by(3);
-        assert!(large.is_sorted_by(|a, b| a.at[1] > b.at[1] && a.model < b.model));
-        // Every combination has its own shapes.
-        let all = (0..8).map(|bits| volume_shape([1, 2, 4].map(|bit| bits & bit != 0)));
-        assert!(all.eq((0..24).step_by(3)));
+        assert!(
+            GROVE_TREES
+                .iter()
+                .all(|model| trees.iter().any(|tree| tree.model == *model))
+        );
     }
 
     #[test]

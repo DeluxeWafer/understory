@@ -27,7 +27,7 @@ use ground::{LAYERS, Layers};
 use leaf_colors::{Color, Leaves, Palette};
 use sites::Sites;
 use stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style};
-use trees::{Grown, Layout, VolumeView, Ways};
+use trees::{Grown, Layout};
 use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -117,7 +117,7 @@ struct PlantedTrees {
     seconds: f64,
     /// Trees closer than this keep every twig. Changed by the debug panel.
     near_metres: f32,
-    volume: VolumeTest,
+    grove: GroveTest,
     leaves: LeafTest,
     version: u32,
 }
@@ -131,7 +131,7 @@ impl Default for PlantedTrees {
             wind: trees::BREEZE,
             seconds: 0.0,
             near_metres: 0.0,
-            volume: VolumeTest::default(),
+            grove: GroveTest::default(),
             leaves: LeafTest::default(),
             version: 0,
         }
@@ -157,13 +157,13 @@ impl Default for LeafTest {
     }
 }
 
-/// What the debug panel shows of the ways to give trees more volume.
+/// What the debug panel shows of the grove of test trees.
 #[derive(Default)]
-struct VolumeTest {
-    ways: Ways,
-    /// Where the camera was when the trees were planted, if they are there now.
-    /// Other ways are then shown in the same place.
-    grove: Option<(ecs::WorldPosition, f32)>,
+struct GroveTest {
+    shaded: bool,
+    /// Where the camera was when it was planted, if it is there now. The other
+    /// kind of trees is then shown in the same place.
+    place: Option<(ecs::WorldPosition, f32)>,
     file_is_missing: bool,
 }
 
@@ -267,13 +267,11 @@ impl App for Game {
             let (map, ground) = (land.map.clone(), land.patches.clone());
             let version = self.trees.version;
             let here = (self.camera.position(), self.camera.view().yaw);
-            let volume = &mut self.trees.volume;
+            let grove = &mut self.trees.grove;
             let (around, yaw) = match choice {
-                Choice::Grown(Layout::Volume(VolumeView::Grove(_))) => {
-                    *volume.grove.get_or_insert(here)
-                }
+                Choice::Grown(Layout::Grove { .. }) => *grove.place.get_or_insert(here),
                 _ => {
-                    volume.grove = None;
+                    grove.place = None;
                     here
                 }
             };
@@ -504,8 +502,8 @@ fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Ch
                         }
                     }
                     ui.separator();
-                    if let Some(view) = volume_controls(ui, planted) {
-                        plant = Some(Choice::Grown(Layout::Volume(view)));
+                    if let Some(layout) = grove_controls(ui, planted) {
+                        plant = Some(Choice::Grown(layout));
                     }
                     ui.separator();
                     ui.label("Wind");
@@ -595,11 +593,8 @@ fn leaf_controls(ui: &mut egui::Ui, chosen: &mut Option<Leaves>, average: Color)
     *chosen != before
 }
 
-/// The ways to give conifers more volume, each with its own switch. Returns what
-/// to plant, if anything.
-fn volume_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<VolumeView> {
-    let mut view = None;
-    ui.label("Better conifers. A works for all trees, the others for the firs below.");
+/// Test trees around the camera. Returns what to plant, if anything.
+fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layout> {
     let mut near = planted.near_metres > 0.0;
     if ui
         .checkbox(&mut near, "A: every twig up to 30 m away")
@@ -607,37 +602,29 @@ fn volume_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Volu
     {
         planted.near_metres = if near { NEAR_METRES } else { 0.0 };
     }
-    let volume = &mut planted.volume;
-    let busy = planted.planting.is_some();
-    let names = [
-        "H: steeper limbs",
-        "I: upright card on every branch",
-        "C + D: rounder light, dark core",
-    ];
-    ui.add_enabled_ui(!busy, |ui| {
-        for (way, name) in volume.ways.iter_mut().zip(names) {
-            if ui.checkbox(way, name).changed() && volume.grove.is_some() {
-                view = Some(VolumeView::Grove(volume.ways));
-                break;
-            }
+    let grove = &mut planted.grove;
+    let mut layout = None;
+    ui.add_enabled_ui(planted.planting.is_none(), |ui| {
+        let now = ui.button("Douglas-firs around the camera").clicked();
+        if now {
+            grove.place = None;
         }
-        if ui.button("Firs around the camera").clicked() {
-            volume.grove = None;
-            view = Some(VolumeView::Grove(volume.ways));
-        }
-        if ui.button("Side by side: now, H, I, both, all").clicked() {
-            view = Some(VolumeView::SideBySide);
+        let shade = ui.checkbox(&mut grove.shaded, "with C + D: rounder light, dark core");
+        if now || (shade.changed() && grove.place.is_some()) {
+            layout = Some(Layout::Grove {
+                shaded: grove.shaded,
+            });
         }
     });
-    if view.is_some() {
-        volume.file_is_missing = !std::path::Path::new(trees::VOLUME_FILE).is_file();
+    if layout.is_some() {
+        grove.file_is_missing = grove.shaded && !std::path::Path::new(trees::SHADED_FILE).is_file();
     }
-    if volume.file_is_missing {
-        ui.label("These trees have to be made first. Run this once:");
-        ui.monospace(trees::VOLUME_COMMAND);
+    if grove.file_is_missing {
+        ui.label("Trees with C + D have to be made first. Run this once:");
+        ui.monospace(trees::SHADED_COMMAND);
         return None;
     }
-    view
+    layout
 }
 
 /// Switches the table of timings between this PC and an estimate.

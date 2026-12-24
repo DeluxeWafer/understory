@@ -719,3 +719,17 @@ Tests: A palette survives being saved, the average colour changes nothing, the a
 Known issues: Twigs in far pictures are smaller than a pixel, so they get one colour from between the branch's and the tips'.
 Concepts: gradient, TGA file
 Unsafe / new dependencies: none
+
+## 2026-12-24: One set of conifers, with the steeper limbs (feat/steeper-limbs)
+What changed:
+- Ales chose H from the trees side by side: a steeper ^, without the upright card. All six conifers have it now.
+- The switches H and I and the trees side by side are gone. "Douglas-firs around the camera" shows the trees of the game, with C + D as the only switch, for the work on light that comes later.
+- Douglas-fir leaves are 77 104 58 near the branch and 81 131 112 at the tips.
+Why: One set to test, before Ales changes the pictures.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. Ales's own game was open at the same time, so these may be a little high.
+- The whole forest: GPU foliage 1.59 ms inside it and 1.53 over the treetops vs 4.0 ms (before: 1.57 and 1.61), GPU culling 0.13 vs 0.5 ms, CPU render prep 0.35 vs 1.0 ms.
+- In the middle of the test firs, with A: GPU foliage 0.94 ms, and 1.02 with C and D.
+Tests: Shaded trees have the same shape as the others. It replaces the test of all combinations, which no longer exist. The limits for triangles are the same, so twigs are 10% fewer than side by side.
+Known issues: Without the card, there are small gaps along the trunks of young trees.
+Concepts: none new
+Unsafe / new dependencies: none

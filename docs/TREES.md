@@ -40,7 +40,7 @@ The baker draws the pictures of bark and leaves itself, in `tools/baker/src/tree
 2. Change one, and save it as a TGA file with 32 bits in `assets/tree_images/<species>/`, with the same name. Only the changed ones should be there, because those are used instead of what the baker draws.
 3. `cargo run --release -p baker trees assets`, and then start the game.
 
-`twig` and `other_twig` are the cards on every branch, `rough_twig` the ones on old trees. `branch` and `rough_branch` are whole branches, for the upright cards and for trees further away. Twigs grow from the lower edge of the picture upwards. Leaves have to stay greener than red: that is how the game tells them from wood when it colours them.
+`twig` and `other_twig` are the cards on every branch, `rough_twig` the ones on old trees. `branch` and `rough_branch` are whole branches, for trees further away. Twigs grow from the lower edge of the picture upwards. Leaves have to stay greener than red: that is how the game tells them from wood when it colours them.
 
 Colours can also be tuned while the game runs, with "Leaf colours" in the debug panels. "Save all species" writes them to `assets/leaf_colors.txt`. A colour there is what the average leaf gets, before light and haze, and before every tree's own slight tint.
 
@@ -55,7 +55,7 @@ Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more 
    - D: dark, ragged cards around the trunk close the holes in the crown.
    Old trees can keep simple cards, because their crowns begin 25 m or more above the player.
    Ales then asked for better shapes before more work on light. Agreed order:
-   - Limbs: done, in the forest for all conifers. A ^ shape with stray twigs and an upright card along each branch (I), foliage by age, thick branches, and dead ones below old crowns, four in five broken off. A steeper ^ (H) can still be compared.
+   - Limbs: done, in the forest for all conifers. A steep ^ shape with stray twigs, foliage by age, thick branches, and dead ones below old crowns, four in five broken off. An upright card along each branch was tried too, and Ales liked the trees without it better.
    - Asymmetrical trees: stronger and weaker sides, gaps, crooked trunks.
    - Trees shaped by the wind that usually blows: leaning, with short branches on the windward side, more on exposed ridges. The GPU bends them, so every species can have it.
    - Then light again, C and D.

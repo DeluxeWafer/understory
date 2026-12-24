@@ -737,13 +737,10 @@ impl Maker<'_> {
             }
             if leafy > 0.0 {
                 let much = mix(1.55, 0.8, tree.age) * leafy;
-                // The upright card fills part of the branch.
-                let much = much * if self.volume.upright { 0.75 } else { 1.0 };
+                // Keeps the largest hemlocks within the limit for triangles.
+                let much = much * 0.9;
                 let count = (count as f32 * much).round().max(2.0) as u32;
                 self.limb(&place, across, long, bare, count);
-                if self.volume.upright && self.detailed {
-                    self.upright_card(&place, across, long, leafy);
-                }
             }
             self.branch = None;
             return;
@@ -782,36 +779,6 @@ impl Maker<'_> {
             }
         }
         self.branch = None;
-    }
-
-    /// A picture of a whole branch that stands on edge, along the ridge of the
-    /// roof. It bends with the branch.
-    fn upright_card(
-        &mut self,
-        place: &dyn Fn(f32) -> Vector,
-        across: Vector,
-        long: f32,
-        leafy: f32,
-    ) {
-        let age = self.tree.age;
-        let twig = (0.32 + long * 0.31) * self.tree.habit.twigs;
-        let reach = (long * 0.9 + twig * 0.8) / long;
-        let high = twig * mix(1.1, 1.3, age) * mix(0.6, 1.0, leafy);
-        let material = if age > 0.6 || leafy < 1.0 {
-            Material::RoughBranch
-        } else {
-            Material::Branch
-        };
-        let along = unit(add(place(1.0), place(0.0), -1.0));
-        let up = cross(along, across);
-        let up = up.map(|part| part * up[1].signum());
-        let first = self.mesh.vertices.len() as u32;
-        for [u, v] in OUTLINE {
-            // More of it above the branch than below, where the roof is.
-            let position = add(place(v * reach), up, (u - 0.4) * high);
-            self.leaf_corner(position, [0.0; 3], 222, material, [u, v]);
-        }
-        self.mesh.indices.extend(fan(first));
     }
 
     /// One corner of a card with leaves, that faces a little towards `face`.
@@ -855,11 +822,7 @@ impl Maker<'_> {
     ) {
         let (tree, habit) = (self.tree, self.tree.habit);
         // How steeply twigs go down from the branch, and both halves of a twig.
-        let (down, fold) = if self.volume.steep {
-            ([0.75, 1.1], 0.8)
-        } else {
-            ([0.3, 0.55], 0.45)
-        };
+        let (down, fold) = ([0.75, 1.1], 0.8);
         // How long and how level twigs are varies more on old trees.
         let uneven = tree.age;
         for number in 0..=count {
@@ -984,26 +947,12 @@ impl Maker<'_> {
         let wide = wide * mix(0.6, 1.0, leafy);
         if self.volume.limbs {
             let flat = unit(add(across, up, tilt * 0.5));
-            let steep = self.volume.steep;
             // A steep roof, and a flatter one that begins a little further out.
             let wide = wide * mix(1.3, 1.5, self.tree.age);
-            let folds = if steep { [1.0, 0.6] } else { [0.7, 0.2] };
-            self.folded_card(start, along, flat, [long, wide], folds[0], material, 222);
+            self.folded_card(start, along, flat, [long, wide], 1.0, material, 222);
             let start = add(start, along, long * 0.08);
             let size = [long * 0.8, wide * 0.9];
-            if self.volume.upright {
-                // One that stands on edge gives as much volume as the flat one.
-                let flat = unit(add(up, across, tilt));
-                self.card(start, along, flat, size, 0.1, material, 215);
-                return;
-            }
-            self.folded_card(start, along, flat, size, folds[1], material, 210);
-            // The stray twigs on top of old branches.
-            if luck < self.tree.age * 0.6 {
-                let flat = unit(add(across, up, 1.6));
-                let size = [long * 0.8, wide * 0.6];
-                self.card(start, along, flat, size, 0.1, material, 222);
-            }
+            self.folded_card(start, along, flat, size, 0.6, material, 210);
             return;
         }
         for (roll, size) in [(tilt + CROSSED, 1.0), (tilt - CROSSED, 0.85)] {

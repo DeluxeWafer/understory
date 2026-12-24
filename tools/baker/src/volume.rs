@@ -16,10 +16,6 @@ pub struct Volume {
     /// a few stray twigs on top. Old trees have uneven twigs, some branches with
     /// few leaves or none, and dead ones below the crown. Not for broad leaves.
     pub limbs: bool,
-    /// H: a steeper roof.
-    pub steep: bool,
-    /// I: another card stands on edge along every branch.
-    pub upright: bool,
     /// C and D: branches lit like rounded things, darker where leaves are above,
     /// and dark cards around the trunk.
     pub shaded: bool,
@@ -27,38 +23,27 @@ pub struct Volume {
 
 pub const BROADLEAF: Volume = Volume {
     limbs: false,
-    steep: false,
-    upright: false,
     shaded: false,
 };
 pub const CONIFER: Volume = Volume {
     limbs: true,
-    upright: true,
     ..BROADLEAF
 };
 
-/// How many combinations of H, I, and C with D there are.
-pub const COMBINATIONS: usize = 8;
-/// Which Douglas-firs: 5, 18 and 64 m tall.
+/// Which Douglas-firs to judge: 5, 18 and 64 m tall.
 pub const TREES: [usize; 3] = [0, 1, 5];
+const SHADED: Volume = Volume {
+    shaded: true,
+    ..CONIFER
+};
 
-fn combination(bits: usize) -> Volume {
-    Volume {
-        limbs: true,
-        steep: bits & 1 != 0,
-        upright: bits & 2 != 0,
-        shaded: bits & 4 != 0,
-    }
-}
-
-/// Those trees with each combination. Must match `trees::volume_shape` in the
-/// game. `images` are those of Douglas-fir.
+/// Those trees, shaded. `images` are those of Douglas-fir. The game puts them in
+/// the place of its own: see `trees::shaded_firs` there.
 pub fn bake(images: Vec<Image>) -> Species {
-    let shapes = (0..COMBINATIONS).flat_map(|bits| {
-        TREES.map(|number| trees::shape(&DOUGLAS_FIRS[number], combination(bits)))
-    });
     Species {
-        shapes: shapes.collect(),
+        shapes: TREES
+            .map(|number| trees::shape(&DOUGLAS_FIRS[number], SHADED))
+            .into(),
         images,
         image_side: SIDE,
     }
@@ -185,37 +170,18 @@ mod tests {
     }
 
     #[test]
-    fn every_way_changes_only_what_it_should() {
+    fn shaded_trees_have_the_same_shape() {
         let trees = bake(drawn(&KINDS[0]));
-        let count = COMBINATIONS * TREES.len();
-        assert_eq!(trees.shapes.len(), count);
-        let read = Species::read(&trees.write()).unwrap();
-        assert_eq!(read.shapes.len(), count);
-        // One of them is what the game has.
-        let own = (0..COMBINATIONS).find(|bits| combination(*bits) == CONIFER);
-        for (shape, number) in trees.shapes[own.unwrap() * TREES.len()..].iter().zip(TREES) {
+        assert_eq!(Species::read(&trees.write()).unwrap().shapes.len(), 3);
+        for (shaded, number) in trees.shapes.iter().zip(TREES) {
             let own = trees::shape(&DOUGLAS_FIRS[number], CONIFER);
-            assert_eq!(*shape, own);
-        }
-        for size in 0..TREES.len() {
-            let shape = |bits: usize| &trees.shapes[bits * TREES.len() + size];
-            let triangles = |bits, level: usize| shape(bits).meshes[level].indices.len() / 3;
             for level in 0..2 {
-                println!(
-                    "{size} {level}: {:?}",
-                    [0, 1, 2, 3, 4, 7].map(|bits| triangles(bits, level))
-                );
-                let most = [30_000, 4_500][level];
-                assert!((0..COMBINATIONS).all(|bits| triangles(bits, level) < most));
+                let count = |shape: &render::TreeShape| shape.meshes[level].indices.len() / 3;
+                // Only the dark cards around the trunk come on top.
+                assert!((count(&own) + 1..count(&own) + 800).contains(&count(shaded)));
             }
-            for bits in 0..COMBINATIONS {
-                let (one, now) = (shape(bits), shape(0));
-                assert!((one.height / now.height - 1.0).abs() < 0.1, "{size} {bits}");
-                assert!(
-                    (one.radius / now.radius - 1.0).abs() < 0.25,
-                    "{size} {bits}"
-                );
-            }
+            assert!((shaded.height / own.height - 1.0).abs() < 0.1);
+            assert!((shaded.radius / own.radius - 1.0).abs() < 0.1);
         }
     }
 
@@ -226,7 +192,7 @@ mod tests {
         let materials = trees.materials();
         // At the same time, because every one takes a while.
         let shares = std::thread::scope(|scope| {
-            let tasks: Vec<_> = (trees.shapes.chunks(4))
+            let tasks: Vec<_> = (trees.shapes.chunks(1))
                 .map(|shapes| {
                     scope.spawn(|| {
                         let covers = shapes.iter().map(|shape| {
@@ -245,8 +211,7 @@ mod tests {
             shares.collect::<Vec<_>>()
         });
         for (number, [near, simple]) in shares.iter().enumerate() {
-            let (bits, size) = (number / TREES.len(), number % TREES.len());
-            println!("{size} {bits}: {near:.3}, {:.2}", simple / near);
+            println!("{number}: {near:.3}, {:.2}", simple / near);
         }
         let fits = |[near, simple]: &[f32; 2]| (0.75..1.25).contains(&(simple / near));
         assert!(shares.iter().all(fits));
