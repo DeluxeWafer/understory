@@ -438,3 +438,11 @@ Tests: Every site is checked against the landslides. The baked landslides fit th
 Credit: The landslide database is by DOGAMI, who are in the credits already.
 Concepts: bit mask
 Unsafe / new dependencies: none
+
+## 2026-12-23: Battery runs count for the Steam Deck (feat/running-water)
+What changed: The benchmark log now also estimates the Steam Deck when the laptop ran on battery, and says so. `CLAUDE.md` has the new rule. Before, only plugged-in runs counted.
+Why: Ales's decision: on battery is the slowest and the most common case.
+Changed test, approved by Ales: the one that asked for a plugged-in laptop. A log that can't tell where its power came from still gives no estimate.
+Measured: The log of 2026-12-23 from the test laptop, on battery, commit d5fff0f, counts now. GPU terrain at 960 x 600 took 1.13 ms from above, 0.52 ms across the hills and 0.58 ms from the highest point. Steam Deck, estimated: 0.57, 0.26 and 0.29 ms vs 2.0 ms. The laptop and the reference PC made identical heights. The reference PC needs 0.06-0.10 ms vs 1.0 ms. With that, all parts of the exit test of P1 are met, the Steam Deck's by estimate.
+Concepts: none
+Unsafe / new dependencies: none
