@@ -86,9 +86,59 @@ pub struct Forest<'a> {
     /// they are too small in the picture for that.
     pub near_metres: f32,
     pub wind: Wind,
+    /// For every model. Leaves of models without any look like their pictures.
+    pub leaf_colors: &'a [LeafColors],
     /// Another number for other data, which then gets sent to the GPU over the
     /// next frames. Until it is there, no trees are drawn.
     pub version: u32,
+}
+
+/// What to multiply the colours of a model's leaves with: 1 changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LeafColors {
+    /// Where a twig begins, and at its tip.
+    pub near_branch: [f32; 3],
+    pub tips: [f32; 3],
+    /// At the top of the tree, and how much of it there is, from 0 to 1. Less
+    /// further down.
+    pub top: [f32; 3],
+    pub top_share: f32,
+}
+
+impl Default for LeafColors {
+    fn default() -> Self {
+        Self {
+            near_branch: [1.0; 3],
+            tips: [1.0; 3],
+            top: [1.0; 3],
+            top_share: 0.0,
+        }
+    }
+}
+
+/// How much a colour belongs to a leaf and not to wood: leaves are green. Must
+/// match `with_leaf_tint` in trees.wgsl.
+fn leaf_share([red, green, _]: [f32; 3]) -> f32 {
+    ((green / red.max(1e-4) - 1.1) * 5.0).clamp(0.0, 1.0)
+}
+
+/// The average colour of the leaves in some pictures, as a colour picker shows
+/// it. `None` without any leaves.
+pub fn leaf_color(images: &[Vec<[u8; 4]>]) -> Option<[u8; 3]> {
+    let mut sum = [0.0f64; 3];
+    let mut weights = 0.0;
+    let pixels = images.iter().flatten().filter(|pixel| pixel[3] >= 128);
+    for [red, green, blue, _] in pixels {
+        // Out of the square root, or averages get too dark.
+        let color = [red, green, blue].map(|part| (f32::from(*part) / 255.0).powi(2));
+        let share = f64::from(leaf_share(color));
+        weights += share;
+        for (sum, part) in sum.iter_mut().zip(color) {
+            *sum += f64::from(part) * share;
+        }
+    }
+    let average = |sum: f64| ((sum / weights).sqrt() * 255.0).round() as u8;
+    (weights > 0.0).then(|| sum.map(average))
 }
 
 /// The wind in the trees.
@@ -121,7 +171,7 @@ pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * 16 + 48;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 48;
 /// Must match `Draw` in choose_trees.wgsl.
 const DRAW_BYTES: usize = 20;
 
@@ -735,6 +785,17 @@ fn draw_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_colour_of_leaves_leaves_out_wood_and_holes() {
+        let [leaf, bark, hole] = [[70, 100, 50, 255], [110, 95, 80, 255], [0, 255, 0, 0]];
+        assert_eq!(leaf_color(&[vec![leaf, bark, hole]]), Some([70, 100, 50]));
+        assert_eq!(leaf_color(&[vec![bark, hole]]), None);
+        // Averages are of light, so a bit brighter than those of the numbers.
+        let light = [140, 200, 100, 255];
+        let [_, green, _] = leaf_color(&[vec![leaf], vec![light]]).unwrap();
+        assert_eq!(green, 158);
+    }
 
     #[test]
     fn trees_and_corners_are_laid_out_as_the_shaders_expect() {

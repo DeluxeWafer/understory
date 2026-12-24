@@ -4,8 +4,8 @@
 use render::{Species, TreeMesh};
 
 use crate::{
-    species::{DOUGLAS_FIRS, KINDS},
-    tree_images,
+    species::DOUGLAS_FIRS,
+    tree_images::{Image, SIDE},
     trees::{self, Vector, add, unit},
 };
 
@@ -52,18 +52,15 @@ fn combination(bits: usize) -> Volume {
 }
 
 /// Those trees with each combination. Must match `trees::volume_shape` in the
-/// game.
-pub fn bake() -> Species {
-    let look = &KINDS[0].look;
-    let mut images = tree_images::all(look);
-    images.extend(tree_images::rough(look));
+/// game. `images` are those of Douglas-fir.
+pub fn bake(images: Vec<Image>) -> Species {
     let shapes = (0..COMBINATIONS).flat_map(|bits| {
         TREES.map(|number| trees::shape(&DOUGLAS_FIRS[number], combination(bits)))
     });
     Species {
         shapes: shapes.collect(),
         images,
-        image_side: tree_images::SIDE,
+        image_side: SIDE,
     }
 }
 
@@ -171,10 +168,11 @@ pub fn round_normal(place: Vector, [from, to]: [Vector; 2]) -> Vector {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{leaf_files::drawn, species::KINDS};
 
     #[test]
     fn leaves_above_take_light_away() {
-        let trees = bake();
+        let trees = bake(drawn(&KINDS[0]));
         let mesh = &trees.shapes[0].meshes[0];
         let (height, radius) = (trees.shapes[0].height, trees.shapes[0].radius);
         let leaves = Leaves::new(mesh, height, radius, |material| material > 1);
@@ -188,7 +186,7 @@ mod tests {
 
     #[test]
     fn every_way_changes_only_what_it_should() {
-        let trees = bake();
+        let trees = bake(drawn(&KINDS[0]));
         let count = COMBINATIONS * TREES.len();
         assert_eq!(trees.shapes.len(), count);
         let read = Species::read(&trees.write()).unwrap();
@@ -224,7 +222,7 @@ mod tests {
     /// Seen from the side, both meshes of a tree cover about as much.
     #[test]
     fn simpler_meshes_are_as_dense() {
-        let trees = bake();
+        let trees = bake(drawn(&KINDS[0]));
         let materials = trees.materials();
         // At the same time, because every one takes a while.
         let shares = std::thread::scope(|scope| {

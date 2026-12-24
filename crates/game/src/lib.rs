@@ -4,6 +4,7 @@ mod benchmark;
 mod fly_camera;
 mod forest;
 mod ground;
+mod leaf_colors;
 mod report;
 mod sites;
 mod stand_ins;
@@ -23,6 +24,7 @@ use sim::{Clock, GroundMaps, Patch, Simulation};
 use benchmark::Kind;
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use ground::{LAYERS, Layers};
+use leaf_colors::{Color, Leaves, Palette};
 use sites::Sites;
 use stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style};
 use trees::{Grown, Layout, VolumeView, Ways};
@@ -116,6 +118,7 @@ struct PlantedTrees {
     /// Trees closer than this keep every twig. Changed by the debug panel.
     near_metres: f32,
     volume: VolumeTest,
+    leaves: LeafTest,
     version: u32,
 }
 
@@ -129,7 +132,27 @@ impl Default for PlantedTrees {
             seconds: 0.0,
             near_metres: 0.0,
             volume: VolumeTest::default(),
+            leaves: LeafTest::default(),
             version: 0,
+        }
+    }
+}
+
+/// What the debug panel shows of the colours of leaves.
+struct LeafTest {
+    palette: Palette,
+    /// The one that is being changed.
+    species: usize,
+    /// What happened when they were saved.
+    message: String,
+}
+
+impl Default for LeafTest {
+    fn default() -> Self {
+        Self {
+            palette: Palette::saved(),
+            species: 0,
+            message: String::new(),
         }
     }
 }
@@ -172,6 +195,10 @@ impl App for Game {
             self.overlay.update(&land.patches);
         }
         if let Some(planted) = self.trees.planting.as_mut().and_then(Task::take) {
+            let mut planted = planted;
+            if let Planted::Grown(trees) = &mut planted {
+                trees.color_leaves(&self.trees.leaves.palette);
+            }
             self.trees.planted = Some(planted);
             self.trees.planting = None;
         }
@@ -224,6 +251,9 @@ impl App for Game {
             if let Some(land) = land {
                 sites_panel(context, &land.sites, &mut jump_to);
                 plant = trees_panel(context, &mut self.trees);
+                if let Some(Planted::Grown(trees)) = &mut self.trees.planted {
+                    leaves_panel(context, &mut self.trees.leaves, trees);
+                }
             }
             budget_panel(context, &mut estimate_deck, &mut self.resolution);
         });
@@ -488,6 +518,81 @@ fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Ch
                 });
         });
     plant
+}
+
+/// Chooses the colours of leaves. Trees that are there change at once.
+fn leaves_panel(context: &egui::Context, test: &mut LeafTest, trees: &mut Grown) {
+    egui::Window::new("Leaf colours")
+        // Below the ground maps, and above the vault sites.
+        .default_pos([10.0, 246.0])
+        .default_size([240.0, 30.0])
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            let is_here = |species: usize| trees.leaf_averages[species].is_some();
+            if !is_here(test.species) {
+                test.species = (0..trees::SPECIES.len())
+                    .find(|species| is_here(*species))
+                    .unwrap_or(0);
+            }
+            egui::ComboBox::from_id_salt("species")
+                .selected_text(trees::SPECIES[test.species].0)
+                .show_ui(ui, |ui| {
+                    for (number, (name, _)) in trees::SPECIES.iter().enumerate() {
+                        if is_here(number) {
+                            ui.selectable_value(&mut test.species, number, *name);
+                        }
+                    }
+                });
+            let Some(average) = trees.leaf_averages[test.species] else {
+                ui.label("No leaves here.");
+                return;
+            };
+            if leaf_controls(ui, &mut test.palette.0[test.species], average) {
+                trees.color_leaves(&test.palette);
+                test.message.clear();
+            }
+            ui.separator();
+            if ui.button("Save all species").clicked() {
+                test.message = match test.palette.save() {
+                    Ok(()) => "Saved in assets/leaf_colors.txt".to_owned(),
+                    Err(error) => format!("Not saved: {error}"),
+                };
+            }
+            ui.label(&test.message);
+        });
+}
+
+/// Returns whether anything changed. `average` is the colour in the pictures.
+fn leaf_controls(ui: &mut egui::Ui, chosen: &mut Option<Leaves>, average: Color) -> bool {
+    let before = *chosen;
+    let mut leaves = before.unwrap_or(Leaves::plain(average));
+    let old = leaves;
+    let parts = [
+        (&mut leaves.near_branch, "Near the branch"),
+        (&mut leaves.tips, "At the tips"),
+        (&mut leaves.top, "Treetop"),
+    ];
+    for (color, name) in parts {
+        ui.horizontal(|ui| {
+            ui.color_edit_button_srgb(color);
+            ui.label(name);
+            let [red, green, blue] = color;
+            ui.monospace(format!("{red} {green} {blue}"));
+        });
+    }
+    ui.add(
+        egui::Slider::new(&mut leaves.top_percent, 0..=100)
+            .suffix(" %")
+            .text("treetop"),
+    );
+    if leaves != old {
+        *chosen = Some(leaves);
+    }
+    if chosen.is_some() && ui.button("Back to the pictures' colour").clicked() {
+        *chosen = None;
+    }
+    *chosen != before
 }
 
 /// The ways to give conifers more volume, each with its own switch. Returns what

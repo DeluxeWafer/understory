@@ -700,3 +700,22 @@ Tests: Branches are as thick as they should be, and 15 to 25% of the dead ones a
 Known issues: Far pictures still come from the near mesh. Nothing hides the place where a very thick branch enters a thin trunk.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Leaf colours to tune, and narrower limbs (feat/leaf-colors)
+What changed:
+- "Leaf colours" in the debug panels: for every species a colour near the branch, one at the tips, and one for the treetop with how much of it. Trees change at once, and "Save all species" keeps the colours in `assets/leaf_colors.txt`.
+- `baker images <folder>` writes the pictures of bark and leaves as TGA files. Changed ones in `assets/tree_images/<species>/` are used instead: see "Pictures and colours of leaves" in docs/TREES.md.
+- Conifer branches are twice as thick as at first instead of three times. The limit of 0.6 times the trunk stays.
+- Leaves begin 0.66 of a branch's radius above its middle.
+- Twigs get shorter towards the tip of a branch, and the pictures of needles end in a thin tip.
+Why: Ales wants to tune how each species looks, and to change the pictures. Three times was too thick.
+How: The game multiplies the pictures with the chosen colour divided by their average. The shader tells leaves from wood by how green they are. So nothing has to be baked again, and near and far trees change together.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average.
+- The whole forest: GPU foliage 1.57 ms inside it and 1.61 over the treetops vs 4.0 ms (before: 1.46 and 1.53).
+- In the middle of the test firs, with A: GPU foliage 0.91 ms (before: 0.86).
+- GPU culling 0.12 vs 0.5 ms, and CPU render prep 0.34 vs 1.0 ms, with the panels closed.
+- Seen from the side, trees cover 10 to 13% less than before, because limbs are narrower.
+Tests: A palette survives being saved, the average colour changes nothing, the average leaves out wood and holes, pictures survive being a file (also compressed, and with the last row first), a changed one replaces the drawn one, and branches are twice as thick.
+Known issues: Twigs in far pictures are smaller than a pixel, so they get one colour from between the branch's and the tips'.
+Concepts: gradient, TGA file
+Unsafe / new dependencies: none

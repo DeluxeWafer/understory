@@ -375,16 +375,24 @@ fn rough_spray(seed: u64, leaf: Option<(&Foliage, f32)>, gap: f32, rough: f32) -
     let mut y: f32 = 0.05;
     let mut side = 1.0;
     let mut twigs = Vec::new();
-    while y < 0.86 {
+    // Needles grow on twigs that get narrow little by little, up to a thin tip.
+    let is_needle = leaf.is_some_and(|(foliage, _)| matches!(foliage.leaf, Leaf::Needle { .. }));
+    let (end, narrower) = if is_needle {
+        (0.92, 0.66)
+    } else {
+        (0.86, 0.52)
+    };
+    while y < end {
         // Widest a third of the way up.
-        let wide = (0.44 - 0.52 * (y - 0.3).max(0.0) - 0.5 * (0.3 - y).max(0.0)).max(0.04);
+        let wide = (0.44 - narrower * (y - 0.3).max(0.0) - 0.5 * (0.3 - y).max(0.0)).max(0.04);
         let long = wide * random.between(0.85 - 0.5 * rough, 1.1);
         let along = turned([0.0, 1.0], -side * random.between(0.85, 1.1));
         twigs.push(([bend(y), y], along, long));
         y += gap * random.between(0.35, 0.65);
         side = -side;
     }
-    twigs.push(([bend(0.84), 0.84], [0.0, 1.0], 0.12));
+    let top = end - 0.02;
+    twigs.push(([bend(top), top], [0.0, 1.0], 0.96 - top));
     for (from, along, long) in &twigs {
         // Some have lost their leaves. No luck is used up on even ones, so that
         // their images stay the same.
@@ -410,7 +418,7 @@ fn rough_spray(seed: u64, leaf: Option<(&Foliage, f32)>, gap: f32, rough: f32) -
     }
     let steps = 24;
     for step in 0..steps {
-        let [low, high] = [step, step + 1].map(|step| step as f32 / steps as f32 * 0.9);
+        let [low, high] = [step, step + 1].map(|step| step as f32 / steps as f32 * (end + 0.04));
         let width = 0.014 - 0.009 * low;
         canvas.line([bend(low), low], [bend(high), high], [width, width], bark);
     }

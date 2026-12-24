@@ -32,6 +32,18 @@ Names from the 2018 species list of Opal Creek, the wilderness next to our map. 
 5. Placement from the ground maps. Done for the big trees: see `crates/game/src/forest.rs`.
 6. Wind, a canopy layer for far hills, and the full benchmark. Wind is done, and the benchmark measures the whole forest. The canopy layer waits for the laptop: the reference PC draws all trees one by one in half of the budget.
 
+## Pictures and colours of leaves
+
+The baker draws the pictures of bark and leaves itself, in `tools/baker/src/tree_images.rs`. They end up inside `assets/<species>.trees`. To change one by hand:
+
+1. `cargo run --release -p baker images assets/experiments/tree_images` writes all of them as TGA files, 512 x 512 pixels with transparent parts.
+2. Change one, and save it as a TGA file with 32 bits in `assets/tree_images/<species>/`, with the same name. Only the changed ones should be there, because those are used instead of what the baker draws.
+3. `cargo run --release -p baker trees assets`, and then start the game.
+
+`twig` and `other_twig` are the cards on every branch, `rough_twig` the ones on old trees. `branch` and `rough_branch` are whole branches, for the upright cards and for trees further away. Twigs grow from the lower edge of the picture upwards. Leaves have to stay greener than red: that is how the game tells them from wood when it colours them.
+
+Colours can also be tuned while the game runs, with "Leaf colours" in the debug panels. "Save all species" writes them to `assets/leaf_colors.txt`. A colour there is what the average leaf gets, before light and haze, and before every tree's own slight tint.
+
 ## Better conifers
 
 Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more volume, above all young ones.

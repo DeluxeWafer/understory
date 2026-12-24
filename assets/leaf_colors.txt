@@ -1,0 +1,3 @@
+# The colours of leaves: red, green and blue from 0 to 255. Written by "Save" in
+# the "Leaf colours" panel. Species that aren't here look like their pictures.
+# Species: near the branch, at the tips, treetop, percent of the treetop's colour

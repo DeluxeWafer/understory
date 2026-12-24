@@ -10,8 +10,8 @@ use crate::{
     impostor::{ALL_SIDES, HEIGHT, Materials, Pictures, ROWS, WIDTH, mip_levels},
     terrain::View,
     trees::{
-        BLOCK, FADE, FOREST_BYTES, Forest, LEVELS, MAX_MODELS, MAX_TREES, MIDDLE_PIXELS,
-        NEAR_PIXELS, Tree, TreeModel, tree_bytes, vertex_bytes,
+        BLOCK, FADE, FOREST_BYTES, Forest, LEVELS, LeafColors, MAX_MODELS, MAX_TREES,
+        MIDDLE_PIXELS, NEAR_PIXELS, Tree, TreeModel, tree_bytes, vertex_bytes,
     },
 };
 
@@ -189,6 +189,16 @@ impl ForestData {
                 lists.room.to_le_bytes(),
             ]
         });
+        let leaves = (0..MAX_MODELS).flat_map(|model| {
+            let colors = forest.leaf_colors.get(model).copied().unwrap_or_default();
+            let LeafColors {
+                near_branch: [a, b, c],
+                tips: [d, e, f],
+                top: [g, h, i],
+                top_share,
+            } = colors;
+            [a, b, c, 0.0, d, e, f, 0.0, g, h, i, top_share].map(f32::to_le_bytes)
+        });
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
         let sizes = [
@@ -202,6 +212,7 @@ impl ForestData {
             forest.near_metres,
         ];
         let all = (sides.chain(models))
+            .chain(leaves)
             .chain([self.count.to_le_bytes()])
             .chain(sizes.map(f32::to_le_bytes));
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {

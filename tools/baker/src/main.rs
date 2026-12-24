@@ -3,6 +3,7 @@
 
 mod evolve;
 mod geology;
+mod leaf_files;
 mod species;
 mod terrain;
 mod tree_images;
@@ -40,7 +41,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let tasks = species::KINDS.each_ref().map(|kind| {
                     scope.spawn(move || {
                         let file = format!("{folder}/{}.trees", kind.name);
-                        let baked = trees::bake(kind).write();
+                        let images = leaf_files::images(kind, leaf_files::FOLDER);
+                        let images = images.map_err(std::io::Error::other)?;
+                        let baked = trees::bake(kind, images).write();
                         println!("{file}: {} bytes", baked.len());
                         fs::write(file, baked)
                     })
@@ -53,8 +56,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         ["volume", folder] => {
             fs::create_dir_all(folder)?;
-            fs::write(format!("{folder}/volume.trees"), volume::bake().write())?;
+            let images = leaf_files::images(&species::KINDS[0], leaf_files::FOLDER)?;
+            let baked = volume::bake(images).write();
+            fs::write(format!("{folder}/volume.trees"), baked)?;
             println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
+            return Ok(());
+        }
+        ["images", folder] => {
+            for kind in &species::KINDS {
+                leaf_files::export(kind, folder)?;
+            }
+            println!(
+                "Done. Copy the ones you change to assets/tree_images, each into the \
+                 folder of its species, and bake the trees again."
+            );
             return Ok(());
         }
         _ => {
@@ -64,7 +79,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker slides <outlines> <baked geology> <output>\n\
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
                  or: baker trees <folder>\n\
-                 or: baker volume <folder>"
+                 or: baker volume <folder>\n\
+                 or: baker images <folder>"
                     .into(),
             );
         }

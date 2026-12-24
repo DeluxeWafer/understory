@@ -10,7 +10,7 @@ use render::{Species, TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
     species::{Kind, Tree},
-    tree_images::{self as images, Random},
+    tree_images::{Image, Random, SIDE},
     volume::{Leaves, Volume, round_normal},
 };
 
@@ -36,18 +36,14 @@ const CROSSED: f32 = 0.35;
 /// Metres of trunk that one image of bark covers.
 const BARK_SIZE: f32 = 1.6;
 
-/// A whole species, as the game reads it.
-pub fn bake(kind: &Kind) -> Species {
+/// A whole species, as the game reads it. `images` are in the order of `Material`.
+pub fn bake(kind: &Kind, images: Vec<Image>) -> Species {
     Species {
         shapes: (kind.trees.iter())
             .map(|tree| shape(tree, kind.volume))
             .collect(),
-        images: if kind.volume.limbs {
-            [images::all(&kind.look), images::rough(&kind.look)].concat()
-        } else {
-            images::all(&kind.look)
-        },
-        image_side: images::SIDE,
+        images,
+        image_side: SIDE,
     }
 }
 
@@ -192,10 +188,13 @@ pub fn cross(a: Vector, b: Vector) -> Vector {
 /// One in this many dead branches is still whole. The others have broken off.
 const WHOLE: u64 = 5;
 
+/// How far above the middle of a branch its leaves begin, in branch radii.
+const CARD_LIFT: f32 = 0.66;
+
 /// How thick a conifer's branch is where it leaves the trunk. The trunk can't
 /// carry one that is nearly as thick as itself.
 fn branch_radius(long: f32, age: f32, trunk: f32) -> f32 {
-    let wanted = (0.008 + long * 0.0105) * mix(1.0, 1.25, age) * 3.0;
+    let wanted = (0.008 + long * 0.0105) * mix(1.0, 1.25, age) * 2.0;
     wanted.min(trunk * 0.6)
 }
 
@@ -701,6 +700,12 @@ impl Maker<'_> {
             })
             .collect();
         self.branch = Some([place(0.0), place(1.0)]);
+        // Leaves grow from the upper side of the wood.
+        let lift = if limbs { CARD_LIFT } else { 0.0 };
+        let place = |part: f32| {
+            let radius = thick_at(part.min(1.0));
+            add(place(part), [0.0, 1.0, 0.0], radius * lift)
+        };
         // Some branches of older trees have few leaves left, or none.
         let leafy = if !self.volume.limbs {
             1.0
@@ -872,7 +877,9 @@ impl Maker<'_> {
                 along[1] -= self.more_random.between(down[0], down[1]);
             }
             let along = unit(along);
-            let size = (0.32 + long * mix(0.4, 0.22, part)) * habit.twigs;
+            // Shorter and shorter towards the tip, so that a branch gets narrow
+            // little by little.
+            let size = (0.32 + long * 0.44) * mix(1.0, 0.42, part) * habit.twigs;
             let size = size
                 * self
                     .more_random
@@ -1131,7 +1138,10 @@ impl Maker<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::species::KINDS;
+    use crate::{
+        leaf_files::{FOLDER, images},
+        species::KINDS,
+    };
 
     fn all() -> impl Iterator<Item = (&'static Tree, Volume)> {
         let trees = |kind: &'static Kind| kind.trees.iter().map(|tree| (tree, kind.volume));
@@ -1174,8 +1184,8 @@ mod tests {
 
     #[test]
     fn branches_are_thick_and_most_dead_ones_have_broken_off() {
-        // Three times as thick as they used to be, if the trunk can carry that.
-        assert!((branch_radius(4.0, 0.0, 1.0) - 0.15).abs() < 1e-5);
+        // Twice as thick as they used to be, if the trunk can carry that.
+        assert!((branch_radius(4.0, 0.0, 1.0) - 0.1).abs() < 1e-5);
         assert!((branch_radius(4.0, 0.0, 0.1) - 0.06).abs() < 1e-5);
         let [mut whole, mut all_dead] = [0; 2];
         for (tree, volume) in all() {
@@ -1204,7 +1214,7 @@ mod tests {
     }
 
     fn looks_alike(kind: &Kind) {
-        let species = bake(kind);
+        let species = bake(kind, images(kind, FOLDER).unwrap());
         for (tree, shape) in kind.trees.iter().zip(&species.shapes) {
             // How much of every 8 x 8 pixels is covered, seen from one side.
             let covers = shape.meshes.each_ref().map(|mesh| {

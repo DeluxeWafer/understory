@@ -4,11 +4,14 @@ use std::time::Instant;
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures};
+use render::{
+    Forest, ForestData, LeafColors, Materials, Species, Tree, TreeModel, Wind, leaf_color, pictures,
+};
 use sim::{GroundMaps, HeightMap};
 
 use crate::{
     forest as natural,
+    leaf_colors::{Color, Palette},
     stand_ins::{self, Random, Stand},
 };
 
@@ -116,6 +119,13 @@ pub struct Grown {
     data: ForestData,
     /// Changes with every new forest.
     version: u32,
+    /// The species of every model, as a number in `SPECIES`.
+    model_species: Vec<usize>,
+    /// For every model.
+    leaf_colors: Vec<LeafColors>,
+    /// The average colour of the leaves in the pictures of a species, for those
+    /// that are here.
+    pub leaf_averages: [Option<Color>; SPECIES.len()],
 }
 
 impl Grown {
@@ -130,16 +140,20 @@ impl Grown {
         pool: &Pool,
     ) -> Self {
         let start = Instant::now();
+        let numbers = match layout {
+            Layout::World => (0..SPECIES.len()).collect(),
+            Layout::Firs(_) | Layout::Volume(_) => vec![DOUGLAS_FIR],
+            Layout::Row(species) => vec![species],
+        };
         let (models, trees) = match layout {
             Layout::World => {
-                let all: Vec<_> = (0..SPECIES.len()).collect();
                 let trees = natural::grow(map, ground, pool);
                 log::info!("the forest's hash is {:#X}", natural::hash(&trees));
-                (load(read(&all), pool), trees)
+                (load(read(&numbers), pool), trees)
             }
-            Layout::Firs(stand) => (load(read(&[DOUGLAS_FIR]), pool), forest(map, around, stand)),
-            Layout::Row(species) => {
-                let models = load(read(&[species]), pool);
+            Layout::Firs(stand) => (load(read(&numbers), pool), forest(map, around, stand)),
+            Layout::Row(_) => {
+                let models = load(read(&numbers), pool);
                 let trees = row(map, around, yaw, &models.models);
                 (models, trees)
             }
@@ -159,7 +173,26 @@ impl Grown {
         let data = ForestData::new(&models.models, &materials, &trees, pool);
         let seconds = start.elapsed().as_secs_f32();
         log::info!("{} trees ready after {seconds:.2} s", trees.len());
-        Self { data, version }
+        let mut leaf_averages = [None; SPECIES.len()];
+        for (number, average) in numbers.iter().zip(&models.leaf_averages) {
+            leaf_averages[*number] = *average;
+        }
+        let model_species = models.species.iter().map(|species| numbers[*species]);
+        let mut grown = Self {
+            data,
+            version,
+            model_species: model_species.collect(),
+            leaf_colors: vec![LeafColors::default(); models.models.len()],
+            leaf_averages,
+        };
+        grown.color_leaves(&Palette::saved());
+        grown
+    }
+
+    pub fn color_leaves(&mut self, palette: &Palette) {
+        for (colors, species) in self.leaf_colors.iter_mut().zip(&self.model_species) {
+            *colors = palette.for_renderer(*species, self.leaf_averages[*species]);
+        }
     }
 
     pub fn for_renderer(&self, depth_first: bool) -> Forest<'_> {
@@ -169,6 +202,7 @@ impl Grown {
             depth_first,
             near_metres: 0.0,
             wind: Wind::default(),
+            leaf_colors: &self.leaf_colors,
             version: self.version,
         }
     }
@@ -177,6 +211,10 @@ impl Grown {
 /// The shapes of several species, one after the other.
 struct Models {
     models: Vec<TreeModel>,
+    /// Which of the species every model belongs to.
+    species: Vec<usize>,
+    /// For every species.
+    leaf_averages: Vec<Option<Color>>,
     images: Vec<Vec<[u8; 4]>>,
     image_side: usize,
 }
@@ -225,7 +263,11 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
     let mut images = Vec::new();
     let mut shapes = Vec::new();
     let mut image_side = 0;
-    for mut species in species {
+    let mut leaf_averages = Vec::new();
+    let mut model_species = Vec::new();
+    for (number, mut species) in species.into_iter().enumerate() {
+        leaf_averages.push(leaf_color(&species.images));
+        model_species.extend(species.shapes.iter().map(|_| number));
         // Its images come after those of the species before.
         let first = images.len() as u8;
         for shape in &mut species.shapes {
@@ -254,6 +296,8 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
     });
     Models {
         models: shapes.into_iter().filter_map(|(_, model)| model).collect(),
+        species: model_species,
+        leaf_averages,
         images,
         image_side,
     }

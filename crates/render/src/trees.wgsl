@@ -35,6 +35,7 @@ struct Corner {
     @location(4) @interpolate(flat) material: u32,
     // Which part of the tree this level of detail draws, from 0 to 1.
     @location(5) @interpolate(flat) share: vec2f,
+    @location(6) leaf_tint: vec3f,
 }
 
 // A number from 0 to 1 for every pixel, without a visible pattern. While a tree
@@ -47,6 +48,21 @@ fn noise(pixel: vec2f) -> f32 {
 fn tint(tree: Tree) -> vec3f {
     let amount = f32((tree.look >> 16) & 255) / 255.0;
     return mix(vec3f(0.75, 0.85, 0.9), vec3f(1.25, 1.1, 0.8), amount);
+}
+
+// What to multiply leaves with. `along` goes from 0 where their twig begins to 1
+// at its tip, and `up` from the ground to the top of the tree.
+fn leaf_tint(tree: Tree, along: f32, up: f32) -> vec3f {
+    let colors = forest.leaves[tree.look >> 24];
+    let twig = mix(colors.near_branch.rgb, colors.tips.rgb, saturate(along));
+    return mix(twig, colors.top.rgb, colors.top.a * saturate(up));
+}
+
+// Leaves are green and wood isn't, so the pictures needn't say which is which.
+// Must match `leaf_share` in trees.rs.
+fn with_leaf_tint(color: vec3f, tint: vec3f) -> vec3f {
+    let leaf = saturate((color.g / max(color.r, 1e-4) - 1.1) * 5.0);
+    return color * mix(vec3f(1.0), tint, leaf);
 }
 
 fn turned(v: vec3f, angle: f32) -> vec3f {
@@ -110,7 +126,8 @@ fn mesh_vertex(
     let place = relative_place(tree) + part + moved;
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(normal.xyz, angle), shade, uv * REPEATS,
-        u32(color.a * 255.0 + 0.5), share);
+        u32(color.a * 255.0 + 0.5), share,
+        leaf_tint(tree, uv.y * REPEATS, part.y / measure(tree).x));
 }
 
 fn material(corner: Corner) -> vec4f {
@@ -123,7 +140,8 @@ fn is_hole(corner: Corner, alpha: f32) -> bool {
 }
 
 fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
-    let color = corner.color.rgb * material.rgb * material.rgb;
+    let color = corner.color.rgb
+        * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint);
     let normal = normalize(corner.normal);
     let sky = corner.color.a;
     return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze), 1.0);
@@ -168,6 +186,7 @@ struct PictureCorner {
     @location(5) @interpolate(flat) tint: vec3f,
     // How much of it is left to the meshes.
     @location(6) @interpolate(flat) from_share: f32,
+    @location(7) leaf_tint: vec3f,
 }
 
 @vertex
@@ -204,7 +223,9 @@ fn picture_vertex(
     let row = clamp(round(asin(up) / ROW_ANGLE + luck * 0.6), 0.0, ROWS - 1.0);
     let image = (tree.look >> 24) * u32(ROWS) + u32(row);
     return PictureCorner(to_clip(position, view), position, uv, image, side, angle, tint(tree),
-        shares(tree).y);
+        // Whole twigs are smaller than a pixel here. Leaves in view are 0.51 to
+        // 0.55 along them on average, and those at the tips are brighter.
+        shares(tree).y, leaf_tint(tree, 0.55, part.y / measure.x));
 }
 
 // How fast the place on the image changes from pixel to pixel. Without this, an
@@ -237,7 +258,7 @@ fn picture(corner: PictureCorner, slopes: Slopes, pictures: texture_2d_array<f32
 fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     let normal = picture(corner, slopes, picture_normals).xyz * 2.0 - 1.0;
     let turned_normal = normalize(turned(normal, corner.angle));
-    let shade = color.rgb * color.rgb * corner.tint;
+    let shade = with_leaf_tint(color.rgb * color.rgb, corner.leaf_tint) * corner.tint;
     return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze), 1.0);
 }
 

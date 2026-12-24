@@ -17,10 +17,21 @@ struct Model {
     room: u32,
 }
 
+// What to multiply the colours of leaves with.
+struct LeafColors {
+    // Where a twig begins, and at its tip.
+    near_branch: vec4f,
+    tips: vec4f,
+    // The last number is how much of this there is at the top of the tree.
+    top: vec4f,
+}
+
 struct Forest {
     // Pointing into the view: left, right, bottom and top edge.
     planes: array<vec4f, 4>,
     models: array<Model, 40>,
+    // For every model.
+    leaves: array<LeafColors, 40>,
     count: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,
