@@ -3,6 +3,7 @@
 Terms are added the first time they come up in a change.
 
 - **Absolute and relative mouse input:** relative input says how far the mouse moved, and absolute input says where the pointer is. Remote desktops send the second kind.
+- **Ambient occlusion:** how much of the light from the whole sky is blocked by what is nearby. It makes places deep inside a tree dark, even without shadows from the sun. Worked out ahead of time, it costs nothing while playing.
 - **Anisotropic filtering:** reading an image more often where it is seen at a slant, so that it stays sharp there, such as bark when you look up a trunk.
 - **APK:** the file an Android app is installed from. It is a zip with the program inside, once for each kind of processor.
 - **Backend:** the system graphics API that wgpu talks to underneath: DirectX 12 or Vulkan.

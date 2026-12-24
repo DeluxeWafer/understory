@@ -82,6 +82,9 @@ pub struct Forest<'a> {
     pub leaves_are_cards: bool,
     /// Whether to draw only depths first, and then only the pixels in front.
     pub depth_first: bool,
+    /// Trees at most this many metres away are drawn with every twig, even if
+    /// they are too small in the picture for that.
+    pub near_metres: f32,
     pub wind: Wind,
     /// Another number for other data, which then gets sent to the GPU over the
     /// next frames. Until it is there, no trees are drawn.
@@ -118,7 +121,7 @@ pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * 16 + 32;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * 16 + 48;
 /// Must match `Draw` in choose_trees.wgsl.
 const DRAW_BYTES: usize = 20;
 

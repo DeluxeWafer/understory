@@ -25,11 +25,14 @@ use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use ground::{LAYERS, Layers};
 use sites::Sites;
 use stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style};
-use trees::{Grown, Layout};
+use trees::{Grown, Layout, VolumeView, Ways};
 use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
+
+/// How close trees keep every twig, with "A" in the debug panel.
+const NEAR_METRES: f32 = 30.0;
 
 /// Dark forest green: red, green and blue as in a colour picker.
 const BACKGROUND: [u8; 3] = [0x10, 0x38, 0x19];
@@ -109,7 +112,20 @@ struct PlantedTrees {
     wind: f32,
     /// How long the wind has blown.
     seconds: f64,
+    /// Trees closer than this keep every twig. Changed by the debug panel.
+    near_metres: f32,
+    volume: VolumeTest,
     version: u32,
+}
+
+/// What the debug panel shows of the ways to give trees more volume.
+#[derive(Default)]
+struct VolumeTest {
+    ways: Ways,
+    /// Where the camera was when the trees were planted, if they are there now.
+    /// Other ways are then shown in the same place.
+    grove: Option<(ecs::WorldPosition, f32)>,
+    file_is_missing: bool,
 }
 
 enum Planted {
@@ -162,6 +178,7 @@ impl App for Game {
                     Planted::Crude(trees) => trees.for_renderer(self.trees.style),
                 })
                 .map(|forest| Forest {
+                    near_metres: self.trees.near_metres,
                     wind: trees::wind(self.trees.wind, self.trees.seconds),
                     ..forest
                 }),
@@ -203,7 +220,17 @@ impl App for Game {
             self.trees.version += 1;
             let (map, ground) = (land.map.clone(), land.patches.clone());
             let version = self.trees.version;
-            let (around, yaw) = (self.camera.position(), self.camera.view().yaw);
+            let here = (self.camera.position(), self.camera.view().yaw);
+            let volume = &mut self.trees.volume;
+            let (around, yaw) = match choice {
+                Choice::Grown(Layout::Volume(VolumeView::Grove(_))) => {
+                    *volume.grove.get_or_insert(here)
+                }
+                _ => {
+                    volume.grove = None;
+                    here
+                }
+            };
             let pool = jobs::background();
             self.trees.planting = Some(pool.start(move || match choice {
                 Choice::Grown(layout) => {
@@ -420,6 +447,10 @@ fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Ch
                 }
             }
             ui.separator();
+            if let Some(view) = volume_controls(ui, planted) {
+                plant = Some(Choice::Grown(Layout::Volume(view)));
+            }
+            ui.separator();
             ui.label("Wind");
             ui.add(egui::Slider::new(&mut planted.wind, 0.0..=1.0));
             ui.separator();
@@ -429,6 +460,47 @@ fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Ch
             }
         });
     plant
+}
+
+/// The ways to give conifers more volume, each with its own switch. Returns what
+/// to plant, if anything.
+fn volume_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<VolumeView> {
+    let mut view = None;
+    ui.label("More volume. A works for all trees, B to D for the young firs below.");
+    let mut near = planted.near_metres > 0.0;
+    if ui
+        .checkbox(&mut near, "A: every twig up to 30 m away")
+        .changed()
+    {
+        planted.near_metres = if near { NEAR_METRES } else { 0.0 };
+    }
+    let volume = &mut planted.volume;
+    let busy = planted.planting.is_some();
+    let names = ["B: thicker twigs", "C: rounder light", "D: dark core"];
+    ui.add_enabled_ui(!busy, |ui| {
+        for (way, name) in volume.ways.iter_mut().zip(names) {
+            if ui.checkbox(way, name).changed() && volume.grove.is_some() {
+                view = Some(VolumeView::Grove(volume.ways));
+                break;
+            }
+        }
+        if ui.button("Young firs around the camera").clicked() {
+            volume.grove = None;
+            view = Some(VolumeView::Grove(volume.ways));
+        }
+        if ui.button("Side by side: now, B, C, D, all").clicked() {
+            view = Some(VolumeView::SideBySide);
+        }
+    });
+    if view.is_some() {
+        volume.file_is_missing = !std::path::Path::new(trees::VOLUME_FILE).is_file();
+    }
+    if volume.file_is_missing {
+        ui.label("These trees have to be made first. Run this once:");
+        ui.monospace(trees::VOLUME_COMMAND);
+        return None;
+    }
+    view
 }
 
 /// Switches the table of timings between this PC and an estimate.
@@ -527,6 +599,8 @@ pub fn run() -> Result<(), Error> {
                 planting: None,
                 wind: trees::BREEZE,
                 seconds: 0.0,
+                near_metres: 0.0,
+                volume: VolumeTest::default(),
                 planted: None,
                 style: STYLES[2].0,
                 version: 0,

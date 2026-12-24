@@ -101,6 +101,7 @@ impl StandIns {
             },
             leaves_are_cards: style.cards,
             depth_first: style.depth_first,
+            near_metres: 0.0,
             wind: Wind::default(),
             version: self.version * 2 + u32::from(style.cards),
         }

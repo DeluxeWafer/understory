@@ -11,9 +11,10 @@ use render::{Species, TreeMesh, TreeShape, TreeVertex};
 use crate::{
     species::{Kind, Tree},
     tree_images::{self as images, Random},
+    volume::{Leaves, Volume, round_normal},
 };
 
-type Vector = [f32; 3];
+pub type Vector = [f32; 3];
 
 /// The materials, in the order of the file.
 #[derive(Clone, Copy)]
@@ -35,24 +36,38 @@ const BARK_SIZE: f32 = 1.6;
 /// A whole species, as the game reads it.
 pub fn bake(kind: &Kind) -> Species {
     Species {
-        shapes: kind.trees.iter().map(shape).collect(),
+        shapes: (kind.trees.iter())
+            .map(|tree| shape(tree, Volume::default()))
+            .collect(),
         images: images::all(&kind.look),
         image_side: images::SIDE,
     }
 }
 
-fn shape(tree: &Tree) -> TreeShape {
-    let meshes = [true, false].map(|detailed| {
+pub fn shape(tree: &Tree, volume: Volume) -> TreeShape {
+    let mut meshes = [true, false].map(|detailed| {
         let mut maker = Maker {
             tree,
             detailed,
+            volume,
             random: Random(tree.seed),
+            // Of its own, so that the rest of the tree stays the same.
+            more_random: Random(tree.seed + 1000),
             mesh: TreeMesh::default(),
             hanging: false,
+            branch: None,
         };
         maker.grow();
         maker.mesh
     });
+    if volume.round {
+        shade(&mut meshes);
+    }
+    if volume.core {
+        for (mesh, detailed) in meshes.iter_mut().zip([true, false]) {
+            core(tree, mesh, detailed);
+        }
+    }
     // Whatever sticks out furthest, in both meshes.
     let corners = || meshes.iter().flat_map(|mesh| &mesh.vertices);
     let most = |size: fn(Vector) -> f32| {
@@ -66,16 +81,84 @@ fn shape(tree: &Tree) -> TreeShape {
     }
 }
 
-fn add(a: Vector, b: Vector, times: f32) -> Vector {
+/// Darkens what is below and between leaves. Both meshes get the light of the
+/// near one, so that a tree doesn't change when it goes from one to the other.
+fn shade(meshes: &mut [TreeMesh; 2]) {
+    let places = meshes[0].vertices.iter().map(|vertex| vertex.position);
+    let (height, radius) = places.fold((0.0f32, 0.0f32), |(height, radius), [x, y, z]| {
+        (height.max(y), radius.max(x.hypot(z)))
+    });
+    let leaves = Leaves::new(&meshes[0], height, radius, |material| {
+        material == Material::Twig as u8 || material == Material::OtherTwig as u8
+    });
+    for vertex in meshes.iter_mut().flat_map(|mesh| &mut mesh.vertices) {
+        // Bark would get black next to leaves that are only dark.
+        let is_wood = vertex.material <= Material::YoungBark as u8;
+        let least = if is_wood { 0.3 } else { 0.12 };
+        vertex.open_sky = least + (1.0 - least) * leaves.open_sky(vertex.position);
+    }
+}
+
+/// Adds dark twigs that hang around the trunk, where the light doesn't reach.
+/// They close the holes between the branches.
+fn core(tree: &Tree, mesh: &mut TreeMesh, detailed: bool) {
+    let mut random = Random(tree.seed + 2000);
+    let start = tree.height * tree.crown;
+    let mut height = start + tree.reach * 0.35;
+    let mut turn = 0.0;
+    while height < tree.height * 0.93 {
+        let up = (height - start) / (tree.height - start);
+        let far = tree.branch_length(up) * 0.3;
+        let long = far * 2.4;
+        for _ in 0..3 {
+            turn += 0.333 + random.between(-0.05, 0.05);
+            let out = outwards(turn);
+            let side = [-out[2], 0.0, out[0]];
+            let from = add(tree.trunk_at(height + long * 0.5), out, far);
+            // Down, and leaning in or out a little.
+            let along = unit(add([0.0, -1.0, 0.0], out, random.between(-0.15, 0.4)));
+            let first = mesh.vertices.len() as u32;
+            for [u, v] in OUTLINE {
+                let mut position = add(add(from, along, v * long), side, (u - 0.5) * long);
+                // Not out of the crown, below or above.
+                let lowest = start + tree.reach * 0.05;
+                position[1] = position[1].clamp(lowest, tree.height * 0.97);
+                mesh.vertices.push(TreeVertex {
+                    position,
+                    normal: unit(add(out, [0.0, 1.0, 0.0], 0.3)),
+                    open_sky: 0.3,
+                    color: [215; 3],
+                    material: Material::Twig as u8,
+                    uv: [u, v],
+                });
+            }
+            mesh.indices.extend(fan(first));
+        }
+        // Fewer from afar, where they are hard to see.
+        height += long * if detailed { 0.3 } else { 0.45 };
+        turn += 0.17;
+    }
+}
+
+/// The triangles of a card, given its first corner.
+fn fan(first: u32) -> impl Iterator<Item = u32> {
+    (1..OUTLINE.len() as u32 - 1).flat_map(move |i| [first, first + i, first + i + 1])
+}
+
+pub fn add(a: Vector, b: Vector, times: f32) -> Vector {
     std::array::from_fn(|axis| a[axis] + b[axis] * times)
 }
 
-fn unit(v: Vector) -> Vector {
-    let length = v.iter().map(|part| part * part).sum::<f32>().sqrt();
+pub fn length(v: Vector) -> f32 {
+    v.iter().map(|part| part * part).sum::<f32>().sqrt()
+}
+
+pub fn unit(v: Vector) -> Vector {
+    let length = length(v);
     v.map(|part| part / length)
 }
 
-fn cross(a: Vector, b: Vector) -> Vector {
+pub fn cross(a: Vector, b: Vector) -> Vector {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -186,10 +269,14 @@ const OUTLINE: [[f32; 2]; 8] = [
 struct Maker<'a> {
     tree: &'a Tree,
     detailed: bool,
+    volume: Volume,
     random: Random,
+    more_random: Random,
     mesh: TreeMesh,
     /// Whether everything that is added now belongs to a top that hangs down.
     hanging: bool,
+    /// Where the branch that is being made begins and ends.
+    branch: Option<[Vector; 2]>,
 }
 
 /// Where a branch grows from.
@@ -467,6 +554,7 @@ impl Maker<'_> {
                 (place(part_long), thick * (1.0 - part) + 0.004)
             })
             .collect();
+        self.branch = Some([place(0.0), place(1.0)]);
         if self.detailed {
             self.tube(&path, 3, Material::YoungBark, [215, 205, 195], 1.0);
         } else {
@@ -505,10 +593,55 @@ impl Maker<'_> {
             let shade = self.random.between(205.0, 255.0) as u8;
             // The simpler mesh does everything but this, to use up as many
             // random numbers. Otherwise its next branch would be elsewhere.
-            if self.detailed {
+            if self.detailed && self.volume.thick {
+                self.thick_twig(start, ahead, along, flat, size, material, shade);
+            } else if self.detailed {
                 self.card(start, along, flat, [size; 2], 0.12, material, shade);
             }
         }
+        self.branch = None;
+    }
+
+    /// Two cards that cross along the twig, and a smaller twig that grows up or
+    /// down from the same place.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "all of them are different things"
+    )]
+    fn thick_twig(
+        &mut self,
+        start: Vector,
+        ahead: Vector,
+        along: Vector,
+        flat: Vector,
+        size: f32,
+        material: Material,
+        shade: u8,
+    ) {
+        let up = cross(along, flat);
+        for (roll, wide) in [(0.45, 0.95), (-0.75, 0.75)] {
+            let across = unit(add(flat, up, roll));
+            self.card(
+                start,
+                along,
+                across,
+                [size, size * wide],
+                0.12,
+                material,
+                shade,
+            );
+        }
+        // More up than down: that is where the light is.
+        let rise = if self.more_random.between(0.0, 1.0) < 0.65 {
+            self.more_random.between(0.5, 1.1)
+        } else {
+            self.more_random.between(-0.45, -0.2)
+        };
+        let aside = self.more_random.between(-0.5, 0.5);
+        let along = unit(add(add(ahead, flat, aside), [0.0, 1.0, 0.0], rise));
+        let across = unit(cross(along, [aside, 0.4, 1.0 - aside]));
+        let size = size * self.more_random.between(0.5, 0.75);
+        self.card(start, along, across, [size; 2], 0.1, material, shade);
     }
 
     /// Two crossed cards with a picture of a whole branch. Both follow the
@@ -529,7 +662,11 @@ impl Maker<'_> {
         let habit = self.tree.habit;
         let wide = twig * mix(1.4, 1.7, self.tree.age) * habit.simple;
         let tilt = (luck - 0.5) * 0.4;
-        for (roll, size) in [(tilt + CROSSED, 1.0), (tilt - CROSSED, 0.85)] {
+        let thin = [(tilt + CROSSED, 1.0), (tilt - CROSSED, 0.85)];
+        // The last one stands nearly upright.
+        let thick = [(tilt + 0.5, 1.0), (tilt - 0.6, 0.9), (tilt + 2.6, 0.75)];
+        let cards: &[(f32, f32)] = if self.volume.thick { &thick } else { &thin };
+        for &(roll, size) in cards {
             let flat = unit(add(across, up, roll));
             let size = [long * size, wide * size];
             // The sag is for the twigs that hang below the branch.
@@ -641,7 +778,10 @@ impl Maker<'_> {
             let away = x.hypot(z).max(0.05);
             let start = self.tree.height * self.tree.crown;
             let up = ((y - start) / (self.tree.height - start)).clamp(0.0, 1.0);
-            let normal = unit([x / away, 0.25 + up * 0.6, z / away]);
+            let normal = match self.branch {
+                Some(branch) if self.volume.round => round_normal(position, branch),
+                _ => unit([x / away, 0.25 + up * 0.6, z / away]),
+            };
             self.mesh.vertices.push(TreeVertex {
                 position,
                 normal,
@@ -651,8 +791,7 @@ impl Maker<'_> {
                 uv: [u, v],
             });
         }
-        let fan = (1..OUTLINE.len() as u32 - 1).flat_map(|i| [first, first + i, first + i + 1]);
-        self.mesh.indices.extend(fan);
+        self.mesh.indices.extend(fan(first));
     }
 }
 
@@ -668,7 +807,7 @@ mod tests {
     #[test]
     fn firs_have_the_size_they_were_given() {
         for tree in all() {
-            let shape = shape(tree);
+            let shape = shape(tree, Volume::default());
             let new_top = tree.folded.and_then(|fold| fold.new_top);
             let top = tree.upright() + new_top.unwrap_or(0.0);
             assert!(
@@ -690,7 +829,9 @@ mod tests {
     #[test]
     fn meshes_are_small_enough_to_draw_many() {
         for tree in all() {
-            let [near, middle] = shape(tree).meshes.map(|mesh| mesh.indices.len() / 3);
+            let [near, middle] = shape(tree, Volume::default())
+                .meshes
+                .map(|mesh| mesh.indices.len() / 3);
             println!("{} m: {near} and {middle} triangles", tree.height);
             assert!(near < 16_000, "{near}");
             assert!(middle < 2_600 && middle * 2 < near, "{middle}");
@@ -785,7 +926,7 @@ mod tests {
             let shapes = Species::read(&file).unwrap().shapes;
             assert_eq!(shapes.len(), kind.trees.len());
             for (tree, baked) in kind.trees.iter().zip(&shapes) {
-                let shape = shape(tree);
+                let shape = shape(tree, Volume::default());
                 // Sines may differ in their last digit on another machine.
                 assert!((shape.height - baked.height).abs() < 0.01, "{tree:?}");
                 for (new, old) in shape.meshes.iter().zip(&baked.meshes) {

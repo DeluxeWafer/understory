@@ -35,6 +35,9 @@ struct Forest {
     time: f32,
     // Which way the wind blows, and how strongly: 1 long for a storm.
     wind: vec2f,
+    // Trees at most this many metres away are drawn with every twig, whatever
+    // their size.
+    near_metres: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -65,7 +68,12 @@ fn shares(tree: Tree) -> vec2f {
     let center = relative_place(tree) + vec3f(0.0, tall * 0.5, 0.0);
     let pixels = tall * forest.pixels / max(length(center), 0.1);
     let sizes = vec2f(forest.near_pixels, forest.middle_pixels);
-    return saturate((pixels / sizes - 1.0) / forest.fade + 0.5);
+    let by_size = saturate((pixels / sizes - 1.0) / forest.fade + 0.5);
+    // To the closest part of the trunk, so that tall trees aren't further away.
+    let foot = relative_place(tree);
+    let away = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + tall), foot.z));
+    let by_distance = saturate((forest.near_metres / max(away, 0.1) - 1.0) / forest.fade + 0.5);
+    return max(by_size, vec2f(by_distance));
 }
 
 fn size(tree: Tree) -> f32 {

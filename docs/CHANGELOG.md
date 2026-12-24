@@ -639,3 +639,21 @@ Measured: Only the loading time changed. The pictures of ten models are the same
 Tests: The earlier ones.
 Concepts: none new
 Unsafe / new dependencies: none. `render` now uses our own `jobs` crate.
+
+## 2026-12-24: Four ways to give young conifers volume, to compare (feat/conifer-volume)
+What changed: "Trees" in the debug panels has a switch for each way, and trees to see them on. None of them is used in the game's forest yet.
+- A: trees keep every twig up to 30 m away, whatever their size. This one works for every forest, at once. Before, a 5 m sapling lost its twigs 7 m from the camera, and an 18 m tree at 24 m.
+- B: every twig is two crossed cards, with a smaller one that grows up or down beside it. The simpler model has three cards per branch instead of two.
+- C: branches are lit like rounded things, and leaves are darker where other leaves are above them. The baker works that out from how many leaves are in each small cube around the tree.
+- D: dark twigs hang around the trunk and close the holes.
+- "Young firs around the camera" plants 5 m and 18 m Douglas-firs. Switching B, C or D changes them in place. "Side by side" shows the trees as they are now, with B, C and D alone, and with all three.
+Why: Step 1 of "Better conifers" in docs/TREES.md. Young trees looked flat, like ferns. Ales wants to judge each way on its own.
+To see them: run `cargo run --release -p baker volume assets/experiments` once. The file isn't in the repository, because it is only for this comparison.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. GPU foliage vs 4.0 ms:
+- In the middle of the young firs: 0.49 ms as they are now, 0.54 with A, and with A plus one more: B 1.07, C 0.54, D 0.62. All four: 1.17 ms.
+- The whole forest: 1.48 ms inside it and 1.50 over the treetops, and with A 1.49 and 1.50.
+- Triangles of the near 18 m tree: 10,494 now, 23,538 with B, 11,124 with D, 24,168 with all. C adds none.
+Tests: Each way changes only what it should, the file can be read back, leaves above take light away, and the test trees stand where they should.
+Known issues: Trees still have no real shadows; C only darkens leaves inside one tree.
+Concepts: ambient occlusion
+Unsafe / new dependencies: none

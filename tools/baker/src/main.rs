@@ -7,6 +7,7 @@ mod species;
 mod terrain;
 mod tree_images;
 mod trees;
+mod volume;
 
 use std::{error::Error, fs};
 
@@ -50,13 +51,20 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Ok(())
             });
         }
+        ["volume", folder] => {
+            fs::create_dir_all(folder)?;
+            fs::write(format!("{folder}/volume.trees"), volume::bake().write())?;
+            println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
+            return Ok(());
+        }
         _ => {
             return Err(
                 "usage: baker terrain <input> <output> <metres per unit of height>\n\
                  or: baker geology <input> <baked heights> <output>\n\
                  or: baker slides <outlines> <baked geology> <output>\n\
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
-                 or: baker trees <folder>"
+                 or: baker trees <folder>\n\
+                 or: baker volume <folder>"
                     .into(),
             );
         }

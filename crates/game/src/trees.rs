@@ -76,6 +76,35 @@ pub enum Layout {
     Firs(Stand),
     /// Every shape of one of the `SPECIES`, side by side in front of the camera.
     Row(usize),
+    /// Young Douglas-firs with more volume. See [`VOLUME_FILE`].
+    Volume(VolumeView),
+}
+
+/// Trees to judge, in ways that give them more volume: see "Better conifers" in
+/// docs/TREES.md. Not part of the game, so not in the repository either.
+pub const VOLUME_FILE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/experiments/volume.trees"
+);
+/// What makes that file.
+pub const VOLUME_COMMAND: &str = "cargo run --release -p baker volume assets/experiments";
+
+/// Which of the ways B, C and D to use. A is `Forest::near_metres`.
+pub type Ways = [bool; 3];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VolumeView {
+    /// Many young trees, around the camera.
+    Grove(Ways),
+    /// Pairs of trees in front of the camera: as they are now, with each way
+    /// alone, and with all of them.
+    SideBySide,
+}
+
+/// The first of two shapes in the file, 5 and 18 m tall. Must match
+/// `volume::bake` in the baker.
+fn volume_shape([thick, round, core]: Ways) -> usize {
+    (usize::from(thick) + usize::from(round) * 2 + usize::from(core) * 4) * 2
 }
 
 /// Trees that have been planted.
@@ -102,12 +131,20 @@ impl Grown {
                 let all: Vec<_> = (0..SPECIES.len()).collect();
                 let trees = natural::grow(map, ground, pool);
                 log::info!("the forest's hash is {:#X}", natural::hash(&trees));
-                (load(&all, pool), trees)
+                (load(read(&all), pool), trees)
             }
-            Layout::Firs(stand) => (load(&[DOUGLAS_FIR], pool), forest(map, around, stand)),
+            Layout::Firs(stand) => (load(read(&[DOUGLAS_FIR]), pool), forest(map, around, stand)),
             Layout::Row(species) => {
-                let models = load(&[species], pool);
+                let models = load(read(&[species]), pool);
                 let trees = row(map, around, yaw, &models.models);
+                (models, trees)
+            }
+            Layout::Volume(view) => {
+                let models = load(vec![volume_species(view)], pool);
+                let trees = match view {
+                    VolumeView::Grove(_) => grove(map, around),
+                    VolumeView::SideBySide => pairs(map, around, yaw, models.models.len()),
+                };
                 (models, trees)
             }
         };
@@ -126,6 +163,7 @@ impl Grown {
             data: &self.data,
             leaves_are_cards: true,
             depth_first,
+            near_metres: 0.0,
             wind: Wind::default(),
             version: self.version,
         }
@@ -139,13 +177,51 @@ struct Models {
     image_side: usize,
 }
 
-/// Reads the shapes of these `SPECIES`, and draws their pictures.
-fn load(species: &[usize], pool: &Pool) -> Models {
+fn read(species: &[usize]) -> Vec<Species> {
+    let read = |number: &usize| Species::read(SPECIES[*number].1);
+    let species: Result<_, _> = species.iter().map(read).collect();
+    species.expect("the tree file is damaged")
+}
+
+/// The trees of the experiment that are needed. Two of the game's own if the
+/// file can't be read: the panel checks that it is there.
+fn volume_species(view: VolumeView) -> Species {
+    let file = std::fs::read(VOLUME_FILE).unwrap_or_default();
+    let mut all = match Species::read(&file) {
+        Ok(all) if all.shapes.len() == 16 => all,
+        other => {
+            log::error!("can't use {VOLUME_FILE}: {:?}", other.err());
+            let mut firs = read(&[DOUGLAS_FIR]).remove(0);
+            firs.shapes.truncate(2);
+            return firs;
+        }
+    };
+    let ways = match view {
+        VolumeView::Grove(ways) => vec![ways],
+        VolumeView::SideBySide => vec![
+            [false; 3],
+            [true, false, false],
+            [false, true, false],
+            [false, false, true],
+            [true; 3],
+        ],
+    };
+    let shapes = ways.into_iter().flat_map(|ways| {
+        let first = volume_shape(ways);
+        [first, first + 1]
+    });
+    all.shapes = shapes
+        .map(|shape| std::mem::take(&mut all.shapes[shape]))
+        .collect();
+    all
+}
+
+/// Combines species, and draws their pictures.
+fn load(species: Vec<Species>, pool: &Pool) -> Models {
     let mut images = Vec::new();
     let mut shapes = Vec::new();
     let mut image_side = 0;
-    for number in species {
-        let mut species = Species::read(SPECIES[*number].1).expect("the tree file is damaged");
+    for mut species in species {
         // Its images come after those of the species before.
         let first = images.len() as u8;
         for shape in &mut species.shapes {
@@ -197,8 +273,38 @@ fn forest(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
     trees
 }
 
+/// Young trees of both sizes, 4 m apart on average, with room for the camera.
+fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
+    const SIDE: i32 = 30;
+    const APART: f32 = 4.0;
+    let mut random = Random(7);
+    let squares = (0..SIDE * SIDE).map(|index| [index % SIDE, index / SIDE]);
+    let trees = squares.filter_map(|square| {
+        let [x, z] = square.map(|at| {
+            let middle = (at - SIDE / 2) as f32 * APART;
+            middle + random.between(-1.6, 1.6)
+        });
+        let [model, turn, size, tint] =
+            [2.0, 256.0, 1.0, 1.0].map(|most| random.between(0.0, most));
+        if x.hypot(z) < 5.0 {
+            return None;
+        }
+        let place = around.translated([x, 0.0, z]);
+        let ground = map.height_at(&place);
+        let [x, _, z] = place.metres();
+        Some(Tree {
+            at: [x as f32, z as f32],
+            ground,
+            turn: turn as u8,
+            size: 100 + (size * 60.0) as u8,
+            tint: 80 + (tint * 90.0) as u8,
+            model: model as u8,
+        })
+    });
+    trees.collect()
+}
+
 fn row(map: &HeightMap, from: &WorldPosition, yaw: f32, models: &[TreeModel]) -> Vec<Tree> {
-    let (sin, cos) = yaw.sin_cos();
     let mut across = 0.0;
     let mut places: Vec<f32> = Vec::new();
     for model in models {
@@ -212,23 +318,45 @@ fn row(map: &HeightMap, from: &WorldPosition, yaw: f32, models: &[TreeModel]) ->
     places
         .iter()
         .enumerate()
-        .map(|(model, place)| {
-            let right = place - across / 2.0;
-            // The camera looks along (-sin, -cos), and its right is (cos, -sin).
-            let [x, z] = [right * cos - away * sin, -right * sin - away * cos];
-            let place = from.translated([x, 0.0, z]);
-            let [x, _, z] = place.metres();
-            Tree {
-                at: [x as f32, z as f32],
-                ground: map.height_at(&place),
-                turn: 0,
-                // The size of the model.
-                size: 128,
-                tint: 128,
-                model: model as u8,
-            }
-        })
+        .map(|(model, place)| in_front(map, from, yaw, [place - across / 2.0, away], model as u8))
         .collect()
+}
+
+/// Every second model is a large tree. The small one that belongs to it stands
+/// in front of it.
+fn pairs(map: &HeightMap, from: &WorldPosition, yaw: f32, models: usize) -> Vec<Tree> {
+    let trees = (0..models).map(|model| {
+        // How far apart, and how far from the camera.
+        // The small ones a little to the right, to see both.
+        let [apart, away, aside] = [[4.2, 11.0, 1.2], [9.6, 26.0, -2.6]][model % 2];
+        let place = (model / 2) as f32 - (models / 2 - 1) as f32 / 2.0;
+        in_front(map, from, yaw, [place * apart + aside, away], model as u8)
+    });
+    trees.collect()
+}
+
+/// A tree as large as its model, so far to the right of the camera and so far
+/// ahead of it.
+fn in_front(
+    map: &HeightMap,
+    from: &WorldPosition,
+    yaw: f32,
+    [right, ahead]: [f32; 2],
+    model: u8,
+) -> Tree {
+    // The camera looks along (-sin, -cos), and its right is (cos, -sin).
+    let (sin, cos) = yaw.sin_cos();
+    let [x, z] = [right * cos - ahead * sin, -right * sin - ahead * cos];
+    let place = from.translated([x, 0.0, z]);
+    let [x, _, z] = place.metres();
+    Tree {
+        at: [x as f32, z as f32],
+        ground: map.height_at(&place),
+        turn: 0,
+        size: 128,
+        tint: 128,
+        model,
+    }
 }
 
 #[cfg(test)]
@@ -250,8 +378,27 @@ mod tests {
     }
 
     #[test]
+    fn a_grove_leaves_room_for_the_camera() {
+        let map = world::make(jobs::background());
+        let middle = WorldPosition::from_metres(7000, 0.0, 7000);
+        let trees = grove(&map, &middle);
+        assert!(trees.len() > 850);
+        let away = |tree: &Tree| (tree.at[0] - 7000.0).hypot(tree.at[1] - 7000.0);
+        assert!(trees.iter().all(|tree| away(tree) > 4.9));
+        assert!((0..2).all(|model| trees.iter().any(|tree| tree.model == model)));
+        // In front of a camera that looks west, from its left to its right.
+        let pairs = pairs(&map, &middle, std::f32::consts::FRAC_PI_2, 10);
+        assert!(pairs.iter().all(|tree| tree.at[0] < 6990.0));
+        let large = pairs.iter().skip(1).step_by(2);
+        assert!(large.is_sorted_by(|a, b| a.at[1] > b.at[1] && a.model < b.model));
+        // Every combination has its own two shapes.
+        let all = (0..8).map(|bits| volume_shape([1, 2, 4].map(|bit| bits & bit != 0)));
+        assert!(all.eq((0..16).step_by(2)));
+    }
+
+    #[test]
     fn species_can_share_a_forest() {
-        let both = load(&[6, 7], jobs::background());
+        let both = load(read(&[6, 7]), jobs::background());
         let [first, second] = [6, 7].map(|number| Species::read(SPECIES[number].1).unwrap());
         assert_eq!(both.models.len(), first.shapes.len() + second.shapes.len());
         assert_eq!(both.images[first.images.len()..], second.images);
@@ -275,7 +422,7 @@ mod tests {
         let map = world::make(jobs::background());
         let middle = WorldPosition::from_metres(7000, 0.0, 7000);
         let pool = jobs::background();
-        let trees = row(&map, &middle, 0.0, &load(&[DOUGLAS_FIR], pool).models);
+        let trees = row(&map, &middle, 0.0, &load(read(&[DOUGLAS_FIR]), pool).models);
         let models: Vec<_> = trees.iter().map(|tree| tree.model).collect();
         assert_eq!(models, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
         // North of the camera, which is where it looks, from west to east.

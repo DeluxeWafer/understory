@@ -36,7 +36,7 @@ Names from the 2018 species list of Opal Creek, the wilderness next to our map. 
 
 Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more volume, above all young ones.
 
-1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir:
+1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir. Built, waiting for Ales to choose: see "Trees" in the debug panels.
    - A: trees keep their near model to at least 30 m, whatever their size.
    - B: twigs are made of crossed cards, and some grow up and down from the branch.
    - C: every branch is lit like a rounded thing, with a dark underside and a dark inner crown.

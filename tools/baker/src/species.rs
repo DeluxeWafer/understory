@@ -116,7 +116,7 @@ const FIR: Tree = Tree {
 /// From a sapling to a standing dead tree, and then those with a folded top. In
 /// a dense forest the lower branches get no light and die, so the crown begins
 /// higher up on taller trees.
-const DOUGLAS_FIRS: &[Tree] = &[
+pub const DOUGLAS_FIRS: &[Tree] = &[
     FIR,
     Tree {
         seed: 2,

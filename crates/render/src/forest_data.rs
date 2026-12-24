@@ -199,6 +199,7 @@ impl ForestData {
             forest.wind.seconds,
             forest.wind.towards[0],
             forest.wind.towards[1],
+            forest.near_metres,
         ];
         let all = (sides.chain(models))
             .chain([self.count.to_le_bytes()])
