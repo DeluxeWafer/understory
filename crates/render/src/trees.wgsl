@@ -1,16 +1,22 @@
 // Draws trees: the wood and leaves of near ones, and pictures of far ones.
 // shared.wgsl and tree_data.wgsl go before this file.
 
-@group(0) @binding(3) var smooth_sampler: sampler;
-// Brightness, and where there is a needle.
-@group(0) @binding(4) var twig: texture_2d<f32>;
+@group(0) @binding(3) var material_sampler: sampler;
+// What the meshes are made of: bark, twigs and so on. The square root of the
+// colour, and where there is anything.
+@group(0) @binding(4) var materials: texture_2d_array<f32>;
 // Every model from every side: its colour, and which way its surface faces.
 @group(0) @binding(5) var picture_colors: texture_2d_array<f32>;
 @group(0) @binding(6) var picture_normals: texture_2d_array<f32>;
+@group(0) @binding(7) var picture_sampler: sampler;
 
 // Must match impostor.rs.
 const SIDES = 8.0;
 const TURN = 6.2831853;
+// Must match trees.rs.
+const REPEATS = 64.0;
+// See `lit` in shared.wgsl.
+const LEAF_SOFTNESS = 0.4;
 
 struct Corner {
     // "invariant": both passes with a depth prepass get exactly the same depth.
@@ -20,8 +26,7 @@ struct Corner {
     // The colour, and how much sky reaches this place.
     @location(2) color: vec4f,
     @location(3) uv: vec2f,
-    // 1 for wood, which has no cut-out.
-    @location(4) solid: f32,
+    @location(4) @interpolate(flat) material: u32,
 }
 
 fn tint(tree: Tree) -> vec3f {
@@ -41,7 +46,7 @@ fn mesh_vertex(
     @location(1) position: vec3f,
     // The direction, and how much sky reaches this place.
     @location(2) normal: vec4f,
-    // The square root of the colour, and whether it is wood.
+    // The square root of a colour to multiply with, and which material.
     @location(3) color: vec4f,
     @location(4) uv: vec2f,
 ) -> Corner {
@@ -49,30 +54,31 @@ fn mesh_vertex(
     let angle = f32(tree.look & 255) / 256.0 * TURN;
     let place = relative_place(tree) + turned(position, angle) * size(tree);
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
-    return Corner(to_clip(place, view), place, turned(normal.xyz, angle), shade, uv, color.a);
+    return Corner(to_clip(place, view), place, turned(normal.xyz, angle), shade, uv * REPEATS,
+        u32(color.a * 255.0 + 0.5));
 }
 
-fn has_needle(corner: Corner) -> bool {
-    return max(textureSample(twig, smooth_sampler, corner.uv).a, corner.solid) >= 0.5;
+fn material(corner: Corner) -> vec4f {
+    return textureSample(materials, material_sampler, corner.uv, corner.material);
+}
+
+fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
+    let color = corner.color.rgb * material.rgb * material.rgb;
+    let normal = normalize(corner.normal);
+    let sky = corner.color.a;
+    return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze), 1.0);
 }
 
 @fragment
 fn solid_fragment(corner: Corner) -> @location(0) vec4f {
-    let normal = normalize(corner.normal);
-    return vec4f(lit(corner.color.rgb, normal, corner.color.a, corner.position, view.haze), 1.0);
-}
-
-fn card(corner: Corner) -> vec4f {
-    let brightness = max(textureSample(twig, smooth_sampler, corner.uv).r, corner.solid);
-    let color = corner.color.rgb * brightness * brightness;
-    let normal = normalize(corner.normal);
-    return vec4f(lit(color, normal, corner.color.a, corner.position, view.haze), 1.0);
+    return mesh_light(corner, material(corner));
 }
 
 @fragment
 fn card_fragment(corner: Corner) -> @location(0) vec4f {
-    let color = card(corner);
-    if !has_needle(corner) {
+    let material = material(corner);
+    let color = mesh_light(corner, material);
+    if material.a < 0.5 {
         discard;
     }
     return color;
@@ -81,12 +87,12 @@ fn card_fragment(corner: Corner) -> @location(0) vec4f {
 // After a depth prepass, only pixels with a needle are left.
 @fragment
 fn card_after_depth(corner: Corner) -> @location(0) vec4f {
-    return card(corner);
+    return mesh_light(corner, material(corner));
 }
 
 @fragment
 fn card_depth(corner: Corner) {
-    if !has_needle(corner) {
+    if material(corner).a < 0.5 {
         discard;
     }
 }
@@ -126,8 +132,8 @@ fn picture_vertex(
 fn picture(corner: PictureCorner, pictures: texture_2d_array<f32>) -> vec4f {
     let sides = u32(SIDES);
     let one = u32(corner.side) % sides;
-    let a = textureSample(pictures, smooth_sampler, corner.uv, corner.first + one);
-    let b = textureSample(pictures, smooth_sampler, corner.uv, corner.first + (one + 1) % sides);
+    let a = textureSample(pictures, picture_sampler, corner.uv, corner.first + one);
+    let b = textureSample(pictures, picture_sampler, corner.uv, corner.first + (one + 1) % sides);
     return mix(a, b, fract(corner.side));
 }
 
@@ -135,7 +141,7 @@ fn picture_light(corner: PictureCorner, color: vec4f) -> vec4f {
     let normal = picture(corner, picture_normals).xyz * 2.0 - 1.0;
     let turned_normal = normalize(turned(normal, corner.angle));
     let shade = color.rgb * color.rgb * corner.tint;
-    return vec4f(lit(shade, turned_normal, 1.0, corner.position, view.haze), 1.0);
+    return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze), 1.0);
 }
 
 @fragment

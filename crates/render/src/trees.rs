@@ -9,7 +9,7 @@ use profiler::{Profiler, Stage};
 use wgpu::util::DeviceExt;
 
 use crate::{
-    impostor::{HEIGHT, LEVELS as PICTURE_LEVELS, Pictures, Twig, WIDTH, mip_levels},
+    impostor::{HEIGHT, Materials, Pictures, WIDTH, mip_levels},
     scene::{DEPTH_FORMAT, Target},
     terrain::View,
 };
@@ -26,15 +26,18 @@ pub struct TreeVertex {
     /// The square root of the colour, which is close to what a colour picker
     /// shows.
     pub color: [u8; 3],
-    /// 255 for wood, 0 for leaves, which are cut out of the picture of a twig.
-    pub wood: u8,
-    /// The place in that picture, from 0 to 1.
+    /// Its number in [`Materials::images`]. The colour is multiplied with that.
+    pub material: u8,
+    /// The place in that image, which repeats after 1. From 0 to [`REPEATS`].
     pub uv: [f32; 2],
 }
 
-const VERTEX_BYTES: usize = 24;
+pub(crate) const VERTEX_BYTES: usize = 24;
 
-#[derive(Clone, Debug, Default)]
+/// How often a material can repeat along one mesh. Must match trees.wgsl.
+pub const REPEATS: f32 = 64.0;
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TreeMesh {
     pub vertices: Vec<TreeVertex>,
     /// Three for every triangle.
@@ -76,9 +79,9 @@ const TREE_BYTES: usize = 16;
 pub struct Forest<'a> {
     /// At most [`MAX_MODELS`].
     pub models: &'a [TreeModel],
-    pub twig: Twig<'a>,
+    pub materials: Materials<'a>,
     pub trees: &'a [Tree],
-    /// Whether leaves are cut out of a picture. If not, they have to be meshes.
+    /// Whether materials have holes. If not, leaves have to be meshes.
     pub leaves_are_cards: bool,
     /// Whether to draw only depths first, and then only the pixels in front.
     pub depth_first: bool,
@@ -133,7 +136,8 @@ pub(crate) struct Trees {
     cards: Pipelines,
     pictures: Pipelines,
     draw_layout: wgpu::BindGroupLayout,
-    sampler: wgpu::Sampler,
+    material_sampler: wgpu::Sampler,
+    picture_sampler: wgpu::Sampler,
     forest: wgpu::Buffer,
     planted: Option<Planted>,
 }
@@ -254,13 +258,11 @@ impl Trees {
                 Some("picture_depth"),
             ),
             draw_layout,
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("trees"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                mipmap_filter: wgpu::MipmapFilterMode::Linear,
-                ..Default::default()
-            }),
+            // Sharper where bark and twigs are seen at a slant.
+            material_sampler: sampler(device, wgpu::AddressMode::Repeat, 2),
+            // Pictures always face the camera, so that would be wasted on them:
+            // it takes 0.3 ms.
+            picture_sampler: sampler(device, wgpu::AddressMode::ClampToEdge, 1),
             forest: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("forest"),
                 size: FOREST_BYTES as u64,
@@ -344,8 +346,11 @@ impl Trees {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX,
             mapped_at_creation: false,
         });
-        let twig = [forest.twig.pixels];
-        let twig = texture(device, queue, "twig", &twig, [forest.twig.side; 2], true);
+        let images: Vec<_> = (forest.materials.images.iter())
+            .map(Vec::as_slice)
+            .collect();
+        let side = forest.materials.side;
+        let materials = texture(device, queue, "tree materials", &images, [side; 2], true);
         let pictures = |label, choose: fn(&Pictures) -> &[[u8; 4]], keep_cover| {
             let sides: Vec<_> = (forest.models.iter())
                 .flat_map(|model| choose(&model.pictures).as_chunks::<{ WIDTH * HEIGHT }>().0)
@@ -391,10 +396,11 @@ impl Trees {
                 "trees",
                 &self.draw_layout,
                 &[
-                    wgpu::BindingResource::Sampler(&self.sampler),
-                    wgpu::BindingResource::TextureView(&twig),
+                    wgpu::BindingResource::Sampler(&self.material_sampler),
+                    wgpu::BindingResource::TextureView(&materials),
                     wgpu::BindingResource::TextureView(&colors),
                     wgpu::BindingResource::TextureView(&normals),
+                    wgpu::BindingResource::Sampler(&self.picture_sampler),
                 ],
             ),
             vertices: filled("tree corners", &vertices, wgpu::BufferUsages::VERTEX),
@@ -526,7 +532,22 @@ impl Planted {
     }
 }
 
-fn vertex_bytes(vertex: &TreeVertex) -> [u8; VERTEX_BYTES] {
+/// Smooth in between pixels and mip levels. `slant` is how many more times the
+/// image is read where it is seen at a slant.
+fn sampler(device: &wgpu::Device, edges: wgpu::AddressMode, slant: u16) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("trees"),
+        address_mode_u: edges,
+        address_mode_v: edges,
+        anisotropy_clamp: slant,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        ..Default::default()
+    })
+}
+
+pub(crate) fn vertex_bytes(vertex: &TreeVertex) -> [u8; VERTEX_BYTES] {
     let mut bytes = [0; VERTEX_BYTES];
     for (axis, number) in vertex.position.iter().enumerate() {
         bytes[axis * 4..][..4].copy_from_slice(&number.to_le_bytes());
@@ -536,9 +557,10 @@ fn vertex_bytes(vertex: &TreeVertex) -> [u8; VERTEX_BYTES] {
         bytes[12 + index] = ((part * 127.0).round() as i8).to_le_bytes()[0];
     }
     bytes[16..19].copy_from_slice(&vertex.color);
-    bytes[19] = vertex.wood;
+    bytes[19] = vertex.material;
     for (axis, part) in vertex.uv.iter().enumerate() {
-        bytes[20 + axis * 2..][..2].copy_from_slice(&((part * 65535.0) as u16).to_le_bytes());
+        let part = (part / REPEATS * 65535.0).round() as u16;
+        bytes[20 + axis * 2..][..2].copy_from_slice(&part.to_le_bytes());
     }
     bytes
 }
@@ -560,7 +582,7 @@ fn texture(
     [width, height]: [usize; 2],
     keep_cover: bool,
 ) -> wgpu::TextureView {
-    let levels = (width.ilog2() + 1).min(PICTURE_LEVELS);
+    let levels = width.ilog2() + 1;
     let size = |level: u32, layers: usize| wgpu::Extent3d {
         width: width as u32 >> level,
         height: height as u32 >> level,
@@ -603,12 +625,7 @@ fn texture(
         }
     }
     texture.create_view(&wgpu::TextureViewDescriptor {
-        // The twig is a single image, the pictures are always several.
-        dimension: Some(if layers.len() == 1 {
-            wgpu::TextureViewDimension::D2
-        } else {
-            wgpu::TextureViewDimension::D2Array
-        }),
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
         ..Default::default()
     })
 }
@@ -620,9 +637,9 @@ fn draw_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         has_dynamic_offset: false,
         min_binding_size: None,
     };
-    let image = |view_dimension| wgpu::BindingType::Texture {
+    let images = wgpu::BindingType::Texture {
         sample_type: wgpu::TextureSampleType::Float { filterable: true },
-        view_dimension,
+        view_dimension: wgpu::TextureViewDimension::D2Array,
         multisampled: false,
     };
     let types = [
@@ -630,9 +647,10 @@ fn draw_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         buffer(wgpu::BufferBindingType::Uniform),
         buffer(wgpu::BufferBindingType::Storage { read_only: true }),
         wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-        image(wgpu::TextureViewDimension::D2),
-        image(wgpu::TextureViewDimension::D2Array),
-        image(wgpu::TextureViewDimension::D2Array),
+        images,
+        images,
+        images,
+        wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
     ];
     let entries: Vec<_> = (types.into_iter().enumerate())
         .map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
@@ -673,14 +691,14 @@ mod tests {
             normal: [0.0, -1.0, 1.0],
             open_sky: 1.0,
             color: [10, 20, 30],
-            wood: 255,
-            uv: [0.0, 1.0],
+            material: 3,
+            uv: [0.0, REPEATS],
         };
         let bytes = vertex_bytes(&vertex);
         assert_eq!(bytes[8..12], 3.0f32.to_le_bytes());
         assert_eq!(
             bytes[12..],
-            [0, 129, 127, 127, 10, 20, 30, 255, 0, 0, 255, 255]
+            [0, 129, 127, 127, 10, 20, 30, 3, 0, 0, 255, 255]
         );
     }
 }

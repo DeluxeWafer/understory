@@ -1,7 +1,7 @@
 //! `--benchmark`: measures fixed views of a fixed world, writes a log and
 //! closes. Everything is the same on every machine, so logs can be compared.
 //!
-//! `--tree-benchmark` does the same with 200,000 crude trees, drawn in several
+//! `--tree-benchmark` does the same with 200,000 trees, drawn in several
 //! ways, to find out which is fastest.
 
 use std::{
@@ -20,6 +20,7 @@ use render::{Camera, LinearColor, Resolution, Scene, SceneRenderer};
 use sim::HeightMap;
 
 use crate::{
+    firs::{Firs, Layout},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
     report::{Machine, Outcome, Report, Section},
     stand_ins::{STYLES, StandIns, Style},
@@ -63,8 +64,22 @@ struct Step {
     /// `None` for the size that this machine's budgets are for.
     size: Option<[u32; 2]>,
     /// How trees are drawn, with its name. `None` for no trees.
-    trees: Option<(Style, &'static str)>,
+    trees: Option<(Way, &'static str)>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    Crude(Style),
+    Firs { depth_first: bool },
+}
+
+const FIR_WAYS: [(Way, &str); 2] = [
+    (Way::Firs { depth_first: false }, "Douglas-firs"),
+    (
+        Way::Firs { depth_first: true },
+        "Douglas-firs - depth first",
+    ),
+];
 
 fn steps(kind: Kind) -> Vec<Step> {
     let ground = VIEW_NAMES.iter().enumerate().flat_map(|(view, name)| {
@@ -76,11 +91,12 @@ fn steps(kind: Kind) -> Vec<Step> {
         })
     });
     let trees = TREE_VIEW_NAMES.iter().enumerate().flat_map(|(view, name)| {
-        STYLES.map(|style| Step {
+        let crude = STYLES.map(|(style, name)| (Way::Crude(style), name));
+        crude.into_iter().chain(FIR_WAYS).map(move |way| Step {
             name,
             view,
             size: None,
-            trees: Some(style),
+            trees: Some(way),
         })
     });
     match kind {
@@ -215,7 +231,7 @@ struct Benchmark {
     /// Empty until the world has been made.
     views: Vec<Camera>,
     /// Planted once the world has been made, for the tree benchmark.
-    trees: Option<StandIns>,
+    trees: Option<(StandIns, Firs)>,
     schedule: Schedule,
     power_before: Power,
     report: Report,
@@ -304,8 +320,11 @@ impl App for Benchmark {
                 self.views = tree_views(&land.map).to_vec();
                 // Nothing is measured yet, so the window may wait for this.
                 let around = self.views[0].position;
-                let trees = StandIns::plant(&land.map, &around, 1, jobs::background());
-                self.trees = Some(trees);
+                let pool = jobs::background();
+                self.trees = Some((
+                    StandIns::plant(&land.map, &around, 1, pool),
+                    Firs::plant(&land.map, &around, 0.0, Layout::Forest, 2, pool),
+                ));
             } else {
                 self.views = views(&land.map).to_vec();
             }
@@ -362,8 +381,12 @@ impl App for Benchmark {
             ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
             overlay: None,
-            forest: (self.trees.as_ref().zip(step.trees))
-                .map(|(trees, (style, _))| trees.for_renderer(style)),
+            forest: (self.trees.as_ref().zip(step.trees)).map(
+                |((crude, firs), (way, _))| match way {
+                    Way::Crude(style) => crude.for_renderer(style),
+                    Way::Firs { depth_first } => firs.for_renderer(depth_first),
+                },
+            ),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -586,7 +609,7 @@ mod tests {
     #[test]
     fn trees_are_measured_in_every_view_and_style() {
         let steps = steps(Kind::Trees);
-        assert_eq!(steps.len(), 8);
+        assert_eq!(steps.len(), 12);
         for (index, step) in steps.iter().enumerate() {
             assert!(step.view < 2 && step.trees.is_some());
             assert!(!steps[..index].contains(step));

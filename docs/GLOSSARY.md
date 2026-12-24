@@ -3,6 +3,7 @@
 Terms are added the first time they come up in a change.
 
 - **Absolute and relative mouse input:** relative input says how far the mouse moved, and absolute input says where the pointer is. Remote desktops send the second kind.
+- **Anisotropic filtering:** reading an image more often where it is seen at a slant, so that it stays sharp there, such as bark when you look up a trunk.
 - **APK:** the file an Android app is installed from. It is a zip with the program inside, once for each kind of processor.
 - **Backend:** the system graphics API that wgpu talks to underneath: DirectX 12 or Vulkan.
 - **Bare-earth model:** heights of the ground itself, with trees and buildings taken out of the measurement.
@@ -57,6 +58,7 @@ Terms are added the first time they come up in a change.
 - **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
+- **`Result` and `?`:** a `Result` is a Rust value that is either what you wanted (`Ok`) or what went wrong (`Err`). A `?` behind it takes the value out, or leaves the function at once and hands the error to the caller.
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.
@@ -81,5 +83,6 @@ Terms are added the first time they come up in a change.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
 - **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.
+- **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year.
 - **Workspace:** a group of packages that share one lock file, one build folder and common settings.
 - **Zone:** a named stretch of code that Tracy shows as a bar on its timeline.

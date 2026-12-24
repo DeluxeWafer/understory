@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::{Forest, Tree, TreeMesh, TreeModel, TreeVertex, Twig, pictures};
+use render::{Forest, Materials, Tree, TreeMesh, TreeModel, TreeVertex, pictures};
 use sim::HeightMap;
 
 use crate::fly_camera::WORLD_METRES;
@@ -38,12 +38,16 @@ const MODELS: u32 = 4;
 const HEIGHT: f32 = 40.0;
 const RADIUS: f32 = 6.5;
 const TWIG_SIDE: usize = 128;
+/// The materials: a single colour, and a twig that is cut out.
+const PLAIN: u8 = 0;
+const TWIG: u8 = 1;
 
 /// The same tree shapes with both kinds of leaves, and one place for each tree.
 pub struct StandIns {
     solid: Vec<TreeModel>,
     cards: Vec<TreeModel>,
-    twig: Vec<[u8; 4]>,
+    /// In the order of `PLAIN` and `TWIG`.
+    images: Vec<Vec<[u8; 4]>>,
     trees: Vec<Tree>,
     /// Changes with every new forest.
     version: u32,
@@ -52,11 +56,11 @@ pub struct StandIns {
 impl StandIns {
     /// Plants a square of forest around a place, as far as the world reaches.
     pub fn plant(map: &HeightMap, around: &WorldPosition, version: u32, pool: &Pool) -> Self {
-        let twig = twig();
+        let images = vec![vec![[255; 4]; TWIG_SIDE * TWIG_SIDE], twig()];
         let models = |cards: bool| {
             let mut models: Vec<Option<TreeModel>> = (0..MODELS).map(|_| None).collect();
             pool.for_each_chunk(&mut models, 1, |number, model| {
-                model[0] = Some(conifer(number as u32, cards, &twig));
+                model[0] = Some(conifer(number as u32, cards, &images));
             });
             models.into_iter().flatten().collect()
         };
@@ -64,7 +68,7 @@ impl StandIns {
             solid: models(false),
             cards: models(true),
             trees: trees(map, around),
-            twig,
+            images,
             version,
         }
     }
@@ -76,8 +80,8 @@ impl StandIns {
             } else {
                 &self.solid
             },
-            twig: Twig {
-                pixels: &self.twig,
+            materials: Materials {
+                images: &self.images,
                 side: TWIG_SIDE,
             },
             trees: &self.trees,
@@ -89,7 +93,7 @@ impl StandIns {
 }
 
 /// Numbers that look random, but are the same every time.
-struct Random(u64);
+pub struct Random(pub u64);
 
 impl Random {
     fn next(&mut self) -> u64 {
@@ -100,12 +104,13 @@ impl Random {
         mixed ^ (mixed >> 31)
     }
 
-    fn between(&mut self, low: f32, high: f32) -> f32 {
+    pub fn between(&mut self, low: f32, high: f32) -> f32 {
         low + (high - low) * (self.next() >> 40) as f32 / (1 << 24) as f32
     }
 }
 
-fn trees(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
+/// The square of trees around a place, with random shapes and sizes.
+pub fn trees(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
     let across = TREES_ACROSS * TREE_SPACING;
     let [x, _, z] = around.metres();
     // Moved so that the whole square fits in the world.
@@ -132,7 +137,7 @@ fn trees(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
 }
 
 /// A straight trunk with rings of branches.
-fn conifer(seed: u32, cards: bool, twig: &[[u8; 4]]) -> TreeModel {
+fn conifer(seed: u32, cards: bool, images: &[Vec<[u8; 4]>]) -> TreeModel {
     let mesh = |detailed| {
         let mut maker = Maker {
             mesh: TreeMesh::default(),
@@ -142,12 +147,12 @@ fn conifer(seed: u32, cards: bool, twig: &[[u8; 4]]) -> TreeModel {
         maker.mesh
     };
     let meshes = [mesh(true), mesh(false)];
-    let twig = Twig {
-        pixels: twig,
+    let materials = Materials {
+        images,
         side: TWIG_SIDE,
     };
     TreeModel {
-        pictures: pictures(&meshes[0], &twig, HEIGHT, RADIUS),
+        pictures: pictures(&meshes[0], &materials, HEIGHT, RADIUS),
         meshes,
         height: HEIGHT,
         radius: RADIUS,
@@ -272,7 +277,7 @@ impl Maker {
                     normal,
                     open_sky: 0.6,
                     color,
-                    wood: 255,
+                    material: PLAIN,
                     uv: [0.0; 2],
                 });
             }
@@ -285,6 +290,7 @@ impl Maker {
     /// `size` is its width and length.
     fn twig(&mut self, from: Vector, along: Vector, across: Vector, size: [f32; 2]) {
         let first = self.mesh.vertices.len() as u32;
+        let material = if self.cards { TWIG } else { PLAIN };
         let mut corner = |[u, v]: [f32; 2]| {
             let middle = add(from, along, v * size[1]);
             let position = add(middle, across, (u - 0.5) * size[0]);
@@ -297,7 +303,7 @@ impl Maker {
                 // Little light reaches the trunk.
                 open_sky: (0.25 + 0.75 * away / reach(up)).min(1.0),
                 color: NEEDLES,
-                wood: 0,
+                material,
                 uv: [u, v],
             });
         };
@@ -363,10 +369,10 @@ mod tests {
 
     #[test]
     fn meshes_fit_the_size_that_culling_uses() {
-        let twig = twig();
+        let images = [vec![[255; 4]; TWIG_SIDE * TWIG_SIDE], twig()];
         for cards in [false, true] {
             for seed in 0..MODELS {
-                let model = conifer(seed, cards, &twig);
+                let model = conifer(seed, cards, &images);
                 for mesh in &model.meshes {
                     for vertex in &mesh.vertices {
                         let [x, y, z] = vertex.position;

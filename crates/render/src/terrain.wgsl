@@ -114,5 +114,5 @@ fn fragment(corner: Corner) -> @location(0) vec4f {
     color = mix(color, SMALL_LINE, view.lines * lines(on_grid, footprint, 1.0, 0.02));
     color = mix(color, LARGE_LINE, view.lines * lines(on_grid, footprint, 100.0, 0.2));
 
-    return vec4f(lit(color, normal, 1.0, corner.position, view.haze), 1.0);
+    return vec4f(lit(color, normal, 1.0, 0.0, corner.position, view.haze), 1.0);
 }
