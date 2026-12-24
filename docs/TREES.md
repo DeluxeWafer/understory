@@ -31,3 +31,19 @@ Names from the 2018 species list of Opal Creek, the wilderness next to our map. 
 4. More species: western hemlock, Pacific silver fir and redcedar; then noble fir, mountain hemlock, red alder and vine maple. Done, to be judged by Ales. The rest will follow.
 5. Placement from the ground maps. Done for the big trees: see `crates/game/src/forest.rs`.
 6. Wind, a canopy layer for far hills, and the full benchmark. Wind is done, and the benchmark measures the whole forest. The canopy layer waits for the laptop: the reference PC draws all trees one by one in half of the budget.
+
+## Better conifers
+
+Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more volume, above all young ones.
+
+1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir:
+   - A: trees keep their near model to at least 30 m, whatever their size.
+   - B: twigs are made of crossed cards, and some grow up and down from the branch.
+   - C: every branch is lit like a rounded thing, with a dark underside and a dark inner crown.
+   - D: dark, ragged cards around the trunk close the holes in the crown.
+   Old trees can keep simple cards, because their crowns begin 25 m or more above the player.
+2. **The rest of the young conifers**, and far-away pictures made from the middle model instead of the near one.
+3. **Small crowns** where trees stand close together, more trees where it is dense, some of them very close to each other, and **giants**: 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, about as thick as the record. They stand on low, moist, deep soil that hasn't burned for a long time.
+4. **Wind** from the world's seed and the game time: often fully calm, changing over hours, strong on ridges and weak in valleys and under trees. On calm days a light breeze goes up the slopes by day and down at night.
+
+Sizes to aim for: ten old stands in the Oregon Coast Range had 47 to 126 trees per hectare over 50 cm thick, and the thickest tree in each was 1.3 to 2.25 m. Young stands that nobody thinned had 223 to 600 trees per hectare (Tappeiner and others, 1997, Canadian Journal of Forest Research 27). The thickest known Douglas-fir is 4.85 m (conifers.org).
