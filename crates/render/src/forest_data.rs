@@ -247,6 +247,10 @@ impl Lists {
     }
 }
 
+/// How far the top of a tree leans over at most, as a part of its height. Must
+/// match `lean` in trees.wgsl.
+const LEAN: f32 = 0.045;
+
 /// A ball around every 64 trees: its middle and its radius.
 fn blocks(trees: &[Tree], models: &[TreeModel]) -> Vec<[[u8; 4]; 4]> {
     (trees.chunks(BLOCK))
@@ -258,7 +262,11 @@ fn blocks(trees: &[Tree], models: &[TreeModel]) -> Vec<[[u8; 4]; 4]> {
                 let model = &models[usize::from(tree.model)];
                 // See `size` in tree_data.wgsl.
                 let size = 0.5 + f32::from(tree.size) / 255.0;
-                let (radius, tall) = (model.radius * size, model.height * size);
+                let tall = model.height * size;
+                let [x, z] = tree.pull.map(f32::from);
+                let pull = x.hypot(z) / 7.0;
+                // See `reach` in trees.wgsl.
+                let radius = model.radius * size * (1.0 + 0.3 * pull) + tall * LEAN * pull;
                 let [x, z] = tree.at;
                 for (axis, middle) in [(0, x), (2, z)] {
                     low[axis] = low[axis].min(middle - radius);
@@ -339,6 +347,7 @@ mod tests {
                 size: (index * 2) as u8,
                 tint: 0,
                 model: 0,
+                pull: [(index % 15) as i8 - 7, 0],
             })
             .collect();
         let blocks = blocks(&trees, &[model]);
@@ -347,7 +356,8 @@ mod tests {
             let [x, y, z, radius] = blocks[index / BLOCK].map(f32::from_le_bytes);
             let size = 0.5 + f32::from(tree.size) / 255.0;
             for up in [0.0, 50.0 * size] {
-                let away = [tree.at[0] - x, tree.ground + up - y, tree.at[1] - z];
+                let lean = f32::from(tree.pull[0]) / 7.0 * LEAN * up;
+                let away = [tree.at[0] + lean - x, tree.ground + up - y, tree.at[1] - z];
                 let away = away.iter().map(|part| part * part).sum::<f32>().sqrt();
                 assert!(away <= radius, "{index}");
             }
@@ -363,6 +373,7 @@ mod tests {
             size: 0,
             tint: 0,
             model,
+            pull: [0; 2],
         };
         let lists = Lists::new(&[2, 0, 2, 2, 3].map(tree));
         let [a, b, c, d, ..] = lists.map(|list| [list.first, list.room]);

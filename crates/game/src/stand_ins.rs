@@ -160,6 +160,7 @@ pub fn trees(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree>
                 size,
                 tint,
                 model: model % MODELS as u8,
+                pull: [0; 2],
             }
         })
         .collect()

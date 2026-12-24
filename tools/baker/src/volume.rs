@@ -4,7 +4,7 @@
 use render::{Species, TreeMesh};
 
 use crate::{
-    species::DOUGLAS_FIRS,
+    species::{DOUGLAS_FIRS, KINDS},
     tree_images::{Image, SIDE},
     trees::{self, Vector, add, unit},
 };
@@ -42,7 +42,7 @@ const SHADED: Volume = Volume {
 pub fn bake(images: Vec<Image>) -> Species {
     Species {
         shapes: TREES
-            .map(|number| trees::shape(&DOUGLAS_FIRS[number], SHADED))
+            .map(|number| trees::shape(&KINDS[0], &DOUGLAS_FIRS[number], SHADED))
             .into(),
         images,
         image_side: SIDE,
@@ -153,7 +153,7 @@ pub fn round_normal(place: Vector, [from, to]: [Vector; 2]) -> Vector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{leaf_files::drawn, species::KINDS};
+    use crate::leaf_files::drawn;
 
     #[test]
     fn leaves_above_take_light_away() {
@@ -174,7 +174,7 @@ mod tests {
         let trees = bake(drawn(&KINDS[0]));
         assert_eq!(Species::read(&trees.write()).unwrap().shapes.len(), 3);
         for (shaded, number) in trees.shapes.iter().zip(TREES) {
-            let own = trees::shape(&DOUGLAS_FIRS[number], CONIFER);
+            let own = trees::shape(&KINDS[0], &DOUGLAS_FIRS[number], CONIFER);
             for level in 0..2 {
                 let count = |shape: &render::TreeShape| shape.meshes[level].indices.len() / 3;
                 // Only the dark cards around the trunk come on top.

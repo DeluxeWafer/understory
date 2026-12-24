@@ -3,7 +3,7 @@
 struct Tree {
     // Metres from the corner of the world, and height.
     place: vec3f,
-    // One byte each, lowest first: turn, size, tint and model.
+    // Many small numbers: see `tree_bytes` in trees.rs, and the functions below.
     look: u32,
 }
 
@@ -66,9 +66,18 @@ fn relative_place(tree: Tree) -> vec3f {
     return relative(tree.place);
 }
 
+fn model_number(tree: Tree) -> u32 {
+    return tree.look >> 26;
+}
+
+// 256 steps for a whole turn.
+fn turn(tree: Tree) -> f32 {
+    return f32((tree.look & 63) * 4);
+}
+
 // The height and radius of a tree.
 fn measure(tree: Tree) -> vec2f {
-    let model = forest.models[tree.look >> 24];
+    let model = forest.models[model_number(tree)];
     return vec2f(model.height, model.radius) * size(tree);
 }
 
@@ -88,5 +97,5 @@ fn shares(tree: Tree) -> vec2f {
 }
 
 fn size(tree: Tree) -> f32 {
-    return 0.5 + f32((tree.look >> 8) & 255) / 255.0;
+    return 0.5 + f32((tree.look >> 6) & 255) / 255.0;
 }

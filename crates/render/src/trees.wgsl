@@ -46,14 +46,14 @@ fn noise(pixel: vec2f) -> f32 {
 }
 
 fn tint(tree: Tree) -> vec3f {
-    let amount = f32((tree.look >> 16) & 255) / 255.0;
+    let amount = f32((tree.look >> 14) & 15) / 15.0;
     return mix(vec3f(0.75, 0.85, 0.9), vec3f(1.25, 1.1, 0.8), amount);
 }
 
 // What to multiply leaves with. `along` goes from 0 where their twig begins to 1
 // at its tip, and `up` from the ground to the top of the tree.
 fn leaf_tint(tree: Tree, along: f32, up: f32) -> vec3f {
-    let colors = forest.leaves[tree.look >> 24];
+    let colors = forest.leaves[model_number(tree)];
     let twig = mix(colors.near_branch.rgb, colors.tips.rgb, saturate(along));
     return mix(twig, colors.top.rgb, colors.top.a * saturate(up));
 }
@@ -69,6 +69,37 @@ fn turned(v: vec3f, angle: f32) -> vec3f {
     let s = sin(angle);
     let c = cos(angle);
     return vec3f(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+}
+
+// Which way wind and light have pulled a tree while it grew, along x and z. At
+// most 1 long.
+fn pull(tree: Tree) -> vec2f {
+    // Four bits each, with a sign.
+    return vec2f(f32(i32(tree.look << 10) >> 28), f32(i32(tree.look << 6) >> 28)) / 7.0;
+}
+
+// How much longer branches are in a direction. The wind kills the buds on its
+// side, and there is little light on the side of other trees.
+fn reach(pull: vec2f, direction: vec2f) -> f32 {
+    let along = dot(pull, direction);
+    return 1.0 + along * select(0.6, 0.3, along > 0.0);
+}
+
+// How far a trunk leans at a height. Must match `LEAN` in forest_data.rs.
+fn lean(pull: vec2f, height: f32, tall: f32) -> vec3f {
+    let up = saturate(height / tall);
+    return vec3f(pull.x, 0.0, pull.y) * tall * 0.045 * up * up;
+}
+
+// Moves a part of a tree to where it is after a life in wind and shade.
+fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
+    let pull = pull(tree);
+    let out = length(part.xz);
+    let direction = part.xz / max(out, 1e-3);
+    // Only branches, and not the trunk.
+    let branch = max(out - tall * 0.018, 0.0);
+    let aside = direction * branch * (reach(pull, direction) - 1.0);
+    return part + vec3f(aside.x, 0.0, aside.y) + lean(pull, part.y, tall);
 }
 
 // Must match trees.rs. Everything that swings does so a whole number of times
@@ -89,7 +120,7 @@ fn bend(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     let gust = 0.55 + 0.25 * swing(29.0, -downwind * 0.016 + beside)
         + 0.2 * swing(17.0, -downwind * 0.021 - beside * 1.7);
     // Tall trees swing slowly, and every tree at its own moment.
-    let luck = f32(tree.look & 255) * 0.7;
+    let luck = turn(tree) * 0.7;
     let period = 1.5 + tall * 0.06;
     let sway = 0.6 + 0.4 * swing(period, luck);
     let aside = 0.25 * swing(period * 1.3, luck * 1.9);
@@ -102,7 +133,7 @@ fn bend(tree: Tree, part: vec3f, tall: f32) -> vec3f {
 // How far a branch moves up and down in the wind, on top of that.
 fn bob(tree: Tree, part: vec3f) -> f32 {
     let out = length(part.xz);
-    let phase = f32(tree.look & 255) + part.y * 0.9 + atan2(part.z, part.x) * 2.0;
+    let phase = turn(tree) + part.y * 0.9 + atan2(part.z, part.x) * 2.0;
     return length(forest.wind) * out * 0.035 * swing(1.9, phase);
 }
 
@@ -120,8 +151,8 @@ fn mesh_vertex(
     let all = shares(tree);
     // The near mesh, or the simpler one.
     let share = select(vec2f(all.x, all.y), vec2f(0.0, all.x), entry >> 30 == 0);
-    let angle = f32(tree.look & 255) / 256.0 * TURN;
-    let part = turned(position, angle) * size(tree);
+    let angle = turn(tree) / 256.0 * TURN;
+    let part = grown(tree, turned(position, angle) * size(tree), measure(tree).x);
     let moved = bend(tree, part, measure(tree).x) + vec3f(0.0, bob(tree, part), 0.0);
     let place = relative_place(tree) + part + moved;
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
@@ -178,7 +209,9 @@ fn card_depth(corner: Corner) {
 struct PictureCorner {
     @builtin(position) @invariant clip: vec4f,
     @location(0) position: vec3f,
-    @location(1) uv: vec2f,
+    // From where the trunk is, to the left and right, and down the picture. See
+    // `on_picture`.
+    @location(1) place: vec2f,
     // Which image, and which of the sides on it.
     @location(2) @interpolate(flat) image: u32,
     @location(3) @interpolate(flat) side: f32,
@@ -187,6 +220,8 @@ struct PictureCorner {
     // How much of it is left to the meshes.
     @location(6) @interpolate(flat) from_share: f32,
     @location(7) leaf_tint: vec3f,
+    // How much longer branches are to the left and to the right.
+    @location(8) @interpolate(flat) reaches: vec2f,
 }
 
 @vertex
@@ -209,23 +244,27 @@ fn picture_vertex(
     let upwards = vec3f(-up * around.x, flat, -up * around.y);
     let ahead = vec3f(flat * around.x, up, flat * around.y);
     let tall = measure.x * flat + 2.0 * measure.y * up;
-    let part = across * (uv.x * 2.0 - 1.0) * measure.y
+    let pull = pull(tree);
+    let reaches = vec2f(reach(pull, -across.xz), reach(pull, across.xz));
+    let beside = select(reaches.y, -reaches.x, uv.x < 0.5);
+    let part = across * beside * measure.y
         + upwards * ((1.0 - uv.y) * tall - measure.y * up)
         // Through the middle of the tree, not through its foot.
         + ahead * measure.x * 0.5 * up;
-    let position = relative_place(tree) + part + bend(tree, part, measure.x);
-    let angle = f32(tree.look & 255) / 256.0 * TURN;
+    let position = relative_place(tree) + part + lean(pull, part.y, measure.x)
+        + bend(tree, part, measure.x);
+    let angle = turn(tree) / 256.0 * TURN;
     let side = fract((atan2(around.x, around.y) - angle) / TURN + 1.0) * SIDES;
     // The image from the nearest height. Trees change it at slightly different
     // angles, so that a hillside doesn't do so all at once. Blending two images
     // took up to 0.7 ms.
     let luck = fract(f32(entry & TREE_BITS) * 0.61803399) - 0.5;
     let row = clamp(round(asin(up) / ROW_ANGLE + luck * 0.6), 0.0, ROWS - 1.0);
-    let image = (tree.look >> 24) * u32(ROWS) + u32(row);
-    return PictureCorner(to_clip(position, view), position, uv, image, side, angle, tint(tree),
+    let image = model_number(tree) * u32(ROWS) + u32(row);
+    return PictureCorner(to_clip(position, view), position, vec2f(beside, uv.y), image, side, angle, tint(tree),
         // Whole twigs are smaller than a pixel here. Leaves in view are 0.51 to
         // 0.55 along them on average, and those at the tips are brighter.
-        shares(tree).y, leaf_tint(tree, 0.55, part.y / measure.x));
+        shares(tree).y, leaf_tint(tree, 0.55, part.y / measure.x), reaches);
 }
 
 // How fast the place on the image changes from pixel to pixel. Without this, an
@@ -235,9 +274,16 @@ struct Slopes {
     y: vec2f,
 }
 
+// The place on the picture, from 0 to 1. Both halves are stretched on their own.
+fn on_picture(corner: PictureCorner) -> vec2f {
+    let side = select(corner.reaches.y, corner.reaches.x, corner.place.x < 0.0);
+    return vec2f(corner.place.x / side * 0.5 + 0.5, corner.place.y);
+}
+
 fn slopes(corner: PictureCorner) -> Slopes {
+    let uv = on_picture(corner);
     let scale = vec2f(1.0 / SIDES, 1.0);
-    return Slopes(dpdx(corner.uv) * scale, dpdy(corner.uv) * scale);
+    return Slopes(dpdx(uv) * scale, dpdy(uv) * scale);
 }
 
 // The two nearest sides, blended.
@@ -245,9 +291,10 @@ fn picture(corner: PictureCorner, slopes: Slopes, pictures: texture_2d_array<f32
     let one = floor(corner.side);
     // All sides are next to each other in one image. This stays away from the
     // edge, where the next side begins.
-    let within = clamp(corner.uv.x, 0.01, 0.99);
+    let uv = on_picture(corner);
+    let within = clamp(uv.x, 0.01, 0.99);
     let u = (vec2f(one, (one + 1.0) % SIDES) + within) / SIDES;
-    let v = corner.uv.y;
+    let v = uv.y;
     let a = textureSampleGrad(pictures, picture_sampler, vec2f(u.x, v), corner.image, slopes.x,
         slopes.y);
     let b = textureSampleGrad(pictures, picture_sampler, vec2f(u.y, v), corner.image, slopes.x,

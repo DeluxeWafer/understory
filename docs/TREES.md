@@ -55,12 +55,13 @@ Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more 
    - D: dark, ragged cards around the trunk close the holes in the crown.
    Old trees can keep simple cards, because their crowns begin 25 m or more above the player.
    Ales then asked for better shapes before more work on light. Agreed order:
-   - Limbs: done, in the forest for all conifers. A steep ^ shape with stray twigs, foliage by age, thick branches, and dead ones below old crowns, four in five broken off. An upright card along each branch was tried too, and Ales liked the trees without it better.
-   - Asymmetrical trees: stronger and weaker sides, gaps, crooked trunks.
-   - Trees shaped by the wind that usually blows: leaning, with short branches on the windward side, more on exposed ridges. The GPU bends them, so every species can have it.
+   - Limbs: done, in the forest for all conifers. Flat twigs hang down on both sides of a branch in a steep ^ shape, with stray ones on top, foliage by age, thick grey branches, and dead ones below old crowns, four in five broken off. An upright card along each branch was tried too, and Ales liked the trees without it better.
+   - Asymmetrical trees: done. A weaker side, gaps, crooked trunks.
+   - Trees shaped by wind and light: done. Each tree has a "pull" from the wind that usually blows, its neighbours, the slope and the sun: see `pull` in `forest.rs`. The GPU bends the tree, so every species has it.
+   - A Douglas-fir with a short crown, where trees stand close: done.
    - Then light again, C and D.
 2. **The rest of the young conifers**, and far-away pictures made from the middle model instead of the near one.
-3. **Small crowns** where trees stand close together, more trees where it is dense, some of them very close to each other, and **giants**: 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, about as thick as the record. They stand on low, moist, deep soil that hasn't burned for a long time.
+3. More trees where it is dense, some of them very close to each other, and **giants**: 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, about as thick as the record. They stand on low, moist, deep soil that hasn't burned for a long time.
 4. **Wind** from the world's seed and the game time: often fully calm, changing over hours, strong on ridges and weak in valleys and under trees. On calm days a light breeze goes up the slopes by day and down at night.
 
 Sizes to aim for: ten old stands in the Oregon Coast Range had 47 to 126 trees per hectare over 50 cm thick, and the thickest tree in each was 1.3 to 2.25 m. Young stands that nobody thinned had 223 to 600 trees per hectare (Tappeiner and others, 1997, Canadian Journal of Forest Research 27). The thickest known Douglas-fir is 4.85 m (conifers.org).

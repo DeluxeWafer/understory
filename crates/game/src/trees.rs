@@ -1,6 +1,6 @@
 //! Trees from the baker, planted where `forest.rs` says or to look at them.
 
-use std::time::Instant;
+use std::{f32::consts::FRAC_1_SQRT_2, time::Instant};
 
 use ecs::WorldPosition;
 use jobs::Pool;
@@ -55,11 +55,12 @@ const DOUGLAS_FIR: usize = 0;
 /// How strongly the wind blows on an ordinary day, from 0 to 1.
 pub const BREEZE: f32 = 0.3;
 
-/// The wind at a moment, given how much time has passed. It comes from the west
-/// and a little from the north.
+/// The wind at a moment, given how much time has passed. It comes from the
+/// southwest, like the wind that has shaped the trees: see forest.rs.
 pub fn wind(strength: f32, seconds: f64) -> Wind {
+    let part = strength * FRAC_1_SQRT_2;
     Wind {
-        towards: [strength * 0.96, strength * 0.28],
+        towards: [part, -part],
         // Before rounding, so that it stays smooth after many hours.
         seconds: (seconds % f64::from(Wind::CYCLE)) as f32,
     }
@@ -281,8 +282,15 @@ fn forest(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
         // From 0.85 to 1.15 times the size of the model.
         tree.size = random.between(90.0, 166.0) as u8;
         tree.tint = random.between(70.0, 180.0) as u8;
+        tree.pull = any_pull(&mut random);
     }
     trees
+}
+
+/// As if wind and light had come from anywhere. Only the forest of the world
+/// knows where they really come from.
+fn any_pull(random: &mut Random) -> [i8; 2] {
+    [0, 1].map(|_| random.between(-4.0, 4.0) as i8)
 }
 
 /// Young trees of both sizes with some old ones between them, 4 m apart on
@@ -317,6 +325,7 @@ fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
             size: 100 + (size * 60.0) as u8,
             tint: 80 + (tint * 90.0) as u8,
             model,
+            pull: any_pull(&mut random),
         })
     });
     trees.collect()
@@ -361,6 +370,7 @@ fn in_front(
         size: 128,
         tint: 128,
         model,
+        pull: [0; 2],
     }
 }
 

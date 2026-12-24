@@ -11,6 +11,7 @@ Terms are added the first time they come up in a change.
 - **Barrier:** an instruction that makes later GPU work wait until earlier work has finished and its results can be read. Without one, the GPU may run the two at the same time.
 - **Binary crate:** a crate that compiles to a program you can run. It starts at `fn main()` in `src/main.rs`.
 - **Bit mask:** a row of yes-or-no answers packed eight to a byte. Where every 16 m patch only needs "landslide or not", that is an eighth of the size.
+- **Bit packing:** storing several small numbers in one larger one, each in its own few bits. A tree fits its turn, size, tint, model and pull into 32 bits.
 - **Block compression:** storing every 4 x 4 pixels of an image in a few bytes, always the same number, so the GPU can read any part without unpacking the rest. BC1 and BC3 are two kinds.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
@@ -30,6 +31,7 @@ Terms are added the first time they come up in a change.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
 - **Fixed point:** storing a fraction as a whole number of small steps, for example 1.5 m as 1536 steps of 1/1024 m. Whole numbers give the same results on every machine.
+- **Flagging:** how trees grow on windy ridges: the wind kills the buds on its side, so that the crown points away like a flag.
 - **Flow accumulation:** adding up how much water passes each place, by letting rain run downhill from everywhere. High numbers are streams.
 - **Foreign function:** a function written in another language, such as one of Windows' own. Rust can't check what it does, so calling it needs `unsafe`.
 - **Formation:** a body of rock that formed together and can be recognised across the land, with a name of its own, such as the Rhododendron Formation.

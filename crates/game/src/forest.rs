@@ -16,7 +16,7 @@ use crate::{ground, stand_ins::Random};
 
 /// The hash of the forest on the reference PC.
 #[cfg(test)]
-const EXPECTED_HASH: u64 = 0xA0D1_35AC_7A02_7DF3;
+const EXPECTED_HASH: u64 = 0x9C2E_DB81_B30F_187E;
 
 /// Room for one tree, in metres.
 const SQUARE: i32 = 8;
@@ -179,6 +179,37 @@ const DEAD_CONIFERS: [(i32, i32); 2] = [(11, 28), (12, 17)];
 const STUMP: (i32, i32) = (13, 22);
 /// `NEEDS` up to here are conifers.
 const CONIFERS: usize = 6;
+
+/// About how tall the shapes of each species are, in tenths of a metre. In the
+/// order of their files. Written down here, so that a new tree file never
+/// changes the world.
+const HEIGHTS: [&[i32]; NEEDS.len()] = [
+    &[
+        50, 180, 330, 460, 530, 640, 690, 380, 440, 400, 550, 160, 170, 45,
+    ],
+    &[60, 220, 360, 480, 570],
+    &[40, 160, 300, 420, 520],
+    &[60, 220, 400, 510],
+    &[140, 400, 580],
+    &[70, 180, 300],
+    &[120, 220, 300],
+    &[45, 70],
+];
+
+/// Douglas-firs of the canopy, as shapes in their file. The one in the middle
+/// has a short crown, because it grew up in a crowd.
+const CANOPY_FIRS: std::ops::RangeInclusive<i32> = 2..=4;
+const SHORT_CROWN: i32 = 3;
+/// From how much shade on, see [`Around::shade`].
+const CROWDED: i32 = 320;
+
+/// Which way the wind blows most of the time, along x and z: from the southwest.
+/// About 1 long, in parts of `ALL`.
+const WIND: [i32; 2] = [181, -181];
+/// How far upwind to look for hills that give shelter, in metres.
+const UPWIND: [i32; 4] = [50, 120, 300, 700];
+/// Trees closer than this take light from each other, in sixteenths of a metre.
+const SHADE: i32 = 14 * 16;
 
 /// How long ago a stand last burned down. Wide patches with ragged edges.
 const FIRES: Hills = Hills {
@@ -347,6 +378,154 @@ impl Site {
     }
 }
 
+/// How strong the wind usually is at a place, from 0 to `ALL`.
+fn exposure(map: &HeightMap, [x, z]: [i32; 2]) -> i32 {
+    let height = |x, z| map.height_at(&WorldPosition::from_metres(x, 0.0, z)) as i32;
+    let here = height(x, z);
+    // The steepest way up to a hill in the west and south. Below 0 on a ridge.
+    let hill = UPWIND.map(|far| {
+        let [x, z] = [x - WIND[0] * far / ALL, z - WIND[1] * far / ALL];
+        (height(x, z) - here) * ALL / far
+    });
+    let hill = hill.into_iter().max().unwrap_or(0);
+    let open = (ALL / 2 - hill * 3 / 2).clamp(0, ALL);
+    let high = (50 + (here - 500) / 5).clamp(30, ALL);
+    (high * open / (ALL / 2)).min(ALL)
+}
+
+/// The tree in one square, for its neighbours.
+#[derive(Clone, Copy, Default)]
+struct Neighbour {
+    /// From the corner of the square, in sixteenths of a metre.
+    within: [u8; 2],
+    /// In tenths of a metre. 0 if there is no tree.
+    tall: u16,
+}
+
+/// All trees by the square they stand in.
+struct Around {
+    side: i32,
+    squares: Vec<Neighbour>,
+}
+
+/// The number of a tree's species and of its shape.
+fn species_and_shape(tree: &Tree) -> (usize, i32) {
+    let mut shape = i32::from(tree.model);
+    let mut species = 0;
+    while shape >= NEEDS[species].all_shapes {
+        shape -= NEEDS[species].all_shapes;
+        species += 1;
+    }
+    (species, shape)
+}
+
+/// In tenths of a metre. See `size` in tree_data.wgsl.
+fn tall(tree: &Tree) -> i32 {
+    let (species, shape) = species_and_shape(tree);
+    HEIGHTS[species][shape as usize] * (255 + i32::from(tree.size) * 2) / 510
+}
+
+/// A tree's place in sixteenths of a metre, which are exact.
+fn sixteenths(tree: &Tree) -> [i32; 2] {
+    tree.at.map(|at| (at * 16.0) as i32)
+}
+
+impl Around {
+    fn new(trees: &[Tree], side: i32) -> Self {
+        let mut squares = vec![Neighbour::default(); (side * side) as usize];
+        for tree in trees {
+            let at = sixteenths(tree);
+            let [x, z] = at.map(|at| at / (SQUARE * 16));
+            squares[(z * side + x) as usize] = Neighbour {
+                within: at.map(|at| (at % (SQUARE * 16)) as u8),
+                tall: tall(tree) as u16,
+            };
+        }
+        Self { side, squares }
+    }
+
+    /// Where the light comes from that other trees leave, along x and z, and how
+    /// much they take. One of the same height that touches the trunk takes `ALL`.
+    fn shade(&self, tree: &Tree) -> ([i32; 2], i32) {
+        let own = tall(tree).max(1);
+        let at = sixteenths(tree);
+        let square = at.map(|at| at / (SQUARE * 16));
+        let (mut light, mut sum) = ([0; 2], 0);
+        for z in (square[1] - 2).max(0)..(square[1] + 3).min(self.side) {
+            for x in (square[0] - 2).max(0)..(square[0] + 3).min(self.side) {
+                let other = self.squares[(z * self.side + x) as usize];
+                let corner = [x, z].map(|at| at * SQUARE * 16);
+                let away =
+                    [0, 1].map(|axis| at[axis] - corner[axis] - i32::from(other.within[axis]));
+                let far = (away[0] * away[0] + away[1] * away[1]).isqrt();
+                // The first is the tree itself.
+                if far == 0 || far >= SHADE {
+                    continue;
+                }
+                // Much smaller ones take nothing.
+                let taller = i32::from(other.tall) * ALL / own - ALL / 2;
+                let takes = (taller * 2).clamp(0, ALL * 3 / 2) * (SHADE - far) / SHADE;
+                sum += takes;
+                for axis in [0, 1] {
+                    light[axis] += away[axis] * takes / far;
+                }
+            }
+        }
+        (light, sum)
+    }
+}
+
+/// Which way a tree has grown: away from the wind, towards the light, and out
+/// over the slope. See [`Tree::pull`].
+fn pull(map: &HeightMap, tree: &Tree, light: [i32; 2]) -> [i8; 2] {
+    const MOST: i32 = 7;
+    let [x, z] = tree.at.map(|at| at as i32);
+    let height = |x, z| map.height_at(&WorldPosition::from_metres(x, 0.0, z)) as i32;
+    let downhill = [
+        height(x - 16, z) - height(x + 16, z),
+        height(x, z - 16) - height(x, z + 16),
+    ];
+    // Small ones stand in the shelter of the others.
+    let wind = exposure(map, [x, z]) * tall(tree).min(150) / 150;
+    let all = [0, 1].map(|axis| {
+        // Metres down on 32 m. 32 is as steep as a roof.
+        let slope = (downhill[axis] * 3).clamp(-ALL / 4, ALL / 4);
+        // The sun is in the south.
+        let sun = axis as i32 * ALL / 12;
+        WIND[axis] * wind / ALL * 5 / 4 + light[axis] * 5 / 8 + slope + sun
+    });
+    let long = (all[0] * all[0] + all[1] * all[1]).isqrt().max(ALL);
+    all.map(|part| ((part * MOST * 2 + part.signum() * long) / (long * 2)) as i8)
+}
+
+/// Gives every tree the shape that wind and light have left it.
+fn shape_all(trees: &mut [Tree], map: &HeightMap, side: i32, pool: &Pool) {
+    let around = Around::new(trees, side);
+    pool.for_each_chunk(trees, 4096, |_, trees| {
+        for tree in trees {
+            let (species, shape) = species_and_shape(tree);
+            // A stump has nothing left to lean.
+            if (species, shape) == (0, STUMP.0) {
+                continue;
+            }
+            let (light, shade) = around.shade(tree);
+            tree.pull = pull(map, tree, light);
+            if species == 0 && CANOPY_FIRS.contains(&shape) {
+                let other = match (shade >= CROWDED, shape == SHORT_CROWN) {
+                    (true, false) => SHORT_CROWN,
+                    (false, true) => SHORT_CROWN + 1,
+                    _ => continue,
+                };
+                // As tall as before.
+                let [from, to] = [shape, other].map(|shape| HEIGHTS[0][shape as usize]);
+                let size = (255 + i32::from(tree.size) * 2) * from / to;
+                tree.size = ((size - 255) / 2).clamp(0, 255) as u8;
+                tree.model = other as u8;
+            }
+        }
+    });
+}
+
 /// Plants the whole world. Always the same, whatever the number of threads.
 pub fn grow(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Vec<Tree> {
     const PATCH_SQUARES: i32 = PATCH / SQUARE;
@@ -399,11 +578,14 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Vec<Tree> {
                     size: (size - 128).clamp(0, 255) as u8,
                     tint,
                     model: (first_models[species] + shape) as u8,
+                    pull: [0; 2],
                 });
             }
         }
     });
-    rows.concat()
+    let mut trees = rows.concat();
+    shape_all(&mut trees, map, side * PATCH_SQUARES, pool);
+    trees
 }
 
 /// The same number for the same forest. For the log and tests.
@@ -411,9 +593,9 @@ pub fn hash(trees: &[Tree]) -> u64 {
     let bytes = trees.iter().flat_map(|tree| {
         let [x, z] = tree.at.map(f32::to_le_bytes);
         let look = [tree.turn, tree.size, tree.tint, tree.model];
-        [x, z, tree.ground.to_le_bytes(), look]
-            .into_iter()
-            .flatten()
+        let numbers = [x, z, tree.ground.to_le_bytes(), look];
+        let pull = tree.pull.map(|part| part as u8);
+        numbers.into_iter().flatten().chain(pull)
     });
     bytes.fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)
@@ -440,12 +622,7 @@ mod tests {
     }
 
     fn species(tree: &Tree) -> usize {
-        let mut model = i32::from(tree.model);
-        let found = NEEDS.iter().position(|needs| {
-            model -= needs.all_shapes;
-            model < 0
-        });
-        found.unwrap()
+        species_and_shape(tree).0
     }
 
     /// The share of each species among trees that fit.
@@ -464,10 +641,18 @@ mod tests {
 
     #[test]
     fn needs_match_the_species() {
-        for (needs, (name, file)) in NEEDS.iter().zip(SPECIES) {
+        for ((needs, heights), (name, file)) in NEEDS.iter().zip(HEIGHTS).zip(SPECIES) {
             assert_eq!(needs.name, name);
             let shapes = render::Species::read(file).unwrap().shapes;
             assert_eq!(needs.all_shapes as usize, shapes.len(), "{name}");
+            let tall = shapes
+                .iter()
+                .map(|shape| (shape.height * 10.0).round() as i32);
+            let tall: Vec<_> = tall.collect();
+            assert_eq!(tall.len(), heights.len(), "{name}");
+            for (real, written) in tall.iter().zip(heights) {
+                assert!((real - written).abs() <= 3 + real / 50, "{name}: {tall:?}");
+            }
             let growing = &shapes[..needs.shapes as usize];
             assert!(growing.is_sorted_by(|a, b| a.height < b.height), "{name}");
         }
@@ -542,6 +727,60 @@ mod tests {
         println!("of 1000 trees: {slim:.1} and {broken:.1} young dead, {stumps:.1} stumps");
         assert!((25.0..40.0).contains(&slim) && (14.0..25.0).contains(&broken));
         assert!((12.0..22.0).contains(&stumps));
+    }
+
+    #[test]
+    fn wind_and_light_shape_the_trees() {
+        let (map, _, trees) = world();
+        let long = |tree: &Tree| {
+            let [x, z] = tree.pull.map(f32::from);
+            x.hypot(z)
+        };
+        assert!(trees.iter().all(|tree| long(tree) < 7.8));
+        // How far trees are pulled along the wind, where it is strong and weak.
+        let along = |strong: bool| {
+            let (mut sum, mut count) = (0.0, 0.0);
+            for tree in trees.iter().step_by(37) {
+                let wind = exposure(map, tree.at.map(|at| at as i32));
+                if (strong && wind > 200) || (!strong && wind < 40) {
+                    sum += f32::from(tree.pull[0]) - f32::from(tree.pull[1]);
+                    count += 1.0;
+                }
+            }
+            sum / count / 2f32.sqrt()
+        };
+        let (ridges, valleys) = (along(true), along(false));
+        let mean = trees.iter().map(long).sum::<f32>() / trees.len() as f32;
+        println!("ridges {ridges:.2}, valleys {valleys:.2}, on average {mean:.2} long");
+        assert!(ridges > 2.5 && valleys.abs() < 1.5);
+
+        // A tree next to another one grows away from it.
+        let tree = |x: f32| Tree {
+            at: [x, 20.0],
+            ground: 0.0,
+            turn: 0,
+            size: 128,
+            tint: 0,
+            model: 4,
+            pull: [0; 2],
+        };
+        let pair = [tree(20.0), tree(25.0)];
+        let around = Around::new(&pair, 8);
+        let [left, right] = pair.map(|tree| around.shade(&tree).0[0]);
+        assert!(left < -100 && right == -left, "{left} {right}");
+    }
+
+    #[test]
+    fn short_crowns_grow_in_crowds() {
+        let (.., trees) = world();
+        let count = |shape: i32| {
+            let fits = trees.iter().filter(|tree| i32::from(tree.model) == shape);
+            fits.count() as f32
+        };
+        let all: f32 = CANOPY_FIRS.map(count).sum();
+        let share = count(SHORT_CROWN) / all;
+        println!("{share:.2} of the canopy firs have a short crown");
+        assert!((0.2..0.6).contains(&share));
     }
 
     #[test]

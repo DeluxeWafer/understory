@@ -71,7 +71,7 @@ fn choose(
     var number = 0u;
     if id < forest.count {
         let tree = trees[id];
-        number = tree.look >> 24;
+        number = model_number(tree);
         let size = measure(tree);
         // A ball around the whole tree.
         let center = relative_place(tree) + vec3f(0.0, size.x * 0.5, 0.0);

@@ -147,10 +147,11 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         seed: 4,
         height: 46.0,
         trunk: 0.8,
-        crown: 0.45,
-        reach: 4.8,
+        // From a dense stand: only the top still gets light.
+        crown: 0.74,
+        reach: 3.7,
         age: 0.5,
-        branches: 150,
+        branches: 80,
         ..FIR
     },
     Tree {

@@ -70,6 +70,9 @@ pub struct Tree {
     pub tint: u8,
     /// Its number in the models of the [`ForestData`].
     pub model: u8,
+    /// Which way wind and light have pulled it while it grew, along x and z. It
+    /// leans that way, and has longer branches there. At most 7 long.
+    pub pull: [i8; 2],
 }
 
 const TREE_BYTES: usize = 16;
@@ -717,7 +720,15 @@ pub(crate) fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
     let mut bytes = [0; TREE_BYTES];
     let numbers = [tree.at[0], tree.ground, tree.at[1]].map(f32::to_le_bytes);
     bytes[..12].copy_from_slice(numbers.as_flattened());
-    bytes[12..].copy_from_slice(&[tree.turn, tree.size, tree.tint, tree.model]);
+    // Turns and tints are rounded, to make room for the rest.
+    let [x, z] = tree.pull.map(|part| u32::from(part as u8 & 15));
+    let look = u32::from(tree.turn >> 2)
+        | u32::from(tree.size) << 6
+        | u32::from(tree.tint >> 4) << 14
+        | x << 18
+        | z << 22
+        | u32::from(tree.model) << 26;
+    bytes[12..].copy_from_slice(&look.to_le_bytes());
     bytes
 }
 
@@ -804,15 +815,20 @@ mod tests {
             ground: 2.0,
             turn: 4,
             size: 5,
-            tint: 6,
-            model: 7,
+            tint: 6 << 4,
+            model: 37,
+            pull: [-3, 7],
         };
         let bytes = tree_bytes(&tree);
         assert_eq!(bytes[..4], 1.0f32.to_le_bytes());
         assert_eq!(bytes[4..8], 2.0f32.to_le_bytes());
-        // `look >> 24` is the model.
-        assert_eq!(u32::from_le_bytes([4, 5, 6, 7]) >> 24, 7);
-        assert_eq!(bytes[12..], [4, 5, 6, 7]);
+        // Read like in tree_data.wgsl and trees.wgsl.
+        let look = u32::from_le_bytes(bytes[12..].try_into().unwrap());
+        assert_eq!([(look & 63) * 4, look >> 6 & 255], [4, 5]);
+        assert_eq!([look >> 14 & 15, look >> 26], [6, 37]);
+        let pull = [look << 10, look << 6].map(|bits| bits as i32 >> 28);
+        assert_eq!(pull, [-3, 7]);
+        const { assert!(MAX_MODELS <= 64) };
         let vertex = TreeVertex {
             position: [1.0, 2.0, 3.0],
             normal: [0.0, -1.0, 1.0],

@@ -733,3 +733,21 @@ Tests: Shaded trees have the same shape as the others. It replaces the test of a
 Known issues: Without the card, there are small gaps along the trunks of young trees.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Trees shaped by wind and light, and flat twigs (feat/shaped-trees)
+What changed:
+- Branches of all conifers are nearly grey, and dead ones a little lighter. Trunks keep their colours.
+- Twigs on branches are flat cards instead of folded ones. They hang down on both sides of the branch, so only the branch as a whole has the ^ shape, and each is turned by up to 5 degrees around its own length.
+- The 46 m Douglas-fir has a short crown: the top quarter instead of about half. Trees of the canopy get it where others stand close, which is 31% of them.
+- Every conifer has a weak side, and older ones have gaps in the crown. Trunks are more crooked.
+- Every tree in the world has a "pull": the way that wind and light have drawn it while it grew. It leans that way, by up to 4.5% of its height, and has branches up to 30% longer there and up to 60% shorter on the other side. It is the sum of the wind (from the southwest; strong up high and on ridges, weak behind hills), the light that neighbours leave, the slope, and a little sun from the south.
+- The wind that moves the trees now comes from the southwest too, instead of the west-northwest.
+Why: Ales asked for them, before more work on light.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 2 s per view, on average. Ales's own game was open at the same time, so these may be a little high.
+- The whole forest: GPU foliage 1.65 ms inside it and 1.57 over the treetops vs 4.0 ms (before: 1.59 and 1.53), GPU culling 0.13 vs 0.5 ms, CPU render prep 0.35 vs 1.0 ms.
+- In the middle of the test firs, with A: GPU foliage 0.85 ms (before: 0.94).
+- The forest is ready after 8.6 s (before: 8.9). A tree still takes 16 bytes.
+Tests: Twigs are flat and turned by at most 5 degrees; crowns have a weak side and branches are grey; ridges pull trees along the wind and valleys don't; neighbours push each other away; the share of short crowns; heights that the world is made with match the files; the packed tree reads back right. The limits for triangles and likeness are the same. The number that stands for the forest has a new value, because the trees are different on purpose. They stand in the same places.
+Known issues: A far-away picture can stretch to both sides but not lean out of its plane towards the viewer. The lean of an old tree is as strong as that of a young one. The wind is a rule of thumb, not a simulation.
+Concepts: bit packing, flagging
+Unsafe / new dependencies: none
