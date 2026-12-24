@@ -479,7 +479,11 @@ pub fn run(kind: Kind) -> Result<(), Error> {
             .save()
             .map_err(|error| format!("can't write the log anywhere: {error}"))?;
     }
-    println!("Benchmark running. It takes about two minutes.");
+    let minutes = match kind {
+        Kind::Ground => "two",
+        Kind::Trees => "four",
+    };
+    println!("Benchmark running. It takes about {minutes} minutes.");
 
     // A panic is how Rust stops after a mistake in the code. The first message
     // is the interesting one.

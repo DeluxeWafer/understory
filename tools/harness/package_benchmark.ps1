@@ -73,7 +73,7 @@ There is nothing to install.
 3. Double-click "START". Windows may warn about an unknown
    publisher, because the program isn't signed: choose "More info", then
    "Run anyway".
-4. Leave the computer alone for two to three minutes. Don't cover or
+4. Leave the computer alone for two to four minutes. Don't cover or
    minimise the picture. It closes by itself. Escape cancels.
 5. Send back the new text file in this folder. Its name starts with
    "KIND" and has the date and time in it. If it isn't there, the text
