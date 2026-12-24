@@ -280,7 +280,10 @@ void main(){vec2 f=gl_FragCoord.xy;
   else r=lin(textureLod(PA,u,l).rgb);
  }else{
   float C=across()*.5,R=C+HM,hw=.78*sqrt(SIZE)/ZOOM,eye=hw*3.2,w=P_TALL,n=P_REP;
-  vec3 d=normalize(vec3(s*2.*hw,-eye)),q=vec3(0,LIFT*w,eye+R);
+  // From the middle of the trunk, not from its bark: otherwise growing bark would seem
+  // to stay, and its cracks to sink in. It only backs off when a trunk would reach it.
+  float far=max(eye+SIZE*.5,R+eye*.45);
+  vec3 d=normalize(vec3(s*2.*hw,-eye)),q=vec3(0,LIFT*w,far);
   float a=dot(d.xz,d.xz),b=dot(q.xz,d.xz),k=b*b-a*(dot(q.xz,q.xz)-R*R);bool hit=false;vec2 u;vec3 x;float ln=0.;
   if(k>0.){float t0=(-b-sqrt(k))/a,t1=(-b+sqrt(k))/a;ln=max(0.,log2(eye*2.*hw/eye/min(RES.x,RES.y)*SIDES.x/sqrt(tile().x*w)));
    float t=t0,dt=min((t1-t0)/56.,HM*2.2/48.+.0005),prev=t0;
@@ -349,8 +352,9 @@ $('side').innerHTML=GROUPS.map(([name,about,ps],i)=>`<details ${i<4?'open':''}><
 `<details open><summary>Light and picture</summary><div class="body"><div class="row"><label for="sunx">Sun, left to right</label><input type="range" id="sunx" min="-1.5" max="1.5" step=".01"></div><div class="row"><label for="suny">Sun, low to high</label><input type="range" id="suny" min="-1.5" max="1.5" step=".01"></div><div class="row"><label for="detail">Detail</label><select id="detail"><option value="512">512, fast</option><option value="1024">1024</option><option value="2048">2048, strong graphics card</option></select></div></div></details>
 <details open><summary>Save</summary><div class="body"><p>All pictures repeat without a seam.</p><div class="btns"><button id="s_game" class="go">For the game</button><button id="s_height">Height</button><button id="s_color">Colour</button><button id="s_normal">Normals</button></div><div class="row"><label for="form">File type of the last three</label><select id="form"><option value="png">PNG, 1024 pixels wide</option><option value="tga">TGA, 1024 pixels wide</option></select></div><div class="btns"><button id="fit">Make a tile 1.6 m wide and tall</button></div><p>"For the game" is <code>old_bark.tga</code>, 512 pixels with a little shade. The game shows 1.6 m per tile, so use the button above first. Put the file in <code>assets/tree_images/douglas_fir/</code> (make that folder if it is missing), run <code>cargo run --release -p baker trees assets</code>, and start the game. Leave out moss there: the game takes green for leaves.</p><p id="saved" role="status"></p></div></details>`;
 const VIEWS=['Trunk','Flat','Height','Colour'];
-$('views').innerHTML=VIEWS.map((n,i)=>`<button data-view="${i}" aria-pressed="${i==0}">${n}</button>`).join('')+'<button id="lightdrag" aria-pressed="false">Drag the sun</button>';
+$('views').innerHTML=VIEWS.map((n,i)=>`<button data-view="${i}" aria-pressed="${i==0}">${n}</button>`).join('')+'<button id="lightdrag" aria-pressed="false">Drag the sun</button><button id="whole">Fit trunk</button>';
 $('views').onclick=e=>{const b=e.target.closest('[data-view]');if(!b)return;mode=+b.dataset.view;for(const x of $('views').querySelectorAll('[data-view]'))x.setAttribute('aria-pressed',x==b);fresh=true};
+$('whole').onclick=()=>{cam.zoom=1;step_back()};
 $('lightdrag').onclick=()=>{dragLight=!dragLight;$('lightdrag').setAttribute('aria-pressed',dragLight)};
 for(const d of P){const e=$('p_'+d[0]);e.addEventListener('input',()=>{if(d[0]=='age')stop();change(d[0],+e.value)});e.addEventListener('change',settle)}
 for(const[k]of COLORS){const e=$('c_'+k);e.addEventListener('input',()=>{now.c[k]=e.value;stale=true});e.addEventListener('change',settle)}

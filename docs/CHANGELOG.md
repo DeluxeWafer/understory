@@ -826,3 +826,11 @@ Tests: `#check` also compares the bark with itself, moved up by one swing. With 
 Known issues: The picture for the game is still 1.6 m tall, because the game repeats bark every 1.6 m. There, large ridges will repeat until the game can use taller pictures. `bark.rs` still has the first version of the rule.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Bark no longer seems to cut into the trunk (feat/texture-lab)
+What changed: The camera of the lab keeps its distance to the middle of the trunk. It used to keep it to the front of the bark, so when bark grew, the bark seemed to stay and the cracks to sink in just as far. "Fit trunk" moves the camera to show the whole trunk.
+Why: Ales saw bark grow inwards as much as outwards. The shape itself was right.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, on the reference PC.
+Tests: Looked at pictures with six amounts of bark, and six ages. `#check` is still all fine in Chrome, but doesn't cover the camera.
+Concepts: none new
+Unsafe / new dependencies: none
