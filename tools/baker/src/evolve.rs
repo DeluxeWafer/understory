@@ -661,6 +661,7 @@ mod tests {
                 roughness: 50,
                 octaves: 1,
             },
+            hot_springs: &[],
         };
         Bedrock::new(geology, 1)
     }

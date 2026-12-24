@@ -204,9 +204,9 @@ impl Report {
     fn write_section(&self, text: &mut String, section: &Section) -> std::fmt::Result {
         let [width, height] = section.size;
         writeln!(text, "\n{}, {width} x {height}", section.view)?;
-        // CLAUDE.md: half the laptop's time at 960 x 600, plugged in.
+        // CLAUDE.md: half the laptop's time at 960 x 600, on battery or not.
         let is_deck_size = self.tier == Tier::Laptop && section.size == self.tier.picture_size();
-        let estimates_deck = is_deck_size && section.power == [Power::PluggedIn; 2];
+        let estimates_deck = is_deck_size && !section.power.contains(&Power::Unknown);
         write!(
             text,
             "{:<16}{:>9}{:>9}{:>9}{:>9}{:>9}{:>9}",
@@ -255,7 +255,13 @@ impl Report {
         if is_deck_size && !estimates_deck {
             writeln!(
                 text,
-                "No Steam Deck estimate: the laptop wasn't plugged in."
+                "No Steam Deck estimate: can't tell if the laptop was plugged in."
+            )?;
+        }
+        if estimates_deck && section.power.contains(&Power::Battery) {
+            writeln!(
+                text,
+                "On battery, where laptops are often slower: the Steam Deck estimate is a cautious one."
             )?;
         }
         Ok(())
@@ -454,10 +460,15 @@ mod tests {
     }
 
     #[test]
-    fn deck_is_only_estimated_on_a_plugged_in_laptop_at_960_x_600() {
-        let battery = report(Tier::Laptop, [960, 600], Power::Battery).text();
-        assert!(!battery.contains("Deck, estimated"));
-        assert!(battery.contains("No Steam Deck estimate"));
+    fn deck_is_only_estimated_on_a_laptop_at_960_x_600() {
+        let laptop = |power| report(Tier::Laptop, [960, 600], power).text();
+        assert!(laptop(Power::PluggedIn).contains("Deck, estimated"));
+        assert!(!laptop(Power::PluggedIn).contains("On battery"));
+        // The log says so when it was on battery.
+        assert!(laptop(Power::Battery).contains("Deck, estimated"));
+        assert!(laptop(Power::Battery).contains("On battery"));
+        assert!(!laptop(Power::Unknown).contains("Deck, estimated"));
+        assert!(laptop(Power::Unknown).contains("No Steam Deck estimate"));
         for (tier, size) in [
             (Tier::Laptop, [1920, 1080]),
             (Tier::Reference, [960, 600]),

@@ -164,7 +164,7 @@ The first release needs 34 must-have features; 7 should-haves are added if time 
 | Terrain rendering with distance-based detail | Rendering | Must | P1 | GPU terrain |
 | Keep watching the slow-frame record in the benchmark log. The rare slow frame (up to 3.9 ms of render prep) also happens without the game, so there is probably nothing in our code to fix | Rendering | Must | P2 | CPU render prep |
 | GPU culling and indirect drawing | Rendering | Must | P2 | GPU culling |
-| Ground maps, 16 m per patch: rock type, rockiness, wetness, sunlight, soil depth, fertility and night cold. Made before any plants are placed | World | Must | P2 | Background CPU, RAM |
+| Ground maps, 16 m per patch: rock type, rockiness, wetness, sunlight, soil depth, fertility, night cold and stream speed. Made before any plants are placed | World | Must | P2 | Background CPU, RAM |
 | Parametric tree generator (skeleton and sweep) | World | Must | P2 | VRAM vegetation |
 | Asset pipeline from Blender: glTF import, automatic LOD and impostor baking | Engine | Must | P2 | VRAM, disk |
 | Foliage level-of-detail ladder: mesh, cards, impostors, canopy volume | Rendering | Must | P2 | GPU foliage |

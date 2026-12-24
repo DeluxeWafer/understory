@@ -27,7 +27,7 @@ use crate::{
 /// The hash of the heights on the reference PC.
 const EXPECTED_HASH: u64 = 0x4DB8_D785_F08A_D1F7;
 /// The hash of the ground maps on the reference PC.
-const EXPECTED_PATCHES_HASH: u64 = 0xCE6C_D059_074E_C4F1;
+const EXPECTED_PATCHES_HASH: u64 = 0x7CDA_5863_5E2A_9D83;
 const SIZES: [[u32; 2]; 2] = [[1920, 1080], [960, 600]];
 const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(10);

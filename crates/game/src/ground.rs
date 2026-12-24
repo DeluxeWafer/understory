@@ -3,8 +3,8 @@
 use ecs::WorldPosition;
 use jobs::Pool;
 use sim::{
-    Bedrock, Beds, FLAT_SUNLIGHT, Geology, GroundMaps, HeightMap, Hills, OPEN_WATER, ORDINARY_COLD,
-    Patch, Rock, Sun, Unit,
+    Bedrock, Beds, Climate, FLAT_SUNLIGHT, Geology, GroundMaps, HeightMap, Hills, HotSpring,
+    OPEN_WATER, ORDINARY_COLD, Patch, Rock, Sun, Unit,
 };
 
 /// How hard and how fertile each kind is are estimates. The map only says which
@@ -243,6 +243,20 @@ const fn sun(towards: [i32; 3], weight: i32) -> Sun {
     Sun { towards, weight }
 }
 
+/// The nearest river gauge gets 2.3 m of rain and snow a year. An estimated 1.7 m
+/// of it is left for the streams, once plants and the sun have had their share.
+const CLIMATE: Climate = Climate {
+    suns: &SUNS,
+    runoff: 54,
+};
+
+/// Bagby. The main spring gives 1.5 litres per second at 59 degrees. That is
+/// about 300 kilowatts of heat, enough for roughly a hectare of ground.
+const HOT_SPRINGS: [HotSpring; 1] = [HotSpring {
+    at: [6935, 8390],
+    reach: 60,
+}];
+
 /// Always the same, whatever the number of threads.
 pub fn make(map: &HeightMap, pool: &Pool) -> GroundMaps {
     make_with(GEOLOGICAL_MAP, map, pool)
@@ -251,7 +265,7 @@ pub fn make(map: &HeightMap, pool: &Pool) -> GroundMaps {
 fn make_with(geological_map: &[u8], map: &HeightMap, pool: &Pool) -> GroundMaps {
     let (names, patches) = read_map(geological_map);
     let units = units(names);
-    GroundMaps::new(map, &bedrock(&units, patches), &SUNS, SEED, pool)
+    GroundMaps::new(map, &bedrock(&units, patches), &CLIMATE, SEED, pool)
 }
 
 /// The rock of every unit on a map with these names.
@@ -279,6 +293,7 @@ pub fn bedrock<'a>(units: &'a [Unit], patches: &'a [u8]) -> Bedrock<'a> {
             roughness: 45,
             octaves: 4,
         },
+        hot_springs: &HOT_SPRINGS,
     };
     Bedrock::new(geology, SEED)
 }
@@ -287,7 +302,7 @@ pub fn bedrock<'a>(units: &'a [Unit], patches: &'a [u8]) -> Bedrock<'a> {
 pub fn describe(patch: &Patch) -> [String; 4] {
     let percent = |value: u8, all: u8| u32::from(value) * 100 / u32::from(all);
     let water = match patch.wetness {
-        OPEN_WATER => "open water".to_owned(),
+        OPEN_WATER => format!("water, {:.1} m/s", f32::from(patch.speed) / 100.0),
         wetness => format!("wet {:3}%", percent(wetness, OPEN_WATER)),
     };
     [
@@ -318,16 +333,21 @@ pub enum Layers {
     Rock,
     Rockiness,
     Wetness,
+    Speed,
     Sunlight,
     Soil,
     Fertility,
     Cold,
 }
 
-pub const LAYERS: [(Layers, &str); 7] = [
+pub const LAYERS: [(Layers, &str); 8] = [
     (Layers::Rock, "Rock: lava grey, slides yellow, till blue"),
     (Layers::Rockiness, "Bare rock: white is most"),
     (Layers::Wetness, "Wetness: blue is wet, white is open water"),
+    (
+        Layers::Speed,
+        "Stream speed: blue is slow, white 1 m/s or more",
+    ),
     (Layers::Sunlight, "Sunlight: yellow is most"),
     (Layers::Soil, "Soil depth: dark brown is deep"),
     (Layers::Fertility, "Fertility: green is best"),
@@ -356,6 +376,12 @@ pub fn color(map: Layers, patch: &Patch) -> [u8; 4] {
         Layers::Rockiness => blend([0x20, 0x30, 0x20], [0xFF; 3], patch.rockiness),
         Layers::Wetness if patch.wetness == OPEN_WATER => [0xFF; 3],
         Layers::Wetness => blend([0xC8, 0xA0, 0x50], [0x10, 0x40, 0xC0], patch.wetness),
+        Layers::Speed if patch.speed == 0 => [0x28, 0x30, 0x28],
+        Layers::Speed => blend(
+            [0x10, 0x40, 0xC0],
+            [0xFF; 3],
+            (u32::from(patch.speed) * 255 / 100).min(255) as u8,
+        ),
         Layers::Sunlight => blend([0x18, 0x10, 0x50], [0xFF, 0xE0, 0x40], patch.sunlight),
         Layers::Soil => blend([0xF0, 0xE8, 0xD8], [0x40, 0x1C, 0x08], patch.soil),
         Layers::Fertility => blend([0x90, 0x50, 0x30], [0x20, 0xC0, 0x30], patch.fertility),
@@ -457,6 +483,26 @@ mod tests {
     }
 
     #[test]
+    fn streams_run_at_real_speeds_and_bagby_is_warm() {
+        let map = crate::world::make(jobs::background());
+        let maps = make(&map, jobs::background());
+        let mut speeds: Vec<u8> = (maps.patches().iter())
+            .map(|patch| patch.speed)
+            .filter(|speed| *speed > 0)
+            .collect();
+        speeds.sort_unstable();
+        // Mountain streams on an average day: about walking pace at most.
+        let [slow, middle, fast] = [1, 50, 99].map(|part| speeds[speeds.len() * part / 100]);
+        assert!(slow >= 10 && (20..70).contains(&middle), "{slow} {middle}");
+        assert!((50..200).contains(&fast), "{fast}");
+        let [_, springs, _] = PLACES.map(|place| {
+            let [x, z] = place.at;
+            maps.at(&WorldPosition::from_metres(x, 0.0, z)).cold
+        });
+        assert!(springs < ORDINARY_COLD, "{springs}");
+    }
+
+    #[test]
     fn every_kind_of_ground_exists() {
         let map = crate::world::make(jobs::background());
         let maps = make(&map, jobs::background());
@@ -554,6 +600,7 @@ mod tests {
             soil: 250,
             fertility: 255,
             cold: 255,
+            speed: 90,
         };
         for (map, name) in LAYERS {
             assert_ne!(color(map, &dry), color(map, &full), "{name}");
