@@ -61,14 +61,17 @@ const GROUPS=[
  ['girth','Thickness at 600 years (m)',.2,5,.05,2.4,'A fast trunk tears wider cracks'],
  ['depth','Bark made each year',0,3,.05,1,'1 is 0.6 mm'],
  ['first','First cracks at thickness (m)',0,.8,.01,.16],
- ['soft','Soft bark begins (year)',0,700,5,200,'Only soft bark flakes and has colour'],
+ ['soft','Soft bark begins (year)',0,700,5,200,'Before this the trunk stays grey and whole'],
  ['wear','Wear',0,1,.01,.5,'0 is a sheltered side, 1 is where things fall on it']]],
 ['Ridges','The large cracks.',[
  ['rx','Ridges across',2,40,1,10],['ry','Ridges down',1,40,1,3],
+ ['big','Depth of large cracks',.05,1,.01,.6,'1 cuts through to the newest bark'],
+ ['fine','Small ridges',0,1.5,.01,.8,'A second, finer set. It deepens with age'],['finen','Small ridges per large one',1.5,5,.1,2.4],
  ['bend','Bend',0,2.5,.01,.8],['jag','Ragged edges',0,1.5,.01,.4],
  ['shape','Crack shape',.25,3,.01,1,'Low is plates with thin cracks, high is sharp ridges'],
  ['sheet','Years per sheet',0,60,1,9,'Steps on the sides of ridges']]],
-['Flakes','Small plates that lift and fall off.',[
+['Flakes','Small plates that lift and fall off. They follow the ridges.',[
+ ['peel','Flaking',0,2,.01,.7],['shal','Colour starts this deep (cm)',0,8,.1,.5],
  ['fx','Flakes across',2,60,1,24],['fy','Flakes down',2,60,1,11],
  ['rag','Ragged outline',0,3,.01,1],['split','Gaps between',0,4,.01,1]]],
 ['Noise','Randomness on top. Try each kind with a large amount first.',[
@@ -93,12 +96,12 @@ const PRESETS=[
 ['Worn side',make({age:600,wear:1,rx:7,ry:2,moss:.12})],
 ['Young fir',make({age:90,rx:24,ry:9,lich:.35})],
 ['Sheltered giant',make({age:600,wear:0,rx:6,ry:2,moss:.45,mossat:.1})],
-['Redcedar',make({age:260,rx:9,ry:1,bend:.5,shape:.6,depth:.35,soft:700,fib:12,fibn:80,split:0,fx:14,fy:2,vary:.5,amt:1,long:9},{hard:'#80604e',deep:'#3a2219'})],
-['Red alder',make({age:45,first:.8,girth:1.6,soft:700,band:2.2,bandn:22,blis:1.5,amt:2.5,size:30,long:.6,lich:.75,split:0,vary:.25,rag:3},{hard:'#8f8c82',lichc:'#d3d6c8'})],
-['Ponderosa pine',make({age:420,rx:5,ry:3,shape:.35,soft:60,wear:.62,fx:16,fy:9,split:1.8,cf:1.3},{old:'#a86b43',f1:'#c4743c',f2:'#d99a5c',f3:'#a4573a',f4:'#e0b27a',deep:'#22150f'})],
-['Dry mud',make({age:200,rx:7,ry:7,bend:.5,shape:.28,depth:.6,soft:700,sheet:0,split:0,fx:40,fy:40,amt:3,size:24,long:1,vary:.2,jag:.15,dark:1.2},{hard:'#a58b6c',deep:'#3f2f22'})],
-['Dragon skin',make({age:500,rx:12,ry:14,bend:.15,shape:.8,depth:.3,soft:0,wear:.1,sheet:22,split:0,jag:0,amt:.6,cf:.9,vary:.7,fx:12,fy:14},{hard:'#2f5a52',old:'#2f6a5a',f1:'#3f8a68',f2:'#7fae5a',f3:'#255a6a',f4:'#c0b45a',deep:'#0d1a1c'})],
-['Lava crust',make({age:430,rx:6,ry:5,bend:1.8,shape:.5,depth:.5,soft:700,jag:.7,amt:14,size:14,long:1,oct:5,kind:3,swirl:.35,glow:1,split:.6},{hard:'#3b3534',deep:'#160a08'})]];
+['Redcedar',make({age:260,rx:9,ry:1,big:.9,fine:.5,bend:.5,shape:.6,depth:.35,soft:700,fib:12,fibn:80,split:0,fx:14,fy:2,vary:.5,amt:1,long:9},{hard:'#80604e',deep:'#3a2219'})],
+['Red alder',make({fine:.2,age:45,first:.8,girth:1.6,soft:700,band:2.2,bandn:22,blis:1.5,amt:2.5,size:30,long:.6,lich:.75,split:0,vary:.25,rag:3},{hard:'#8f8c82',lichc:'#d3d6c8'})],
+['Ponderosa pine',make({age:420,rx:5,ry:3,big:.8,fine:.3,peel:1.4,shape:.35,soft:60,wear:.62,fx:16,fy:9,split:1.8,cf:1.3},{old:'#a86b43',f1:'#c4743c',f2:'#d99a5c',f3:'#a4573a',f4:'#e0b27a',deep:'#22150f'})],
+['Dry mud',make({age:200,rx:7,ry:7,big:1,fine:.35,bend:.5,shape:.28,depth:.6,soft:700,sheet:0,split:0,fx:40,fy:40,amt:3,size:24,long:1,vary:.2,jag:.15,dark:1.2},{hard:'#a58b6c',deep:'#3f2f22'})],
+['Dragon skin',make({age:500,rx:12,ry:14,big:1,fine:0,bend:.15,shape:.8,depth:.3,soft:0,wear:.45,peel:2,shal:0,sheet:22,split:0,jag:0,amt:.6,cf:.9,vary:.7,fx:12,fy:14},{hard:'#2f5a52',old:'#2f6a5a',f1:'#3f8a68',f2:'#7fae5a',f3:'#255a6a',f4:'#c0b45a',deep:'#0d1a1c'})],
+['Lava crust',make({age:430,rx:6,ry:5,big:1,fine:.4,bend:1.8,shape:.5,depth:.5,soft:700,jag:.7,amt:14,size:14,long:1,oct:5,kind:3,swirl:.35,glow:1,split:.6},{hard:'#3b3534',deep:'#160a08'})]];
 // ---------------------------------------------------------------- shaders
 const HEAD='#version 300 es\nprecision highp float;precision highp int;\n';
 const SAME=`uniform float p[${P.length}];uniform vec3 c[${COLORS.length}];uniform int SEED;uniform float T,HM;
@@ -122,13 +125,15 @@ vec2 dot_at(ivec2 a,ivec2 n,int s){vec3 r=rnd(a,n,s);return vec2(a)+.5+.38*sin(6
 vec4 cell(vec2 u,vec2 m,int s){ivec2 n=ivec2(max(vec2(1),round(m)));vec2 g=u*vec2(n);ivec2 b=ivec2(floor(g)),k=b;float a=9.,z=9.;
  for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ivec2 q=b+ivec2(x,y);float d=distance(dot_at(q,n,s),g);if(d<a){z=a;a=d;k=q;}else z=min(z,d);}
  vec3 r=rnd(k,n,s+50);return vec4(a,z-a,r.xy);}
-// The same cells, but measured sideways to the crack on either side: 0 in a crack, 1 mid-ridge.
-float ridge(vec2 u,vec2 m,int s){ivec2 n=ivec2(max(vec2(1),round(m)));vec2 g=u*vec2(n);ivec2 b=ivec2(floor(g)),k=b;float a=9.;
+// The same cells, but measured sideways to the crack on either side: 0 in a crack,
+// 1 mid-ridge. Then luck, the same all over one ridge.
+vec3 ridge(vec2 u,vec2 m,int s){ivec2 n=ivec2(max(vec2(1),round(m)));vec2 g=u*vec2(n);ivec2 b=ivec2(floor(g)),k=b;float a=9.;
  for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ivec2 q=b+ivec2(x,y);float d=distance(dot_at(q,n,s),g);if(d<a){a=d;k=q;}}
- vec2 A=dot_at(k,n,s)-g;float l=3.,r=3.;
- for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){if(x==0&&y==0)continue;vec2 B=dot_at(k+ivec2(x,y),n,s)-g;float t=(dot(B,B)-dot(A,A))*.5,d=B.x-A.x;
+ vec2 A=dot_at(k,n,s)-g;float l=3.,r=3.,e=3.;
+ for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){if(x==0&&y==0)continue;vec2 B=dot_at(k+ivec2(x,y),n,s)-g;float t=(dot(B,B)-dot(A,A))*.5,d=B.x-A.x;e=min(e,t/length(B-A));
   if(d>1e-4)r=min(r,t/d);else if(d<-1e-4)l=min(l,-t/d);}
- return clamp(2.*min(l,r)/max(l+r,1e-4),0.,1.);}
+ // Without the second part, ridges would end in a straight step.
+ return vec3(clamp(min(2.*min(l,r)/max(l+r,1e-4),.2+e*3.5),0.,1.),rnd(k,n,s+60).xy);}
 float one(vec2 u,vec2 m,int s){int k=int(P_KIND+.5);if(k==0)return V(u,m,s);if(k==4)return clamp(1.15-cell(u,m,s).x*1.5,0.,1.);
  float g=G(u,m,s);if(k==1)return g;g=abs(g*2.-1.);return k==2?1.-g*1.6:g*1.6;}
 float layers(vec2 u){float s=0.,w=1.,t=0.;vec2 m=vec2(P_SIZE,max(1.,round(P_SIZE/P_LONG)));for(int i=0;i<6;i++){if(float(i)>=P_OCT)break;s+=w*one(u,m,300+i);t+=w;w*=.5;m*=2.;}return s/t;}
@@ -137,29 +142,42 @@ void main(){vec2 u=gl_FragCoord.xy/SIDE;
  float yrs=P_AGE,D=across();
  // Ridges, bent sideways and a little up and down.
  vec2 q=u+vec2((V(u,vec2(P_RX,7),11)-.5)*2.+(V(u,vec2(P_RX*3.,23),12)-.5)*.8,((V(u,vec2(P_RX*2.,9),13)-.5)+(V(u,vec2(P_RX*5.,19),14)-.5)*.5)*1.1)*P_BEND*.55/vec2(P_RX,max(P_RY,2.));
- float part=ridge(q,vec2(P_RX,P_RY),20);
- vec2 fu=u+(vec2(V(u,vec2(38,24),31),V(u,vec2(24,30),32))-.5)*P_RAG*vec2(.04,.05)+(vec2(V(u,vec2(130,90),33),V(u,vec2(90,110),34))-.5)*P_RAG*.012;
- vec4 fl=cell(fu,vec2(P_FX,P_FY),40);vec3 luck=rnd(ivec2(fl.zw*9999.),ivec2(10007),41);
+ vec3 r1=ridge(q,vec2(P_RX,P_RY),20);float part=r1.x;
+ // The second set of ridges bends with the first, and a little by itself.
+ vec2 q2=q+vec2(V(u,vec2(P_RX*4.,17),15)-.5,V(u,vec2(P_RX*3.,29),16)-.5)*P_BEND*.35/vec2(P_RX,max(P_RY,2.)*2.);
+ vec3 r2=ridge(q2,vec2(P_RX,P_RY)*P_FINEN,25);
+ // Flakes bend with the ridges too, and none reaches across a crack.
+ vec2 fu=q2+(vec2(V(u,vec2(38,24),31),V(u,vec2(24,30),32))-.5)*P_RAG*vec2(.018,.03)+(vec2(V(u,vec2(130,90),33),V(u,vec2(90,110),34))-.5)*P_RAG*.008;
+ vec4 fl=cell(fu,vec2(P_FX,P_FY),40);
+ vec3 luck=rnd(ivec2(fl.zw*9999.)+ivec2(r1.yz*8999.)+ivec2(r2.yz*7999.),ivec2(30011),41);
  float rough=(V(u,vec2(70,35),51)-.5)*.7+(V(u,vec2(200,90),52)-.5)*.3;
- part=clamp(pow(part,P_SHAPE)+rough*P_JAG*(1.-part)+(luck.x-.5)*.12*min(P_JAG*3.,1.),0.,1.);
+ part=clamp(pow(part,P_SHAPE)+rough*P_JAG*(1.-part),0.,1.);
+ float part2=clamp(pow(r2.x,P_SHAPE)+rough*P_JAG*(1.-r2.x),0.,1.);
  // The outermost layer that still reaches this place. A layer covers as much of
  // the way around as the trunk was thick when it was made.
- float need=1.-part,begin=min(P_FIRST/max(D,1e-3),1.);
- float year=need<=begin?0.:yrs*pow(need,1./.7);
- float patches=V(u,vec2(5,4),60),late=max(yrs-P_SOFT,0.);
- float shed=min(late*mix(.35,3.,P_WEAR)*(.2+1.1*luck.x*patches+.7*patches),max(yrs-90.,0.)*(.86+.14*luck.x));
- float fresh=shed>=year&&shed>0.?luck.z:0.;
- float open=year;year=max(year,shed);
- if(P_SHEET>.5)year=max(0.,(floor(year/P_SHEET+luck.y)-luck.y)*P_SHEET);
+ float begin=min(P_FIRST/max(D,1e-3),1.);
+ vec2 need=1.-vec2(part,part2);need=pow(need,vec2(1./.7))*step(begin,need);
+ // Small cracks hardly show on a young trunk, and break up the ridges of an old one.
+ float fine=min(P_FINE*.5*smoothstep(60.,520.,yrs),.9);
+ float open=yrs*P_BIG*(need.x+need.y*fine*(1.-.6*need.x));open=min(open,yrs);
+ // Flakes. Each ridge has its own luck, and the crowns weather before the cracks.
+ float late=max(yrs-P_SOFT,0.),here=part*(.55+.45*part2);
+ float share=late/200.*mix(.1,1.1,P_WEAR)*P_PEEL*(.35+1.3*r1.y)*(.45+.8*here);
+ float off=step(luck.x,share)*min(late,mix(8.,45.,P_WEAR)*(.35+.9*luck.z)*(.6+.4*P_PEEL));
+ // Where things fall on it, the ridges wear down to a common level.
+ float flat_=smoothstep(.5,1.,P_WEAR)*min(late*1.7*(.5+.3*r1.z+.45*luck.x),max(yrs-90.,0.)*(.86+.14*luck.x));
+ float year=min(max(open+off,flat_),yrs),gone=(year-open)*.06*P_DEPTH;
+ float fresh=gone>0.?mix(.35,1.,luck.z)*(.55+.45*here):0.;
+ if(P_SHEET>.5)year=mix(year,max(0.,(floor(year/P_SHEET+luck.y)-luck.y)*P_SHEET),.55);
  float mm=.001,grain=layers(u)*P_AMT*mm,cracked=clamp((D-P_FIRST)/.2,0.,1.);
  float fib=(1.-abs(G(u+vec2((V(u,vec2(9,5),70)-.5)*.05,0),vec2(P_FIBN,3),71)*2.-1.))*.65+(1.-abs(G(u,vec2(P_FIBN*2.3,6),72)*2.-1.))*.35;
  float bw=u.y*P_BANDN+(V(u,vec2(4,6),73)-.5)*2.;float band=pow(.5+.5*cos(6.2832*bw),6.)*V(u,vec2(9,P_BANDN),74);
  float blis=smoothstep(.62,.95,V(u,vec2(44,84),75));
  float layer=(yrs-year)*.0006*P_DEPTH;
  float high=layer+grain+fib*P_FIB*mm+band*P_BAND*mm+blis*P_BLIS*mm+.004-max(0.,1.-fl.y*6.)*.004*min(P_SPLIT,1.)*cracked*step(.001,P_SPLIT)-max(P_SPLIT-1.,0.)*max(0.,1.-fl.y*4.)*.003*cracked;
- float rel=clamp((yrs-year)/yrs,0.,1.),top=smoothstep(.25,.7,rel);
+ float rel=clamp(1.-open/(yrs*P_BIG),0.,1.),top=smoothstep(.25,.7,rel);
  // Colour
- float soft=smoothstep(P_SOFT,P_SOFT+30.,year);
+ float soft=smoothstep(P_SHAL*.4,P_SHAL+.05,gone)*smoothstep(P_SOFT,P_SOFT+60.,yrs);
  vec3 facet=luck.y<.27?C_F1:luck.y<.54?C_F2:luck.y<.77?C_F3:C_F4;
  vec3 col=mix(C_HARD,mix(C_OLD,facet,clamp(fresh*fresh*1.1*P_CF,0.,1.)),soft);
  float worst=yrs*.0006*P_DEPTH;
@@ -344,6 +362,9 @@ function check(){const bad=[],T0=performance.now();const say=(ok,t)=>{if(!ok)bad
   const again=pixels(s,11,n);say(px.every((v,i)=>v==again[i]),name+' differs the second time');say(JSON.stringify(clean(JSON.parse(JSON.stringify(s))))==JSON.stringify(s),name+' recipe changes')}
  const open=age=>{const s=clone(PRESETS[0][1]);Object.assign(s.p,{age,soft:700,amt:0});const px=pixels(s,11,512);let k=0;for(let i=0;i<px.length;i+=4)k+=px[i]<128;return k/(512*512)*wide(s)};
  const w=[60,180,600].map(open);say(w[0]<w[1]&&w[1]<w[2],'cracks do not open with age: '+w);say(open(10)<.01,'a sapling has cracks');
+ // How much the small ridges change, as a part of the height.
+ const small_=age=>{const a=[0,.8].map(fine=>{const s=clone(PRESETS[0][1]);Object.assign(s.p,{age,fine,soft:700});return pixels(s,11,512)});let k=0;for(let i=0;i<a[0].length;i+=4)k+=Math.abs(a[0][i]-a[1][i]);return k/(512*512)};
+ const o=[100,300,600].map(small_);say(o[0]*3<o[1]&&o[1]*1.3<o[2],'small ridges do not grow with age: '+o);
  const f=tga(new Uint8ClampedArray(512*512*4),512);say([...f.slice(0,18)].join()=='0,0,2,0,0,0,0,0,0,0,0,0,0,2,0,2,32,40'&&f.length==18+512*512*4,'the TGA file is wrong');
  for(let i=0;i<200;i++){const k=child(PRESETS[i%PRESETS.length][1],.6);say(JSON.stringify(clean(k))==JSON.stringify(k),'a child is out of range')}
  say(gl.getError()==0,'the graphics card reports an error');

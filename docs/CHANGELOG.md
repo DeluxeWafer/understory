@@ -790,3 +790,12 @@ Known issues: Not a part of `cargo test`. The rule for cracks now exists twice, 
 Also: the workspace in `Cargo.toml` leaves the page's folder out, because it took every folder in `tools` for a crate.
 Concepts: seamless texture
 Unsafe / new dependencies: none
+
+## 2026-12-24: Finer ridges and calmer flakes in the lab (feat/texture-lab)
+What changed: Large cracks go 60% as deep. A second, finer set of ridges deepens between 60 and 520 years. Flakes bend with the ridges, stop at cracks, and come off the crowns first; the separate noise for weathering is gone. A flake takes off 3 cm at most, unless a side is worn, and colour begins 0.5 cm deep. New sliders: "Depth of large cracks", "Small ridges", "Small ridges per large one", "Flaking" and "Colour starts this deep". Old recipes still load, but look calmer.
+Why: Ales judged the first version.
+Measured: No frame stage of the game is affected. The page at 1920 x 1080 on the reference PC, with everything moving: 60 fps with a texture of 1024 pixels (the usual one), 47 with 2048, which was 60 before.
+Tests: `#check` also tests that small ridges grow with age. All fine in Chrome.
+Known issues: `bark.rs` still has the first version of the rule.
+Concepts: octave (already in the glossary)
+Unsafe / new dependencies: none

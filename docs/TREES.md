@@ -74,7 +74,7 @@ A proposal, not decided yet. The best source is Robert Van Pelt, "Identifying Ma
 
 So young trees and high parts stay grey, and colour begins at the foot. A leaning tree gets a rough, grey lower side and a smooth, colourful upper side. The input is only age, thickness, height on the trunk and wear. The numbers to turn are at the top of the file: `PER_YEAR`, `FIRST_CRACKS`, `CRACKS_AROUND`, `SOFT_FROM`, `SOFT_LATER`, and `FACETS` for the colours. The 32, the 200 and the 5 are guesses that fit the guide.
 
-**To play with it:** open `tools/texture_lab/index.html` in a browser. It grows the same kind of bark live, with sliders, other noises, and other skins such as mud and lava. "For the game" saves an `old_bark.tga` that the baker accepts, see "Pictures and colours of leaves". It is a sibling of `bark.rs`, not a copy: the same rule, but other random numbers, so the same settings don't give the same picture.
+**To play with it:** open `tools/texture_lab/index.html` in a browser. It grows the same kind of bark live, with sliders, other noises, and other skins such as mud and lava. "For the game" saves an `old_bark.tga` that the baker accepts, see "Pictures and colours of leaves". It began with the rule of `bark.rs`, and is ahead of it since Ales judged the first version: shallower large cracks, a second set of small ridges that deepens with age, and thin flakes that follow the ridges. `bark.rs` should get the same once the look is settled.
 
 **Into the game:** bake about five of these for the trunk's age and height, and let the shader blend two of them ridge by ridge. Moss, lichen and charcoal come on top, by height. First needed: an age for every tree, a lean that says which side is worn, and light that follows the height map.
 
