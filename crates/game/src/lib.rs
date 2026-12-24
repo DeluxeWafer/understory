@@ -287,7 +287,7 @@ fn ground_panel(context: &egui::Context, below: Option<(Patch, &str)>, shown: &m
 fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Place>) {
     egui::Window::new("Vault sites")
         // Lower down, so that it and the ground maps can both be open.
-        .default_pos([10.0, 470.0])
+        .default_pos([10.0, 492.0])
         .default_size([470.0, 30.0])
         .default_open(false)
         .resizable(false)

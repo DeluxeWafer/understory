@@ -39,6 +39,9 @@ pub struct Patch {
     /// around it. [`ORDINARY_COLD`] is an ordinary slope; more is a frost
     /// hollow, less is a warm, airy site.
     pub cold: u8,
+    /// How fast the water runs, in centimetres per second. 0 where there is no
+    /// [`OPEN_WATER`].
+    pub speed: u8,
 }
 
 /// The wetness of streams and rivers. Nothing else gets this value.
@@ -98,6 +101,7 @@ pub struct Geology<'a> {
     pub tilt: [i32; 2],
     /// How uneven the beds are.
     pub unevenness: Hills,
+    pub hot_springs: &'a [HotSpring],
 }
 
 /// The rock at any depth, not only at the surface.
@@ -155,6 +159,34 @@ pub struct Sun {
     pub weight: i32,
 }
 
+/// The weather of a whole year.
+#[derive(Clone, Copy, Debug)]
+pub struct Climate<'a> {
+    /// Places of the sun, spread evenly over the year's daylight.
+    pub suns: &'a [Sun],
+    /// How much of the rain and snow ends up in streams: litres per second from
+    /// every square kilometre, on average.
+    pub runoff: u32,
+}
+
+/// Hot water coming out of the ground.
+#[derive(Clone, Copy, Debug)]
+pub struct HotSpring {
+    /// Metres along x and z.
+    pub at: [i32; 2],
+    /// How far away the ground is still warmer, in metres.
+    pub reach: i32,
+}
+
+/// How much less cold the ground beside a spring gets, see [`Patch::cold`].
+const SPRING_WARMTH: i32 = 200;
+/// The same for a patch that is all fast water.
+const WATER_WARMTH: i32 = 110;
+/// How much of that is left 0, 1, 2 and 3 patches away, in percent.
+const WARMTH_LEFT: [i32; 4] = [100, 45, 18, 6];
+/// Banks this high above the water, in metres, don't feel it any more.
+const HIGH_BANK: i32 = 16;
+
 /// How far cold air is counted as sliding downhill from, in patches: 320 m.
 const BASIN: i32 = 20;
 
@@ -178,10 +210,15 @@ pub struct GroundMaps {
 }
 
 impl GroundMaps {
-    /// Works out the maps for `map`. `suns` are places of the sun spread evenly
-    /// over the year's daylight. The result doesn't depend on the number of
+    /// Works out the maps for `map`. The result doesn't depend on the number of
     /// threads in `pool`.
-    pub fn new(map: &HeightMap, bedrock: &Bedrock, suns: &[Sun], seed: u64, pool: &Pool) -> Self {
+    pub fn new(
+        map: &HeightMap,
+        bedrock: &Bedrock,
+        climate: &Climate,
+        seed: u64,
+        pool: &Pool,
+    ) -> Self {
         let geology = &bedrock.geology;
         let side = (map.side() - 1) / HEIGHTS_ACROSS;
         assert_eq!(geology.surface.len(), side * side, "one unit per patch");
@@ -192,7 +229,10 @@ impl GroundMaps {
                 *height = average_height(map, x, z);
             }
         });
-        let builder = Builder {
+        let suns = climate.suns;
+        let mut builder = Builder {
+            speed: Vec::new(),
+            mild: Vec::new(),
             side,
             water: spread_water(side, &heights, STREAM),
             highest: heights.iter().copied().max().unwrap_or(0),
@@ -202,6 +242,7 @@ impl GroundMaps {
             sun_on_flat: suns.iter().map(|sun| sun.weight * sun.towards[1]).sum(),
             stones: Noise::new(!seed, &STONES),
         };
+        (builder.speed, builder.mild) = builder.running_water(climate.runoff);
         let mut patches = vec![Patch::default(); side * side];
         pool.for_each_chunk(&mut patches, side, |z, row| {
             for (x, patch) in row.iter_mut().enumerate() {
@@ -249,6 +290,7 @@ impl GroundMaps {
                 patch.soil,
                 patch.fertility,
                 patch.cold,
+                patch.speed,
             ]
         });
         bytes.fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
@@ -278,6 +320,10 @@ struct Builder<'a> {
     highest: i32,
     /// See [`spread_water`].
     water: Vec<u32>,
+    /// See [`Patch::speed`].
+    speed: Vec<u8>,
+    /// How much water takes away from the night's cold in every patch.
+    mild: Vec<u8>,
     bedrock: &'a Bedrock<'a>,
     suns: &'a [Sun],
     /// What flat, open ground gets from all of `suns`.
@@ -342,7 +388,8 @@ impl Builder<'_> {
         };
         let fertility = i32::from(kind.nutrients) * depth / 255 * moisture / 255;
         Patch {
-            cold: self.cold(&shape, wetness, sunlight) as u8,
+            cold: self.cold(x, z, &shape, wetness, sunlight) as u8,
+            speed: self.speed[z as usize * self.side + x as usize],
             rock,
             rockiness: rockiness as u8,
             wetness,
@@ -389,8 +436,9 @@ impl Builder<'_> {
 
     /// See [`Patch::cold`]. On a still, clear night the ground cools the air
     /// touching it, that air slides downhill, and it ends up in hollows and
-    /// valley floors. Shaded, damp ground starts the night colder.
-    fn cold(&self, shape: &Shape, wetness: u8, sunlight: i32) -> i32 {
+    /// valley floors. Shaded, damp ground starts the night colder. Water that
+    /// runs past keeps its banks milder.
+    fn cold(&self, x: i32, z: i32, shape: &Shape, wetness: u8, sunlight: i32) -> i32 {
         // Full effect once the hillside around stands 60 m higher. Ridges,
         // which the air flows over, get the opposite.
         let pooling = shape.basin.clamp(-20, 60) * 150 / 60;
@@ -399,7 +447,106 @@ impl Builder<'_> {
         let shade = (i32::from(FLAT_SUNLIGHT) - sunlight).clamp(-30, 30);
         // A patch that sticks out into moving air never gets a frost pool.
         let airy = shape.hollow.clamp(-150, 0) / 5;
-        (i32::from(ORDINARY_COLD) + pooling + damp + shade + airy).clamp(0, 255)
+        let mild = i32::from(self.mild[z as usize * self.side + x as usize]);
+        // A stream isn't damp ground that cools down.
+        let damp = if wetness == OPEN_WATER { 0 } else { damp };
+        (i32::from(ORDINARY_COLD) + pooling + damp + shade + airy - mild).clamp(0, 255)
+    }
+
+    /// How fast every stream runs, and how much milder the nights are because of
+    /// it and of the hot springs.
+    fn running_water(&self, runoff: u32) -> (Vec<u8>, Vec<u8>) {
+        let mut speed = vec![0; self.water.len()];
+        let mut mild = vec![0; self.water.len()];
+        let side = self.side as i32;
+        for (index, water) in self.water.iter().enumerate() {
+            if *water < STREAM * RAIN {
+                continue;
+            }
+            let (x, z) = (index as i32 % side, index as i32 / side);
+            let stream = Stream {
+                // One patch gives `runoff` * PATCH * PATCH / 1000 millilitres.
+                flow: (u64::from(*water) * u64::from(runoff) * (PATCH * PATCH) as u64
+                    / (1000 * u64::from(RAIN)))
+                .max(1) as u32,
+                slope: self.stream_slope(index),
+                hardness: self.bed_hardness(x, z),
+            };
+            speed[index] = stream.speed().clamp(1, 255) as u8;
+            let warmth = stream.warmth();
+            let level = self.height(x, z);
+            let reach = WARMTH_LEFT.len() as i32 - 1;
+            for down in -reach..=reach {
+                for right in -reach..=reach {
+                    let (there_x, there_z) = (x + right, z + down);
+                    if !(0..side).contains(&there_x) || !(0..side).contains(&there_z) {
+                        continue;
+                    }
+                    let away = (right * right + down * down).isqrt().min(reach);
+                    let bank = (self.height(there_x, there_z) - level) / STEPS_PER_METRE;
+                    let low = (HIGH_BANK - bank.max(0)).max(0);
+                    let left = warmth * WARMTH_LEFT[away as usize] * low / (100 * HIGH_BANK);
+                    let there = &mut mild[(there_z * side + there_x) as usize];
+                    // The nearest or strongest water counts, not the sum: it
+                    // can't get warmer than the water.
+                    *there = (*there).max(left as u8);
+                }
+            }
+        }
+        for spring in self.bedrock.geology.hot_springs {
+            let patches = |metres: i32| (metres / PATCH).clamp(0, side - 1);
+            let [columns, rows] = spring
+                .at
+                .map(|at| patches(at - spring.reach)..=patches(at + spring.reach));
+            for z in rows {
+                for x in columns.clone() {
+                    let from = [x, z].map(|along| along * PATCH + PATCH / 2);
+                    let square = |axis: usize| (from[axis] - spring.at[axis]).pow(2);
+                    let away = (square(0) + square(1)).isqrt();
+                    let left = SPRING_WARMTH * (spring.reach - away).max(0) / spring.reach;
+                    let there = &mut mild[(z * side + x) as usize];
+                    *there = (*there).max(left as u8);
+                }
+            }
+        }
+        (speed, mild)
+    }
+
+    /// How much a stream drops over the next 5 patches, in 1/1000. One patch
+    /// alone would show steps that are only in the measurement.
+    fn stream_slope(&self, start: usize) -> i32 {
+        let side = self.side as i32;
+        let (mut at, mut far) = (start, 0);
+        for _ in 0..5 {
+            let (x, z) = (at as i32 % side, at as i32 / side);
+            let near = (-1..=1).flat_map(|down| (-1..=1).map(move |right| (right, down)));
+            let inside = near.filter(|(right, down)| {
+                (0..side).contains(&(x + right)) && (0..side).contains(&(z + down))
+            });
+            // There is always more water further down.
+            let next = inside
+                .map(|(right, down)| ((z + down) * side + x + right, right * down != 0))
+                .max_by_key(|(there, _)| (self.water[*there as usize], -there));
+            let (there, diagonal) = next.expect("the patch itself is one of them");
+            if self.water[there as usize] <= self.water[at] {
+                break;
+            }
+            far += if diagonal { PATCH * 1414 / 1000 } else { PATCH };
+            at = there as usize;
+        }
+        if far == 0 {
+            return FLATTEST;
+        }
+        let drop = i64::from(self.heights[start] - self.heights[at]);
+        let slope = drop * 1000 / i64::from(far * STEPS_PER_METRE);
+        (slope as i32).clamp(FLATTEST, 1000)
+    }
+
+    /// How hard the rock is that the boulders in a stream are made of.
+    fn bed_hardness(&self, x: i32, z: i32) -> i32 {
+        let steepness = self.shape(x, z).steepness;
+        let rock = self.rock(x, z, steepness);
+        i32::from(self.bedrock.geology.rocks[usize::from(rock)].hardness)
     }
 
     /// The map says which unit is here. What it is too coarse for, the shape of
@@ -468,6 +615,60 @@ impl Builder<'_> {
     }
 }
 
+/// The least that a stream drops, in 1/1000.
+const FLATTEST: i32 = 2;
+
+/// Water in its bed, on an average day.
+#[derive(Clone, Copy, Debug)]
+struct Stream {
+    /// Millilitres per second.
+    flow: u32,
+    /// Metres down for every 1000 m along.
+    slope: i32,
+    /// See [`Rock::hardness`].
+    hardness: i32,
+}
+
+impl Stream {
+    /// How wide it is, in centimetres: 8 m for one cubic metre per second, and
+    /// twice as wide for four times the water. That is usual for mountain
+    /// streams.
+    fn width(&self) -> i32 {
+        (u64::from(self.flow) * 800 * 800 / 1_000_000).isqrt() as i32
+    }
+
+    /// How fast it runs, in centimetres per second.
+    ///
+    /// This is Manning's equation: water runs faster when it is deep and when
+    /// its bed is steep, and slower over a rough bed. In steep streams the bed
+    /// is all boulders and steps, so they aren't much faster than gentle ones.
+    /// How deep the water is follows from the width.
+    fn speed(&self) -> i32 {
+        // In 1/1000: 35 is gravel. Hard rock leaves big boulders.
+        let rough = 35 + self.hardness * 25 / 255 + self.slope.min(250);
+        // Powers, by adding up logarithms in steps of 1/256. That way there is
+        // no rounding that could differ between machines. For a stream that is
+        // 8 * flow^0.5 wide, Manning's equation becomes
+        // 8^-0.4 * flow^0.2 * slope^0.3 * rough^-0.6, in m and s.
+        let part = |number: i32, unit: u32| log2(number.max(1) as u32) - log2(unit);
+        let sum = 2 * part(self.flow as i32, 1_000_000) + 3 * part(self.slope, 1000)
+            - 6 * part(rough, 1000)
+            - 4 * part(8, 1);
+        power_of_2(sum / 10 + log2(100))
+    }
+
+    /// How much less cold a patch gets that it runs through.
+    ///
+    /// The water has the warmth of the ground it came from, and there is always
+    /// more of it coming. The more of the patch it covers, the more it gives off.
+    /// Fast water stirs its warmth up to the surface, slow water keeps half of it.
+    fn warmth(&self) -> i32 {
+        let covered = self.width().min(PATCH * 100);
+        let stirred = 50 + self.speed().min(100) / 2;
+        WATER_WARMTH * covered / (PATCH * 100) * stirred / 100
+    }
+}
+
 /// Wet where a lot of water arrives and little of it runs off: the
 /// "topographic wetness index" of water scientists. Sunny slopes dry out more,
 /// and so does bare rock, which has no soil to hold water and sheds the rain
@@ -489,6 +690,15 @@ fn log2(number: u32) -> i32 {
     let whole = number.ilog2();
     let rest = (u64::from(number) << 8 >> whole) as i32 - 256;
     whole as i32 * 256 + rest
+}
+
+/// Undoes [`log2`], rounded down.
+fn power_of_2(steps: i32) -> i32 {
+    if steps < 0 {
+        return 0;
+    }
+    let (whole, rest) = (steps / 256, i64::from(steps % 256));
+    (((256 + rest) << whole) >> 8) as i32
 }
 
 #[cfg(test)]
@@ -551,6 +761,7 @@ mod tests {
                 roughness: 50,
                 octaves: 2,
             },
+            hot_springs: &[],
         }
     }
 
@@ -576,6 +787,11 @@ mod tests {
         },
     ];
 
+    const CLIMATE: Climate = Climate {
+        suns: &SUNS,
+        runoff: 50,
+    };
+
     fn hills() -> HeightMap {
         let hills = Hills {
             widest_log2: 10,
@@ -592,7 +808,7 @@ mod tests {
         GroundMaps::new(
             map,
             &Bedrock::new(geology(&rock, &rock), 5),
-            &SUNS,
+            &CLIMATE,
             5,
             &pool,
         )
@@ -623,7 +839,7 @@ mod tests {
         let other = GroundMaps::new(
             &map,
             &Bedrock::new(geology(&rock, &rock), 6),
-            &SUNS,
+            &CLIMATE,
             6,
             &pool,
         );
@@ -677,7 +893,7 @@ mod tests {
         let (loose, solid) = (vec![2; SIDE * SIDE], vec![1; SIDE * SIDE]);
         let pool = Pool::new("test", 2);
         let bedrock = Bedrock::new(geology(&loose, &solid), 5);
-        let maps = GroundMaps::new(&map, &bedrock, &SUNS, 5, &pool);
+        let maps = GroundMaps::new(&map, &bedrock, &CLIMATE, 5, &pool);
         let shown = |rock| maps.patches().iter().filter(|p| p.rock == rock).count();
         assert!(shown(1) > 50 && shown(2) > shown(1));
         assert_eq!(shown(1) + shown(2), SIDE * SIDE);
@@ -706,7 +922,7 @@ mod tests {
         let maps = GroundMaps::new(
             &map,
             &Bedrock::new(geology(&layered, &layered), 5),
-            &SUNS,
+            &CLIMATE,
             5,
             &pool,
         );
@@ -812,5 +1028,102 @@ mod tests {
     fn logarithm_is_exact_at_powers_of_two_and_always_rises() {
         assert_eq!([1, 2, 1024].map(log2), [0, 256, 2560]);
         assert!((1..5000).all(|number| log2(number + 1) >= log2(number)));
+    }
+
+    const CREEK: Stream = Stream {
+        flow: 50_000,
+        slope: 50,
+        hardness: 200,
+    };
+
+    #[test]
+    fn streams_run_as_fast_as_real_ones() {
+        // A river of 5 cubic metres per second that drops 1%, worked out by hand:
+        // 8^-0.4 * 5^0.2 * 0.01^0.3 * 0.064^-0.6 = 0.79 m/s. Logarithms with
+        // straight lines are up to a tenth off.
+        let river = Stream {
+            flow: 5_000_000,
+            slope: 10,
+            hardness: 200,
+        };
+        assert!((70..=88).contains(&river.speed()), "{}", river.speed());
+        assert!((1700..1800).contains(&river.width()), "{}", river.width());
+    }
+
+    #[test]
+    fn more_water_a_steeper_bed_and_smaller_stones_make_it_faster() {
+        let speed = CREEK.speed();
+        let bigger = Stream {
+            flow: 500_000,
+            ..CREEK
+        };
+        let gentler = Stream { slope: 5, ..CREEK };
+        let smoother = Stream {
+            hardness: 0,
+            ..CREEK
+        };
+        assert!(bigger.speed() > speed, "{} {speed}", bigger.speed());
+        assert!(gentler.speed() < speed, "{} {speed}", gentler.speed());
+        assert!(smoother.speed() > speed, "{} {speed}", smoother.speed());
+        assert!(bigger.warmth() > CREEK.warmth());
+    }
+
+    #[test]
+    fn power_undoes_the_logarithm() {
+        for number in [1, 2, 3, 100, 255, 1000] {
+            let back = power_of_2(log2(number as u32));
+            assert!(
+                (number - number / 100 - 1..=number).contains(&back),
+                "{number} {back}"
+            );
+        }
+        assert_eq!(power_of_2(-1), 0);
+    }
+
+    #[test]
+    fn only_open_water_runs_and_it_makes_the_night_milder() {
+        let map = hills();
+        let maps_with = |runoff| {
+            let rock = chessboard();
+            let bedrock = Bedrock::new(geology(&rock, &rock), 5);
+            let climate = Climate { runoff, ..CLIMATE };
+            GroundMaps::new(&map, &bedrock, &climate, 5, &Pool::new("test", 2))
+        };
+        // The same land, almost without water and with a lot of it.
+        let (dry, wet) = (maps_with(0), maps_with(5000));
+        let mut milder = 0;
+        for (dry, wet) in dry.patches().iter().zip(wet.patches()) {
+            assert_eq!(wet.speed > 0, wet.wetness == OPEN_WATER);
+            assert!(wet.cold <= dry.cold);
+            milder += i32::from(wet.cold < dry.cold);
+        }
+        let streams = wet.patches().iter().filter(|patch| patch.speed > 0);
+        // The banks are, too.
+        assert!(milder as usize > streams.count() * 2);
+    }
+
+    #[test]
+    fn ground_beside_a_hot_spring_stays_warm() {
+        let map = hills();
+        let rock = chessboard();
+        let springs = [HotSpring {
+            at: [1000, 1000],
+            reach: 60,
+        }];
+        let cold = |hot_springs| {
+            let geology = Geology {
+                hot_springs,
+                ..geology(&rock, &rock)
+            };
+            let bedrock = Bedrock::new(geology, 5);
+            let maps = GroundMaps::new(&map, &bedrock, &CLIMATE, 5, &Pool::new("test", 2));
+            [0, 30, 90].map(|away| {
+                let place = WorldPosition::from_metres(1000 + away, 0.0, 1000);
+                i32::from(maps.at(&place).cold)
+            })
+        };
+        let (with, without) = (cold(&springs), cold(&[]));
+        assert!(with[0] < without[0] && with[1] <= without[1]);
+        assert_eq!(with[2], without[2]);
     }
 }

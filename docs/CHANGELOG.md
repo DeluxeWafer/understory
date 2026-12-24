@@ -446,3 +446,16 @@ Changed test, approved by Ales: the one that asked for a plugged-in laptop. A lo
 Measured: The log of 2026-12-23 from the test laptop, on battery, commit d5fff0f, counts now. GPU terrain at 960 x 600 took 1.13 ms from above, 0.52 ms across the hills and 0.58 ms from the highest point. Steam Deck, estimated: 0.57, 0.26 and 0.29 ms vs 2.0 ms. The laptop and the reference PC made identical heights. The reference PC needs 0.06-0.10 ms vs 1.0 ms. With that, all parts of the exit test of P1 are met, the Steam Deck's by estimate.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-23: Running water, and milder nights beside it (feat/running-water)
+What changed:
+- Every patch with a stream now knows how fast its water runs. That follows from how much land drains into it, how steep its bed is over the next 80 m, how rough the bed is, and how wide the stream gets. Hard rock leaves bigger boulders, and steep streams tumble over steps, so both slow the water down. The "Ground" panel has a map of it, and shows the speed below the camera.
+- The night cold map takes water into account. Streams keep their banks milder: the more so the wider they are and the faster they run, up to about 50 m away and not on banks 16 m or more above them.
+- The ground within 60 m of Bagby Hot Springs hardly gets cold.
+Why: Ales asked whether running water changes the temperature around it. The map had it wrong: it counted streams as very damp ground, which made them the coldest places of all.
+How it is set: The nearest river gauge has 2.3 m of rain and snow a year. An estimated 1.7 m of it ends up in streams, 54 litres per second from every square kilometre. Bagby's main spring is reported to give 1.5 litres per second at 59 degrees Celsius. How much milder the nights get is a guess, not a measurement.
+Measured: Streams run at 0.26 to 1.14 m/s, half of them slower than 0.38 m/s. Reference PC, release build, Vulkan, 1920 x 1080: GPU terrain 0.061-0.101 ms on average vs 1.0 ms, render prep 0.20-0.21 ms vs 1.0 ms. Unchanged, and no frame over budget at that size. At 960 x 600 one frame took 3.8 ms of render prep, the rare slow frame that is known already. Making the world takes 2.1 s in the background, as before. The maps need 0.9 MB more RAM.
+Tests: Speed against a value worked out by hand, more water and a steeper bed make it faster and boulders slower, only open water runs, water only ever makes nights milder, hot springs. In the real world: speeds are those of mountain streams, and Bagby is warm. Same results in Ubuntu on WSL. The site shortlist is the same, the ground maps have a new hash.
+Known issues: The speeds are for an average day: no floods and no dry summers yet. Water that flows in from outside the world is missing. By day the same water should cool its banks, and there is no map for that yet.
+Concepts: Manning's equation, runoff
+Unsafe / new dependencies: none
