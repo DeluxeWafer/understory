@@ -33,6 +33,9 @@ struct View {
 // Colours to show instead of the ground's own, one per square patch, covering
 // the whole map. A single pixel means there are none.
 @group(0) @binding(2) var overlay: texture_2d<f32>;
+// Which way the ground faces at every height, and averages of that.
+@group(0) @binding(3) var normals: texture_2d<f32>;
+@group(0) @binding(4) var smooth_sampler: sampler;
 
 // Linear light, not sRGB.
 const MOSS = vec3f(0.105, 0.150, 0.045);
@@ -55,7 +58,6 @@ const MORPH_END = 94.0;
 struct Corner {
     @builtin(position) clip: vec4f,
     @location(0) position: vec3f,
-    @location(1) normal: vec3f,
 }
 
 // Each level has its own averaged heights, with every second point of the one
@@ -65,24 +67,24 @@ fn height(index: vec2i, level: u32) -> f32 {
     return textureLoad(heights, inside >> vec2u(level), level).r;
 }
 
-struct Point {
-    position: vec3f,
-    normal: vec3f,
-}
-
-// The ground at a place in the map, at a level of detail. Its slope is measured
-// to the next point of that level on each side.
-fn point(unclamped: vec2i, level: u32) -> Point {
-    let step = 1i << level;
+// The ground at a place in the map, at a level of detail.
+fn point(unclamped: vec2i, level: u32) -> vec3f {
     let index = clamp(unclamped, vec2i(0), vec2i(view.last_index));
     // Whole numbers don't round, so this is precise near the camera wherever
     // in the world that is.
     let place = vec2f(index - view.camera_index) * view.spacing - view.camera_past;
-    let across = height(index - vec2i(step, 0), level) - height(index + vec2i(step, 0), level);
-    let along = height(index - vec2i(0, step), level) - height(index + vec2i(0, step), level);
-    let normal = vec3f(across, 2.0 * f32(step) * view.spacing, along);
-    let up = height(index, level) - view.camera_height;
-    return Point(vec3f(place.x, up, place.y), normalize(normal));
+    return vec3f(place.x, height(index, level) - view.camera_height, place.y);
+}
+
+// Which way the ground faces, 1 long. Looked up for every pixel and not for
+// every corner, because the triangles of a narrow ridge would show otherwise.
+fn normal_at(position: vec2f) -> vec3f {
+    let index = vec2f(view.camera_index) + (view.camera_past + position) / view.spacing;
+    // Whole numbers are in the middles of the texture's pixels.
+    let place = (index + 0.5) / vec2f(textureDimensions(normals));
+    // Must match `pack` in terrain.rs.
+    let stored = textureSample(normals, smooth_sampler, place).xyz;
+    return normalize(stored * 1023.0 - 512.0);
 }
 
 @vertex
@@ -99,14 +101,14 @@ fn vertex(
     // Towards the outer edge of its level, the mesh turns into the next level's
     // by sliding every second corner onto the one before it. At the edge the two
     // levels are then the same, so there are no gaps and nothing pops.
-    let distance = max(abs(fine.position.x), abs(fine.position.z));
+    let distance = max(abs(fine.x), abs(fine.z));
     let squares = distance / (f32(step) * view.spacing);
     var morph = saturate((squares - MORPH_START) / (MORPH_END - MORPH_START));
     if level == view.last_level {
         morph = 0.0;
     }
     let coarse = point(origin + (corner & vec2i(~1)) * step, min(level + 1u, view.last_level));
-    let position = mix(fine.position, coarse.position, morph);
+    let position = mix(fine, coarse, morph);
 
     let clip = vec4f(
         dot(position, view.right),
@@ -114,7 +116,7 @@ fn vertex(
         view.near,
         dot(position, view.forward),
     );
-    return Corner(clip, position, mix(fine.normal, coarse.normal, morph));
+    return Corner(clip, position);
 }
 
 // How strongly lines `spacing` metres apart cover a pixel, from 0 to 1.
@@ -133,7 +135,7 @@ fn lines(position: vec2f, footprint: vec2f, spacing: f32, width: f32) -> f32 {
 
 @fragment
 fn fragment(corner: Corner) -> @location(0) vec4f {
-    let normal = normalize(corner.normal);
+    let normal = normal_at(corner.position.xz);
     // Moss where it is flat enough, bare soil where it is steep.
     var color = mix(SOIL, MOSS, smoothstep(0.80, 0.92, normal.y));
 

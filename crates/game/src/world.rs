@@ -80,6 +80,8 @@ pub struct Land {
     pub sites: Sites,
     /// The same, averaged for the renderer. See [`render::coarser_heights`].
     coarser: Vec<Vec<f32>>,
+    /// Which way it faces everywhere. See [`render::normals`].
+    normals: Vec<Vec<u32>>,
     /// How long it took to make.
     pub seconds: f32,
 }
@@ -102,6 +104,7 @@ impl World {
             }
             let [lowest, highest] = map.range();
             let coarser = render::coarser_heights(map.heights(), map.side());
+            let normals = render::normals(map.heights(), map.side(), sim::SPACING);
             let seconds = start.elapsed().as_secs_f32();
             log::info!("ground ready after {seconds:.2} s: {lowest:.0} to {highest:.0} m high");
             Land {
@@ -109,6 +112,7 @@ impl World {
                 patches,
                 sites,
                 coarser,
+                normals,
                 seconds,
             }
         });
@@ -141,6 +145,7 @@ pub fn for_renderer(land: &Land) -> Ground<'_> {
     Ground {
         heights: map.heights(),
         coarser: &land.coarser,
+        normals: &land.normals,
         side: map.side(),
         spacing: sim::SPACING,
         range: map.range(),
