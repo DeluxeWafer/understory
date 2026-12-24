@@ -808,3 +808,12 @@ Tests: `#check` also tests that ridge tops never lose area between 60 and 700 ye
 Known issues: `bark.rs` still has the first version of the rule. Recipes from before today load, but look different.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Layers of a fixed size, and 12 major ridges (feat/texture-lab)
+What changed: In the lab, a layer made when the trunk was d thick covers pi x d of the way around for ever. Before, ridge tops kept a share of the surface. A ridge top breaks off when it gets too high for its width (1.3 times, give or take a third for each ridge). There are 12 large ridges around a trunk instead of 32. Small cracks are as deep as large ones at first, and stop at about 90 years. The sides of ridges break into plates, 20 years thick. The camera no longer moves back while a trunk grows, which had made ridges look shorter. New sliders: "Tiles around the trunk" and "Ridge tops break at", instead of "Ridge tops".
+Why: Ales judged the third version.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, at 1920 x 1080 with a texture of 1024 pixels on the reference PC.
+Tests: `#check` tests that the first layer keeps its size from 150 to 700 years, within -7% and +15%, for three amounts of criss-cross. This is stricter than the test it replaces, that ridge tops never lose area. It found a seam in "Worn side", from a rounding mistake in numbering ridges, which is fixed. All fine in Chrome.
+Known issues: `bark.rs` still has the first version of the rule. "Make a tile 1.6 m wide" fits whole tiles around the trunk, as the game does, so tiles are only about 1.6 m wide. It also rounds to whole ridges in a tile, which can change how many there are around the trunk. Recipes from before load, but look different.
+Concepts: none new
+Unsafe / new dependencies: none
