@@ -70,15 +70,20 @@ struct Step {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Way {
     Crude(Style),
-    Firs { depth_first: bool },
+    Firs {
+        depth_first: bool,
+    },
+    /// All species in the whole world.
+    World,
 }
 
-const FIR_WAYS: [(Way, &str); 2] = [
+const GROWN_WAYS: [(Way, &str); 3] = [
     (Way::Firs { depth_first: false }, "Douglas-firs"),
     (
         Way::Firs { depth_first: true },
         "Douglas-firs - depth first",
     ),
+    (Way::World, "the whole forest"),
 ];
 
 fn steps(kind: Kind) -> Vec<Step> {
@@ -92,7 +97,7 @@ fn steps(kind: Kind) -> Vec<Step> {
     });
     let trees = TREE_VIEW_NAMES.iter().enumerate().flat_map(|(view, name)| {
         let crude = STYLES.map(|(style, name)| (Way::Crude(style), name));
-        crude.into_iter().chain(FIR_WAYS).map(move |way| Step {
+        crude.into_iter().chain(GROWN_WAYS).map(move |way| Step {
             name,
             view,
             size: None,
@@ -231,7 +236,7 @@ struct Benchmark {
     /// Empty until the world has been made.
     views: Vec<Camera>,
     /// Planted once the world has been made, for the tree benchmark.
-    trees: Option<(StandIns, Grown)>,
+    trees: Option<(StandIns, Grown, Grown)>,
     schedule: Schedule,
     power_before: Power,
     report: Report,
@@ -321,9 +326,14 @@ impl App for Benchmark {
                 // Nothing is measured yet, so the window may wait for this.
                 let around = self.views[0].position;
                 let pool = jobs::background();
+                let grown = |layout, version| {
+                    let ground = &land.patches;
+                    Grown::plant(&land.map, ground, &around, 0.0, layout, version, pool)
+                };
                 self.trees = Some((
                     StandIns::plant(&land.map, &around, 1, pool),
-                    Grown::plant(&land.map, &around, 0.0, Layout::Firs(STAND), 2, pool),
+                    grown(Layout::Firs(STAND), 4),
+                    grown(Layout::World, 5),
                 ));
             } else {
                 self.views = views(&land.map).to_vec();
@@ -382,9 +392,10 @@ impl App for Benchmark {
             grid_lines: false,
             overlay: None,
             forest: (self.trees.as_ref().zip(step.trees)).map(
-                |((crude, firs), (way, _))| match way {
+                |((crude, firs, world), (way, _))| match way {
                     Way::Crude(style) => crude.for_renderer(style),
                     Way::Firs { depth_first } => firs.for_renderer(depth_first),
+                    Way::World => world.for_renderer(false),
                 },
             ),
         };
@@ -609,7 +620,7 @@ mod tests {
     #[test]
     fn trees_are_measured_in_every_view_and_style() {
         let steps = steps(Kind::Trees);
-        assert_eq!(steps.len(), 12);
+        assert_eq!(steps.len(), 14);
         for (index, step) in steps.iter().enumerate() {
             assert!(step.view < 2 && step.trees.is_some());
             assert!(!steps[..index].contains(step));

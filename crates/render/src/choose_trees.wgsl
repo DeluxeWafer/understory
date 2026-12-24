@@ -28,8 +28,8 @@ struct Dispatch {
 
 const LEVELS = 3u;
 const BLOCK = 64u;
-// LEVELS for each of 16 models.
-const LISTS = 48u;
+// LEVELS for each of 40 models.
+const LISTS = 120u;
 // The level is in the highest two bits of what is chosen. Must match trees.wgsl.
 const LEVEL_BIT = 30u;
 
@@ -87,10 +87,11 @@ fn choose(
         }
     }
     workgroupBarrier();
-    if index < LISTS {
-        let count = atomicLoad(&counts[index]);
+    // There are more lists than places in the workgroup.
+    for (var list = index; list < LISTS; list += BLOCK) {
+        let count = atomicLoad(&counts[list]);
         if count > 0 {
-            starts[index] = atomicAdd(&draws[index].tree_count, count);
+            starts[list] = atomicAdd(&draws[list].tree_count, count);
         }
     }
     workgroupBarrier();

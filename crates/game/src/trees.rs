@@ -1,12 +1,16 @@
-//! Trees from the baker, planted to look at them. Where they really grow will be
-//! decided from the ground maps.
+//! Trees from the baker, planted where `forest.rs` says or to look at them.
+
+use std::time::Instant;
 
 use ecs::WorldPosition;
 use jobs::Pool;
 use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, pictures};
-use sim::HeightMap;
+use sim::{GroundMaps, HeightMap};
 
-use crate::stand_ins::{self, Random, Stand};
+use crate::{
+    forest as natural,
+    stand_ins::{self, Random, Stand},
+};
 
 /// Made by `baker trees`: see `tools/baker/src/species.rs`.
 pub const SPECIES: [(&str, &[u8]); 8] = [
@@ -53,6 +57,8 @@ const SHARES: [u8; 11] = [140, 160, 205, 165, 105, 75, 40, 50, 8, 26, 26];
 /// Where to plant them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
+    /// Every species where it belongs, in the whole world.
+    World,
     /// Many Douglas-firs, around the camera.
     Firs(Stand),
     /// Every shape of one of the `SPECIES`, side by side in front of the camera.
@@ -70,13 +76,21 @@ impl Grown {
     /// `yaw` is where the camera looks. Takes a while.
     pub fn plant(
         map: &HeightMap,
+        ground: &GroundMaps,
         around: &WorldPosition,
         yaw: f32,
         layout: Layout,
         version: u32,
         pool: &Pool,
     ) -> Self {
+        let start = Instant::now();
         let (models, trees) = match layout {
+            Layout::World => {
+                let all: Vec<_> = (0..SPECIES.len()).collect();
+                let trees = natural::grow(map, ground, pool);
+                log::info!("the forest's hash is {:#X}", natural::hash(&trees));
+                (load(&all, pool), trees)
+            }
             Layout::Firs(stand) => (load(&[DOUGLAS_FIR], pool), forest(map, around, stand)),
             Layout::Row(species) => {
                 let models = load(&[species], pool);
@@ -88,10 +102,10 @@ impl Grown {
             images: &models.images,
             side: models.image_side,
         };
-        Self {
-            data: ForestData::new(&models.models, &materials, &trees),
-            version,
-        }
+        let data = ForestData::new(&models.models, &materials, &trees);
+        let seconds = start.elapsed().as_secs_f32();
+        log::info!("{} trees ready after {seconds:.2} s", trees.len());
+        Self { data, version }
     }
 
     pub fn for_renderer(&self, depth_first: bool) -> Forest<'_> {

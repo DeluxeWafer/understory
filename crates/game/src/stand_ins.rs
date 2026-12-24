@@ -116,6 +116,11 @@ impl Random {
         mixed ^ (mixed >> 31)
     }
 
+    /// A whole number from 0 to just below `end`.
+    pub fn below(&mut self, end: i32) -> i32 {
+        (((self.next() >> 32) * end as u64) >> 32) as i32
+    }
+
     pub fn between(&mut self, low: f32, high: f32) -> f32 {
         low + (high - low) * (self.next() >> 40) as f32 / (1 << 24) as f32
     }

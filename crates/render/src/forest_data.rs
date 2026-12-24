@@ -256,8 +256,8 @@ mod tests {
     fn parts_cover_every_byte_once() {
         let mut data = ForestData {
             count: 0,
-            measures: Default::default(),
-            lists: Default::default(),
+            measures: [[0.0; 2]; MAX_MODELS],
+            lists: Lists::new(&[]),
             empty_draws: Vec::new(),
             vertices: vec![0; PART_BYTES * 2 + 5],
             indices: vec![0; PART_BYTES],

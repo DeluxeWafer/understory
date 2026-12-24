@@ -594,3 +594,25 @@ Measured: Reference PC, release build, Vulkan, 1920 x 1080: 200,000 Douglas-firs
 Tests: All earlier tests of trees and images now run for every species, unchanged. New: two species in one forest keep their own images. Douglas-firs are the same as before to within 0.02 mm.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-23: A forest that follows the ground (feat/forest-placement)
+What changed:
+- The game now begins with its forest: 2,297,279 trees of eight species over the whole world. The ground shows first, and the trees appear about 10 s later. "Trees" in the debug panels can remove them, plant them again, or show other forests.
+- Which species grows where depends on height, wetness, sunlight, rock, how old the stand is, and what grows nearby. Douglas-fir and western hemlock share the low slopes, redcedar and alder the wet ground, silver and noble fir the high forest, and mountain hemlock the ridges.
+- Bare rock, thin soil, swamps, frost hollows and high ridges have fewer trees, open water has none, and here and there trees have fallen and left a gap.
+- Most of the forest is ancient. Some large patches burned more recently and have younger, even trees, with more Douglas-fir and noble fir.
+- The tree benchmark also measures this forest: 14 steps instead of 12.
+- The renderer can have 40 tree models instead of 16.
+Why: Step 5 of docs/TREES.md.
+Worth knowing: What each species likes is general knowledge, not measured. The tables are at the top of `crates/game/src/forest.rs` and easy to change, but every change makes another forest, and the test that knows its hash has to be told.
+Shares of all trees: Douglas-fir 28%, silver fir 23%, western hemlock 17%, noble fir 12%, vine maple 7%, redcedar 6%, mountain hemlock 6%, alder 2%. About 101 trees per hectare: at most one per 8 x 8 m, so the small trees below are still missing.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. Inside the forest, over the treetops, 90 m above the highest point, and looking down from there:
+- GPU foliage vs 4.0 ms: 1.33, 1.39, 1.86 and 1.95 ms.
+- GPU culling vs 0.5 ms: 0.13, 0.13, 0.26 and 0.25 ms. More than for two million Douglas-firs, because there are 108 lists to fill instead of 33.
+- CPU render prep vs 1.0 ms: 0.32 to 0.33 ms, before 0.27 to 0.29 ms, for the additional draw calls.
+- GPU memory by calculation: 64 MB for the trees and the lists of what is in view, 57 MB for the far-away pictures.
+- Growing the forest takes under 1 s on two threads. Drawing and compressing the pictures of 36 models takes most of the 9.3 s.
+Tests: The same forest with one thread and with several, on Windows and on Linux, and with the hash of the reference PC. Species grow where they belong, water stays open, trunks never touch, and the tables match the tree files. Changed test: the benchmark has 14 steps instead of 12.
+Known issues: Trees appear all at once. Streams are 16 m wide gaps, whatever their size. The player can walk through trunks.
+Concepts: none new
+Unsafe / new dependencies: none

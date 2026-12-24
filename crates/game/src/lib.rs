@@ -2,6 +2,7 @@
 
 mod benchmark;
 mod fly_camera;
+mod forest;
 mod ground;
 mod report;
 mod sites;
@@ -184,14 +185,19 @@ impl App for Game {
             budget_panel(context, &mut estimate_deck, &mut self.resolution);
         });
         self.profiler.estimate_deck = estimate_deck;
+        if land.is_some() && self.trees.version == 0 {
+            // The world begins with its forest.
+            plant = Some(Choice::Grown(Layout::World));
+        }
         if let (Some(choice), Some(land)) = (plant, land) {
             self.trees.version += 1;
-            let (map, version) = (land.map.clone(), self.trees.version);
+            let (map, ground) = (land.map.clone(), land.patches.clone());
+            let version = self.trees.version;
             let (around, yaw) = (self.camera.position(), self.camera.view().yaw);
             let pool = jobs::background();
             self.trees.planting = Some(pool.start(move || match choice {
                 Choice::Grown(layout) => {
-                    let trees = Grown::plant(&map, &around, yaw, layout, version, pool);
+                    let trees = Grown::plant(&map, &ground, &around, yaw, layout, version, pool);
                     Planted::Grown(Box::new(trees))
                 }
                 Choice::Crude => {
@@ -371,6 +377,10 @@ fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Ch
             if planted.planting.is_some() {
                 ui.label("Planting...");
             } else {
+                if ui.button("The forest of the whole world").clicked() {
+                    plant = Some(Choice::Grown(Layout::World));
+                }
+                ui.separator();
                 ui.label("All shapes of one species, in front of the camera");
                 for (number, (name, _)) in trees::SPECIES.iter().enumerate() {
                     if ui.button(*name).clicked() {
