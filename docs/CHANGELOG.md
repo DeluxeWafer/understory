@@ -817,3 +817,12 @@ Tests: `#check` tests that the first layer keeps its size from 150 to 700 years,
 Known issues: `bark.rs` still has the first version of the rule. "Make a tile 1.6 m wide" fits whole tiles around the trunk, as the game does, so tiles are only about 1.6 m wide. It also rounds to whole ridges in a tile, which can change how many there are around the trunk. Recipes from before load, but look different.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Less repetition in the lab, and bark that grows with the trunk (feat/texture-lab)
+What changed: Every ridge swings in its own uneven rhythm ("Uneven rhythm"; 0 is like a clock). Tiles of bark are 5 m tall instead of 2.5 m, so the pattern repeats half as often. Tiles that are taller than wide get more rows of pixels, also in saved pictures, so they stay as sharp. "Small ridges down per large one" is a slider of its own now. The thickness slider is now the trunk under its bark, and the floor of the deepest cracks sits on it. Bark gets thicker with that trunk: before, a thin and a thick tree of the same age had cracks of nearly the same depth, and rougher bark pushed the floor of the cracks inwards.
+Why: Ales saw the large ridges repeat vertically, asked for the slider, and noticed that the depth of ridges did not follow the size of the tree.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, at 1920 x 1080 with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` also compares the bark with itself, moved up by one swing. With an even rhythm it is a copy (1.00), and usually there is no likeness (-0.08). Ridges are 13 to 14% as high as the trunk is thick for trunks of three sizes, and the floor of the cracks stays within 3 cm of the trunk with 4 cm of roughness. It also checks a tall TGA file. All fine in Chrome.
+Known issues: The picture for the game is still 1.6 m tall, because the game repeats bark every 1.6 m. There, large ridges will repeat until the game can use taller pictures. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none

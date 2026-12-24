@@ -58,16 +58,16 @@ const $=i=>document.getElementById(i);
 const GROUPS=[
 ['Growth','Bark forms underneath and pushes the old layers out. They no longer reach around, so cracks open. Every layer keeps the size the trunk had when it was made.',[
  ['age','Age',1,700,1,330],
- ['girth','Thickness at 600 years (m)',.2,5,.05,2.4,'A fast trunk tears wider cracks'],
- ['depth','Bark made each year',0,3,.05,1,'1 is 0.6 mm'],
+ ['girth','Trunk under the bark at 600 years (m)',.2,5,.05,2,'Bark gets thicker and cracks wider with it'],
+ ['depth','Bark made each year',0,3,.05,1,'1 is 0.6 mm if the trunk above is 2 m'],
  ['first','First cracks at thickness (m)',0,.8,.01,.16],
  ['soft','Soft bark begins (year)',0,700,5,200,'Before this nothing flakes off'],
- ['tall','Height of a tile (m)',.1,4,.01,1.6],
+ ['tall','Height of a tile (m)',.1,8,.01,5,'The pattern repeats after this'],
  ['wear','Wear',0,1,.01,.5,'0 is a sheltered side, 1 is where things fall on it']]],
 ['Ridges','Small cracks come first. Later the growth goes into the large ones.',[
- ['pat','Pattern',0,1,1,0],['net','Criss-cross',0,1,.01,.45,'0 is straight ridges, 1 is a net'],
- ['rx','Large ridges in a tile',1,40,1,6],['rep','Tiles around the trunk',1,24,1,2,'Times the one above is all large ridges around'],['ry','Large ridges down',1,40,1,2],
- ['finen','Small ridges per large one',1.5,12,.1,7],
+ ['pat','Pattern',0,1,1,0],['net','Criss-cross',0,1,.01,.45,'0 is straight ridges, 1 is a net'],['odd','Uneven rhythm',0,1,.01,.8,'0 swings like a clock'],
+ ['rx','Large ridges in a tile',1,40,1,6],['rep','Tiles around the trunk',1,24,1,2,'Times the one above is all large ridges around'],['ry','Large ridges down',1,40,1,4],
+ ['finen','Small ridges per large one',1.5,12,.1,7],['fdown','Small ridges down per large one',.5,16,.1,4.2],
  ['cross','Large cracks take over (year)',10,700,5,90,'Small ones stop getting deeper around then'],
  ['thin','Ridge tops break at',.1,8,.05,1.3,'Height for each width. Low is flat, high is tall blades'],
  ['big','Depth of large cracks',.05,1,.01,1],['fine','Depth of small cracks',0,1,.01,1],
@@ -76,10 +76,10 @@ const GROUPS=[
  ['sheet','Years per sheet',0,60,1,20,'Steps on the sides of ridges']]],
 ['Flakes','Small plates that lift and fall off. They follow the ridges.',[
  ['peel','Flaking',0,2,.01,.7],['shal','Colour starts this deep (cm)',0,8,.1,.5],
- ['fx','Flakes across',2,90,1,38],['fy','Flakes down',2,90,1,17],
+ ['fx','Flakes across',2,90,1,38],['fy','Flakes down',2,120,1,34],
  ['rag','Ragged outline',0,3,.01,1],['split','Gaps between',0,4,.01,1]]],
 ['Noise','Randomness on top. Try each kind with a large amount first.',[
- ['kind','Kind',0,4,1,1],['size','Bumps down the tile',2,160,1,90],['long','Stretch',.1,10,.05,2,'Above 1 is taller than wide'],
+ ['kind','Kind',0,4,1,1],['size','Bumps down the tile',2,320,1,180],['long','Stretch',.1,10,.05,2,'Above 1 is taller than wide'],
  ['oct','Layers of detail',1,6,1,4],['amt','Amount (mm)',0,60,.1,7],['swirl','Swirl everything',0,1,.01,0]]],
 ['Fibres and spots','For stringy, banded or blistered skin.',[
  ['fib','Fibres (mm)',0,30,.1,0],['fibn','How many fibres',8,160,1,70],
@@ -95,30 +95,35 @@ const LISTS={kind:['Soft blobs','Hills','Sharp ridges','Puffy clouds','Cells'],p
 const P=GROUPS.flatMap(g=>g[2]);
 const base=()=>({v:1,seed:7,p:Object.fromEntries(P.map(d=>[d[0],d[5]])),c:Object.fromEntries(COLORS.map(d=>[d[0],d[2]]))});
 // Tiles are square, unless the recipe says how tall.
-const square=p=>+Math.min(4,Math.max(.1,p.girth*(p.age/600)**.7*Math.PI/p.rep)).toFixed(2);
+const square=p=>+Math.min(8,Math.max(.1,p.girth*(p.age/600)**.7*Math.PI/p.rep)).toFixed(2);
 const make=(p,c={},seed=7)=>{const s=base();Object.assign(s.p,p);s.p.tall=p.tall??square(s.p);Object.assign(s.c,c);s.seed=seed;return s};
 const PRESETS=[
-['Old Douglas-fir',make({})],
-['Worn side',make({age:600,wear:1,rx:4,rep:3,moss:.12})],
-['Young fir',make({age:90,rx:12,rep:1,lich:.75})],
-['Sheltered giant',make({age:600,wear:0,rx:4,rep:3,moss:.45,mossat:.1})],
-['Redcedar',make({age:260,rx:8,rep:3,ry:1,finen:2.6,net:.45,cross:60,bend:.5,shape:.8,depth:.6,soft:700,fib:9,fibn:80,split:0,fx:14,fy:2,vary:.4,amt:2,long:9,lich:.15},{hard:'#80604e',deep:'#3a2219',film:'#8d8379'})],
-['Red alder',make({age:45,rep:1,rx:10,finen:2.6,fx:24,fy:11,first:.8,girth:1.6,soft:700,band:2.2,bandn:22,blis:1.5,amt:2.5,size:30,long:.6,lich:.9,split:0,vary:.2},{hard:'#75695c',film:'#96958d',lichc:'#dfe2d8'})],
-['Ponderosa pine',make({age:420,pat:1,rx:6,rep:5,ry:3,finen:2.6,size:60,thin:.7,shape:.7,soft:60,wear:.62,peel:1.4,fx:16,fy:9,split:1.8,cf:1.3,lich:0,cross:60},{hard:'#8a5a3c',old:'#a86b43',f1:'#c4743c',f2:'#d99a5c',f3:'#a4573a',f4:'#e0b27a',deep:'#22150f'})],
-['Dry mud',make({age:200,pat:1,rx:8,rep:4,ry:8,finen:2.6,thin:.2,cross:20,big:1,fine:.3,bend:.5,shape:.6,depth:.9,soft:700,sheet:0,split:0,fx:40,fy:40,amt:3,size:24,long:1,vary:.12,jag:.15,dark:1.2,lich:0},{hard:'#a58b6c',deep:'#3f2f22'})],
-['Dragon skin',make({age:500,pat:1,rx:12,rep:3,ry:14,finen:2.6,thin:.9,cross:20,big:1,fine:0,bend:.15,shape:1.6,depth:.4,soft:0,wear:.45,peel:2,shal:0,sheet:22,split:0,jag:0,amt:.6,cf:.9,vary:.5,fx:12,fy:14,lich:0},{hard:'#2f5a52',old:'#2f6a5a',f1:'#3f8a68',f2:'#7fae5a',f3:'#255a6a',f4:'#c0b45a',deep:'#0d1a1c'})],
-['Lava crust',make({age:430,pat:1,rx:6,rep:5,ry:5,finen:2.6,thin:.75,cross:60,big:1,fine:.7,bend:1.8,shape:.8,depth:.6,soft:700,jag:.7,amt:14,size:14,long:1,oct:5,kind:3,swirl:.35,glow:1,split:.6,lich:0},{hard:'#3b3534',deep:'#160a08'})]];
+['Old Douglas-fir',make({tall:5})],
+['Worn side',make({age:600,wear:1,tall:5,rx:4,rep:3,moss:.12})],
+['Young fir',make({age:90,tall:4,rx:12,rep:1,lich:.75})],
+['Sheltered giant',make({age:600,wear:0,tall:5,rx:4,rep:3,moss:.45,mossat:.1})],
+['Redcedar',make({age:260,tall:2.8,rx:8,rep:3,ry:2,finen:2.6,fdown:1.6,net:.45,cross:60,bend:.5,shape:.8,depth:.6,soft:700,fib:9,fibn:80,split:0,fx:14,fy:4,vary:.4,amt:2,long:9,lich:.15},{hard:'#80604e',deep:'#3a2219',film:'#8d8379'})],
+['Red alder',make({age:45,rep:1,rx:10,finen:2.6,fdown:1.6,fx:24,fy:11,first:.8,girth:1.6,soft:700,band:2.2,bandn:22,blis:1.5,amt:2.5,size:30,long:.6,lich:.9,split:0,vary:.2},{hard:'#75695c',film:'#96958d',lichc:'#dfe2d8'})],
+['Ponderosa pine',make({age:420,pat:1,rx:6,rep:5,ry:3,finen:2.6,fdown:1.6,size:60,thin:.7,shape:.7,soft:60,wear:.62,peel:1.4,fx:16,fy:9,split:1.8,cf:1.3,lich:0,cross:60},{hard:'#8a5a3c',old:'#a86b43',f1:'#c4743c',f2:'#d99a5c',f3:'#a4573a',f4:'#e0b27a',deep:'#22150f'})],
+['Dry mud',make({age:200,pat:1,rx:8,rep:4,ry:8,finen:2.6,fdown:1.6,thin:.2,cross:20,big:1,fine:.3,bend:.5,shape:.6,depth:.9,soft:700,sheet:0,split:0,fx:40,fy:40,amt:3,size:24,long:1,vary:.12,jag:.15,dark:1.2,lich:0},{hard:'#a58b6c',deep:'#3f2f22'})],
+['Dragon skin',make({age:500,pat:1,rx:12,rep:3,ry:14,finen:2.6,fdown:1.6,thin:.9,cross:20,big:1,fine:0,bend:.15,shape:1.6,depth:.4,soft:0,wear:.45,peel:2,shal:0,size:90,sheet:22,split:0,jag:0,amt:.6,cf:.9,vary:.5,fx:12,fy:14,lich:0},{hard:'#2f5a52',old:'#2f6a5a',f1:'#3f8a68',f2:'#7fae5a',f3:'#255a6a',f4:'#c0b45a',deep:'#0d1a1c'})],
+['Lava crust',make({age:430,pat:1,rx:6,rep:5,ry:5,finen:2.6,fdown:1.6,thin:.75,fy:17,cross:60,big:1,fine:.7,bend:1.8,shape:.8,depth:.6,soft:700,jag:.7,amt:14,size:14,long:1,oct:5,kind:3,swirl:.35,glow:1,split:.6,lich:0},{hard:'#3b3534',deep:'#160a08'})]];
 // ---------------------------------------------------------------- shaders
 const HEAD='#version 300 es\nprecision highp float;precision highp int;\n';
 const SAME=`uniform float p[${P.length}];uniform vec3 c[${COLORS.length}];uniform int SEED;uniform float T,HM;
 ${P.map((d,i)=>`#define P_${d[0].toUpperCase()} p[${i}]`).join('\n')}
+#define KY max(1.,round(P_TALL/2.5))
 ${COLORS.map((d,i)=>`#define C_${d[0].toUpperCase()} c[${i}]`).join('\n')}
+// How thick the trunk is under its bark, at the floor of the deepest cracks. Bark
+// forms there, so a new layer is as wide as this.
 float across(){return P_GIRTH*pow(P_AGE/600.,.7);}
+// Metres of bark in a year. A trunk that grows twice as fast makes twice as much.
+float bark(){return .0003*P_DEPTH*P_GIRTH;}
 // How wide and tall a tile is, in metres. Growth only makes it wider.
 vec2 tile(){return vec2(across()*3.14159/P_REP,P_TALL);}
 `;
 const VERT=HEAD+'void main(){gl_Position=vec4(vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.,0,1);}';
-const GROW=HEAD+SAME+`uniform float SIDE;layout(location=0)out vec4 shape;layout(location=1)out vec4 paint;
+const GROW=HEAD+SAME+`uniform vec2 SIDES;layout(location=0)out vec4 shape;layout(location=1)out vec4 paint;
 // Random numbers for a square of a grid that repeats every n squares.
 vec3 rnd(ivec2 a,ivec2 n,int s){a=((a%n)+n)%n;uvec3 v=uvec3(a,s*977+SEED*7919);v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return vec3(v)/4294967295.;}
 // Everything random swings slowly with T, which is what "Alive" moves.
@@ -156,10 +161,13 @@ float layers(vec2 u){vec3 k=twice(P_SIZE);float n=max(1.,round(P_SIZE/P_LONG));r
 // x: how much of the surface is nearer to a ridge than this, 0 to 1. y: which ridge.
 // z: where between two ridges, for things that run along them.
 float swing(float i,float y,vec2 m,int s){vec2 a=vec2((i+.5)/m.x,y);
- return P_NET*.5*(.35+.75*V(a,vec2(m.x,m.y*2.),s))*sin(6.28318*(y*m.y+i*floor(m.x*.5)/m.x+(V(a,vec2(m.x,m.y),s+1)-.5)*1.1));}
+ // Slow noise makes some swings long and others short, each ridge in its own way.
+ float late=(V(a,vec2(m.x,m.y),s+1)-.5)*2.*P_ODD+(V(a,vec2(m.x,max(1.,floor(m.y*.5))),s+2)-.5)*2.4*P_ODD;
+ float far=mix(.8,.15+1.*V(a,vec2(m.x,m.y),s+3),P_ODD);
+ return P_NET*.5*min(far,1.)*sin(6.28318*(y*m.y+i*floor(m.x*.5)/m.x+late));}
 vec3 net(vec2 u,vec2 m,int s){float x=u.x*m.x,b=floor(x),l=-9.,r=9.,li=b,ri=b;
  for(int k=-1;k<3;k++){float i=b+float(k),d=i+swing(i,u.y,m,s)-x;if(d<=0.&&d>l){l=d;li=i;}if(d>0.&&d<r){r=d;ri=i;}}
- float q=2.*min(-l,r),G=max(P_NET*.75,.001);
+ float q=2.*min(-l,r),G=max(P_NET*mix(.8,.62,P_ODD),.001);
  float F=q<1.-G?q:q<1.+G?q-(q-1.+G)*(q-1.+G)/(4.*G):1.;
  return vec3(F,float(((int(-l<r?li:ri)%int(m.x))+int(m.x))%int(m.x)),li-l/max(r-l,1e-4));}
 vec3 ridges(vec2 u,vec2 m,int s){m=max(vec2(1),round(m));if(P_PAT<.5)return net(u,m,s);
@@ -168,26 +176,26 @@ vec3 ridges(vec2 u,vec2 m,int s){m=max(vec2(1),round(m));if(P_PAT<.5)return net(
 // Large cracks took the rest. It soon levels off: then small ones are done.
 float small(float d,float X){return X*tanh(min(d/X,9.));}
 float year_of(float d){return 600.*pow(d/P_GIRTH,1./.7);}
-void main(){vec2 u=gl_FragCoord.xy/SIDE;
- u+=(vec2(V(u,vec2(3),1),V(u,vec2(3),2))-.5)*P_SWIRL*.55+(vec2(V(u,vec2(8),3),V(u,vec2(8),4))-.5)*P_SWIRL*.18;
+void main(){vec2 u=gl_FragCoord.xy/SIDES;
+ u+=(vec2(V(u,vec2(3,3.*KY),1),V(u,vec2(3,3.*KY),2))-.5)*P_SWIRL*.55+(vec2(V(u,vec2(8,8.*KY),3),V(u,vec2(8,8.*KY),4))-.5)*P_SWIRL*.18;
  float yrs=P_AGE,D=across();
  // Ridges, bent sideways and a little up and down.
- vec2 q=u+vec2((V(u,vec2(P_RX,7),11)-.5)*2.+(V(u,vec2(P_RX*3.,23),12)-.5)*.8,((V(u,vec2(P_RX*2.,9),13)-.5)+(V(u,vec2(P_RX*5.,19),14)-.5)*.5)*1.1)*P_BEND*.55/vec2(P_RX,max(P_RY,2.));
- vec2 m1=vec2(P_RX,P_RY),m2=vec2(round(P_RX*P_FINEN),max(1.,round(P_RY*P_FINEN*.6)));
+ vec2 q=u+vec2((V(u,vec2(P_RX,7.*KY),11)-.5)*2.+(V(u,vec2(P_RX*3.,23.*KY),12)-.5)*.8,((V(u,vec2(P_RX*2.,9.*KY),13)-.5)+(V(u,vec2(P_RX*5.,19.*KY),14)-.5)*.5)*1.1)*P_BEND*.55/vec2(P_RX,max(P_RY,2.));
+ vec2 m1=vec2(P_RX,P_RY),m2=vec2(round(P_RX*P_FINEN),max(1.,round(P_RY*P_FDOWN)));
  vec3 r1=ridges(q,m1,20);
  // Small ridges run partly along the large ones.
- vec2 q2=vec2(mix(q.x,r1.z/m1.x,.45),q.y)+vec2(V(u,vec2(P_RX*4.,17),15)-.5,V(u,vec2(P_RX*3.,29),16)-.5)*P_BEND*.35/vec2(P_RX,max(P_RY,2.)*2.);
+ vec2 q2=vec2(mix(q.x,r1.z/m1.x,.45),q.y)+vec2(V(u,vec2(P_RX*4.,17.*KY),15)-.5,V(u,vec2(P_RX*3.,29.*KY),16)-.5)*P_BEND*.35/vec2(P_RX,max(P_RY,2.)*2.);
  vec3 r2=ridges(q2,m2,120);
  // So do flakes, and none reaches across a crack.
- vec2 fu=q2+(vec2(V(u,vec2(38,24),31),V(u,vec2(24,30),32))-.5)*P_RAG*vec2(.018,.03)+(vec2(V(u,vec2(130,90),33),V(u,vec2(90,110),34))-.5)*P_RAG*.008;
+ vec2 fu=q2+(vec2(V(u,vec2(38,24.*KY),31),V(u,vec2(24,30.*KY),32))-.5)*P_RAG*vec2(.018,.03)+(vec2(V(u,vec2(130,90.*KY),33),V(u,vec2(90,110.*KY),34))-.5)*P_RAG*.008;
  vec4 fl=cell(fu,vec2(P_FX,P_FY),40);
  vec3 luck=rnd(ivec2(fl.zw*9999.)+ivec2(int(r1.y)*131,int(r2.y)*71),ivec2(30011),41),mine=rnd(ivec2(int(r1.y),int(r2.y)),ivec2(30011),42);
- float rough=(V(u,vec2(100,64),51)-.5)*.6+(V(u,vec2(240,150),52)-.5)*.4;
+ float rough=(V(u,vec2(100,64.*KY),51)-.5)*.6+(V(u,vec2(240,150.*KY),52)-.5)*.4;
  vec2 F=vec2(r1.x,r2.x);F=clamp(F+rough*P_JAG*smoothstep(0.,.25,F)*vec2(.25,.7),0.,1.);
  // The outermost layer that is left. Layers never change size, so the oldest are
  // narrow strips on top of high ridges. Those break off, on some ridges sooner.
  float K=P_THIN*(.6+.9*mine.x)*(.9+.2*mine.y)*3.14159/(P_RX*P_REP),lo=min(P_FIRST,D),hi=D;
- if(D>P_FIRST&&(yrs-year_of(lo))*.0006*P_DEPTH>K*lo)for(int i=0;i<14;i++){float d=(lo+hi)*.5;if((yrs-year_of(d))*.0006*P_DEPTH>K*d)lo=d;else hi=d;}
+ if(D>P_FIRST&&(yrs-year_of(lo))*bark()>K*lo)for(int i=0;i<14;i++){float d=(lo+hi)*.5;if((yrs-year_of(d))*bark()>K*d)lo=d;else hi=d;}
  float top_=lo;
  // A layer from when the trunk was d thick still covers pi * d of the way around.
  // All growth since then is crack: small(D)-small(d) of it small ones, the rest
@@ -209,14 +217,14 @@ void main(){vec2 u=gl_FragCoord.xy/SIDE;
  float off=step(luck.x,share)*min(late,mix(8.,45.,P_WEAR)*(.35+.9*luck.z)*(.6+.4*P_PEEL));
  // Where things fall on it, the ridges wear down to a common level.
  off=max(off,smoothstep(.5,1.,P_WEAR)*min(late*(.5+.3*mine.y+.45*luck.x),span*(.7+.2*luck.x)));
- float year=min(max(open,off),span),gone=(year-open)*.06*P_DEPTH;
+ float year=min(max(open,off),span),gone=(year-open)*100.*bark();
  float fresh=gone>0.?mix(.35,1.,luck.z)*(.55+.45*here):0.;
  if(P_SHEET>.5)year=mix(year,max(0.,(floor(year/P_SHEET+luck.y+rough*P_JAG*.6)-luck.y+.35*luck.z*smoothstep(0.,1.,year/P_SHEET))*P_SHEET),.8);
  float mm=.001,grit=layers(u),grain=grit*P_AMT*mm,cracked=clamp((D-P_FIRST)/.2,0.,1.);
  float fib=(1.-abs(G(u+vec2((V(u,vec2(9,5),70)-.5)*.05,0),vec2(P_FIBN,3),71)*2.-1.))*.65+(1.-abs(G(u,vec2(P_FIBN*2.3,6),72)*2.-1.))*.35;
  float bw=u.y*P_BANDN+(V(u,vec2(4,6),73)-.5)*2.;float band=pow(.5+.5*cos(6.2832*bw),6.)*V(u,vec2(9,P_BANDN),74);
  float blis=smoothstep(.62,.95,I(u,64.,75));
- float layer=(span-year)*.0006*P_DEPTH;
+ float layer=(span-year)*bark();
  float high=layer+grain+fib*P_FIB*mm+band*P_BAND*mm+blis*P_BLIS*mm+.004-max(0.,1.-fl.y*6.)*.004*min(P_SPLIT,1.)*cracked*step(.001,P_SPLIT)-max(P_SPLIT-1.,0.)*max(0.,1.-fl.y*4.)*.003*cracked;
  float rel=clamp(1.-open/(span*max(P_BIG,P_FINE)),0.,1.),top=smoothstep(.25,.7,rel);
  // Colour
@@ -225,7 +233,7 @@ void main(){vec2 u=gl_FragCoord.xy/SIDE;
  // Thin lichen turns brown bark grey first, but not where a flake just came off.
  float film=smoothstep(0.,.6,P_LICH+(I(u,9.,92)-.5)*.5*min(P_LICH*4.,1.)+(rel-.8)*.25*min(P_LICH*4.,1.))*step(.001,P_LICH);
  vec3 col=mix(mix(C_HARD,C_FILM,film),mix(mix(C_OLD,C_FILM,film*.5),facet,clamp(fresh*fresh*1.1*P_CF,0.,1.)),soft);
- float worst=span*.0006*P_DEPTH;
+ float worst=span*bark();
  col=mix(col,C_DEEP,clamp(pow(1.-rel,2.)*min(worst/.03,1.)*P_DARK*smoothstep(0.,.02,open),0.,1.));
  col*=1.+(fract(luck.y*7.)-.5)*P_VARY*.7+(grit-.5)*min(P_AMT*.09,.6)+(fib-.6)*min(P_FIB*.06,.7);
  col*=1.-band*min(P_BAND*.2,.55);
@@ -245,11 +253,11 @@ void main(){vec2 u=gl_FragCoord.xy/SIDE;
  float mo=smoothstep(mix(.98,.12,P_MOSS),mix(1.1,.3,P_MOSS),want)*step(.001,P_MOSS);
  col=mix(col,C_MOSSC*(.45+.95*fuzz),mo);high+=mo*(.003+.006*fuzz)+lic*.001;
  shape=vec4(clamp(high/HM,0.,1.),rel,fresh*soft,glow*(1.-mo));paint=vec4(clamp(col,0.,1.),1);}`;
-const LOOK=HEAD+SAME+`uniform sampler2D SH,PA;uniform vec2 RES;uniform int MODE;uniform float SIDE,TURN,LIFT,ZOOM,SIZE;uniform vec3 SUN;out vec4 o;
+const LOOK=HEAD+SAME+`uniform sampler2D SH,PA;uniform vec2 RES;uniform int MODE;uniform vec2 SIDES;uniform float TURN,LIFT,ZOOM,SIZE;uniform vec3 SUN;out vec4 o;
 float H(vec2 u,float l){return textureLod(SH,u,l).r*HM;}
 vec3 lin(vec3 a){return pow(a,vec3(2.2));}
-vec3 lit(vec2 u,vec3 n0,vec3 t,vec3 b,float l,bool shade){vec2 z2=tile();float w=sqrt(z2.x*z2.y),e=max(exp2(l),1.)/SIDE;
- vec2 g=vec2(H(u+vec2(e,0),l)-H(u-vec2(e,0),l),H(u+vec2(0,e),l)-H(u-vec2(0,e),l))/(2.*e*z2);
+vec3 lit(vec2 u,vec3 n0,vec3 t,vec3 b,float l,bool shade){vec2 z2=tile();float w=sqrt(z2.x*z2.y);vec2 e=max(exp2(l),1.)/SIDES;
+ vec2 g=vec2(H(u+vec2(e.x,0),l)-H(u-vec2(e.x,0),l),H(u+vec2(0,e.y),l)-H(u-vec2(0,e.y),l))/(2.*e*z2);
  vec3 n=normalize(n0-t*g.x-b*g.y);vec4 s=textureLod(SH,u,l);vec3 L=normalize(SUN);float h0=s.r*HM,sh=1.;
  vec3 k=vec3(dot(L,t),dot(L,b),dot(L,n0));
  if(shade&&k.z>.04){float dz=(HM-h0)/14.;for(int i=1;i<=14;i++){float z=(float(i)-.4)*dz;sh=min(sh,1.-clamp((H(u+k.xy/k.z*z/z2,l)-h0-z)/(HM*.05+.0004),0.,1.));}}
@@ -258,26 +266,26 @@ vec3 lit(vec2 u,vec3 n0,vec3 t,vec3 b,float l,bool shade){vec2 z2=tile();float w
  vec3 r=a*(vec3(.46,.46,.44)*ao*(.7+.3*n.y)+vec3(1.9,1.72,1.42)*max(dot(n,L),0.)*sh*smoothstep(-.1,.25,k.z));
  return r+lin(c[${COLORS.findIndex(d=>d[0]=='glowc')}])*s.a*s.a*3.5;}
 void main(){vec2 f=gl_FragCoord.xy;
- if(MODE>=10){vec2 u=vec2(f.x,RES.y-f.y)/RES;u.y=1.-u.y;float l=max(0.,log2(SIDE/RES.x));
+ if(MODE>=10){vec2 u=vec2(f.x,RES.y-f.y)/RES;u.y=1.-u.y;float l=max(0.,log2(SIDES.x/RES.x));
   if(MODE==10)o=vec4(textureLod(PA,u,l).rgb,1);
   else if(MODE==11)o=vec4(vec3(textureLod(SH,u,l).r),1);
-  else if(MODE==12){float e=1./RES.x;vec2 g=vec2(H(u+vec2(e,0),l)-H(u-vec2(e,0),l),H(u+vec2(0,e),l)-H(u-vec2(0,e),l))/(2.*e*tile());o=vec4(normalize(vec3(-g,1))*.5+.5,1);}
-  else{float e=1./RES.x,w=sqrt(tile().x*tile().y),h=H(u,l),ao=clamp(1.-(H(u,l+4.5)-h)/(w*.035+.004),.3,1.);vec2 g=vec2(H(u+vec2(e,0),l)-H(u-vec2(e,0),l),H(u+vec2(0,e),l)-H(u-vec2(0,e),l))/(2.*e*tile());
+  else if(MODE==12){vec2 e=1./RES;vec2 g=vec2(H(u+vec2(e.x,0),l)-H(u-vec2(e.x,0),l),H(u+vec2(0,e.y),l)-H(u-vec2(0,e.y),l))/(2.*e*tile());o=vec4(normalize(vec3(-g,1))*.5+.5,1);}
+  else{vec2 e=1./RES;float w=sqrt(tile().x*tile().y),h=H(u,l),ao=clamp(1.-(H(u,l+4.5)-h)/(w*.035+.004),.3,1.);vec2 g=vec2(H(u+vec2(e.x,0),l)-H(u-vec2(e.x,0),l),H(u+vec2(0,e.y),l)-H(u-vec2(0,e.y),l))/(2.*e*tile());
    vec3 n=normalize(vec3(-g,1));o=vec4(clamp(textureLod(PA,u,l).rgb*mix(.62,1.,ao)*(.8+.28*n.z+.12*n.y),0.,1.),1);}
   return;}
  vec2 s=(f-.5*RES)/min(RES.x,RES.y);vec3 r;
- if(MODE>0){vec2 u=s*1.25/ZOOM*P_TALL/tile()+vec2(-TURN*.5,LIFT);float l=max(0.,log2(1.25/ZOOM*sqrt(P_TALL/tile().x)*SIDE/min(RES.x,RES.y)));
+ if(MODE>0){vec2 u=s*1.25/ZOOM*P_TALL/tile()+vec2(-TURN*.5,LIFT);float l=max(0.,log2(1.25/ZOOM*sqrt(P_TALL/tile().x)*SIDES.x/min(RES.x,RES.y)));
   if(MODE==1)r=lit(u,vec3(0,0,1),vec3(1,0,0),vec3(0,1,0),l,true);
   else if(MODE==2)r=lin(vec3(textureLod(SH,u,l).r));
   else r=lin(textureLod(PA,u,l).rgb);
  }else{
-  float R=across()*.5,hw=.78*sqrt(SIZE)/ZOOM,eye=hw*3.2,w=P_TALL,n=P_REP;
+  float C=across()*.5,R=C+HM,hw=.78*sqrt(SIZE)/ZOOM,eye=hw*3.2,w=P_TALL,n=P_REP;
   vec3 d=normalize(vec3(s*2.*hw,-eye)),q=vec3(0,LIFT*w,eye+R);
   float a=dot(d.xz,d.xz),b=dot(q.xz,d.xz),k=b*b-a*(dot(q.xz,q.xz)-R*R);bool hit=false;vec2 u;vec3 x;float ln=0.;
-  if(k>0.){float t0=(-b-sqrt(k))/a,t1=(-b+sqrt(k))/a;ln=max(0.,log2(eye*2.*hw/eye/min(RES.x,RES.y)*SIDE/sqrt(tile().x*w)));
+  if(k>0.){float t0=(-b-sqrt(k))/a,t1=(-b+sqrt(k))/a;ln=max(0.,log2(eye*2.*hw/eye/min(RES.x,RES.y)*SIDES.x/sqrt(tile().x*w)));
    float t=t0,dt=min((t1-t0)/56.,HM*2.2/48.+.0005),prev=t0;
-   for(int i=0;i<72;i++){x=q+d*t;u=vec2(atan(x.x,x.z)/6.28318*n-TURN*n*.16,x.y/w);if(length(x.xz)<R-HM+H(u,ln)){hit=true;break;}prev=t;t+=dt;if(t>t1)break;}
-   if(hit){float lo=prev,hi=t;for(int i=0;i<6;i++){t=(lo+hi)*.5;x=q+d*t;u=vec2(atan(x.x,x.z)/6.28318*n-TURN*n*.16,x.y/w);if(length(x.xz)<R-HM+H(u,ln))hi=t;else lo=t;}}}
+   for(int i=0;i<72;i++){x=q+d*t;u=vec2(atan(x.x,x.z)/6.28318*n-TURN*n*.16,x.y/w);if(length(x.xz)<C+H(u,ln)){hit=true;break;}prev=t;t+=dt;if(t>t1)break;}
+   if(hit){float lo=prev,hi=t;for(int i=0;i<6;i++){t=(lo+hi)*.5;x=q+d*t;u=vec2(atan(x.x,x.z)/6.28318*n-TURN*n*.16,x.y/w);if(length(x.xz)<C+H(u,ln))hi=t;else lo=t;}}}
   if(hit){vec3 nn=vec3(normalize(x.xz),0).xzy;r=lit(u,nn,vec3(nn.z,0,-nn.x),vec3(0,1,0),ln,true);}
   else{ // A misty forest behind it
    vec2 v=f/RES;r=mix(vec3(.05,.045,.04),vec3(.2,.21,.17),smoothstep(-.1,1.,v.y));
@@ -290,29 +298,33 @@ const oops=t=>{$('oops').textContent=t;$('oops').hidden=false;document.documentE
 let grow,look,maps={};
 const program=src=>{const g=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VERT],[gl.FRAGMENT_SHADER,src]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(g,h)}gl.linkProgram(g);if(!gl.getProgramParameter(g,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(g));const at={};return{g,u:n=>at[n]??=gl.getUniformLocation(g,n)}};
 let half=false;
-const map=side=>maps[side]??=(()=>{const f=gl.createFramebuffer(),t=[0,1].map(i=>{const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texStorage2D(gl.TEXTURE_2D,Math.log2(side)+1,i==0&&half?gl.RGBA16F:gl.RGBA8,side,side);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,x,0);return x});gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);return{f,t,side}})();
+const map=(side,tall)=>maps[side+'x'+tall]??=(()=>{const f=gl.createFramebuffer(),t=[0,1].map(i=>{const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texStorage2D(gl.TEXTURE_2D,Math.log2(tall)+1,i==0&&half?gl.RGBA16F:gl.RGBA8,side,tall);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,x,0);return x});gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);return{f,t,side,tall}})();
+// A tile taller than wide gets more rows of pixels, so that it stays as sharp.
+const rows=(s,side)=>Math.min(4096,side*2**Math.min(2,Math.max(0,Math.round(Math.log2(s.p.tall*s.p.rep/(wide(s)*Math.PI))))));
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 // The highest a map can get, in metres: see "high" in the shader.
 // How high the highest ridge can be, in metres: see "top_" in the shader.
-const deep=s=>{const p=s.p,D=wide(s),k=p.thin*1.65*Math.PI/(p.rx*p.rep),high=d=>(p.age-600*(d/p.girth)**(1/.7))*.0006*p.depth;let a=Math.min(p.first,D),b=D;if(high(a)>k*a)for(let i=0;i<20;i++){const d=(a+b)/2;if(high(d)>k*d)a=d;else b=d}return high(a)};
+const deep=s=>{const p=s.p,D=wide(s),k=p.thin*1.65*Math.PI/(p.rx*p.rep),high=d=>(p.age-600*(d/p.girth)**(1/.7))*.0003*p.depth*p.girth;let a=Math.min(p.first,D),b=D;if(high(a)>k*a)for(let i=0;i<20;i++){const d=(a+b)/2;if(high(d)>k*d)a=d;else b=d}return high(a)};
+// The trunk with its bark on.
+const outer=s=>wide(s)+2*Math.max(0,deep(s));
 const most=s=>Math.max(0,deep(s))+(s.p.amt+s.p.fib+s.p.band+s.p.blis)*.001+.014;
 const wide=s=>s.p.girth*(s.p.age/600)**.7;
 let drift=0;
 const common=(g,s)=>{gl.useProgram(g.g);gl.uniform1fv(g.u('p[0]'),P.map(d=>s.p[d[0]]));gl.uniform3fv(g.u('c[0]'),COLORS.flatMap(d=>rgb(s.c[d[0]])));gl.uniform1i(g.u('SEED'),s.seed);gl.uniform1f(g.u('T'),drift);gl.uniform1f(g.u('HM'),most(s))};
-const growMap=(s,side)=>{const m=map(side);common(grow,s);gl.uniform1f(grow.u('SIDE'),side);gl.bindFramebuffer(gl.FRAMEBUFFER,m.f);gl.viewport(0,0,side,side);gl.drawArrays(gl.TRIANGLES,0,3);for(const t of m.t){gl.bindTexture(gl.TEXTURE_2D,t);gl.generateMipmap(gl.TEXTURE_2D)}return m};
+const growMap=(s,side,tall=rows(s,side))=>{const m=map(side,tall);common(grow,s);gl.uniform2f(grow.u('SIDES'),side,tall);gl.bindFramebuffer(gl.FRAMEBUFFER,m.f);gl.viewport(0,0,side,tall);gl.drawArrays(gl.TRIANGLES,0,3);for(const t of m.t){gl.bindTexture(gl.TEXTURE_2D,t);gl.generateMipmap(gl.TEXTURE_2D)}return m};
 // It keeps its distance while a trunk grows: "size" is the thickness it was set up for.
 const cam={turn:.3,lift:.2,zoom:1,size:1.6,sun:[-.75,.45,.6]};
-const show=(s,m,mode,w,h,to=null,c=cam)=>{common(look,s);m.t.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)});gl.activeTexture(gl.TEXTURE0);gl.uniform1i(look.u('SH'),0);gl.uniform1i(look.u('PA'),1);gl.uniform2f(look.u('RES'),w,h);gl.uniform1i(look.u('MODE'),mode);gl.uniform1f(look.u('SIDE'),m.side);gl.uniform1f(look.u('TURN'),c.turn);gl.uniform1f(look.u('LIFT'),c.lift);gl.uniform1f(look.u('ZOOM'),c.zoom);gl.uniform1f(look.u('SIZE'),c.size);gl.uniform3fv(look.u('SUN'),c.sun);gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,w,h);gl.drawArrays(gl.TRIANGLES,0,3)};
+const show=(s,m,mode,w,h,to=null,c=cam)=>{common(look,s);m.t.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)});gl.activeTexture(gl.TEXTURE0);gl.uniform1i(look.u('SH'),0);gl.uniform1i(look.u('PA'),1);gl.uniform2f(look.u('RES'),w,h);gl.uniform1i(look.u('MODE'),mode);gl.uniform2f(look.u('SIDES'),m.side,m.tall);gl.uniform1f(look.u('TURN'),c.turn);gl.uniform1f(look.u('LIFT'),c.lift);gl.uniform1f(look.u('ZOOM'),c.zoom);gl.uniform1f(look.u('SIZE'),c.size);gl.uniform3fv(look.u('SUN'),c.sun);gl.bindFramebuffer(gl.FRAMEBUFFER,to);gl.viewport(0,0,w,h);gl.drawArrays(gl.TRIANGLES,0,3)};
 // A finished picture as pixels, first row on top.
-const pixels=(s,mode,side)=>{const m=growMap(s,Math.max(side,1024)),x=gl.createTexture(),f=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,x);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,side,side);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0);show(s,m,mode,side,side,f);const b=new Uint8Array(side*side*4),o=new Uint8ClampedArray(b.length);gl.readPixels(0,0,side,side,gl.RGBA,gl.UNSIGNED_BYTE,b);gl.deleteTexture(x);gl.deleteFramebuffer(f);
- for(let y=0;y<side;y++)o.set(b.subarray((side-1-y)*side*4,(side-y)*side*4),y*side*4);
+const pixels=(s,mode,side,tall=side)=>{const k=Math.max(1,1024/side),m=growMap(s,side*k,tall*k),x=gl.createTexture(),f=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,x);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,side,tall);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0);show(s,m,mode,side,tall,f);const b=new Uint8Array(side*tall*4),o=new Uint8ClampedArray(b.length);gl.readPixels(0,0,side,tall,gl.RGBA,gl.UNSIGNED_BYTE,b);gl.deleteTexture(x);gl.deleteFramebuffer(f);
+ for(let y=0;y<tall;y++)o.set(b.subarray((tall-1-y)*side*4,(tall-y)*side*4),y*side*4);
  if(mode==11){let hi=1;for(let i=0;i<o.length;i+=4)hi=Math.max(hi,o[i]);for(let i=0;i<o.length;i++)if(i%4<3)o[i]=o[i]*255/hi;o.high=hi/255*most(s)}return o};
-const small=(s,el,w,h,side=256)=>{el.width=w;el.height=h;const m=growMap(s,side);if(view.width<w||view.height<h){view.width=Math.max(view.width,w);view.height=Math.max(view.height,h)}show(s,m,0,w,h,null,{...cam,turn:.3,lift:.2,zoom:1.35,size:wide(s)});gl.finish();el.getContext('2d').drawImage(view,0,view.height-h,w,h,0,0,w,h);fresh=true;stale=true};
+const small=(s,el,w,h,side=256)=>{el.width=w;el.height=h;const m=growMap(s,side);if(view.width<w||view.height<h){view.width=Math.max(view.width,w);view.height=Math.max(view.height,h)}show(s,m,0,w,h,null,{...cam,turn:.3,lift:.2,zoom:1.35,size:outer(s)});gl.finish();el.getContext('2d').drawImage(view,0,view.height-h,w,h,0,0,w,h);fresh=true;stale=true};
 // ---------------------------------------------------------------- state
 const clone=s=>JSON.parse(JSON.stringify(s));
 // Whatever a recipe lacks or has wrong becomes the usual value.
 const clean=r=>{const s=base();if(!r||typeof r!='object')throw Error('not a recipe');for(const[k,,lo,hi]of P)if(Number.isFinite(r.p?.[k]))s.p[k]=Math.min(hi,Math.max(lo,r.p[k]));// Older recipes had square tiles.
- if(r.p&&!Number.isFinite(r.p.rep)&&Number.isFinite(r.p.rx))s.p.rep=Math.min(24,Math.max(1,Math.round(32/s.p.rx)));if(r.p&&!Number.isFinite(r.p.tall))s.p.tall=square(s.p);for(const[k]of COLORS)if(/^#[0-9a-f]{6}$/i.test(r.c?.[k]))s.c[k]=r.c[k];if(Number.isInteger(r.seed))s.seed=Math.abs(r.seed)%100000;return s};
+ if(r.p&&!Number.isFinite(r.p.rep)&&Number.isFinite(r.p.rx))s.p.rep=Math.min(24,Math.max(1,Math.round(32/s.p.rx)));if(r.p&&!Number.isFinite(r.p.fdown)){s.p.fdown=+Math.min(16,s.p.finen*.6).toFixed(1);s.p.odd=0}if(r.p&&!Number.isFinite(r.p.tall))s.p.tall=square(s.p);for(const[k]of COLORS)if(/^#[0-9a-f]{6}$/i.test(r.c?.[k]))s.c[k]=r.c[k];if(Number.isInteger(r.seed))s.seed=Math.abs(r.seed)%100000;return s};
 const store={get(k){try{return JSON.parse(localStorage.getItem('barklab.'+k))}catch{return null}},set(k,v){try{localStorage.setItem('barklab.'+k,JSON.stringify(v))}catch{}}};
 let now=clone(PRESETS[0][1]),past=[],next=[],stale=true,fresh=true,mode=0,play=false,alive=false,detail=1024,dragLight=false,kept=[],keepGroups=new Set(),last=0,slow=0;
 let settled=clone(now);
@@ -320,10 +332,10 @@ const settle=()=>{if(JSON.stringify(settled)==JSON.stringify(now))return;past.pu
 const remember=()=>store.set('now',now);
 const buttons=()=>{$('undo').disabled=!past.length;$('redo').disabled=!next.length};
 const set=s=>{now=clone(s);stale=true;fields()};
-const step_back=()=>{cam.size=Math.max(.15,wide(now));fresh=true};
+const step_back=()=>{cam.size=Math.max(.15,outer(now));fresh=true};
 const nice=(d,v)=>LISTS[d[0]]?LISTS[d[0]][v]:String(+v.toFixed(2));
 function fields(){for(const d of P){const e=$('p_'+d[0]);e.value=now.p[d[0]];const o=$('o_'+d[0]);if(o)o.textContent=d[0]=='age'?Math.round(now.p.age)+' years':nice(d,now.p[d[0]])}for(const[k]of COLORS)$('c_'+k).value=now.c[k];$('seed').value=now.seed;facts()}
-function facts(){const w=wide(now),t=w*Math.PI/now.p.rep,cm=Math.max(0,deep(now)*100);$('fact').textContent=`${Math.round(now.p.age)} years, ${w<1?Math.round(w*100)+' cm':w.toFixed(1)+' m'} thick, ridges up to ${cm.toFixed(cm<10?1:0)} cm high, ${now.p.rx*now.p.rep} large ones around. One tile is ${t.toFixed(2)} m wide and ${now.p.tall.toFixed(2)} m tall.`}
+function facts(){const w=wide(now),t=w*Math.PI/now.p.rep,cm=Math.max(0,deep(now)*100);const size=x=>x<1?Math.round(x*100)+' cm':x.toFixed(2)+' m';$('fact').textContent=`${Math.round(now.p.age)} years, ${size(outer(now))} thick, ${size(w)} without bark. Ridges up to ${cm.toFixed(cm<10?1:0)} cm high, ${now.p.rx*now.p.rep} large ones around. One tile is ${t.toFixed(2)} m wide and ${now.p.tall.toFixed(2)} m tall.`}
 const change=(k,v)=>{now.p[k]=v;stale=true;const d=P.find(d=>d[0]==k),o=$('o_'+k);if(o)o.textContent=k=='age'?Math.round(v)+' years':nice(d,v);facts()};
 const R=Math.random;
 const child=(s,much)=>{const n=clone(s);GROUPS.forEach(([name,,ps])=>{if(keepGroups.has(name))return;for(const[k,,lo,hi,st]of ps){if(k=='age'||R()>.45)continue;if(LISTS[k]){if(R()<much*.5)n.p[k]=Math.floor(R()*LISTS[k].length);continue}if(k=='tall')continue;
@@ -335,7 +347,7 @@ const child=(s,much)=>{const n=clone(s);GROUPS.forEach(([name,,ps])=>{if(keepGro
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 $('side').innerHTML=GROUPS.map(([name,about,ps],i)=>`<details ${i<4?'open':''}><summary>${name}<label><input type="checkbox" data-keep="${name}" id="k_${i}">keep</label></summary><div class="body">${about?`<p>${about}</p>`:''}${ps.filter(d=>d[0]!='age').map(([k,n,lo,hi,st,,hint])=>LISTS[k]?`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}" hidden></output><select id="p_${k}">${LISTS[k].map((x,j)=>`<option value="${j}">${x}</option>`).join('')}</select></div>`:`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}"></output><input type="range" id="p_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}${name=='Colours'?`<div class="colors">${COLORS.map(([k,n])=>`<label><input type="color" id="c_${k}">${n}</label>`).join('')}</div>`:''}${name=='Noise'?'<div class="row"><label for="seed">Seed</label><span></span><input type="text" inputmode="numeric" id="seed"></div>':''}</div></details>`).join('')+
 `<details open><summary>Light and picture</summary><div class="body"><div class="row"><label for="sunx">Sun, left to right</label><input type="range" id="sunx" min="-1.5" max="1.5" step=".01"></div><div class="row"><label for="suny">Sun, low to high</label><input type="range" id="suny" min="-1.5" max="1.5" step=".01"></div><div class="row"><label for="detail">Detail</label><select id="detail"><option value="512">512, fast</option><option value="1024">1024</option><option value="2048">2048, strong graphics card</option></select></div></div></details>
-<details open><summary>Save</summary><div class="body"><p>All pictures repeat without a seam.</p><div class="btns"><button id="s_game" class="go">For the game</button><button id="s_height">Height</button><button id="s_color">Colour</button><button id="s_normal">Normals</button></div><div class="row"><label for="form">File type of the last three</label><select id="form"><option value="png">PNG, 1024 pixels</option><option value="tga">TGA, 1024 pixels</option></select></div><div class="btns"><button id="fit">Make a tile 1.6 m wide and tall</button></div><p>"For the game" is <code>old_bark.tga</code>, 512 pixels with a little shade. The game shows 1.6 m per tile, so use the button above first. Put the file in <code>assets/tree_images/douglas_fir/</code> (make that folder if it is missing), run <code>cargo run --release -p baker trees assets</code>, and start the game. Leave out moss there: the game takes green for leaves.</p><p id="saved" role="status"></p></div></details>`;
+<details open><summary>Save</summary><div class="body"><p>All pictures repeat without a seam.</p><div class="btns"><button id="s_game" class="go">For the game</button><button id="s_height">Height</button><button id="s_color">Colour</button><button id="s_normal">Normals</button></div><div class="row"><label for="form">File type of the last three</label><select id="form"><option value="png">PNG, 1024 pixels wide</option><option value="tga">TGA, 1024 pixels wide</option></select></div><div class="btns"><button id="fit">Make a tile 1.6 m wide and tall</button></div><p>"For the game" is <code>old_bark.tga</code>, 512 pixels with a little shade. The game shows 1.6 m per tile, so use the button above first. Put the file in <code>assets/tree_images/douglas_fir/</code> (make that folder if it is missing), run <code>cargo run --release -p baker trees assets</code>, and start the game. Leave out moss there: the game takes green for leaves.</p><p id="saved" role="status"></p></div></details>`;
 const VIEWS=['Trunk','Flat','Height','Colour'];
 $('views').innerHTML=VIEWS.map((n,i)=>`<button data-view="${i}" aria-pressed="${i==0}">${n}</button>`).join('')+'<button id="lightdrag" aria-pressed="false">Drag the sun</button>';
 $('views').onclick=e=>{const b=e.target.closest('[data-view]');if(!b)return;mode=+b.dataset.view;for(const x of $('views').querySelectorAll('[data-view]'))x.setAttribute('aria-pressed',x==b);fresh=true};
@@ -347,7 +359,7 @@ for(const e of document.querySelectorAll('[data-keep]')){e.onchange=()=>e.checke
 const sun=()=>{$('sunx').value=cam.sun[0];$('suny').value=cam.sun[1];fresh=true};
 $('sunx').oninput=e=>{cam.sun[0]=+e.target.value;fresh=true};$('suny').oninput=e=>{cam.sun[1]=+e.target.value;fresh=true};
 $('detail').onchange=e=>{detail=+e.target.value;stale=true;store.set('detail',detail)};
-$('fit').onclick=()=>{const p=now.p,all=p.rx*p.rep,rep=Math.min(24,Math.max(1,Math.round(wide(now)*Math.PI/1.6))),a=p.rep/rep,b=1.6/p.tall,fit=(k,m)=>{const[,,lo,hi]=P.find(d=>d[0]==k);p[k]=Math.min(hi,Math.max(lo,Math.round(p[k]*m)))};p.rep=rep;p.rx=Math.min(40,Math.max(1,Math.round(all/rep)));p.tall=1.6;fit('fx',a);fit('fy',b);fit('ry',b);fit('size',b);stale=true;fields();settle()};
+$('fit').onclick=()=>{const p=now.p,all=p.rx*p.rep,rep=Math.min(24,Math.max(1,Math.round(outer(now)*Math.PI/1.6))),a=p.rep/rep,b=1.6/p.tall,fit=(k,m)=>{const[,,lo,hi]=P.find(d=>d[0]==k);p[k]=Math.min(hi,Math.max(lo,Math.round(p[k]*m)))};p.rep=rep;p.rx=Math.min(40,Math.max(1,Math.round(all/rep)));p.tall=1.6;fit('fx',a);fit('fy',b);fit('ry',b);fit('size',b);stale=true;fields();settle()};
 const go=(from,to)=>{if(!from.length)return;to.push(settled);settled=from.pop();set(settled);remember();buttons()};
 $('undo').onclick=()=>{settle();go(past,next)};$('redo').onclick=()=>go(next,past);
 const stop=()=>{if(play){play=false;$('play').textContent='Grow'}};
@@ -369,9 +381,9 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('text').va
 $('use').onclick=()=>{try{const s=clean(JSON.parse($('text').value));set(s);step_back();settle();$('dlg').close()}catch{$('said').textContent="That isn't a complete recipe. Copy all of it, with both outer { }."}};
 // ---------------------------------------------------------------- files
 // The same as "write" in tools/baker/src/leaf_files.rs.
-const tga=(px,side)=>{const b=new Uint8Array(18+px.length);b[2]=2;b[12]=b[14]=side&255;b[13]=b[15]=side>>8;b[16]=32;b[17]=0x28;for(let i=0;i<px.length;i+=4){b[18+i]=px[i+2];b[19+i]=px[i+1];b[20+i]=px[i];b[21+i]=255}return b};
-const png=(px,side)=>new Promise((yes,no)=>{const e=document.createElement('canvas');e.width=e.height=side;e.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px),side,side),0,0);e.toBlob(b=>b?yes(b):no(Error('no picture')),'image/png')});
-const save=async(name,m,side,form)=>{$('saved').textContent='Saving...';try{const px=pixels(now,m,side);stale=true;const data=form=='tga'?new Blob([tga(px,side)],{type:'image/x-tga'}):await png(px,side),file=name+'.'+form;
+const tga=(px,side,tall=side)=>{const b=new Uint8Array(18+px.length);b[2]=2;b[12]=side&255;b[13]=side>>8;b[14]=tall&255;b[15]=tall>>8;b[16]=32;b[17]=0x28;for(let i=0;i<px.length;i+=4){b[18+i]=px[i+2];b[19+i]=px[i+1];b[20+i]=px[i];b[21+i]=255}return b};
+const png=(px,side,tall)=>new Promise((yes,no)=>{const e=document.createElement('canvas');e.width=side;e.height=tall;e.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px),side,tall),0,0);e.toBlob(b=>b?yes(b):no(Error('no picture')),'image/png')});
+const save=async(name,m,side,form)=>{$('saved').textContent='Saving...';try{const tall=m==13?side:rows(now,side),px=pixels(now,m,side,tall);stale=true;const data=form=='tga'?new Blob([tga(px,side,tall)],{type:'image/x-tga'}):await png(px,side,tall),file=name+'.'+form;
  // On claude.ai a page has to ask for downloads. As a file on disk it needn't.
  if(window.claude?.use){const d=await window.claude.use('downloads');if(!d)throw Error('This page may not save files here. Open it from your own computer instead.');await d.save({filename:file,data})}
  else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)}
@@ -420,10 +432,17 @@ function check(){const bad=[],info=[],T0=performance.now();const say=(ok,t)=>{if
  // The layer of the first cracks has to cover 1.6 m x pi x 0.6 m for ever, if nothing breaks off.
  for(const net of[0,.55,1]){const tops=[150,250,330,500,700].map(age=>{const s=bare(age,{net,first:.6,thin:1e4,lich:0}),px=pixels(s,11,1024);let k=0;for(let i=0;i<px.length;i+=4)k+=px[i]>252;return k/(1024*1024)*wide(s)/.6});
   info.push(`first layer, net ${net}: ${tops.map(t=>t.toFixed(2))}`);say(tops.every(t=>t>.93&&t<1.15),'a layer changes size: '+tops)}
+ // Bark keeps its share of the trunk, whatever the size of the tree, and the trunk below is the same with rough bark.
+ const share=[1,2,4].map(girth=>{const s=bare(330,{girth,lich:0});return pixels(s,11,512).high/wide(s)});info.push('ridge for trunk: '+share.map(x=>x.toFixed(3)));say(Math.max(...share)<Math.min(...share)*1.1,'bark does not grow with the trunk: '+share);
+ const hole=amt=>{const s=bare(330,{amt,lich:0}),px=pixels(s,11,512);let lo=255;for(let i=0;i<px.length;i+=4)lo=Math.min(lo,px[i]);return lo/255*px.high};const dip=[0,40].map(hole);info.push('crack floor above the trunk: '+dip.map(x=>x.toFixed(3)));say(dip.every(x=>x>=0&&x<.03),'the floor of the cracks moves: '+dip);
+ // How alike the bark is to itself, moved up by one swing: 1 is a copy.
+ const like=odd=>{const s=bare(330,{odd,tall:5,net:1,bend:0,fine:.05,lich:0}),n=512,px=pixels(s,11,n),d=n/s.p.ry;let a=0,b=0,c=0;const v=(x,y)=>px[((y%n)*n+x)*4];for(let x=0;x<n;x++){let m=0;for(let y=0;y<n;y++)m+=v(x,y)/n;for(let y=0;y<n;y++){a+=(v(x,y)-m)*(v(x,y+d)-m);b+=(v(x,y)-m)**2}}return a/b};
+ const al=[0,.8].map(like);info.push('alike: '+al.map(x=>x.toFixed(2)));say(al[1]<al[0]-.15&&al[1]<.35,'the rhythm is too even: '+al);
  // Which part of the relief comes from small cracks.
  const part=age=>{const relief=p=>{const s=bare(age,{lich:0,...p}),px=pixels(s,11,512);let k=0;for(let i=0;i<px.length;i+=4)k+=255-px[i];return k/255*px.high};const a=relief({fine:0,big:1}),b=relief({fine:1,big:.05});return b/(a+b)};
  const o=[60,150,300,600].map(part);info.push('part of small cracks: '+o.map(x=>x.toFixed(2)));say(o.every((x,i)=>!i||x<o[i-1])&&o[0]>.5&&o[3]<.5,'small cracks do not give way to large ones: '+o);
  const f=tga(new Uint8ClampedArray(512*512*4),512);say([...f.slice(0,18)].join()=='0,0,2,0,0,0,0,0,0,0,0,0,0,2,0,2,32,40'&&f.length==18+512*512*4,'the TGA file is wrong');
+ {const s=clone(PRESETS[0][1]),h=rows(s,512),t=tga(pixels(s,11,512,h),512,h);say(h==1024&&t[12]+t[13]*256==512&&t[14]+t[15]*256==1024&&t.length==18+512*1024*4,'a tall TGA file is wrong')}
  for(let i=0;i<200;i++){const k=child(PRESETS[i%PRESETS.length][1],.6);say(JSON.stringify(clean(k))==JSON.stringify(k),'a child is out of range')}
  say(gl.getError()==0,'the graphics card reports an error');
  stale=true;document.documentElement.dataset.check=bad.length?bad.join('; '):'all fine';document.documentElement.dataset.info=info.join('; ');oops(bad.length?bad.join('\n'):`All fine, after ${((performance.now()-T0)/1000).toFixed(1)} s.`)}
