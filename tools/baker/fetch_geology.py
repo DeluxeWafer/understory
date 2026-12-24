@@ -9,7 +9,7 @@ the finished file is part of the repository.
 The map is OGDC-8, the Oregon Geologic Data Compilation, by the Oregon
 Department of Geology and Mineral Industries (DOGAMI), who ask for credit. The
 download is 120 MB. This script only cuts out our square and writes it as plain
-text; `geology.rs` does the rest.
+text; `geology.rs` does the rest, with the heights that fetch_terrain.ps1 made.
 """
 
 import pathlib
@@ -53,20 +53,22 @@ def to_world(points):
 
 box = to_oregon.transform_bounds(WEST, NORTH - WIDTH, WEST + WIDTH, NORTH)
 meta, _, shapes, columns = pyogrio.raw.read(
-    database, layer="MapUnitPolys", bbox=box, columns=["MapUnitName", "ThematicRockType"]
+    database, layer="MapUnitPolys", bbox=box, columns=["MapUnitName", "ThematicRockType", "DataSourceID"]
 )
 columns = dict(zip(meta["fields"], columns))
 shapes = shapely.force_2d(shapely.from_wkb(shapes))
 square = shapely.box(-10_000, -10_000, WIDTH * 100 + 10_000, WIDTH * 100 + 10_000)
 
 lines = []
-for shape, name, kind in zip(shapes, columns["MapUnitName"], columns["ThematicRockType"]):
+for shape, name, kind, survey in zip(
+    shapes, columns["MapUnitName"], columns["ThematicRockType"], columns["DataSourceID"]
+):
     shape = shapely.make_valid(shapely.transform(shape, to_world))
     # Twice, because repairing a shape can put groups inside a group.
     for part in shapely.get_parts(shapely.get_parts(shape)):
         if part.geom_type != "Polygon" or not part.intersects(square):
             continue
-        lines.append(f"{'loose' if kind == 'sediments' else 'solid'} {name}")
+        lines.append(f"{'loose' if kind == 'sediments' else 'solid'} {survey} {name}")
         for ring in [part.exterior, *part.interiors]:
             points = shapely.get_coordinates(ring).astype(int)
             lines.append(" ".join(f"{x},{z}" for x, z in points))
@@ -75,6 +77,7 @@ outlines = target / "old_cascades.outlines"
 outlines.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 subprocess.run(
     ["cargo", "run", "--release", "-p", "baker", "--manifest-path", root / "Cargo.toml", "--"]
-    + ["geology", outlines, root / "assets/old_cascades.geology"],
+    + ["geology", outlines, root / "assets/old_cascades.heights"]
+    + [root / "assets/old_cascades.geology"],
     check=True,
 )
