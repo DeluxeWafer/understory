@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::{Forest, Tree, TreeMesh, TreeModel, TreeVertex, Twig, pictures};
+use render::{Forest, Materials, Tree, TreeMesh, TreeModel, TreeVertex, pictures};
 use sim::HeightMap;
 
 use crate::fly_camera::WORLD_METRES;
@@ -29,21 +29,40 @@ const fn style(cards: bool, depth_first: bool) -> Style {
     Style { cards, depth_first }
 }
 
-/// Trees along each side of the square that gets planted: 200,704 in all.
-const TREES_ACROSS: i32 = 448;
-/// One tree on every square of 7 x 7 m: about 200 per hectare.
-const TREE_SPACING: i32 = 7;
+/// A square of trees, each somewhere on its own smaller square.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stand {
+    /// Trees along each side.
+    pub across: i32,
+    /// Metres along each side of a tree's own square.
+    pub spacing: i32,
+}
+
+/// 200,704 trees, about 200 per hectare.
+pub const STAND: Stand = Stand {
+    across: 448,
+    spacing: 7,
+};
+/// 2,002,225 trees, about 160 per hectare: 11.3 of the world's 15 km.
+pub const LARGE_STAND: Stand = Stand {
+    across: 1415,
+    spacing: 8,
+};
 const MODELS: u32 = 4;
 /// The models' height and radius in metres. Trees are half to 1.5 times that.
 const HEIGHT: f32 = 40.0;
 const RADIUS: f32 = 6.5;
 const TWIG_SIDE: usize = 128;
+/// The materials: a single colour, and a twig that is cut out.
+const PLAIN: u8 = 0;
+const TWIG: u8 = 1;
 
 /// The same tree shapes with both kinds of leaves, and one place for each tree.
 pub struct StandIns {
     solid: Vec<TreeModel>,
     cards: Vec<TreeModel>,
-    twig: Vec<[u8; 4]>,
+    /// In the order of `PLAIN` and `TWIG`.
+    images: Vec<Vec<[u8; 4]>>,
     trees: Vec<Tree>,
     /// Changes with every new forest.
     version: u32,
@@ -52,19 +71,19 @@ pub struct StandIns {
 impl StandIns {
     /// Plants a square of forest around a place, as far as the world reaches.
     pub fn plant(map: &HeightMap, around: &WorldPosition, version: u32, pool: &Pool) -> Self {
-        let twig = twig();
+        let images = vec![vec![[255; 4]; TWIG_SIDE * TWIG_SIDE], twig()];
         let models = |cards: bool| {
             let mut models: Vec<Option<TreeModel>> = (0..MODELS).map(|_| None).collect();
             pool.for_each_chunk(&mut models, 1, |number, model| {
-                model[0] = Some(conifer(number as u32, cards, &twig));
+                model[0] = Some(conifer(number as u32, cards, &images));
             });
             models.into_iter().flatten().collect()
         };
         Self {
             solid: models(false),
             cards: models(true),
-            trees: trees(map, around),
-            twig,
+            trees: trees(map, around, STAND),
+            images,
             version,
         }
     }
@@ -76,8 +95,8 @@ impl StandIns {
             } else {
                 &self.solid
             },
-            twig: Twig {
-                pixels: &self.twig,
+            materials: Materials {
+                images: &self.images,
                 side: TWIG_SIDE,
             },
             trees: &self.trees,
@@ -89,7 +108,7 @@ impl StandIns {
 }
 
 /// Numbers that look random, but are the same every time.
-struct Random(u64);
+pub struct Random(pub u64);
 
 impl Random {
     fn next(&mut self) -> u64 {
@@ -100,22 +119,23 @@ impl Random {
         mixed ^ (mixed >> 31)
     }
 
-    fn between(&mut self, low: f32, high: f32) -> f32 {
+    pub fn between(&mut self, low: f32, high: f32) -> f32 {
         low + (high - low) * (self.next() >> 40) as f32 / (1 << 24) as f32
     }
 }
 
-fn trees(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
-    let across = TREES_ACROSS * TREE_SPACING;
+/// The square of trees around a place, with random shapes and sizes.
+pub fn trees(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
+    let across = stand.across * stand.spacing;
     let [x, _, z] = around.metres();
     // Moved so that the whole square fits in the world.
     let first = [x, z].map(|middle| (middle as i32 - across / 2).clamp(0, WORLD_METRES - across));
-    (0..TREES_ACROSS * TREES_ACROSS)
+    (0..stand.across * stand.across)
         .map(|index| {
             let mut random = Random(index as u64);
-            let square = [index % TREES_ACROSS, index / TREES_ACROSS];
-            let corner = [0, 1].map(|axis| first[axis] + square[axis] * TREE_SPACING);
-            let within = [0, 1].map(|_| random.between(0.0, TREE_SPACING as f32));
+            let square = [index % stand.across, index / stand.across];
+            let corner = [0, 1].map(|axis| first[axis] + square[axis] * stand.spacing);
+            let within = [0, 1].map(|_| random.between(0.0, stand.spacing as f32));
             let place = WorldPosition::from_metres(corner[0], 0.0, corner[1])
                 .translated([within[0], 0.0, within[1]]);
             let [turn, size, tint, model, ..] = random.next().to_le_bytes();
@@ -132,7 +152,7 @@ fn trees(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
 }
 
 /// A straight trunk with rings of branches.
-fn conifer(seed: u32, cards: bool, twig: &[[u8; 4]]) -> TreeModel {
+fn conifer(seed: u32, cards: bool, images: &[Vec<[u8; 4]>]) -> TreeModel {
     let mesh = |detailed| {
         let mut maker = Maker {
             mesh: TreeMesh::default(),
@@ -142,12 +162,12 @@ fn conifer(seed: u32, cards: bool, twig: &[[u8; 4]]) -> TreeModel {
         maker.mesh
     };
     let meshes = [mesh(true), mesh(false)];
-    let twig = Twig {
-        pixels: twig,
+    let materials = Materials {
+        images,
         side: TWIG_SIDE,
     };
     TreeModel {
-        pictures: pictures(&meshes[0], &twig, HEIGHT, RADIUS),
+        pictures: pictures(&meshes[0], &materials, HEIGHT, RADIUS),
         meshes,
         height: HEIGHT,
         radius: RADIUS,
@@ -272,7 +292,7 @@ impl Maker {
                     normal,
                     open_sky: 0.6,
                     color,
-                    wood: 255,
+                    material: PLAIN,
                     uv: [0.0; 2],
                 });
             }
@@ -285,6 +305,7 @@ impl Maker {
     /// `size` is its width and length.
     fn twig(&mut self, from: Vector, along: Vector, across: Vector, size: [f32; 2]) {
         let first = self.mesh.vertices.len() as u32;
+        let material = if self.cards { TWIG } else { PLAIN };
         let mut corner = |[u, v]: [f32; 2]| {
             let middle = add(from, along, v * size[1]);
             let position = add(middle, across, (u - 0.5) * size[0]);
@@ -297,7 +318,7 @@ impl Maker {
                 // Little light reaches the trunk.
                 open_sky: (0.25 + 0.75 * away / reach(up)).min(1.0),
                 color: NEEDLES,
-                wood: 0,
+                material,
                 uv: [u, v],
             });
         };
@@ -363,10 +384,10 @@ mod tests {
 
     #[test]
     fn meshes_fit_the_size_that_culling_uses() {
-        let twig = twig();
+        let images = [vec![[255; 4]; TWIG_SIDE * TWIG_SIDE], twig()];
         for cards in [false, true] {
             for seed in 0..MODELS {
-                let model = conifer(seed, cards, &twig);
+                let model = conifer(seed, cards, &images);
                 for mesh in &model.meshes {
                     for vertex in &mesh.vertices {
                         let [x, y, z] = vertex.position;
@@ -386,7 +407,7 @@ mod tests {
     fn two_hundred_thousand_trees_stand_on_the_ground_inside_the_world() {
         let map = world::make(jobs::background());
         let corner = WorldPosition::from_metres(WORLD_METRES, 0.0, 0);
-        let trees = trees(&map, &corner);
+        let trees = trees(&map, &corner, STAND);
         assert!(trees.len() >= 200_000);
         for tree in trees.iter().step_by(997) {
             let [x, z] = tree.at;
@@ -394,6 +415,10 @@ mod tests {
             let place = WorldPosition::from_metres(x as i32, 0.0, z as i32);
             assert!((map.height_at(&place) - tree.ground).abs() < 10.0);
         }
-        assert_eq!(trees, super::trees(&map, &corner), "the same every time");
+        assert_eq!(
+            trees,
+            super::trees(&map, &corner, STAND),
+            "the same every time"
+        );
     }
 }

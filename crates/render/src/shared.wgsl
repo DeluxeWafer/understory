@@ -34,10 +34,19 @@ const SKYLIGHT = vec3f(0.25, 0.32, 0.40);
 const HAZE_DISTANCE = 9000.0;
 
 // The light that comes from something of this colour, through the haze.
-// `open_sky` is how much of the sky reaches it, from 0 to 1.
-fn lit(color: vec3f, normal: vec3f, open_sky: f32, position: vec3f, haze: vec3f) -> vec3f {
-    let sun = SUNLIGHT * saturate(dot(normal, TO_SUN));
-    let sky = SKYLIGHT * (0.5 + 0.5 * normal.y);
+// `open_sky` is how much of the sky reaches it, from 0 to 1. `soft` is 0 for
+// ground, and more for trees, whose leaves let light through and scatter it:
+// then some light also reaches the sides that face away from the sun and sky.
+fn lit(
+    color: vec3f,
+    normal: vec3f,
+    open_sky: f32,
+    soft: f32,
+    position: vec3f,
+    haze: vec3f,
+) -> vec3f {
+    let sun = SUNLIGHT * saturate((dot(normal, TO_SUN) + soft) / (1.0 + soft));
+    let sky = SKYLIGHT * mix(0.5 + 0.5 * normal.y, 1.0, soft);
     let clear = exp(-length(position) / HAZE_DISTANCE);
     return mix(haze, color * (sun + sky) * open_sky, clear);
 }

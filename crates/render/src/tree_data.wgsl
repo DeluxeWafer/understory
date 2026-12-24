@@ -7,14 +7,21 @@ struct Tree {
     look: u32,
 }
 
+struct Model {
+    // In metres.
+    height: f32,
+    radius: f32,
+    // Where its first list of trees to draw begins, and how many trees there is
+    // room for in each: as many as there are of this model.
+    first: u32,
+    room: u32,
+}
+
 struct Forest {
     // Pointing into the view: left, right, bottom and top edge.
     planes: array<vec4f, 4>,
-    // For each model: its height and radius in metres.
-    models: array<vec4f, 8>,
+    models: array<Model, 8>,
     count: u32,
-    // How many trees there is room for in each list of trees to draw.
-    room: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,
     // Trees at least this many pixels tall are drawn with every twig.

@@ -7,14 +7,15 @@ use crate::trees::{TreeMesh, TreeVertex};
 pub const SIDES: usize = 8;
 pub(crate) const WIDTH: usize = 128;
 pub(crate) const HEIGHT: usize = 256;
-/// The smallest version of the pictures is 1 x 2 pixels.
-pub(crate) const LEVELS: u32 = WIDTH.ilog2() + 1;
 
-/// A picture of a twig with a cut-out: square, 4 bytes per pixel. Red is its
-/// brightness, and the last byte is 255 where there is a needle, or else 0.
+/// What tree meshes are made of: pictures of bark, twigs and so on. They repeat
+/// endlessly in both directions.
 #[derive(Clone, Copy)]
-pub struct Twig<'a> {
-    pub pixels: &'a [[u8; 4]],
+pub struct Materials<'a> {
+    /// The square root of the colour, and 255 where there is anything, or else
+    /// 0. At least two images.
+    pub images: &'a [Vec<[u8; 4]>],
+    /// All are squares with this many pixels along each side.
     pub side: usize,
 }
 
@@ -28,7 +29,7 @@ pub struct Pictures {
 
 /// Draws `mesh` from every side. It stands on the ground at 0, and fits a
 /// cylinder with this height and radius.
-pub fn pictures(mesh: &TreeMesh, twig: &Twig, height: f32, radius: f32) -> Pictures {
+pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32) -> Pictures {
     let mut result = Pictures {
         colors: Vec::with_capacity(SIDES * WIDTH * HEIGHT),
         normals: Vec::with_capacity(SIDES * WIDTH * HEIGHT),
@@ -55,17 +56,15 @@ pub fn pictures(mesh: &TreeMesh, twig: &Twig, height: f32, radius: f32) -> Pictu
                 let blend = |part: &dyn Fn(&TreeVertex) -> f32| -> f32 {
                     (0..3).map(|i| part(corners[i]) * weights[i]).sum()
                 };
-                let mut brightness = 1.0;
-                if corners[0].wood == 0 {
-                    let at = |axis: usize| {
-                        let place = blend(&|vertex| vertex.uv[axis]) * twig.side as f32;
-                        (place.max(0.0) as usize).min(twig.side - 1)
-                    };
-                    let [shine, .., cover] = twig.pixels[at(1) * twig.side + at(0)];
-                    if cover < 128 {
-                        return;
-                    }
-                    brightness = f32::from(shine) / 255.0;
+                let side = materials.side;
+                let at = |axis: usize| {
+                    let place = blend(&|vertex| vertex.uv[axis]).rem_euclid(1.0);
+                    ((place * side as f32) as usize).min(side - 1)
+                };
+                let image = &materials.images[usize::from(corners[0].material)];
+                let material = image[at(1) * side + at(0)];
+                if material[3] < 128 {
+                    return;
                 }
                 if depth <= nearest[pixel] {
                     return;
@@ -74,7 +73,7 @@ pub fn pictures(mesh: &TreeMesh, twig: &Twig, height: f32, radius: f32) -> Pictu
                 let sky = blend(&|vertex| vertex.open_sky).sqrt();
                 let [r, g, b] = [0, 1, 2].map(|part| {
                     let color = blend(&|vertex| f32::from(vertex.color[part]));
-                    (color * brightness * sky) as u8
+                    (color * f32::from(material[part]) / 255.0 * sky) as u8
                 });
                 colors[pixel] = [r, g, b, 255];
                 let [x, y, z] = [0, 1, 2]
@@ -182,11 +181,6 @@ pub(crate) fn mip_levels(
 mod tests {
     use super::*;
 
-    const TWIG: Twig = Twig {
-        pixels: &[[255; 4]],
-        side: 1,
-    };
-
     /// A wall from the trunk to x = 1, facing z.
     fn wall() -> TreeMesh {
         let vertex = |x, y| TreeVertex {
@@ -194,7 +188,7 @@ mod tests {
             normal: [0.0, 0.0, 1.0],
             open_sky: 1.0,
             color: [200, 100, 50],
-            wood: 255,
+            material: 0,
             uv: [0.0; 2],
         };
         TreeMesh {
@@ -210,7 +204,11 @@ mod tests {
 
     #[test]
     fn pictures_show_the_side_that_they_are_named_for() {
-        let pictures = pictures(&wall(), &TWIG, 2.0, 1.0);
+        let materials = Materials {
+            images: &[vec![[255; 4]]],
+            side: 1,
+        };
+        let pictures = pictures(&wall(), &materials, 2.0, 1.0);
         assert_eq!(pictures.colors.len(), SIDES * WIDTH * HEIGHT);
         let at = |side: usize, x: usize| {
             pictures.colors[(side * HEIGHT + HEIGHT / 2) * WIDTH + x][3] == 255

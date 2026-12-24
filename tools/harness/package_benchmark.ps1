@@ -8,9 +8,10 @@ The zips go to ../understory-builds, outside the repository. One holds the game,
 "Run benchmark.bat" and a README. The other, whose name has "single" in it, has
 no .bat, for PCs where Windows blocks those: its program starts the benchmark by
 itself, because it has "benchmark" in its name. The one with "tree" in its name
-is like that too, and measures ways to draw a forest instead of the ground. Commit first: the log names the commit, and
-with uncommitted changes that would point to the wrong code. To try things out
-anyway, add -AllowUncommitted. The first build takes about a minute.
+is like that too, and measures ways to draw a forest instead of the ground.
+Commit first: the log names the commit, and with uncommitted changes that would
+point to the wrong code. To try things out anyway, add -AllowUncommitted. The
+first build takes about a minute.
 #>
 param(
     [string]$Output = "$PSScriptRoot/../../../understory-builds",
@@ -72,7 +73,7 @@ There is nothing to install.
 3. Double-click "START". Windows may warn about an unknown
    publisher, because the program isn't signed: choose "More info", then
    "Run anyway".
-4. Leave the computer alone for about two minutes. Don't cover or
+4. Leave the computer alone for two to three minutes. Don't cover or
    minimise the picture. It closes by itself. Escape cancels.
 5. Send back the new text file in this folder. Its name starts with
    "KIND" and has the date and time in it. If it isn't there, the text
@@ -122,6 +123,6 @@ New-Zip $folder "understory-benchmark-single-$version" @("understory-benchmark.e
 $folder = "$target\$name-tree"
 [void](New-Item -ItemType Directory -Force $folder)
 Copy-Item $exe "$folder\understory-tree-benchmark.exe" -Force
-$what = "200,000 crude trees, in four different ways"
+$what = "200,000 trees, in six different ways"
 Write-Text "$folder\README.txt" (Get-Readme "understory-tree-benchmark.exe" "tree-benchmark" $what)
 New-Zip $folder "understory-tree-benchmark-$version" @("understory-tree-benchmark.exe", "README.txt")

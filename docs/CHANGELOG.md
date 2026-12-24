@@ -487,3 +487,45 @@ Tests: Trees and corners have the layout that the shaders expect; the view's edg
 Known issues: Trees change detail with a visible jump. Seen from far above, the flat pictures look wrong. Hills beyond the planted square are bare. Planting holds up one frame.
 Concepts: compute shader, indirect drawing, overdraw, depth prepass, impostor
 Unsafe / new dependencies: none
+
+## 2026-12-24: Douglas-firs from the generator (feat/douglas-fir)
+What changed:
+- `baker trees` grows eight Douglas-firs: a 5 m sapling, trees of 18, 33, 46, 53 and 64 m, a 74 m giant that lost its top, and a dead one. Young ones are cones down to the ground. In a dense forest the lower branches get no light and die, so older ones have a bare trunk with dead stubs, and a crown that turns from a cone into a ragged column. Low branches hang, high ones rise. Old bark is thick with deep furrows, young bark is smooth and grey.
+- The baker also paints the bark and twigs. They are stand-ins until Ales's own art exists.
+- The trees go into one file, `assets/douglas_fir.trees` (9.3 MB, 6.3 of it images), which is built into the game.
+- The renderer can use several materials in one tree, such as bark that repeats around a trunk. Before, it knew only plain colours and one twig. Light also reaches the shaded sides of trees a little.
+- "Trees" in the debug panels plants one of each side by side, or 200,704 around the camera. The crude trees are still there, for the laptop's benchmark.
+- `--tree-benchmark` measures the Douglas-firs as well, so it has 12 steps instead of 8 and takes about 3 minutes.
+Why: Step 2 of `docs/TREES.md`. The steps after it need real trees.
+Measured: Reference PC, release build, 1920 x 1080, 200 trees per hectare, Vulkan, on average:
+- GPU foliage, Douglas-firs: inside the forest 0.96 ms, over the treetops 0.77 ms, vs 4.0 ms. Depth first: 1.81 and 1.00 ms.
+- GPU foliage, crude trees: 0.58-1.13 ms inside, 0.72-0.96 over the treetops. Same as before or slightly faster.
+- GPU culling 0.02-0.03 ms vs 0.5 ms. GPU terrain 0.07-0.10 ms vs 1.0 ms. Render prep 0.22-0.30 ms vs 1.0 ms. No frame over budget.
+- DirectX 12, shorter runs: foliage 0.97 ms inside, 0.86 over the treetops. It still reports 0.000 ms for culling, which can't be right.
+- Near trees have up to about 14,000 triangles, simpler ones up to about 2,300.
+- In an earlier run of the same day, three frames took 32-51 ms, waiting for something outside our code. It didn't happen again.
+- Not measured on the laptop yet, so there is no Steam Deck estimate.
+Found on the way: a sharper texture filter for bark (anisotropy) also applied to the far-away pictures, where it is useless, and cost 0.3 ms. They have their own setting now.
+Decided: leaves are cards. The generator doesn't make solid ones, unless the laptop turns out to need them.
+Tests: Trees have the size they were given, trunks only get thinner, meshes stay small, twigs have needles and empty edges, bark repeats without a seam, the file matches the code that made it, damaged files are refused, every shape gets planted. Changed test: the tree benchmark has 12 steps instead of 8.
+Known issues: Trees change detail with a visible jump, and planting holds up a frame. No shadows, so the forest floor is too bright. Trees stand anywhere, also in streams. Branches end inside the trunk without a collar. Far-away pictures are still made while planting instead of by the baker.
+Concepts: anisotropic filtering, `Result` and `?` (plus the supporting term whorl)
+Unsafe / new dependencies: none. `baker` now uses our own `render` crate.
+
+## 2026-12-24: Two million trees, and detail levels that match (feat/douglas-fir)
+What changed:
+- "Trees" in the debug panels can plant 2,002,225 Douglas-firs, on 8 m squares instead of 7 m: about 160 per hectare instead of 200. They fill 11.3 of the world's 15 km.
+- The simpler mesh of a tree now has its branches in the same places as the near one, and they are as wide. The near meshes haven't changed at all.
+- The lists of trees to draw take much less memory: 24 MB for two million trees instead of 192 MB, which would have been too much for one binding by default. Each list now has room for all trees of its own model, not for all trees.
+Why: Ales asked for a larger test, and found the changes between detail levels jarring.
+What was wrong with the levels: Both meshes took their random numbers from the same sequence, but the near one used extra numbers for twigs. After the first branch, all others were in different places. The simpler branches were also about twice as wide as the real ones.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. 200,000 trees, then two million:
+- GPU foliage vs 4.0 ms: inside the forest 0.94 and 1.25 ms, over the treetops 0.79 and 1.47 ms, 90 m above the highest point 0.60 and 2.10 ms, and looking down from there 1.18 and 2.67 ms.
+- GPU culling vs 0.5 ms: 0.02-0.03 and 0.27-0.51 ms. MISS: 0.51 ms from above the highest point with two million trees. Leaving out whole tiles of trees first would fix that.
+- No frame over 16.6 ms. Drawing depths first is still slower everywhere.
+- How much of the near tree's shape the simpler one covers: 0.77 to 0.90, before 0.63 to 0.78.
+- Planting two million trees takes 0.18 s in the background, and then holds up one frame for 0.10 s. With 200,000 it is 0.08 and 0.07 s.
+Tests: The simpler mesh looks like the near one, every tree has room in the lists of its model, and the large forest fits in the world even when planted from a corner.
+Known issues: Levels still change in one frame, without a blend.
+Concepts: none new (level of detail and impostor again)
+Unsafe / new dependencies: none

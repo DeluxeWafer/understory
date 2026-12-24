@@ -1,6 +1,7 @@
 //! Everything specific to this game.
 
 mod benchmark;
+mod firs;
 mod fly_camera;
 mod ground;
 mod report;
@@ -19,10 +20,11 @@ use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
 use sim::{Clock, GroundMaps, Patch, Simulation};
 
 use benchmark::Kind;
+use firs::{Firs, Layout};
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use ground::{LAYERS, Layers};
 use sites::Sites;
-use stand_ins::{STYLES, StandIns, Style};
+use stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style};
 use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -53,7 +55,7 @@ struct Game {
     /// Changed by the debug panel.
     grid_lines: bool,
     overlay: MapOverlay,
-    trees: StandInTrees,
+    trees: PlantedTrees,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -96,13 +98,25 @@ impl MapOverlay {
     }
 }
 
-/// The crude forest, planted from the debug panel.
-struct StandInTrees {
-    planting: Option<Task<StandIns>>,
-    planted: Option<StandIns>,
+/// Trees to look at, planted from the debug panel.
+struct PlantedTrees {
+    planting: Option<Task<Planted>>,
+    planted: Option<Planted>,
     /// Changed by the debug panel.
     style: Style,
     version: u32,
+}
+
+enum Planted {
+    Firs(Firs),
+    Crude(StandIns),
+}
+
+/// What to plant.
+#[derive(Clone, Copy)]
+enum Choice {
+    Firs(Layout),
+    Crude,
 }
 
 impl App for Game {
@@ -136,7 +150,10 @@ impl App for Game {
             ground: land.map(world::for_renderer),
             grid_lines: self.grid_lines,
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
-            forest: (self.trees.planted.as_ref()).map(|trees| trees.for_renderer(self.trees.style)),
+            forest: (self.trees.planted.as_ref()).map(|planted| match planted {
+                Planted::Firs(firs) => firs.for_renderer(self.trees.style.depth_first),
+                Planted::Crude(trees) => trees.for_renderer(self.trees.style),
+            }),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -148,7 +165,7 @@ impl App for Game {
             (land.patches.at(&position), unit)
         });
         let mut jump_to = None;
-        let mut plant = false;
+        let mut plant = None;
         let mut estimate_deck = self.profiler.estimate_deck;
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
             background_panel(context, &mut self.background);
@@ -167,14 +184,17 @@ impl App for Game {
             budget_panel(context, &mut estimate_deck, &mut self.resolution);
         });
         self.profiler.estimate_deck = estimate_deck;
-        if plant && let Some(land) = land {
+        if let (Some(choice), Some(land)) = (plant, land) {
             self.trees.version += 1;
             let (map, version) = (land.map.clone(), self.trees.version);
-            let around = self.camera.position();
-            self.trees.planting = Some(
-                jobs::background()
-                    .start(move || StandIns::plant(&map, &around, version, jobs::background())),
-            );
+            let (around, yaw) = (self.camera.position(), self.camera.view().yaw);
+            let pool = jobs::background();
+            self.trees.planting = Some(pool.start(move || match choice {
+                Choice::Firs(layout) => {
+                    Planted::Firs(Firs::plant(&map, &around, yaw, layout, version, pool))
+                }
+                Choice::Crude => Planted::Crude(StandIns::plant(&map, &around, version, pool)),
+            }));
         }
         if let Some(place) = jump_to {
             self.camera.jump_to(&place);
@@ -335,26 +355,46 @@ fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Plac
         });
 }
 
-/// Plants a crude forest and chooses how it is drawn. True to plant one.
-fn trees_panel(context: &egui::Context, trees: &mut StandInTrees) -> bool {
-    let mut plant = false;
-    egui::Window::new("Stand-in trees")
-        // To the right of the budgets.
-        .default_pos([860.0, 10.0])
-        .default_size([230.0, 30.0])
+/// Chooses trees and how they are drawn. Returns what to plant, if anything.
+fn trees_panel(context: &egui::Context, trees: &mut PlantedTrees) -> Option<Choice> {
+    let mut plant = None;
+    egui::Window::new("Trees")
+        // To the right of the camera, where small screens have room too.
+        .default_pos([760.0, 60.0])
+        .default_size([165.0, 30.0])
         .default_open(false)
         .resizable(false)
         .show(context, |ui| {
-            ui.label("Crude trees, to test the speed. Not how the forest will look.");
             if trees.planting.is_some() {
                 ui.label("Planting...");
             } else {
-                plant = ui.button("Plant 200,000 around the camera").clicked();
+                ui.label("Douglas-fir");
+                let choices = [
+                    (
+                        "One of each, in front of the camera",
+                        Choice::Firs(Layout::Row),
+                    ),
+                    (
+                        "Plant 200,000 around the camera",
+                        Choice::Firs(Layout::Forest(STAND)),
+                    ),
+                    (
+                        "Plant 2,000,000, a little sparser",
+                        Choice::Firs(Layout::Forest(LARGE_STAND)),
+                    ),
+                    ("Plant 200,000 crude ones, to test the speed", Choice::Crude),
+                ];
+                for (name, choice) in choices {
+                    if ui.button(name).clicked() {
+                        plant = Some(choice);
+                    }
+                }
                 if trees.planted.is_some() && ui.button("Remove them").clicked() {
                     trees.planted = None;
                 }
             }
             ui.separator();
+            ui.label("How to draw leaves. Only crude trees have solid ones.");
             for (style, name) in STYLES {
                 ui.radio_value(&mut trees.style, style, name);
             }
@@ -454,7 +494,7 @@ pub fn run() -> Result<(), Error> {
             resolution: Resolution::Window,
             grid_lines: false,
             overlay: MapOverlay::default(),
-            trees: StandInTrees {
+            trees: PlantedTrees {
                 planting: None,
                 planted: None,
                 style: STYLES[2].0,

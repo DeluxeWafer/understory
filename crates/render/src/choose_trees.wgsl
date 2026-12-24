@@ -22,8 +22,9 @@ fn choose(@builtin(global_invocation_id) id: vec3u) {
         return;
     }
     let tree = trees[id.x];
-    let model = tree.look >> 24;
-    let measure = forest.models[model].xy * size(tree);
+    let number = tree.look >> 24;
+    let model = forest.models[number];
+    let measure = vec2f(model.height, model.radius) * size(tree);
     // A ball around the whole tree.
     let center = relative_place(tree) + vec3f(0.0, measure.x * 0.5, 0.0);
     let radius = length(vec2f(measure.x * 0.5, measure.y));
@@ -39,7 +40,6 @@ fn choose(@builtin(global_invocation_id) id: vec3u) {
     } else if pixels >= forest.middle_pixels {
         level = 1u;
     }
-    let list = model * LEVELS + level;
-    let at = atomicAdd(&draws[list].tree_count, 1u);
-    chosen[list * forest.room + at] = id.x;
+    let at = atomicAdd(&draws[number * LEVELS + level].tree_count, 1u);
+    chosen[model.first + level * model.room + at] = id.x;
 }
