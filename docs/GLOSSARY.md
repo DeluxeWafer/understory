@@ -43,6 +43,7 @@ Terms are added the first time they come up in a change.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.
 - **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
 - **Normal:** the direction a surface faces. Comparing it with the direction to the sun says how brightly the surface is lit.
+- **Normal map:** a texture that stores which way a surface faces at every point, so that light can show more detail than the triangles have.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
 - **`OnceLock`:** a Rust box that is filled in once, the first time anything asks for it, and shared from then on. Later askers wait for the first to finish and then get the same value. The tests use one so that the world is built once instead of once per test.
 - **`Option`:** a Rust type for a value that may be missing: `Some(value)` or `None`. The compiler makes the code deal with both.

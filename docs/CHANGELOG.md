@@ -459,3 +459,14 @@ Tests: Speed against a value worked out by hand, more water and a steeper bed ma
 Known issues: The speeds are for an average day: no floods and no dry summers yet. Water that flows in from outside the world is missing. By day the same water should cool its banks, and there is no map for that yet.
 Concepts: Manning's equation, runoff
 Unsafe / new dependencies: none
+
+## 2026-12-23: Smooth light on narrow ridges (fix/ridge-shading)
+What changed: The zigzag shading on narrow diagonal ridges and gullies is gone, and far hills show more of their shape. Which way the ground faces is now looked up for every pixel, in a texture. Before, it was worked out at the corners of the triangles and blended between them, so the triangles showed.
+Why: A flaw known since the terrain was first drawn. It would also have shown through sparse forest.
+How it works: A normal for every height point is stored in 4 bytes, along with averages for further away. The GPU picks the averages that fit the size of a pixel, and blends them. The shape of the mesh is the same as before.
+Alternatives: More triangles cost much more, and the teeth would only be smaller. Working out normals from the heights in every pixel needs many texture reads instead of one.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080: GPU terrain 0.070-0.107 ms on average vs 1.0 ms (before: 0.061-0.101), render prep 0.21-0.22 ms vs 1.0 ms, no frame over budget at that size. In a 1536 x 864 window it went from 0.06-0.07 to 0.10-0.11 ms. At 960 x 600 one frame took 3.9 ms of render prep, the rare slow frame that is known already. Not measured on the laptop yet, so there is no new Steam Deck estimate. Making the world takes 0.09 s longer. VRAM: 20 MB more, of 384 MB for terrain on the floor machine. RAM: 20 MB more. The ground appears about one second later at 60 fps, because twice as much is sent to the GPU, still one slice per frame.
+Tests: Normals point away from a slope, up to and past the edges; far away, both sides of a ridge average to flat ground. Pictures before and after from the same places; Vulkan and DirectX 12 look the same.
+Known issues: Ridges far away still have a slightly simpler outline against the sky than up close.
+Concepts: normal map (and mip levels again)
+Unsafe / new dependencies: none
