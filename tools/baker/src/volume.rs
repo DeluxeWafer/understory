@@ -9,33 +9,45 @@ use crate::{
     trees::{self, Vector, add, unit},
 };
 
-/// Which ways a tree uses.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// How the branches of a tree are made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Volume {
-    /// E: leaves slope down on both sides of a branch and a twig, with a few
-    /// stray twigs on top.
-    pub roof: bool,
-    /// F: young trees have straight, dense branches. Old ones have uneven twigs
-    /// and some branches with few leaves or none.
-    pub aged: bool,
-    /// G: dead branches below the crown, and the ends of old ones further down.
-    pub dead_wood: bool,
+    /// Leaves slope down on both sides of a branch and a twig, like a roof, with
+    /// a few stray twigs on top. Old trees have uneven twigs, some branches with
+    /// few leaves or none, and dead ones below the crown. Not for broad leaves.
+    pub limbs: bool,
+    /// H: a steeper roof.
+    pub steep: bool,
+    /// I: another card stands on edge along every branch.
+    pub upright: bool,
     /// C and D: branches lit like rounded things, darker where leaves are above,
     /// and dark cards around the trunk.
     pub shaded: bool,
 }
 
-/// How many combinations there are.
-pub const COMBINATIONS: usize = 16;
+pub const BROADLEAF: Volume = Volume {
+    limbs: false,
+    steep: false,
+    upright: false,
+    shaded: false,
+};
+pub const CONIFER: Volume = Volume {
+    limbs: true,
+    upright: true,
+    ..BROADLEAF
+};
+
+/// How many combinations of H, I, and C with D there are.
+pub const COMBINATIONS: usize = 8;
 /// Which Douglas-firs: 5, 18 and 64 m tall.
 pub const TREES: [usize; 3] = [0, 1, 5];
 
 fn combination(bits: usize) -> Volume {
     Volume {
-        roof: bits & 1 != 0,
-        aged: bits & 2 != 0,
-        dead_wood: bits & 4 != 0,
-        shaded: bits & 8 != 0,
+        limbs: true,
+        steep: bits & 1 != 0,
+        upright: bits & 2 != 0,
+        shaded: bits & 4 != 0,
     }
 }
 
@@ -181,9 +193,10 @@ mod tests {
         assert_eq!(trees.shapes.len(), count);
         let read = Species::read(&trees.write()).unwrap();
         assert_eq!(read.shapes.len(), count);
-        // Without any, they are the trees of the game.
-        for (shape, number) in trees.shapes.iter().zip(TREES) {
-            let own = trees::shape(&DOUGLAS_FIRS[number], Volume::default());
+        // One of them is what the game has.
+        let own = (0..COMBINATIONS).find(|bits| combination(*bits) == CONIFER);
+        for (shape, number) in trees.shapes[own.unwrap() * TREES.len()..].iter().zip(TREES) {
+            let own = trees::shape(&DOUGLAS_FIRS[number], CONIFER);
             assert_eq!(*shape, own);
         }
         for size in 0..TREES.len() {
@@ -192,13 +205,11 @@ mod tests {
             for level in 0..2 {
                 println!(
                     "{size} {level}: {:?}",
-                    [0, 1, 2, 4, 7, 15].map(|bits| triangles(bits, level))
+                    [0, 1, 2, 3, 4, 7].map(|bits| triangles(bits, level))
                 );
                 let most = [30_000, 4_500][level];
                 assert!((0..COMBINATIONS).all(|bits| triangles(bits, level) < most));
             }
-            // Dead wood grows on trees that aren't young.
-            assert_eq!(triangles(4, 0) == triangles(0, 0), size == 0);
             for bits in 0..COMBINATIONS {
                 let (one, now) = (shape(bits), shape(0));
                 assert!((one.height / now.height - 1.0).abs() < 0.1, "{size} {bits}");

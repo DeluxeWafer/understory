@@ -505,9 +505,8 @@ fn volume_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Volu
     let volume = &mut planted.volume;
     let busy = planted.planting.is_some();
     let names = [
-        "E: limbs like a roof, stray twigs",
-        "F: foliage by age",
-        "G: dead branches",
+        "H: steeper limbs",
+        "I: upright card on every branch",
         "C + D: rounder light, dark core",
     ];
     ui.add_enabled_ui(!busy, |ui| {
@@ -521,10 +520,7 @@ fn volume_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Volu
             volume.grove = None;
             view = Some(VolumeView::Grove(volume.ways));
         }
-        if ui
-            .button("Side by side: now, E, F, G, those three, all")
-            .clicked()
-        {
+        if ui.button("Side by side: now, H, I, both, all").clicked() {
             view = Some(VolumeView::SideBySide);
         }
     });

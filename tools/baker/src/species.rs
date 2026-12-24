@@ -1,13 +1,18 @@
 //! The kinds of trees, and every tree that gets grown. How they look comes from
 //! general knowledge of these species, not from measurements.
 
-use crate::tree_images::{Bark, Foliage, Leaf, Look, SmoothBark};
+use crate::{
+    tree_images::{Bark, Foliage, Leaf, Look, SmoothBark},
+    volume::{BROADLEAF, CONIFER, Volume},
+};
 
 /// A species.
 pub struct Kind {
     /// Of its file.
     pub name: &'static str,
     pub trees: &'static [Tree],
+    /// How its branches are made.
+    pub volume: Volume,
     pub look: Look,
 }
 
@@ -492,7 +497,7 @@ const NOBLE: Tree = Tree {
         sag: 0.0,
         tip_up: 0.04,
         old_hang: 0.12,
-        simple: 0.86,
+        simple: 0.96,
         twigs: 0.9,
         foot: [0.25, 0.9],
         old_bark: 0.5,
@@ -672,6 +677,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "douglas_fir",
         trees: DOUGLAS_FIRS,
+        volume: CONIFER,
         look: Look {
             old_bark: Bark {
                 ridges: 11.0,
@@ -702,6 +708,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "western_hemlock",
         trees: WESTERN_HEMLOCKS,
+        volume: CONIFER,
         look: Look {
             old_bark: Bark {
                 ridges: 19.0,
@@ -732,6 +739,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "pacific_silver_fir",
         trees: SILVER_FIRS,
+        volume: CONIFER,
         look: Look {
             old_bark: Bark {
                 ridges: 15.0,
@@ -762,6 +770,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "western_redcedar",
         trees: RED_CEDARS,
+        volume: CONIFER,
         look: Look {
             old_bark: Bark {
                 ridges: 27.0,
@@ -792,6 +801,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "noble_fir",
         trees: NOBLE_FIRS,
+        volume: CONIFER,
         look: Look {
             old_bark: Bark {
                 ridges: 17.0,
@@ -822,6 +832,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "mountain_hemlock",
         trees: MOUNTAIN_HEMLOCKS,
+        volume: CONIFER,
         look: Look {
             old_bark: Bark {
                 ridges: 14.0,
@@ -852,6 +863,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "red_alder",
         trees: RED_ALDERS,
+        volume: BROADLEAF,
         look: Look {
             old_bark: Bark {
                 ridges: 12.0,
@@ -878,6 +890,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "vine_maple",
         trees: VINE_MAPLES,
+        volume: BROADLEAF,
         look: Look {
             old_bark: Bark {
                 ridges: 12.0,

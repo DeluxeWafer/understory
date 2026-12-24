@@ -683,3 +683,20 @@ Measured: Reference PC, only read from the table on screen: CPU render prep take
 Tests: The open panel fits on a screen 600 pixels high. Removed test: the background had to be a dark green, which is no longer wanted. The one in its place accepts any colour.
 Concepts: hexadecimal numbers
 Unsafe / new dependencies: none
+
+## 2026-12-24: Fuller limbs for every conifer (feat/fuller-limbs)
+What changed: The limbs Ales liked (E, F and G) are now in the game's forest, on all six conifers, with these changes:
+- Another card stands on edge along every branch (I). It fills the space above and below the ^.
+- Branches are three times as thick, but never more than 0.6 times the trunk where they grow. That limit matters on young trees and near the top.
+- Four in five dead branches have broken off, at 12 to 50% of their length, with a splinter at the end. They are as thick as living ones. This includes the branches of dead trees.
+- The panel compares limbs as in the forest without I, and with H (a steeper ^), I, both, and C with D. The forest has I. The test trees have to be made again: `cargo run --release -p baker volume assets/experiments`.
+Why: Ales asked for a steeper ^ or a card from its top. In pictures and in numbers the card fills more. A steep ^ leaves gaps along the trunk of young trees.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average.
+- The whole forest: GPU foliage 1.47 ms inside it and 1.54 over the treetops vs 4.0 ms (before: 1.47 and 1.48), GPU culling 0.12 vs 0.5 ms, CPU render prep 0.33 vs 1.0 ms.
+- In the middle of the test firs, all with A, GPU foliage: 0.86 ms without H and I, H 0.92, I 0.85, both 0.89, with C and D as well 0.97 ms. I has fewer twigs, because the card fills part of the branch.
+- From the side, a 5 m tree covers 25% more of the picture with I, and 14% more with H. An 18 m tree 19 and 14%, a 64 m tree 23 and 13%.
+- The files of the conifers grew from 20 to 27 MB.
+Tests: Branches are as thick as they should be, and 15 to 25% of the dead ones are whole. The limits for triangles, and for how much both meshes look alike, are the same as before and hold for every tree.
+Known issues: Far pictures still come from the near mesh. Nothing hides the place where a very thick branch enters a thin trunk.
+Concepts: none new
+Unsafe / new dependencies: none

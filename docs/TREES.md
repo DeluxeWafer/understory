@@ -43,7 +43,7 @@ Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more 
    - D: dark, ragged cards around the trunk close the holes in the crown.
    Old trees can keep simple cards, because their crowns begin 25 m or more above the player.
    Ales then asked for better shapes before more work on light. Agreed order:
-   - Limbs: E, a ^ shape with stray twigs on top; F, foliage by age; G, dead branches below old crowns. Built, with a switch each, waiting for Ales to choose. E replaces B. Dead young trees and thick stumps are in the forest.
+   - Limbs: done, in the forest for all conifers. A ^ shape with stray twigs and an upright card along each branch (I), foliage by age, thick branches, and dead ones below old crowns, four in five broken off. A steeper ^ (H) can still be compared.
    - Asymmetrical trees: stronger and weaker sides, gaps, crooked trunks.
    - Trees shaped by the wind that usually blows: leaning, with short branches on the windward side, more on exposed ridges. The GPU bends them, so every species can have it.
    - Then light again, C and D.

@@ -90,8 +90,8 @@ pub const VOLUME_FILE: &str = concat!(
 /// What makes that file.
 pub const VOLUME_COMMAND: &str = "cargo run --release -p baker volume assets/experiments";
 
-/// Which of the ways to use: E, F, G, and C with D. A is `Forest::near_metres`.
-pub type Ways = [bool; 4];
+/// Which of the ways to use: H, I, and C with D. A is `Forest::near_metres`.
+pub type Ways = [bool; 3];
 /// How many trees there are for each combination: 5, 18 and 64 m tall.
 const VOLUME_TREES: usize = 3;
 
@@ -99,15 +99,15 @@ const VOLUME_TREES: usize = 3;
 pub enum VolumeView {
     /// Many young trees, around the camera.
     Grove(Ways),
-    /// Trees in front of the camera: as they are now, with E, F and G alone, with
-    /// those three, and with everything.
+    /// Trees in front of the camera: as in the forest, with H, with I, with both,
+    /// and with everything.
     SideBySide,
 }
 
 /// The first shape of a combination in the file. Must match `volume::bake` in the
 /// baker.
 fn volume_shape(ways: Ways) -> usize {
-    let bits = (0..4).map(|bit| usize::from(ways[bit]) << bit);
+    let bits = (0..3).map(|bit| usize::from(ways[bit]) << bit);
     bits.sum::<usize>() * VOLUME_TREES
 }
 
@@ -192,7 +192,7 @@ fn read(species: &[usize]) -> Vec<Species> {
 fn volume_species(view: VolumeView) -> Species {
     let file = std::fs::read(VOLUME_FILE).unwrap_or_default();
     let mut all = match Species::read(&file) {
-        Ok(all) if all.shapes.len() == 16 * VOLUME_TREES => all,
+        Ok(all) if all.shapes.len() == 8 * VOLUME_TREES => all,
         other => {
             log::error!("can't use {VOLUME_FILE}: {:?}", other.err());
             let mut firs = read(&[DOUGLAS_FIR]).remove(0);
@@ -203,12 +203,11 @@ fn volume_species(view: VolumeView) -> Species {
     let ways = match view {
         VolumeView::Grove(ways) => vec![ways],
         VolumeView::SideBySide => vec![
-            [false; 4],
-            [true, false, false, false],
-            [false, true, false, false],
-            [false, false, true, false],
-            [true, true, true, false],
-            [true; 4],
+            [false; 3],
+            [true, false, false],
+            [false, true, false],
+            [true, true, false],
+            [true; 3],
         ],
     };
     let shapes = ways.into_iter().flat_map(|ways| {
@@ -400,13 +399,13 @@ mod tests {
         assert!(trees.iter().all(|tree| away(tree) > 4.9));
         assert!((0..3).all(|model| trees.iter().any(|tree| tree.model == model)));
         // In front of a camera that looks west, from its left to its right.
-        let sets = sets(&map, &middle, std::f32::consts::FRAC_PI_2, 18);
+        let sets = sets(&map, &middle, std::f32::consts::FRAC_PI_2, 15);
         assert!(sets.iter().all(|tree| tree.at[0] < 6990.0));
         let large = sets.iter().skip(1).step_by(3);
         assert!(large.is_sorted_by(|a, b| a.at[1] > b.at[1] && a.model < b.model));
         // Every combination has its own shapes.
-        let all = (0..16).map(|bits| volume_shape([1, 2, 4, 8].map(|bit| bits & bit != 0)));
-        assert!(all.eq((0..48).step_by(3)));
+        let all = (0..8).map(|bits| volume_shape([1, 2, 4].map(|bit| bits & bit != 0)));
+        assert!(all.eq((0..24).step_by(3)));
     }
 
     #[test]
