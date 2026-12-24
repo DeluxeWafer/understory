@@ -62,24 +62,27 @@ const GROUPS=[
  ['depth','Bark made each year',0,3,.05,1,'1 is 0.6 mm if the trunk above is 2 m'],
  ['first','First cracks at thickness (m)',0,.8,.01,.16],
  ['soft','Soft bark begins (year)',0,700,5,200,'Before this nothing flakes off'],
- ['tall','Height of a tile (m)',.1,8,.01,5,'The pattern repeats after this'],
+ ['tall','Height of a tile (m)',.1,8,.01,6.4,'The pattern repeats after this'],
  ['wear','Wear',0,1,.01,.5,'0 is a sheltered side, 1 is where things fall on it']]],
 ['Ridges','Small cracks come first. Later the growth goes into the large ones.',[
- ['pat','Pattern',0,1,1,0],['net','Criss-cross',0,1,.01,.45,'0 is straight ridges, 1 is a net'],['odd','Uneven rhythm',0,1,.01,.8,'0 swings like a clock'],
- ['rx','Large ridges in a tile',1,40,1,6],['rep','Tiles around the trunk',1,24,1,2,'Times the one above is all large ridges around'],['ry','Large ridges down',1,40,1,4],
- ['finen','Small ridges per large one',1.5,12,.1,7],['fdown','Small ridges down per large one',.5,16,.1,4.2],
+ ['pat','Pattern',0,1,1,0],['lw','Large ridges cross after (widths)',2,60,.5,20],['sw','Small ridges cross after (widths)',2,40,.5,6.5],
+ ['xl','Length of a crossing (widths)',.5,8,.1,2.5,'Short is a sharp X, long is a slow lean'],
+ ['net','Criss-cross',0,1,.01,.8,'How close ridges get where they cross'],['odd','Uneven rhythm',0,1,.01,1,'0 is like a clock'],
+ ['diag','Gentle diagonals',0,3,.01,.55],
+ ['rx','Large ridges in a tile',1,40,1,6],['rep','Tiles around the trunk',1,24,1,2,'Times the one above is all large ridges around'],['ry','Plates down',1,40,1,4,'Only for separate plates'],
+ ['finen','Small ridges per large one',1.5,12,.1,7],['fdown','Small plates down per large one',.5,16,.1,4.2,'Only for separate plates'],
  ['cross','Large cracks take over (year)',10,700,5,90,'Small ones stop getting deeper around then'],
  ['thin','Ridge tops break at',.1,8,.05,1.3,'Height for each width. Low is flat, high is tall blades'],
  ['big','Depth of large cracks',.05,1,.01,1],['fine','Depth of small cracks',0,1,.01,1],
- ['bend','Bend',0,2.5,.01,.2],['jag','Ragged edges',0,1.5,.01,.6],
+ ['bend','Bend',0,2.5,.01,.12],['jag','Ragged edges',0,1.5,.01,.6],
  ['shape','Crack shape',.25,3,.01,1,'Low is plates with thin cracks, high is sharp ridges'],
  ['sheet','Years per sheet',0,60,1,20,'Steps on the sides of ridges']]],
 ['Flakes','Small plates that lift and fall off. They follow the ridges.',[
  ['peel','Flaking',0,2,.01,.7],['shal','Colour starts this deep (cm)',0,8,.1,.5],
- ['fx','Flakes across',2,90,1,38],['fy','Flakes down',2,120,1,34],
+ ['fx','Flakes across',2,90,1,38],['fy','Flakes down',2,120,1,44],
  ['rag','Ragged outline',0,3,.01,1],['split','Gaps between',0,4,.01,1]]],
 ['Noise','Randomness on top. Try each kind with a large amount first.',[
- ['kind','Kind',0,4,1,1],['size','Bumps down the tile',2,320,1,180],['long','Stretch',.1,10,.05,2,'Above 1 is taller than wide'],
+ ['kind','Kind',0,4,1,1],['size','Bumps down the tile',2,320,1,230],['long','Stretch',.1,10,.05,2,'Above 1 is taller than wide'],
  ['oct','Layers of detail',1,6,1,4],['amt','Amount (mm)',0,60,.1,7],['swirl','Swirl everything',0,1,.01,0]]],
 ['Fibres and spots','For stringy, banded or blistered skin.',[
  ['fib','Fibres (mm)',0,30,.1,0],['fibn','How many fibres',8,160,1,70],
@@ -98,11 +101,11 @@ const base=()=>({v:1,seed:7,p:Object.fromEntries(P.map(d=>[d[0],d[5]])),c:Object
 const square=p=>+Math.min(8,Math.max(.1,p.girth*(p.age/600)**.7*Math.PI/p.rep)).toFixed(2);
 const make=(p,c={},seed=7)=>{const s=base();Object.assign(s.p,p);s.p.tall=p.tall??square(s.p);Object.assign(s.c,c);s.seed=seed;return s};
 const PRESETS=[
-['Old Douglas-fir',make({tall:5})],
-['Worn side',make({age:600,wear:1,tall:5,rx:4,rep:3,moss:.12})],
+['Old Douglas-fir',make({tall:6.4})],
+['Worn side',make({age:600,wear:1,tall:6.4,rx:4,rep:3,moss:.12})],
 ['Young fir',make({age:90,tall:4,rx:12,rep:1,lich:.75})],
-['Sheltered giant',make({age:600,wear:0,tall:5,rx:4,rep:3,moss:.45,mossat:.1})],
-['Redcedar',make({age:260,tall:2.8,rx:8,rep:3,ry:2,finen:2.6,fdown:1.6,net:.45,cross:60,bend:.5,shape:.8,depth:.6,soft:700,fib:9,fibn:80,split:0,fx:14,fy:4,vary:.4,amt:2,long:9,lich:.15},{hard:'#80604e',deep:'#3a2219',film:'#8d8379'})],
+['Sheltered giant',make({age:600,wear:0,tall:6.4,rx:4,rep:3,moss:.45,mossat:.1})],
+['Redcedar',make({age:260,tall:2.8,rx:8,rep:3,ry:2,sw:16,finen:2.6,fdown:1.6,cross:60,bend:.5,shape:.8,depth:.6,soft:700,fib:9,fibn:80,split:0,fx:14,fy:4,vary:.4,amt:2,long:9,lich:.15},{hard:'#80604e',deep:'#3a2219',film:'#8d8379'})],
 ['Red alder',make({age:45,rep:1,rx:10,finen:2.6,fdown:1.6,fx:24,fy:11,first:.8,girth:1.6,soft:700,band:2.2,bandn:22,blis:1.5,amt:2.5,size:30,long:.6,lich:.9,split:0,vary:.2},{hard:'#75695c',film:'#96958d',lichc:'#dfe2d8'})],
 ['Ponderosa pine',make({age:420,pat:1,rx:6,rep:5,ry:3,finen:2.6,fdown:1.6,size:60,thin:.7,shape:.7,soft:60,wear:.62,peel:1.4,fx:16,fy:9,split:1.8,cf:1.3,lich:0,cross:60},{hard:'#8a5a3c',old:'#a86b43',f1:'#c4743c',f2:'#d99a5c',f3:'#a4573a',f4:'#e0b27a',deep:'#22150f'})],
 ['Dry mud',make({age:200,pat:1,rx:8,rep:4,ry:8,finen:2.6,fdown:1.6,thin:.2,cross:20,big:1,fine:.3,bend:.5,shape:.6,depth:.9,soft:700,sheet:0,split:0,fx:40,fy:40,amt:3,size:24,long:1,vary:.12,jag:.15,dark:1.2,lich:0},{hard:'#a58b6c',deep:'#3f2f22'})],
@@ -155,22 +158,29 @@ vec3 twice(float n){float k=max(0.,log2(max(n*tile().x/P_TALL,1.)));return vec3(
 float I(vec2 u,float n,int s){vec3 k=twice(n);return mix(V(u,vec2(k.x,n),s),V(u,vec2(k.y,n),s+400),k.z);}
 float sum(vec2 u,vec2 m){float s=0.,w=1.,t=0.;for(int i=0;i<6;i++){if(float(i)>=P_OCT)break;s+=w*one(u,m,300+i);t+=w;w*=.55;m*=2.;}return s/t;}
 float layers(vec2 u){vec3 k=twice(P_SIZE);float n=max(1.,round(P_SIZE/P_LONG));return mix(sum(u,vec2(k.x,n)),sum(u,vec2(k.y,n)),k.z);}
-// A net of ridges, m.x lines across that swing m.y times. Lines
-// beside each other swing against each other: where they meet they are one ridge,
-// and between that is a crack like a lens.
+// Two ridges beside each other, "j" and the next: 0 where they run straight, up to 1
+// where they meet. Each pair has its own places for that, at most one in each of m.y
+// parts of the tile. k is half the length of a meeting, and how many parts have one.
+float meet(float j,float y,vec2 m,vec2 k,int s){int n=int(m.x),J=((int(j)%n)+n)%n;vec3 a=rnd(ivec2(J,0),ivec2(n,1),s);
+ float t=y*m.y+mix(float(J)*floor(m.x*.5)/m.x,a.x,P_ODD)+.2*(sin(T*(.4+.5*a.y)+6.28*a.z)-sin(6.28*a.z));
+ vec3 r=rnd(ivec2(J,int(floor(t))),ivec2(n,int(m.y)),s+1);
+ float h=min(k.x*mix(1.,.6+.9*r.y,P_ODD),.5),at=.5+(r.x-.5)*P_ODD*(1.-2.*h);
+ if(r.z>mix(1.,k.y,P_ODD))return 0.;
+ return min(P_NET*1.25,1.)*smoothstep(0.,.88,1.-abs(fract(t)-at)/h);}
+// A net of ridges, m.x lines across. Ridges run straight, and lean over to meet a
+// neighbour now and then: there they are one ridge, and the crack between them ends.
 // x: how much of the surface is nearer to a ridge than this, 0 to 1. y: which ridge.
 // z: where between two ridges, for things that run along them.
-float swing(float i,float y,vec2 m,int s){vec2 a=vec2((i+.5)/m.x,y);
- // Slow noise makes some swings long and others short, each ridge in its own way.
- float late=(V(a,vec2(m.x,m.y),s+1)-.5)*2.*P_ODD+(V(a,vec2(m.x,max(1.,floor(m.y*.5))),s+2)-.5)*2.4*P_ODD;
- float far=mix(.8,.15+1.*V(a,vec2(m.x,m.y),s+3),P_ODD);
- return P_NET*.5*min(far,1.)*sin(6.28318*(y*m.y+i*floor(m.x*.5)/m.x+late));}
-vec3 net(vec2 u,vec2 m,int s){float x=u.x*m.x,b=floor(x),l=-9.,r=9.,li=b,ri=b;
- for(int k=-1;k<3;k++){float i=b+float(k),d=i+swing(i,u.y,m,s)-x;if(d<=0.&&d>l){l=d;li=i;}if(d>0.&&d<r){r=d;ri=i;}}
- float q=2.*min(-l,r),G=max(P_NET*mix(.8,.62,P_ODD),.001);
- float F=q<1.-G?q:q<1.+G?q-(q-1.+G)*(q-1.+G)/(4.*G):1.;
- return vec3(F,float(((int(-l<r?li:ri)%int(m.x))+int(m.x))%int(m.x)),li-l/max(r-l,1e-4));}
-vec3 ridges(vec2 u,vec2 m,int s){m=max(vec2(1),round(m));if(P_PAT<.5)return net(u,m,s);
+vec3 net(vec2 u,vec2 m,vec2 k,int s){float x=u.x*m.x,b=floor(x),l=-9.,r=9.,li=b,ri=b,was=meet(b-2.,u.y,m,k,s);
+ for(int n=-1;n<3;n++){float i=b+float(n),now=meet(i,u.y,m,k,s),d=i+.5*(now-was)-x;was=now;if(d<=0.&&d>l){l=d;li=i;}if(d>0.&&d<r){r=d;ri=i;}}
+ // Ridges that meet overlap. Without this, layers would lose that part of their size.
+ float q=min(2.*min(-l,r),1.),both=1.25*k.x*mix(1.,k.y,P_ODD)*min(P_NET*1.25,1.);q-=both*q*q*(1.-pow(q,14.));
+ return vec3(clamp(q,0.,1.),float(((int(-l<r?li:ri)%int(m.x))+int(m.x))%int(m.x)),li-l/max(r-l,1e-4));}
+// From widths between crossings to parts of a tile. A width is that of a ridge and its
+// crack at 300 years. It has to stay the same, because bark doesn't grow upwards.
+vec4 parts(float lines,float widths){float w=3.14159*P_GIRTH*.6156/(P_REP*lines),n=P_TALL/(widths*w),m=max(1.,round(n*.5));
+ return vec4(lines,m,P_XL*w*m/P_TALL,min(1.,n*.5/m));}
+vec3 ridges(vec2 u,vec2 m,float widths,int s){m=max(vec2(1),round(m));if(P_PAT<.5){vec4 k=parts(m.x,widths);return net(u,k.xy,k.zw,s);}
  vec3 r=ridge(u,m,s);return vec3(1.-r.x,floor(r.y*997.),u.x*m.x);}
 // Growth in metres of thickness: what small cracks took of it up to thickness d.
 // Large cracks took the rest. It soon levels off: then small ones are done.
@@ -181,11 +191,13 @@ void main(){vec2 u=gl_FragCoord.xy/SIDES;
  float yrs=P_AGE,D=across();
  // Ridges, bent sideways and a little up and down.
  vec2 q=u+vec2((V(u,vec2(P_RX,7.*KY),11)-.5)*2.+(V(u,vec2(P_RX*3.,23.*KY),12)-.5)*.8,((V(u,vec2(P_RX*2.,9.*KY),13)-.5)+(V(u,vec2(P_RX*5.,19.*KY),14)-.5)*.5)*1.1)*P_BEND*.55/vec2(P_RX,max(P_RY,2.));
+ // All ridges lean together in some places.
+ q.x+=((V(u,vec2(1,KY),17)-.5)*.75+(V(u,vec2(2,KY*2.),18)-.5)*.25)*2.4*P_DIAG/P_RX;
  vec2 m1=vec2(P_RX,P_RY),m2=vec2(round(P_RX*P_FINEN),max(1.,round(P_RY*P_FDOWN)));
- vec3 r1=ridges(q,m1,20);
+ vec3 r1=ridges(q,m1,P_LW,20);
  // Small ridges run partly along the large ones.
  vec2 q2=vec2(mix(q.x,r1.z/m1.x,.45),q.y)+vec2(V(u,vec2(P_RX*4.,17.*KY),15)-.5,V(u,vec2(P_RX*3.,29.*KY),16)-.5)*P_BEND*.35/vec2(P_RX,max(P_RY,2.)*2.);
- vec3 r2=ridges(q2,m2,120);
+ vec3 r2=ridges(q2,m2,P_SW,120);
  // So do flakes, and none reaches across a crack.
  vec2 fu=q2+(vec2(V(u,vec2(38,24.*KY),31),V(u,vec2(24,30.*KY),32))-.5)*P_RAG*vec2(.018,.03)+(vec2(V(u,vec2(130,90.*KY),33),V(u,vec2(90,110.*KY),34))-.5)*P_RAG*.008;
  vec4 fl=cell(fu,vec2(P_FX,P_FY),40);
@@ -303,7 +315,7 @@ const program=src=>{const g=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADE
 let half=false;
 const map=(side,tall)=>maps[side+'x'+tall]??=(()=>{const f=gl.createFramebuffer(),t=[0,1].map(i=>{const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texStorage2D(gl.TEXTURE_2D,Math.log2(tall)+1,i==0&&half?gl.RGBA16F:gl.RGBA8,side,tall);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,x,0);return x});gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);return{f,t,side,tall}})();
 // A tile taller than wide gets more rows of pixels, so that it stays as sharp.
-const rows=(s,side)=>Math.min(4096,side*2**Math.min(2,Math.max(0,Math.round(Math.log2(s.p.tall*s.p.rep/(wide(s)*Math.PI))))));
+const rows=(s,side)=>Math.min(4096,side*2**Math.min(2,Math.max(0,Math.floor(Math.log2(s.p.tall*s.p.rep/(wide(s)*Math.PI))+.3))));
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 // The highest a map can get, in metres: see "high" in the shader.
 // How high the highest ridge can be, in metres: see "top_" in the shader.
@@ -434,13 +446,13 @@ function check(){const bad=[],info=[],T0=performance.now();const say=(ok,t)=>{if
  // Bark alone, without flakes and noise.
  const bare=(age,p={})=>{const s=clone(PRESETS[0][1]);Object.assign(s.p,{age,soft:700,amt:0,jag:0,sheet:0,split:0,tall:1.6,...p});return s};
  // The layer of the first cracks has to cover 1.6 m x pi x 0.6 m for ever, if nothing breaks off.
- for(const net of[0,.55,1]){const tops=[150,250,330,500,700].map(age=>{const s=bare(age,{net,first:.6,thin:1e4,lich:0}),px=pixels(s,11,1024);let k=0;for(let i=0;i<px.length;i+=4)k+=px[i]>252;return k/(1024*1024)*wide(s)/.6});
+ for(const net of[0,.5,1]){const tops=[150,250,330,500,700].map(age=>{const s=bare(age,{net,first:.6,thin:1e4,lich:0}),px=pixels(s,11,1024);let k=0;for(let i=0;i<px.length;i+=4)k+=px[i]>252;return k/(1024*1024)*wide(s)/.6});
   info.push(`first layer, net ${net}: ${tops.map(t=>t.toFixed(2))}`);say(tops.every(t=>t>.93&&t<1.15),'a layer changes size: '+tops)}
  // Bark keeps its share of the trunk, whatever the size of the tree, and the trunk below is the same with rough bark.
  const share=[1,2,4].map(girth=>{const s=bare(330,{girth,lich:0});return pixels(s,11,512).high/wide(s)});info.push('ridge for trunk: '+share.map(x=>x.toFixed(3)));say(Math.max(...share)<Math.min(...share)*1.1,'bark does not grow with the trunk: '+share);
  const hole=amt=>{const s=bare(330,{amt,lich:0}),px=pixels(s,11,512);let lo=255;for(let i=0;i<px.length;i+=4)lo=Math.min(lo,px[i]);return lo/255*px.high};const dip=[0,40].map(hole);info.push('crack floor above the trunk: '+dip.map(x=>x.toFixed(3)));say(dip.every(x=>x>=0&&x<.03),'the floor of the cracks moves: '+dip);
  // How alike the bark is to itself, moved up by one swing: 1 is a copy.
- const like=odd=>{const s=bare(330,{odd,tall:5,net:1,bend:0,fine:.05,lich:0}),n=512,px=pixels(s,11,n),d=n/s.p.ry;let a=0,b=0,c=0;const v=(x,y)=>px[((y%n)*n+x)*4];for(let x=0;x<n;x++){let m=0;for(let y=0;y<n;y++)m+=v(x,y)/n;for(let y=0;y<n;y++){a+=(v(x,y)-m)*(v(x,y+d)-m);b+=(v(x,y)-m)**2}}return a/b};
+ const like=odd=>{const s=bare(330,{odd,tall:6.4,lw:2.482,xl:.5,net:.8,bend:0,diag:0,fine:.05,lich:0}),n=512,px=pixels(s,11,n),d=n/4;let a=0,b=0,c=0;const v=(x,y)=>px[((y%n)*n+x)*4];for(let x=0;x<n;x++){let m=0;for(let y=0;y<n;y++)m+=v(x,y)/n;for(let y=0;y<n;y++){a+=(v(x,y)-m)*(v(x,y+d)-m);b+=(v(x,y)-m)**2}}return a/b};
  const al=[0,.8].map(like);info.push('alike: '+al.map(x=>x.toFixed(2)));say(al[1]<al[0]-.15&&al[1]<.35,'the rhythm is too even: '+al);
  // Which part of the relief comes from small cracks.
  const part=age=>{const relief=p=>{const s=bare(age,{lich:0,...p}),px=pixels(s,11,512);let k=0;for(let i=0;i<px.length;i+=4)k+=255-px[i];return k/255*px.high};const a=relief({fine:0,big:1}),b=relief({fine:1,big:.05});return b/(a+b)};
@@ -449,7 +461,7 @@ function check(){const bad=[],info=[],T0=performance.now();const say=(ok,t)=>{if
  {const s=clone(PRESETS[0][1]),h=rows(s,512),t=tga(pixels(s,11,512,h),512,h);say(h==1024&&t[12]+t[13]*256==512&&t[14]+t[15]*256==1024&&t.length==18+512*1024*4,'a tall TGA file is wrong')}
  for(let i=0;i<200;i++){const k=child(PRESETS[i%PRESETS.length][1],.6);say(JSON.stringify(clean(k))==JSON.stringify(k),'a child is out of range')}
  say(gl.getError()==0,'the graphics card reports an error');
- stale=true;document.documentElement.dataset.check=bad.length?bad.join('; '):'all fine';document.documentElement.dataset.info=info.join('; ');oops(bad.length?bad.join('\n'):`All fine, after ${((performance.now()-T0)/1000).toFixed(1)} s.`)}
+ stale=true;document.documentElement.dataset.check=bad.length?bad.join('; '):'all fine';document.documentElement.dataset.info=info.join('; ');oops(bad.length?bad.join('; '):`All fine, after ${((performance.now()-T0)/1000).toFixed(1)} s.`)}
 window.claude?.hot?.snapshot?.(()=>({now}));
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start({});
 }

@@ -834,3 +834,12 @@ Measured: No frame stage of the game is affected. The page runs at 60 fps, the l
 Tests: Looked at pictures with six amounts of bark, and six ages. `#check` is still all fine in Chrome, but doesn't cover the camera.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Straight ridges that cross now and then (feat/texture-lab)
+What changed: Ridges in the lab no longer swing all the time. They run straight, and each pair of neighbours leans over to meet at places of its own: a large ridge about every 20 widths, a small one every 6.5. A width is a ridge and its crack at 300 years. In some places all ridges lean gently together. New sliders: "Large ridges cross after", "Small ridges cross after", "Length of a crossing" and "Gentle diagonals". "Plates down" and "Small plates down per large one" now only matter for separate plates. Tiles of fir bark are 6.4 m tall.
+Why: Ales judged the version before.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, at 1920 x 1080 with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` found that layers lost 8 to 15% of their size where ridges meet. Fixed: the first layer now stays within -6% and +10%. The check for an even rhythm uses shorter crossings, because long ones left no room for an uneven rhythm. Likeness is 1.00 with an even rhythm and 0.09 without. All fine in Chrome.
+Known issues: "Make a tile 1.6 m wide and tall" leaves room for few large crossings. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
