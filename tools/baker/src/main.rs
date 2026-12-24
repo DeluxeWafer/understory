@@ -1,6 +1,7 @@
 //! Turns source data into the files the game uses: the shape of the land, see
 //! `terrain.rs`, its rock, see `geology.rs`, and its trees, see `species.rs` and `trees.rs`.
 
+mod bark;
 mod evolve;
 mod geology;
 mod leaf_files;
@@ -62,6 +63,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
             return Ok(());
         }
+        ["bark", folder] => {
+            bark::export(folder)?;
+            println!("Done. Look at all.tga first. White and black are in heights.txt.");
+            return Ok(());
+        }
         ["images", folder] => {
             for kind in &species::KINDS {
                 leaf_files::export(kind, folder)?;
@@ -80,7 +86,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
                  or: baker trees <folder>\n\
                  or: baker volume <folder>\n\
-                 or: baker images <folder>"
+                 or: baker images <folder>\n\
+                 or: baker bark <folder>"
                     .into(),
             );
         }

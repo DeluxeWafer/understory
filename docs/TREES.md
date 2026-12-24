@@ -62,9 +62,41 @@ A proposal, not decided yet. The best source is Robert Van Pelt, "Identifying Ma
 
 **On top of any pattern:** charcoal from old fires, pale lichen crusts or moss, small scars in rings where branches were, and a skirt of shed bark around the foot of old trees. Moss is a matter of wetness, shade and height: strongest near the ground.
 
-**How to build it:** one height map per pattern, 0 for the bottom of a crack and 1 for the top of a ridge, that repeats without a seam. The baker can make colour, shading and slopes for light from that. The shader then picks two patterns by the tree's age and the height on the trunk, and mixes them ridge by ridge. Moss, charcoal and wear use the same height map: moss sits on ridges, charcoal on the outermost ones, and wear cuts off everything above a level. Things to add first: age and lean per trunk, normal maps for bark, and finer pictures, because 512 pixels for 1.6 m is 3 mm per pixel.
+**Rough maps exist.** `cargo run --release -p baker bark assets/experiments/bark` grows seven, each with a height map, colours, and all of them in one picture, `all.tga`. The code is `tools/baker/src/bark.rs`. They aren't in the game yet.
 
-**Colour:** trunks are grey now, as Ales asked, which fits hard bark. Flaky old bark is known for its colour, so it may want some back near the foot.
+**One rule decides crack width and colour**, instead of a drawing for each pattern:
+
+- New bark forms beneath the old. A layer from when the trunk was half as thick now reaches only half of the way around, and the rest is crack. So cracks get as wide as the trunk has grown since.
+- There are always 32 large cracks around a trunk. They only get further apart.
+- Each year adds 0.6 mm, so the age gives the depth: 3 cm after 50 years, up to 36 cm after 600.
+- Bark made after year 200 is soft. High up that begins later: 5 years for every metre. Soft bark lets go of the hard bark on top of it, and what falls on the trunk wears it off.
+- Colour shows only where a flake came off and soft bark lies beneath. It fades to grey-brown.
+
+So young trees and high parts stay grey, and colour begins at the foot. A leaning tree gets a rough, grey lower side and a smooth, colourful upper side. The input is only age, thickness, height on the trunk and wear. The numbers to turn are at the top of the file: `PER_YEAR`, `FIRST_CRACKS`, `CRACKS_AROUND`, `SOFT_FROM`, `SOFT_LATER`, and `FACETS` for the colours. The 32, the 200 and the 5 are guesses that fit the guide.
+
+**Into the game:** bake about five of these for the trunk's age and height, and let the shader blend two of them ridge by ridge. Moss, lichen and charcoal come on top, by height. First needed: an age for every tree, a lean that says which side is worn, and light that follows the height map.
+
+## What the guide says about shapes
+
+Same guide, compared with our models on 2026-12-24. Nothing here is built or decided yet. Numbers read off its drawings are rough. It is about western Washington, and our map is in the Oregon Cascades, so ages and heights may differ. The PDF's own page numbers are 2 higher than the printed ones used here.
+
+| Finding | Pages | Ours now | Use |
+| --- | --- | --- | --- |
+| Douglas-fir at 4 ages, from most to least vigorous (A to D): 40, 54, 70 and 81 m for A | 60 to 63 | Close to B. The guide's A trees are 10 to 30% wider, and we have no thin D trees | Make vigour a number of its own, beside `age` |
+| Epicormic branches: tufts from the bare trunk after about 150 years, in any direction, even along the trunk | 40 to 42, 58 to 60 | None, only dead branches there | The largest gap. Needs a new kind of branch |
+| Oldest trees: lopsided crowns, broken tops, side trunks on huge branches | 59 to 63 | Weak side, gaps, folded and broken tops, one new top | Add side trunks |
+| How much sky a crown hides: 77% when healthy, 16% when dying | 64, 65 | Not measured | A test for every model |
+| Stubs along the trunk, later rings of scars, later nothing | 57, 58, 66 | Stubs, no scars | Scars on bark |
+| Velvet top fungus rots the heart of trees over 250 to 300 years. They look healthy, then snap near the foot, or tip over with a small root plate | 67, 68 | Hollow, jagged stumps already fit | Fallen trunks beside the stumps, and small root plates |
+| Skirt of shed bark around old trunks, with young hemlocks on it | 85 to 88 | None | Mound at the foot, and hemlocks close to old firs |
+| Redcedar: simple up to about 300 years, then many dead tops that stay (candelabra) | 97, 98 | Simple tops only | One or two ancient models |
+| Hemlock and silver fir in deep shade: umbrellas under 2 m, up to 200 years old | 89, 99, 100 | None | Small models under the canopy |
+| Hemlock: branches over 10 cm thick only on old trees; brooms from mistletoe | 90 to 93 | Thickness grows with length and age | Check the thickness, add brooms |
+| Noble fir: even crown into its second century, hardly any new branches after damage, rare after 400 years | 82 | Same rules as the others | Less uneven when young, no tufts |
+| Silver fir: smooth bark with white lichen, flaky and purplish when very old | 100, 101 | Plain bark | Colours |
+| Stages of a stand from fire to old forest, with sizes and gaps | 29 to 47 | Age of stands since the last fire | Check the placement in `forest.rs` against it |
+
+Suggested order: a real age in years for every tree, because bark, tufts and rot all depend on it. Then epicormic tufts, then vigour, then the ancient redcedar.
 
 ## Better conifers
 

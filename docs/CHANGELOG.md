@@ -767,3 +767,16 @@ Tests: No trunk moves up or down, and the corners of every triangle move at the 
 Known issues: Every tree still has its own slight tint, from bluish to yellowish, so some trunks look a little warmer.
 Concepts: vertex attribute
 Unsafe / new dependencies: none
+
+## 2026-12-24: Bark that grows, as rough height maps (feat/bark-growth)
+What changed:
+- `baker bark <folder>` grows Douglas-fir bark for seven places: trunks of 20, 80, 180 and 330 years, the last one also 30 m up, and both sides of a leaning tree of 600 years. Each gets a height map and colours of 1024 x 1024 pixels for 1.6 m. `all.tga` shows them side by side: heights, colours, and lit.
+- Nobody draws the cracks. They follow from how much the trunk has grown since each layer was made. Colour shows where flakes came off and soft, late bark lies beneath.
+- docs/CREDITS.md is new. It lists the sources so far, and Van Pelt's guide.
+- docs/TREES.md compares that guide with our tree models.
+Why: Ales asked for a reference height map, and for a procedural way to decide crack width and colour.
+Measured: Nothing in the game changed, so no stage did. Making all maps takes about 9 s in a release build with compiling, on the reference PC.
+Tests: Cracks get deeper and wider with age, 600 years give 30 to 38 cm; no colour on young trees or 30 m up, some at the foot at 330 years, most on the worn side; worn bark is less than half as rough and still over 5 cm thick on average; maps have no seam, and the same row comes out the same twice.
+Known issues: Rough on purpose. Breaks across ridges are too straight, and flakes all have a similar size. Many numbers are guesses. The maps aren't in the game.
+Concepts: epicormic branch
+Unsafe / new dependencies: none

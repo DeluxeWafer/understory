@@ -6,7 +6,7 @@ Written on 2026-12-24, at the end of a long session. Read it after `CLAUDE.md`. 
 
 - **P1 (ground):** its exit test is met. `CLAUDE.md` still names P1 as the current phase. Changing that is up to Ales.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. They take about 1.6 ms of the 4.0 ms for foliage at 1080p on the reference PC. There are no shadows, undergrowth or ground textures yet.
-- All tree work up to `feat/shaped-trees` is merged into `main`. `feat/steady-bark` (still bark, grey firs, every twig up to 30 m) waits for Ales.
+- All tree work up to `feat/shaped-trees` is merged into `main`. `feat/steady-bark` (still bark, grey firs, every twig up to 30 m) waits for Ales, and `feat/bark-growth` builds on it.
 
 ## Being worked on
 
@@ -45,7 +45,8 @@ Known gaps: young trees show small gaps along the trunk; old trees lean as much 
 ## Waiting for Ales
 
 - **Laptop:** a log from the tree benchmark. It decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. The zip in `understory-builds` is from commit 60743c5, before the new limbs and shapes. Make a new one with `tools/harness/package_benchmark.ps1` first.
-- **Bark of Douglas-fir:** a plan with five patterns is in `TREES.md`. Which patterns, and who makes the height maps?
+- **Bark of Douglas-fir:** rough maps are in `assets/experiments/bark`, made by `baker bark`. Are the steps right, and may they go into the game? See "Bark of Douglas-fir" in `TREES.md`.
+- **Shapes from Van Pelt's guide:** a table in `TREES.md` with what we lack. Which come first?
 - **Sites:** which vault sites and which power station are the real ones. `cargo run --release -p game -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.
 - **`feat/story-docs`:** the only branch that isn't merged. It adds `docs/STORY.md` and changes `DESIGN.md` and `CLAUDE.md`. It is older than the tree work, so expect small conflicts in the changelog.
 - **Story:** yes or no to the 33 proposed species. The premise and the dates of the scout waves are to be discussed once the technical work is done down to shrubs.
