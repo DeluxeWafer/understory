@@ -780,3 +780,13 @@ Tests: Cracks get deeper and wider with age, 600 years give 30 to 38 cm; no colo
 Known issues: Rough on purpose. Breaks across ridges are too straight, and flakes all have a similar size. Many numbers are guesses. The maps aren't in the game.
 Concepts: epicormic branch
 Unsafe / new dependencies: none
+
+## 2026-12-24: A lab to play with bark and noise (feat/texture-lab)
+What changed: `tools/texture_lab/index.html` is a page that grows textures live on the graphics card. It has ten starting points, about 40 sliders, five kinds of noise, "Grow" from 1 to 700 years, and "Breed", which shows eight children of a texture to pick from. It saves seamless pictures of height, colour and normals, and an `old_bark.tga` for the baker. Open it with a double click. Nothing has to be installed.
+Why: Ales wants to play with noise and growth to make textures like the bark.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, while everything moves, at 1920 x 1080 with a texture of 2048 pixels, on the reference PC. Not measured on the laptop or the Chromebook.
+Tests: Opening the page with `#check` at the end of its address tests that all ten textures have no seam, come out the same twice and aren't flat, that cracks open with age, that saved recipes load again, and the header of the TGA file. All fine in Chrome. The baker reads a saved `old_bark.tga`.
+Known issues: Not a part of `cargo test`. The rule for cracks now exists twice, in `bark.rs` and in the page. A saved bark was baked into a Douglas-fir as a test, but not looked at in the game. The font comes from Google when online, and a usual one is used otherwise.
+Also: the workspace in `Cargo.toml` leaves the page's folder out, because it took every folder in `tools` for a crate.
+Concepts: seamless texture
+Unsafe / new dependencies: none

@@ -6,7 +6,7 @@ Written on 2026-12-24, at the end of a long session. Read it after `CLAUDE.md`. 
 
 - **P1 (ground):** its exit test is met. `CLAUDE.md` still names P1 as the current phase. Changing that is up to Ales.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. They take about 1.6 ms of the 4.0 ms for foliage at 1080p on the reference PC. There are no shadows, undergrowth or ground textures yet.
-- All tree work up to `feat/shaped-trees` is merged into `main`. `feat/steady-bark` (still bark, grey firs, every twig up to 30 m) waits for Ales, and `feat/bark-growth` builds on it.
+- All tree work up to `feat/shaped-trees` is merged into `main`. `feat/steady-bark` (still bark, grey firs, every twig up to 30 m) waits for Ales, `feat/bark-growth` builds on it, and `feat/texture-lab` on that.
 
 ## Being worked on
 
