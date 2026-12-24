@@ -630,3 +630,12 @@ Tests: Shaders are correct and agree with the code about the size of the forest'
 Known issues: Leaves don't flutter on their own, and there is no sound.
 Concepts: vertex animation
 Unsafe / new dependencies: none. The test uses `naga`, the shader compiler inside `wgpu`.
+
+## 2026-12-23: The forest is ready a little sooner (feat/faster-planting)
+What changed: Preparing the forest takes about 8 s instead of 9.3 s on the reference PC, on two threads. Hidden needles no longer get a colour before they are covered up, and images are compressed on both threads.
+Why: On the laptop it could take around half a minute, and the tree benchmark waits for it.
+What is left: Nearly all of the time goes into drawing the far-away pictures, 24 for each of 36 models. The baker could draw them ahead of time. That would add about 57 MB of files to the repository, and again as much whenever a tree changes, so it needs a decision first.
+Measured: Only the loading time changed. The pictures of ten models are the same as before, except for 0.7% of their numbers, nearly all by rounding.
+Tests: The earlier ones.
+Concepts: none new
+Unsafe / new dependencies: none. `render` now uses our own `jobs` crate.

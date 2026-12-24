@@ -115,7 +115,7 @@ impl Grown {
             images: &models.images,
             side: models.image_side,
         };
-        let data = ForestData::new(&models.models, &materials, &trees);
+        let data = ForestData::new(&models.models, &materials, &trees, pool);
         let seconds = start.elapsed().as_secs_f32();
         log::info!("{} trees ready after {seconds:.2} s", trees.len());
         Self { data, version }

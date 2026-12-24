@@ -83,7 +83,7 @@ impl StandIns {
                 model[0] = Some(conifer(number as u32, cards, &images));
             });
             let models: Vec<_> = models.into_iter().flatten().collect();
-            ForestData::new(&models, &materials, &trees)
+            ForestData::new(&models, &materials, &trees, pool)
         };
         Self {
             solid: data(false),

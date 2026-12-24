@@ -3,6 +3,8 @@
 
 use std::ops::Range;
 
+use jobs::Pool;
+
 use crate::{
     compress::Blocks,
     impostor::{ALL_SIDES, HEIGHT, Materials, Pictures, ROWS, WIDTH, mip_levels},
@@ -55,16 +57,21 @@ const PART_BYTES: usize = 1 << 20;
 impl Images {
     /// If `cut_out`, the last byte of a pixel says what is a hole. If not, it is
     /// left out.
-    fn new(images: &[&[[u8; 4]]], size: [usize; 2], levels: u32, cut_out: bool) -> Self {
+    fn new(
+        images: &[&[[u8; 4]]],
+        size: [usize; 2],
+        levels: u32,
+        cut_out: bool,
+        pool: &Pool,
+    ) -> Self {
         let blocks = if cut_out { Blocks::Bc3 } else { Blocks::Bc1 };
-        let layers = (images.iter())
-            .map(|image| {
-                let levels = mip_levels(image, size[0], levels, cut_out);
-                (levels.iter().enumerate())
-                    .map(|(level, image)| blocks.compress(image, size[0] >> level))
-                    .collect()
-            })
-            .collect();
+        let mut layers = vec![Vec::new(); images.len()];
+        pool.for_each_chunk(&mut layers, 1, |number, layer| {
+            let levels = mip_levels(images[number], size[0], levels, cut_out);
+            layer[0] = (levels.iter().enumerate())
+                .map(|(level, image)| blocks.compress(image, size[0] >> level))
+                .collect();
+        });
         Self {
             size,
             blocks,
@@ -77,7 +84,7 @@ impl ForestData {
     /// At most [`MAX_MODELS`] and [`MAX_TREES`]. Whole blocks of 64 trees are
     /// left out if they are out of view, so trees that follow each other should
     /// be close together.
-    pub fn new(models: &[TreeModel], materials: &Materials, trees: &[Tree]) -> Self {
+    pub fn new(models: &[TreeModel], materials: &Materials, trees: &[Tree], pool: &Pool) -> Self {
         assert!(models.len() <= MAX_MODELS, "too many tree models");
         assert!(trees.len() <= MAX_TREES, "too many trees");
         let mut empty_draws = Vec::new();
@@ -111,7 +118,7 @@ impl ForestData {
                 .collect();
             // Down to where one side is one pixel wide.
             let levels = WIDTH.ilog2() + 1;
-            Images::new(&rows, [ALL_SIDES, HEIGHT], levels, cut_out)
+            Images::new(&rows, [ALL_SIDES, HEIGHT], levels, cut_out, pool)
         };
         let blocks = blocks(trees, models);
         Self {
@@ -127,7 +134,7 @@ impl ForestData {
                 .collect(),
             trees: trees.iter().flat_map(tree_bytes).collect(),
             blocks: blocks.as_flattened().as_flattened().to_vec(),
-            materials: Images::new(&slices, [side; 2], side.ilog2() + 1, true),
+            materials: Images::new(&slices, [side; 2], side.ilog2() + 1, true, pool),
             colors: pictures(|pictures| &pictures.colors, true),
             normals: pictures(|pictures| &pictures.normals, false),
         }
@@ -271,9 +278,15 @@ mod tests {
             indices: vec![0; PART_BYTES],
             trees: vec![0; 1],
             blocks: Vec::new(),
-            materials: Images::new(&[[[0; 4]; 16].as_slice(); 3], [4; 2], 3, true),
-            colors: Images::new(&[], [4; 2], 3, true),
-            normals: Images::new(&[], [4; 2], 3, true),
+            materials: Images::new(
+                &[[[0; 4]; 16].as_slice(); 3],
+                [4; 2],
+                3,
+                true,
+                jobs::background(),
+            ),
+            colors: Images::new(&[], [4; 2], 3, true, jobs::background()),
+            normals: Images::new(&[], [4; 2], 3, true, jobs::background()),
         };
         let mut next = [0; 4];
         let mut images = 0;

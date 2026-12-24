@@ -75,47 +75,54 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
             ]
         };
         let pixels = WIDTH * HEIGHT * FINER * FINER;
-        let mut nearest = vec![f32::MIN; pixels];
-        // The colour and the normal, both 0 where nothing is.
-        let mut seen = vec![[[0.0f32; 3]; 2]; pixels];
-        for triangle in mesh.indices.as_chunks::<3>().0 {
-            let corners = triangle.map(|index| &mesh.vertices[index as usize]);
-            draw(corners.map(place), |pixel, depth, weights| {
-                let blend = |part: &dyn Fn(&TreeVertex) -> f32| -> f32 {
-                    (0..3).map(|i| part(corners[i]) * weights[i]).sum()
-                };
-                let side = materials.side;
-                let at = |axis: usize| {
-                    let place = blend(&|vertex| vertex.uv[axis]).rem_euclid(1.0);
-                    ((place * side as f32) as usize).min(side - 1)
-                };
-                let image = &materials.images[usize::from(corners[0].material)];
-                let material = image[at(1) * side + at(0)];
-                if material[3] < 128 {
-                    return;
+        let places: Vec<_> = mesh.vertices.iter().map(place).collect();
+        // The depth, the triangle, and how much each of its corners counts.
+        let mut nearest = vec![(f32::MIN, 0, [0.0f32; 3]); pixels];
+        let triangles = mesh.indices.as_chunks::<3>().0;
+        // What is at a place inside a triangle, and its colour.
+        let look = |triangle: usize, weights: [f32; 3]| {
+            let corners = triangles[triangle].map(|index| &mesh.vertices[index as usize]);
+            let side = materials.side;
+            let at = |axis: usize| {
+                let place = blend(corners, weights, |vertex| vertex.uv[axis]);
+                // Much faster than `rem_euclid`. It repeats and is never below 0.
+                let place = place - place.trunc();
+                ((place * side as f32) as usize).min(side - 1)
+            };
+            let image = &materials.images[usize::from(corners[0].material)];
+            (corners, image[at(1) * side + at(0)])
+        };
+        for (number, triangle) in triangles.iter().enumerate() {
+            let corners = triangle.map(|index| places[index as usize]);
+            draw(corners, |pixel, depth, weights| {
+                if depth > nearest[pixel].0 && look(number, weights).1[3] >= 128 {
+                    nearest[pixel] = (depth, number, weights);
                 }
-                if depth <= nearest[pixel] {
-                    return;
-                }
-                nearest[pixel] = depth;
-                let sky = blend(&|vertex| vertex.open_sky);
-                seen[pixel] = [
+            });
+        }
+        // Only what is in front gets a colour and a normal.
+        let seen = |pixel: usize| {
+            let (depth, number, weights) = nearest[pixel];
+            (depth > f32::MIN).then(|| {
+                let (corners, material) = look(number, weights);
+                let sky = blend(corners, weights, |vertex| vertex.open_sky);
+                [
                     [0, 1, 2].map(|part| {
-                        let color = blend(&|vertex| f32::from(vertex.color[part]));
+                        let color = blend(corners, weights, |vertex| f32::from(vertex.color[part]));
                         // Out of the square root, or averages get too dark.
                         (color / 255.0 * f32::from(material[part]) / 255.0).powi(2) * sky
                     }),
-                    [0, 1, 2].map(|axis| blend(&|vertex| vertex.normal[axis])),
-                ];
-            });
-        }
+                    [0, 1, 2].map(|axis| blend(corners, weights, |vertex| vertex.normal[axis])),
+                ]
+            })
+        };
         let whole: Vec<_> = (0..WIDTH * HEIGHT)
             .map(|index| {
                 let corner = [index % WIDTH, index / WIDTH].map(|at| at * FINER);
                 average((0..FINER * FINER).filter_map(|part| {
                     let at = [corner[0] + part % FINER, corner[1] + part / FINER];
                     let pixel = at[1] * WIDTH * FINER + at[0];
-                    (nearest[pixel] > f32::MIN).then_some((seen[pixel], 1.0))
+                    seen(pixel).map(|seen| (seen, 1.0))
                 }))
             })
             .collect();
@@ -131,6 +138,11 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
         }
     }
     result
+}
+
+/// A part of three corners, in the middle of a triangle.
+fn blend(corners: [&TreeVertex; 3], weights: [f32; 3], part: impl Fn(&TreeVertex) -> f32) -> f32 {
+    (0..3).map(|i| part(corners[i]) * weights[i]).sum()
 }
 
 /// A colour and a normal.
@@ -197,14 +209,17 @@ fn draw([a, b, c]: [[f32; 3]; 3], mut pixel: impl FnMut(usize, f32, [f32; 3])) {
         let high = values.into_iter().fold(0.0, f32::max).ceil() as usize;
         low..high.min(end)
     };
+    // How much a corner counts changes by the same amount from pixel to pixel.
+    let edges = [(b, c), (c, a), (a, b)].map(|(from, to)| {
+        let [from, to] = [flat(from), flat(to)];
+        let start = area(from, to, [0.5, 0.5]) / whole;
+        [start, (from[1] - to[1]) / whole, (to[0] - from[0]) / whole]
+    });
+    let columns = range(0, WIDTH * FINER);
     for y in range(1, HEIGHT * FINER) {
-        for x in range(0, WIDTH * FINER) {
-            let here = [x as f32 + 0.5, y as f32 + 0.5];
-            let weights = [
-                area(flat(b), flat(c), here) / whole,
-                area(flat(c), flat(a), here) / whole,
-                area(flat(a), flat(b), here) / whole,
-            ];
+        let row = edges.map(|[start, _, down]| start + down * y as f32);
+        for x in columns.clone() {
+            let weights = [0, 1, 2].map(|corner| row[corner] + edges[corner][1] * x as f32);
             if weights.iter().all(|weight| *weight >= 0.0) {
                 let depth = a[2] * weights[0] + b[2] * weights[1] + c[2] * weights[2];
                 pixel(y * WIDTH * FINER + x, depth, weights);
