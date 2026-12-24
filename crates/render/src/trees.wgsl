@@ -15,6 +15,7 @@ const SIDES = 8.0;
 const TURN = 6.2831853;
 // Must match trees.rs.
 const REPEATS = 64.0;
+const LONGEST_BRANCH = 32.0;
 // See `lit` in shared.wgsl.
 const LEAF_SOFTNESS = 0.4;
 // The other bits say which level it is: see choose_trees.wgsl.
@@ -130,11 +131,12 @@ fn bend(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     return vec3f(along.x, 0.0, along.y) * far;
 }
 
-// How far a branch moves up and down in the wind, on top of that.
-fn bob(tree: Tree, part: vec3f) -> f32 {
-    let out = length(part.xz);
-    let phase = turn(tree) + part.y * 0.9 + atan2(part.z, part.x) * 2.0;
-    return length(forest.wind) * out * 0.035 * swing(1.9, phase);
+// How far a branch moves up and down in the wind, on top of that. It turns
+// around the place where it leaves the trunk, as one stiff piece: `out` is how
+// far away that is in metres, and `moment` is the same for the whole branch.
+// Trunks have an `out` of 0, so their bark keeps still.
+fn bob(tree: Tree, out: f32, moment: f32) -> f32 {
+    return length(forest.wind) * out * 0.035 * swing(1.9, turn(tree) + moment * TURN);
 }
 
 @vertex
@@ -146,6 +148,8 @@ fn mesh_vertex(
     // The square root of a colour to multiply with, and which material.
     @location(3) color: vec4f,
     @location(4) uv: vec2f,
+    // How far out along its branch, and at which moment that moves.
+    @location(5) branch: vec2f,
 ) -> Corner {
     let tree = trees[entry & TREE_BITS];
     let all = shares(tree);
@@ -153,7 +157,8 @@ fn mesh_vertex(
     let share = select(vec2f(all.x, all.y), vec2f(0.0, all.x), entry >> 30 == 0);
     let angle = turn(tree) / 256.0 * TURN;
     let part = grown(tree, turned(position, angle) * size(tree), measure(tree).x);
-    let moved = bend(tree, part, measure(tree).x) + vec3f(0.0, bob(tree, part), 0.0);
+    let up_down = bob(tree, branch.x * LONGEST_BRANCH * size(tree), branch.y);
+    let moved = bend(tree, part, measure(tree).x) + vec3f(0.0, up_down, 0.0);
     let place = relative_place(tree) + part + moved;
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(normal.xyz, angle), shade, uv * REPEATS,

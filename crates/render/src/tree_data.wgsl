@@ -92,7 +92,8 @@ fn shares(tree: Tree) -> vec2f {
     // To the closest part of the trunk, so that tall trees aren't further away.
     let foot = relative_place(tree);
     let away = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + tall), foot.z));
-    let by_distance = saturate((forest.near_metres / max(away, 0.1) - 1.0) / forest.fade + 0.5);
+    // Whole up to that distance, and then it fades.
+    let by_distance = saturate((forest.near_metres / max(away, 0.1) - 1.0) / forest.fade + 1.0);
     return max(by_size, vec2f(by_distance));
 }
 

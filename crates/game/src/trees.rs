@@ -52,6 +52,9 @@ pub const SPECIES: [(&str, &[u8]); 8] = [
 ];
 const DOUGLAS_FIR: usize = 0;
 
+/// Trees up to this far away keep every twig, whatever their size.
+pub const NEAR_METRES: f32 = 30.0;
+
 /// How strongly the wind blows on an ordinary day, from 0 to 1.
 pub const BREEZE: f32 = 0.3;
 
@@ -184,7 +187,7 @@ impl Grown {
             data: &self.data,
             leaves_are_cards: true,
             depth_first,
-            near_metres: 0.0,
+            near_metres: NEAR_METRES,
             wind: Wind::default(),
             leaf_colors: &self.leaf_colors,
             version: self.version,

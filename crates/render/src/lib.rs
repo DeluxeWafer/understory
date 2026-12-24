@@ -18,8 +18,8 @@ pub use scene::{Resolution, Scene, SceneRenderer};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{
-    Forest, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree, TreeMesh, TreeModel, TreeVertex,
-    Wind, leaf_color,
+    Forest, LONGEST_BRANCH, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree, TreeMesh, TreeModel,
+    TreeVertex, Wind, leaf_color,
 };
 
 /// This crate's name, filled in by Cargo at compile time.

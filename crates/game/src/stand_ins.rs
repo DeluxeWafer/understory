@@ -309,6 +309,9 @@ impl Maker {
                     color,
                     material: PLAIN,
                     uv: [0.0; 2],
+                    // 0 for the trunk, which goes straight up.
+                    along_branch: end[0].hypot(end[2]),
+                    moment: 0.0,
                 });
             }
             let (here, next) = (first + side * 2, first + (side + 1) % sides * 2);
@@ -335,6 +338,8 @@ impl Maker {
                 color: NEEDLES,
                 material,
                 uv: [u, v],
+                along_branch: away,
+                moment: 0.0,
             });
         };
         if self.cards {

@@ -44,11 +44,33 @@ The baker draws the pictures of bark and leaves itself, in `tools/baker/src/tree
 
 Colours can also be tuned while the game runs, with "Leaf colours" in the debug panels. "Save all species" writes them to `assets/leaf_colors.txt`. A colour there is what the average leaf gets, before light and haze, and before every tree's own slight tint.
 
+## Bark of Douglas-fir
+
+A proposal, not decided yet. The best source is Robert Van Pelt, "Identifying Mature and Old Forests in Western Washington" (Washington DNR, free PDF: dnr.wa.gov/publications/lm_hcp_west_oldgrowth_guide_full_lowres.pdf), pages 53 to 66. Bark is on pages 53 to 57.
+
+**Basic patterns.** The guide's rating on page 66 has three of these for the lowest 6 m of a trunk. The first and last come from its text; blisters are general knowledge.
+
+| Pattern | When | Looks |
+| --- | --- | --- |
+| Smooth | young trees, and high up | thin, grey, with resin blisters |
+| Hard, small cracks | first 100 to 200 years | "hard and boney", brown to grey, shallow upright cracks |
+| Hard, deep cracks | later in that time | the same hard ridges, further apart |
+| Flaky, deep cracks | old trees | soft, papery and colourful, up to 35 cm thick |
+| Worn smooth | upper side of an old tree that leans | falling twigs have rubbed the ridges off; the sheltered side stays thick |
+
+**Several on one trunk.** Flaky bark begins at the foot and climbs over centuries. A tree of 280 years still has hard bark along most of its height.
+
+**On top of any pattern:** charcoal from old fires, pale lichen crusts or moss, small scars in rings where branches were, and a skirt of shed bark around the foot of old trees. Moss is a matter of wetness, shade and height: strongest near the ground.
+
+**How to build it:** one height map per pattern, 0 for the bottom of a crack and 1 for the top of a ridge, that repeats without a seam. The baker can make colour, shading and slopes for light from that. The shader then picks two patterns by the tree's age and the height on the trunk, and mixes them ridge by ridge. Moss, charcoal and wear use the same height map: moss sits on ridges, charcoal on the outermost ones, and wear cuts off everything above a level. Things to add first: age and lean per trunk, normal maps for bark, and finer pictures, because 512 pixels for 1.6 m is 3 mm per pixel.
+
+**Colour:** trunks are grey now, as Ales asked, which fits hard bark. Flaky old bark is known for its colour, so it may want some back near the foot.
+
 ## Better conifers
 
 Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more volume, above all young ones.
 
-1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir. All four were built and compared. B gave way to the new limbs. A, C and D are still switches for the test trees: see "Trees" in the debug panels, and `STATUS.md` for what comes next.
+1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir. All four were built and compared. B gave way to the new limbs. A is on in the whole forest now. C and D are still a switch for the test trees: see "Trees" in the debug panels, and `STATUS.md` for what comes next.
    - A: trees keep their near model to at least 30 m, whatever their size.
    - B: twigs are made of crossed cards, and some grow up and down from the branch.
    - C: every branch is lit like a rounded thing, with a dark underside and a dark inner crown.

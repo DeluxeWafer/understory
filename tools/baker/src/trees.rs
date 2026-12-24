@@ -69,6 +69,7 @@ pub fn shape(kind: &Kind, tree: &Tree, volume: Volume) -> TreeShape {
             mesh: TreeMesh::default(),
             hanging: false,
             branch: None,
+            moment: 0.0,
         };
         maker.grow();
         maker.mesh
@@ -148,6 +149,8 @@ fn core(tree: &Tree, mesh: &mut TreeMesh, detailed: bool) {
                     color: [215; 3],
                     material: Material::Twig as u8,
                     uv: [u, v],
+                    along_branch: 0.0,
+                    moment: 0.0,
                 });
             }
             mesh.indices.extend(fan(first));
@@ -334,6 +337,8 @@ struct Maker<'a> {
     hanging: bool,
     /// Where the branch that is being made begins and ends.
     branch: Option<[Vector; 2]>,
+    /// Its `moment`: see [`TreeVertex`].
+    moment: f32,
 }
 
 /// What to multiply young bark with for a nearly grey branch this `bright`. Bark
@@ -779,6 +784,8 @@ impl Maker<'_> {
             })
             .collect();
         self.branch = Some([place(0.0), place(1.0)]);
+        // Any will do, if both meshes have the same and neighbours don't.
+        self.moment = (turn * 1.7 + from[1] * 0.37).rem_euclid(1.0);
         // Leaves grow from the upper side of the wood.
         let lift = if limbs { CARD_LIFT } else { 0.0 };
         let place = |part: f32| {
@@ -869,6 +876,7 @@ impl Maker<'_> {
         material: Material,
         uv: [f32; 2],
     ) {
+        let along_branch = self.along_branch(position);
         if self.hanging {
             position = self.tree.folded_place(position);
         }
@@ -887,6 +895,8 @@ impl Maker<'_> {
             color: [shade; 3],
             material: material as u8,
             uv,
+            along_branch,
+            moment: self.moment,
         });
     }
 
@@ -1079,6 +1089,14 @@ impl Maker<'_> {
         (0.25 + 0.6 * away * away + 0.3 * up).min(1.0)
     }
 
+    /// How far a place is from where its branch begins. Trunks and dead wood are
+    /// stiff, so 0 for those. Before a top is folded over, but that changes no
+    /// distance.
+    fn along_branch(&self, place: Vector) -> f32 {
+        self.branch
+            .map_or(0.0, |[start, _]| length(add(place, start, -1.0)))
+    }
+
     /// Wood along a path of places with a radius. `around` is how often the bark
     /// repeats on the way around.
     fn tube(
@@ -1105,6 +1123,8 @@ impl Maker<'_> {
                 let step = add(*middle, path[number - 1].0, -1.0);
                 far += step.iter().map(|part| part * part).sum::<f32>().sqrt();
             }
+            // The same all the way around, so that the wind can't twist the bark.
+            let along_branch = self.along_branch(*middle);
             // The first corner comes again at the end, with the bark's other
             // edge.
             for side in 0..=sides {
@@ -1124,6 +1144,8 @@ impl Maker<'_> {
                     color,
                     material: material as u8,
                     uv: [part * around, far / BARK_SIZE],
+                    along_branch,
+                    moment: self.moment,
                 });
             }
         }
@@ -1164,6 +1186,7 @@ impl Maker<'_> {
         for [u, v] in OUTLINE {
             let mut position = add(add(from, along, v * long), across, (u - 0.5) * wide);
             position[1] -= sag * long * v * v;
+            let along_branch = self.along_branch(position);
             if self.hanging {
                 position = self.tree.folded_place(position);
             }
@@ -1184,6 +1207,8 @@ impl Maker<'_> {
                 color: [shade; 3],
                 material: material as u8,
                 uv: [u, v],
+                along_branch,
+                moment: self.moment,
             });
         }
         self.mesh.indices.extend(fan(first));
@@ -1234,6 +1259,42 @@ mod tests {
             println!("{} m: {near} and {middle} triangles", tree.height);
             assert!(near < 16_000, "{near}");
             assert!(middle < 2_600 && middle * 2 < near, "{middle}");
+        }
+    }
+
+    /// Bark must never move against the wood it is on.
+    #[test]
+    fn wind_moves_no_trunk_and_every_branch_in_one_piece() {
+        for (kind, tree) in all().filter(|(_, tree)| tree.stems == 0) {
+            for mesh in shape(kind, tree, kind.volume).meshes {
+                let mut swinging = 0;
+                for corners in mesh.indices.as_chunks::<3>().0 {
+                    let corners = corners.map(|index| &mesh.vertices[index as usize]);
+                    let [first, ..] = corners;
+                    assert!(corners.iter().all(|corner| corner.moment == first.moment));
+                    // Old bark is only on trunks.
+                    let is_trunk = first.material == Material::OldBark as u8;
+                    assert!(!is_trunk || corners.iter().all(|corner| corner.along_branch == 0.0));
+                    swinging += u32::from(corners.iter().any(|corner| corner.along_branch > 0.0));
+                }
+                assert_eq!(swinging > 0, tree.alive, "{tree:?}");
+                // The trunk comes first, whatever its bark.
+                assert_eq!(mesh.vertices[0].along_branch, 0.0);
+                let most = mesh.vertices.iter().map(|corner| corner.along_branch);
+                assert!(most.fold(0.0, f32::max) < render::LONGEST_BRANCH);
+            }
+        }
+    }
+
+    #[test]
+    fn a_douglas_fir_has_bark_as_grey_as_its_branches() {
+        let look = &KINDS[0].look;
+        let [dark, light] = look.young_bark.patches;
+        let old = &look.old_bark;
+        for [red, green, blue] in [dark, light, old.ridge, old.furrow, old.weathered] {
+            // What `greyed` aims for.
+            assert!((red / green - 1.03).abs() < 0.02, "{red} {green}");
+            assert!((blue / green - 0.96).abs() < 0.02, "{blue} {green}");
         }
     }
 

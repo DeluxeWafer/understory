@@ -4,7 +4,7 @@
 use crate::{
     compress::Blocks,
     impostor::Materials,
-    trees::{REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
+    trees::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
 };
 
 /// The shapes of one species, and what they are made of.
@@ -27,7 +27,7 @@ pub struct TreeShape {
 }
 
 /// The first bytes, with a version at the end.
-const START: &[u8; 8] = b"TREES 02";
+const START: &[u8; 8] = b"TREES 03";
 
 impl Species {
     pub fn materials(&self) -> Materials<'_> {
@@ -157,15 +157,16 @@ impl<'a> Rest<'a> {
 fn vertex_from(bytes: &[u8; VERTEX_BYTES]) -> TreeVertex {
     let float = |at: usize| f32::from_le_bytes(std::array::from_fn(|i| bytes[at + i]));
     let part = |at: usize| f32::from(i8::from_le_bytes([bytes[at]])) / 127.0;
-    let place =
-        |at: usize| f32::from(u16::from_le_bytes([bytes[at], bytes[at + 1]])) / 65535.0 * REPEATS;
+    let share = |at: usize| f32::from(u16::from_le_bytes([bytes[at], bytes[at + 1]])) / 65535.0;
     TreeVertex {
         position: [float(0), float(4), float(8)],
         normal: [part(12), part(13), part(14)],
         open_sky: part(15),
         color: [bytes[16], bytes[17], bytes[18]],
         material: bytes[19],
-        uv: [place(20), place(22)],
+        uv: [share(20) * REPEATS, share(22) * REPEATS],
+        along_branch: share(24) * LONGEST_BRANCH,
+        moment: share(26),
     }
 }
 
@@ -181,6 +182,8 @@ mod tests {
             color: [1, 2, 3],
             material: 1,
             uv: [0.0, REPEATS],
+            along_branch: LONGEST_BRANCH,
+            moment: 1.0,
         };
         let mesh = TreeMesh {
             vertices: vec![vertex(0.0), vertex(1.0), vertex(2.0)],

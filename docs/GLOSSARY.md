@@ -90,6 +90,7 @@ Terms are added the first time they come up in a change.
 - **Uplift:** the slow rise of land, pushed up from below. Where it is as fast as erosion, mountains keep their height while their rock is replaced.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.
 - **Vertex animation:** moving the corners of a mesh in the shader that places them, for example with sine waves. The mesh in memory never changes, so a million swaying trees need no more memory than still ones.
+- **Vertex attribute:** a number that every corner of a mesh carries for the shader, such as its position, its colour, or how far out on its branch it is. Work that is done once in the baker and stored this way is free of guesses in the shader.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
 - **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.
 - **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year.

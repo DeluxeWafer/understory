@@ -684,13 +684,14 @@ pub const KINDS: [Kind; 8] = [
                 ridges: 11.0,
                 plates: 4.0,
                 cracks: 1.0,
-                furrow: [36.0, 26.0, 20.0],
-                ridge: [116.0, 97.0, 82.0],
-                weathered: [128.0, 120.0, 108.0],
+                // As grey as the branches, as Ales asked: see `greyed` in trees.rs.
+                furrow: [28.8, 28.0, 26.9],
+                ridge: [103.0, 100.0, 96.0],
+                weathered: [124.6, 121.0, 116.2],
             },
             young_bark: SmoothBark {
-                patches: [[92.0, 84.0, 74.0], [126.0, 120.0, 110.0]],
-                blisters: [70.0, 58.0, 48.0],
+                patches: [[87.6, 85.0, 81.6], [123.6, 120.0, 115.2]],
+                blisters: [61.8, 60.0, 57.6],
             },
             foliage: Foliage {
                 leaf: Leaf::Needle {

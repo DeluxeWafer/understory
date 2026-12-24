@@ -751,3 +751,19 @@ Tests: Twigs are flat and turned by at most 5 degrees; crowns have a weak side a
 Known issues: A far-away picture can stretch to both sides but not lean out of its plane towards the viewer. The lean of an old tree is as strong as that of a young one. The wind is a rule of thumb, not a simulation.
 Concepts: bit packing, flagging
 Unsafe / new dependencies: none
+
+## 2026-12-24: Bark that keeps still, greyer firs, every twig up to 30 m (feat/steady-bark)
+What changed:
+- Bark no longer creeps over trunks and branches in the wind. A trunk only sways as a whole, and a branch turns up and down around the place where it leaves the trunk, as one stiff piece. Dead branches only move with their trunk.
+- Trees keep every twig up to 30 m away, in the whole forest. That was switch "A" for the test trees. It is on from the start now, and stays in the "Trees" panel to compare. The fading to the simpler tree begins at 30 m; with "A", 30 m was the middle of it.
+- The trunks of Douglas-firs, old and young, are as grey as their branches. They are as bright as before. Other species keep their colours.
+- docs/TREES.md has a plan for bark, "Bark of Douglas-fir", with sources.
+Why: Ales asked for them.
+How: The wind moved every corner of a tree up and down at a moment that came from its height and direction, so two sides of one trunk moved differently. Now every corner knows how far out on its branch it is, and the moment of that branch. That takes 4 more bytes per corner, 28 instead of 24, and the tree files grew from 29 to 31 MB. Old tree files can't be read any more.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 5 s per view, on average, before and after in a row.
+- The whole forest: GPU foliage 1.64 ms inside it and 1.58 over the treetops vs 4.0 ms (before: 1.65 and 1.58), GPU culling 0.12 vs 0.5 ms (before: 0.12), CPU render prep 0.34 vs 1.0 ms (before: 0.34).
+- Not measured: the middle of a dense stand of young trees, where 30 m costs most. The laptop.
+Tests: No trunk moves up or down, and the corners of every triangle move at the same moment; bark of Douglas-fir is as grey as its branches; 30 m is on from the start.
+Known issues: Every tree still has its own slight tint, from bluish to yellowish, so some trunks look a little warmer.
+Concepts: vertex attribute
+Unsafe / new dependencies: none

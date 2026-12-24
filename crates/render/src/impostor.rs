@@ -297,6 +297,8 @@ mod tests {
             color: [200, 100, 50],
             material: 0,
             uv: [0.0; 2],
+            along_branch: 0.0,
+            moment: 0.0,
         };
         TreeMesh {
             vertices: vec![

@@ -30,9 +30,19 @@ pub struct TreeVertex {
     pub material: u8,
     /// The place in that image, which repeats after 1. From 0 to [`REPEATS`].
     pub uv: [f32; 2],
+    /// How many metres out along its branch this is, at most [`LONGEST_BRANCH`].
+    /// The wind moves it up and down by a part of that. 0 for a trunk, which
+    /// only sways as a whole.
+    pub along_branch: f32,
+    /// At which moment that branch moves, from 0 to 1. The same for all of a
+    /// branch, or its bark would ripple.
+    pub moment: f32,
 }
 
-pub(crate) const VERTEX_BYTES: usize = 24;
+pub(crate) const VERTEX_BYTES: usize = 28;
+
+/// Metres. Must match trees.wgsl.
+pub const LONGEST_BRANCH: f32 = 32.0;
 
 /// How often a material can repeat along one mesh. Must match trees.wgsl.
 pub const REPEATS: f32 = 64.0;
@@ -260,7 +270,8 @@ impl Trees {
                 array_stride: VERTEX_BYTES as u64,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &wgpu::vertex_attr_array![
-                    1 => Float32x3, 2 => Snorm8x4, 3 => Unorm8x4, 4 => Unorm16x2
+                    1 => Float32x3, 2 => Snorm8x4, 3 => Unorm8x4, 4 => Unorm16x2,
+                    5 => Unorm16x2
                 ],
             };
             let chosen = wgpu::VertexBufferLayout {
@@ -713,6 +724,11 @@ pub(crate) fn vertex_bytes(vertex: &TreeVertex) -> [u8; VERTEX_BYTES] {
         let part = (part / REPEATS * 65535.0).round() as u16;
         bytes[20 + axis * 2..][..2].copy_from_slice(&part.to_le_bytes());
     }
+    let swing = [vertex.along_branch / LONGEST_BRANCH, vertex.moment];
+    for (index, part) in swing.into_iter().enumerate() {
+        let part = (part * 65535.0).round() as u16;
+        bytes[24 + index * 2..][..2].copy_from_slice(&part.to_le_bytes());
+    }
     bytes
 }
 
@@ -836,12 +852,16 @@ mod tests {
             color: [10, 20, 30],
             material: 3,
             uv: [0.0, REPEATS],
+            along_branch: LONGEST_BRANCH,
+            moment: 0.0,
         };
         let bytes = vertex_bytes(&vertex);
         assert_eq!(bytes[8..12], 3.0f32.to_le_bytes());
         assert_eq!(
             bytes[12..],
-            [0, 129, 127, 127, 10, 20, 30, 3, 0, 0, 255, 255]
+            [
+                0, 129, 127, 127, 10, 20, 30, 3, 0, 0, 255, 255, 255, 255, 0, 0
+            ]
         );
     }
 }

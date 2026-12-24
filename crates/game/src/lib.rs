@@ -33,9 +33,6 @@ use world::{PLACES, Place, World};
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
-/// How close trees keep every twig, with "A" in the debug panel.
-const NEAR_METRES: f32 = 30.0;
-
 /// The sky, and what distant hills fade to: red, green and blue from 0 to 255, as
 /// in a colour picker. Here a light blue.
 const BACKGROUND: [u8; 3] = [220, 220, 255];
@@ -130,7 +127,7 @@ impl Default for PlantedTrees {
             style: STYLES[2].0,
             wind: trees::BREEZE,
             seconds: 0.0,
-            near_metres: 0.0,
+            near_metres: trees::NEAR_METRES,
             grove: GroveTest::default(),
             leaves: LeafTest::default(),
             version: 0,
@@ -597,10 +594,10 @@ fn leaf_controls(ui: &mut egui::Ui, chosen: &mut Option<Leaves>, average: Color)
 fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layout> {
     let mut near = planted.near_metres > 0.0;
     if ui
-        .checkbox(&mut near, "A: every twig up to 30 m away")
+        .checkbox(&mut near, "Every twig up to 30 m away")
         .changed()
     {
-        planted.near_metres = if near { NEAR_METRES } else { 0.0 };
+        planted.near_metres = if near { trees::NEAR_METRES } else { 0.0 };
     }
     let grove = &mut planted.grove;
     let mut layout = None;
@@ -734,6 +731,11 @@ mod tests {
     #[test]
     fn crate_is_wired_into_the_workspace() {
         assert_eq!(CRATE_NAME, "game");
+    }
+
+    #[test]
+    fn trees_keep_every_twig_up_to_30_metres_away() {
+        assert_eq!(PlantedTrees::default().near_metres, 30.0);
     }
 
     #[test]
