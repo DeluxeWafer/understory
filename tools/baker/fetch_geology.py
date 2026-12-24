@@ -1,7 +1,8 @@
 """Downloads the geological map of the game's world and bakes it into
 tools/baker/data/today.geology. Only needed to change the area or how it is
 baked: the finished file is part of the repository. `baker evolve` turns it into
-the map of the game.
+the map of the game. Also makes assets/old_cascades.slides: where there is a
+landslide today.
 
     python -m venv target/geology
     target/geology/Scripts/pip install pyogrio pyproj shapely
@@ -13,8 +14,10 @@ download is 120 MB. This script only cuts out our square and writes it as plain
 text; `geology.rs` does the rest, with the heights that fetch_terrain.ps1 made.
 """
 
+import json
 import pathlib
 import subprocess
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -60,25 +63,71 @@ columns = dict(zip(meta["fields"], columns))
 shapes = shapely.force_2d(shapely.from_wkb(shapes))
 square = shapely.box(-10_000, -10_000, WIDTH * 100 + 10_000, WIDTH * 100 + 10_000)
 
-lines = []
-for shape, name, kind, survey in zip(
-    shapes, columns["MapUnitName"], columns["ThematicRockType"], columns["DataSourceID"]
-):
-    shape = shapely.make_valid(shapely.transform(shape, to_world))
+
+
+def write_area(lines, first, shape):
+    """The outlines of a shape, in the format that geology.rs reads."""
+    shape = shapely.make_valid(shape)
     # Twice, because repairing a shape can put groups inside a group.
     for part in shapely.get_parts(shapely.get_parts(shape)):
         if part.geom_type != "Polygon" or not part.intersects(square):
             continue
-        lines.append(f"{'loose' if kind == 'sediments' else 'solid'} {survey} {name}")
+        lines.append(first)
         for ring in [part.exterior, *part.interiors]:
             points = shapely.get_coordinates(ring).astype(int)
             lines.append(" ".join(f"{x},{z}" for x, z in points))
         lines.append("")
+
+
+lines = []
+for shape, name, kind, survey in zip(
+    shapes, columns["MapUnitName"], columns["ThematicRockType"], columns["DataSourceID"]
+):
+    first = f"{'loose' if kind == 'sediments' else 'solid'} {survey} {name}"
+    write_area(lines, first, shapely.transform(shape, to_world))
 outlines = target / "old_cascades.outlines"
 outlines.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 subprocess.run(
     ["cargo", "run", "--release", "-p", "baker", "--manifest-path", root / "Cargo.toml", "--"]
     + ["geology", outlines, root / "tools/baker/data/today.heights"]
     + [root / "tools/baker/data/today.geology"],
+    check=True,
+)
+
+# Today's landslides, from DOGAMI's landslide database (SLIDO). Some of these
+# outlines are very broad: whole hillsides with old slides on them.
+SLIDES = "https://gis.dogami.oregon.gov/arcgis/rest/services/Public/SLIDO_Inventory/MapServer/11/query"
+lines, offset = [], 0
+while True:
+    query = {
+        "where": "1=1",
+        "geometry": f"{WEST},{NORTH - WIDTH},{WEST + WIDTH},{NORTH}",
+        "geometryType": "esriGeometryEnvelope",
+        "inSR": UTM,
+        "outSR": UTM,
+        "outFields": "REF_ID_COD",
+        "orderByFields": "OBJECTID",
+        "resultOffset": offset,
+        "resultRecordCount": 200,
+        "f": "geojson",
+    }
+    with urllib.request.urlopen(f"{SLIDES}?{urllib.parse.urlencode(query)}", timeout=120) as page:
+        found = json.load(page)["features"]
+    for slide in found:
+        shape = shapely.from_geojson(json.dumps(slide["geometry"]))
+        shape = shapely.transform(
+            shape, lambda points: numpy.rint((points - [WEST, NORTH]) * [100, -100])
+        )
+        write_area(lines, f"loose {slide['properties']['REF_ID_COD']} Slide", shape)
+    offset += len(found)
+    if len(found) < 200:
+        break
+print(f"{offset} landslides")
+outlines = target / "old_cascades.slides"
+outlines.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+subprocess.run(
+    ["cargo", "run", "--release", "-p", "baker", "--manifest-path", root / "Cargo.toml", "--"]
+    + ["slides", outlines, root / "tools/baker/data/today.geology"]
+    + [root / "assets/old_cascades.slides"],
     check=True,
 )
