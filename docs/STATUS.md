@@ -46,7 +46,7 @@ Known gaps: young trees show small gaps along the trunk; old trees lean as much 
 
 - **Laptop:** a log from the tree benchmark. It decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. The zip in `understory-builds` is from commit 60743c5, before the new limbs and shapes. Make a new one with `tools/harness/package_benchmark.ps1` first.
 - **A in the forest?** "A" keeps the near model of a tree up to 30 m away. It is a switch for the test trees only.
-- **Sites:** which vault sites and which power station are the real ones. `cargo run --release -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.
+- **Sites:** which vault sites and which power station are the real ones. `cargo run --release -p game -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.
 - **`feat/story-docs`:** the only branch that isn't merged. It adds `docs/STORY.md` and changes `DESIGN.md` and `CLAUDE.md`. It is older than the tree work, so expect small conflicts in the changelog.
 - **Story:** yes or no to the 33 proposed species. The premise and the dates of the scout waves are to be discussed once the technical work is done down to shrubs.
 
@@ -57,6 +57,8 @@ More tree species (list in `TREES.md`), then shrubs and ground plants, shadows, 
 ## Good to know
 
 - `git stash` holds an unfinished removal of the forest roads. Ales decided to keep the roads. Don't apply it, and don't drop it without asking.
+- Start the game with `cargo run --release -p game`. Without `-p game`, cargo doesn't know which program to run.
+- If a large push ends with "the remote end hung up" or 401 although `gh auth status` is fine, this worked: `git -c http.postBuffer=209715200 push origin main`.
 - The game can't be rebuilt in `target` while it is open. Set `CARGO_TARGET_DIR` to another folder to build next to a running game.
 - Ales edits files too, so check `git diff` before committing.
 - In WSL, run the crates `render`, `game`, `sim` and `baker`.
