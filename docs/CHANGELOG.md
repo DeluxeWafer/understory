@@ -468,5 +468,5 @@ Alternatives: More triangles cost much more, and the teeth would only be smaller
 Measured: Reference PC, release build, Vulkan, 1920 x 1080: GPU terrain 0.070-0.107 ms on average vs 1.0 ms (before: 0.061-0.101), render prep 0.21-0.22 ms vs 1.0 ms, no frame over budget at that size. In a 1536 x 864 window it went from 0.06-0.07 to 0.10-0.11 ms. At 960 x 600 one frame took 3.9 ms of render prep, the rare slow frame that is known already. Not measured on the laptop yet, so there is no new Steam Deck estimate. Making the world takes 0.09 s longer. VRAM: 20 MB more, of 384 MB for terrain on the floor machine. RAM: 20 MB more. The ground appears about one second later at 60 fps, because twice as much is sent to the GPU, still one slice per frame.
 Tests: Normals point away from a slope, up to and past the edges; far away, both sides of a ridge average to flat ground. Pictures before and after from the same places; Vulkan and DirectX 12 look the same.
 Known issues: Ridges far away still have a slightly simpler outline against the sky than up close.
-Concepts: normal map, mipmap
+Concepts: normal map (and mip levels again)
 Unsafe / new dependencies: none
