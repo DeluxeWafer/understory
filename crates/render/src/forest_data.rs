@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use crate::{
+    compress::Blocks,
     impostor::{ALL_SIDES, HEIGHT, Materials, Pictures, ROWS, WIDTH, mip_levels},
     terrain::View,
     trees::{
@@ -31,8 +32,9 @@ pub struct ForestData {
 /// Images of the same size.
 pub(crate) struct Images {
     pub size: [usize; 2],
-    /// Each with smaller and smaller versions of itself.
-    pub layers: Vec<Vec<Vec<[u8; 4]>>>,
+    pub blocks: Blocks,
+    /// Each with smaller and smaller versions of itself, compressed.
+    pub layers: Vec<Vec<Vec<u8>>>,
 }
 
 /// A piece that is small enough to be sent to the GPU in one frame.
@@ -51,11 +53,23 @@ pub(crate) enum Part {
 const PART_BYTES: usize = 1 << 20;
 
 impl Images {
-    fn new(images: &[&[[u8; 4]]], size: [usize; 2], levels: u32, keep_cover: bool) -> Self {
+    /// If `cut_out`, the last byte of a pixel says what is a hole. If not, it is
+    /// left out.
+    fn new(images: &[&[[u8; 4]]], size: [usize; 2], levels: u32, cut_out: bool) -> Self {
+        let blocks = if cut_out { Blocks::Bc3 } else { Blocks::Bc1 };
         let layers = (images.iter())
-            .map(|image| mip_levels(image, size[0], levels, keep_cover))
+            .map(|image| {
+                let levels = mip_levels(image, size[0], levels, cut_out);
+                (levels.iter().enumerate())
+                    .map(|(level, image)| blocks.compress(image, size[0] >> level))
+                    .collect()
+            })
             .collect();
-        Self { size, layers }
+        Self {
+            size,
+            blocks,
+            layers,
+        }
     }
 }
 
@@ -90,14 +104,14 @@ impl ForestData {
         let meshes = || models.iter().flat_map(|model| &model.meshes);
         let slices: Vec<_> = materials.images.iter().map(Vec::as_slice).collect();
         let side = materials.side;
-        let pictures = |choose: fn(&Pictures) -> &[Vec<[u8; 4]>; ROWS], keep_cover| {
+        let pictures = |choose: fn(&Pictures) -> &[Vec<[u8; 4]>; ROWS], cut_out| {
             let rows: Vec<_> = (models.iter())
                 .flat_map(|model| choose(&model.pictures))
                 .map(Vec::as_slice)
                 .collect();
             // Down to where one side is one pixel wide.
             let levels = WIDTH.ilog2() + 1;
-            Images::new(&rows, [ALL_SIDES, HEIGHT], levels, keep_cover)
+            Images::new(&rows, [ALL_SIDES, HEIGHT], levels, cut_out)
         };
         let blocks = blocks(trees, models);
         Self {

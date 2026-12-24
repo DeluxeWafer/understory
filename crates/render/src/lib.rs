@@ -2,6 +2,7 @@
 
 mod camera;
 mod clear;
+mod compress;
 mod forest_data;
 mod impostor;
 mod scene;

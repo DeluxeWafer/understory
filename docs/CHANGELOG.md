@@ -471,7 +471,7 @@ Known issues: Ridges far away still have a slightly simpler outline against the 
 Concepts: normal map (and mip levels again)
 Unsafe / new dependencies: none
 
-## 2026-12-24: 200,000 crude trees, as a stress test (feat/tree-stress-test)
+## 2026-12-23: 200,000 crude trees, as a stress test (feat/tree-stress-test)
 What changed: The renderer can draw a forest. Every frame the GPU goes through all the trees, leaves out those outside the picture, and sorts the rest by how tall they are on screen: every twig, a simpler mesh, or a flat picture taken from 8 sides. The trees are crude conifers made by the game itself, and go once real ones exist. "Stand-in trees" in the debug panels plants 200,704 of them around the camera. `--tree-benchmark` compares four ways to draw their leaves, and `package_benchmark.ps1` makes a third zip that runs it. `docs/TREES.md` has the plan and the species.
 Why: Step 1 of the forest renderer. Drawing leaves is the riskiest part of the engine, so it gets measured before any real tree is made.
 Measured: Reference PC, release build, 1920 x 1080, 200 trees per hectare, Vulkan. GPU foliage on average, vs 4.0 ms:
@@ -488,7 +488,7 @@ Known issues: Trees change detail with a visible jump. Seen from far above, the 
 Concepts: compute shader, indirect drawing, overdraw, depth prepass, impostor
 Unsafe / new dependencies: none
 
-## 2026-12-24: Douglas-firs from the generator (feat/douglas-fir)
+## 2026-12-23: Douglas-firs from the generator (feat/douglas-fir)
 What changed:
 - `baker trees` grows eight Douglas-firs: a 5 m sapling, trees of 18, 33, 46, 53 and 64 m, a 74 m giant that lost its top, and a dead one. Young ones are cones down to the ground. In a dense forest the lower branches get no light and die, so older ones have a bare trunk with dead stubs, and a crown that turns from a cone into a ragged column. Low branches hang, high ones rise. Old bark is thick with deep furrows, young bark is smooth and grey.
 - The baker also paints the bark and twigs. They are stand-ins until Ales's own art exists.
@@ -512,7 +512,7 @@ Known issues: Trees change detail with a visible jump, and planting holds up a f
 Concepts: anisotropic filtering, `Result` and `?` (plus the supporting term whorl)
 Unsafe / new dependencies: none. `baker` now uses our own `render` crate.
 
-## 2026-12-24: Two million trees, and detail levels that match (feat/douglas-fir)
+## 2026-12-23: Two million trees, and detail levels that match (feat/douglas-fir)
 What changed:
 - "Trees" in the debug panels can plant 2,002,225 Douglas-firs, on 8 m squares instead of 7 m: about 160 per hectare instead of 200. They fill 11.3 of the world's 15 km.
 - The simpler mesh of a tree now has its branches in the same places as the near one, and they are as wide. The near meshes haven't changed at all.
@@ -530,7 +530,7 @@ Known issues: Levels still change in one frame, without a blend.
 Concepts: none new (level of detail and impostor again)
 Unsafe / new dependencies: none
 
-## 2026-12-24: Folded tops, and closer detail levels (feat/folded-tips)
+## 2026-12-23: Folded tops, and closer detail levels (feat/folded-tips)
 What changed:
 - Three new Douglas-firs whose top has snapped but still hangs from the trunk. One happened recently and is green. On the other two it is long dead and bare, and a branch below has turned upwards and become the new top.
 - Of every 1000 trees, 8 have a fresh one and 52 a dead one. Ales's estimate was 0.5 to 1%, and about 5%.
@@ -566,3 +566,18 @@ Tests: Balls around blocks hold all of their trees, pictures from above fit the 
 Known issues: While a tree fades, a fine pattern of dots is visible up close in a still picture. The renderer has no antialiasing yet that would hide it.
 Concepts: dithering, indirect dispatch
 Unsafe / new dependencies: none
+
+## 2026-12-23: Tree images take a fifth of the memory (feat/picture-compression)
+What changed: Bark, twigs and far-away pictures are compressed in a way that the GPU reads directly. On a GPU that can't, such as in most phones, they are restored while they are sent, and take as much memory as before.
+Why: The 36 planned models would have needed about 300 MB for their pictures. The pool for that is 128 MB on the floor machine.
+How it works: Each block of 4 x 4 pixels stores two colours, and for every pixel one of four steps between them. The encoder is our own, about 200 lines, so no new crate was needed.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average:
+- GPU memory by calculation: pictures of 11 models 17 MB instead of 92 MB, so about 57 MB for 36 models. Bark and twigs 2 MB per species instead of 8 MB.
+- GPU foliage vs 4.0 ms, 200,000 trees: 1.08 ms inside the forest, 0.96 over the treetops, 0.70 and 1.47 from 90 m above the highest point. Two million: 1.33, 1.74, 2.41 and 3.06 ms. Up to 0.1 ms faster than before.
+- GPU culling vs 0.5 ms and CPU render prep vs 1.0 ms: unchanged, at most 0.17 and 0.29 ms.
+- How it looks: the average difference to the same view without compression is 0.2 of 255.
+- Planting two million trees takes 2.6 s in the background: 1.6 s to draw the pictures, and 0.9 s to compress and arrange everything. Drawing them from three heights and at double size is what takes so long. With more species, the baker should do it.
+Tests: Gradients and single colours come back nearly or exactly the same, blocks never use the mode with holes, and images smaller than a block work.
+Known issues: None new.
+Concepts: block compression
+Unsafe / new dependencies: none. The GPU feature `TEXTURE_COMPRESSION_BC` is asked for where it exists.

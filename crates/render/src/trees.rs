@@ -492,11 +492,22 @@ impl Planted {
                 } => {
                     let images = data.images()[number];
                     let image = &images.layers[layer][level];
-                    sent += image.len() * 4;
-                    let [width, height] = images.size.map(|side| (side >> level) as u32);
+                    sent += image.len();
+                    let texture = &self.textures[number];
+                    let size = images.size.map(|side| side >> level);
+                    let restored;
+                    let (bytes, row_bytes, size) = if texture.format().is_compressed() {
+                        // Only whole blocks.
+                        let row_bytes = size[0].div_ceil(4) * images.blocks.bytes();
+                        let size = size.map(|side| side.next_multiple_of(4));
+                        (image.as_slice(), row_bytes, size)
+                    } else {
+                        restored = images.blocks.restore(image, size);
+                        (restored.as_flattened(), size[0] * 4, size)
+                    };
                     queue.write_texture(
                         wgpu::TexelCopyTextureInfo {
-                            texture: &self.textures[number],
+                            texture,
                             mip_level: level as u32,
                             origin: wgpu::Origin3d {
                                 x: 0,
@@ -505,15 +516,15 @@ impl Planted {
                             },
                             aspect: wgpu::TextureAspect::All,
                         },
-                        image.as_flattened(),
+                        bytes,
                         wgpu::TexelCopyBufferLayout {
                             offset: 0,
-                            bytes_per_row: Some(width * 4),
+                            bytes_per_row: Some(row_bytes as u32),
                             rows_per_image: None,
                         },
                         wgpu::Extent3d {
-                            width,
-                            height,
+                            width: size[0] as u32,
+                            height: size[1] as u32,
                             depth_or_array_layers: 1,
                         },
                     );
@@ -649,6 +660,7 @@ pub(crate) fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
 /// Room for images with one or more layers, and smaller versions of each.
 fn texture(device: &wgpu::Device, images: &Images) -> wgpu::Texture {
     let [width, height] = images.size;
+    let small = (device.features()).contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("tree images"),
         size: wgpu::Extent3d {
@@ -659,7 +671,11 @@ fn texture(device: &wgpu::Device, images: &Images) -> wgpu::Texture {
         mip_level_count: images.layers[0].len() as u32,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
+        format: if small {
+            images.blocks.format()
+        } else {
+            wgpu::TextureFormat::Rgba8Unorm
+        },
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
         texture_binding_view_dimension: None,
