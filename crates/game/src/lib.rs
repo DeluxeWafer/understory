@@ -359,9 +359,9 @@ fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Plac
 fn trees_panel(context: &egui::Context, trees: &mut PlantedTrees) -> Option<Choice> {
     let mut plant = None;
     egui::Window::new("Trees")
-        // To the right of the budgets.
-        .default_pos([860.0, 10.0])
-        .default_size([230.0, 30.0])
+        // To the right of the camera, where small screens have room too.
+        .default_pos([760.0, 60.0])
+        .default_size([165.0, 30.0])
         .default_open(false)
         .resizable(false)
         .show(context, |ui| {
