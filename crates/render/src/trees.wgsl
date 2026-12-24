@@ -55,6 +55,41 @@ fn turned(v: vec3f, angle: f32) -> vec3f {
     return vec3f(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
 }
 
+// Must match trees.rs. Everything that swings does so a whole number of times
+// in it, so that nothing jumps when the time starts again.
+const WIND_CYCLE = 600.0;
+
+fn swing(period: f32, phase: f32) -> f32 {
+    return sin(round(WIND_CYCLE / period) * TURN / WIND_CYCLE * forest.time + phase);
+}
+
+// How far the wind moves a part of a tree. `part` is its place in the tree, in
+// metres and already turned. The same for meshes and pictures, so that they
+// stay together while a tree fades from one to the other.
+fn bend(tree: Tree, part: vec3f, tall: f32) -> vec3f {
+    // Gusts are waves that travel with the wind, 300 to 800 m apart.
+    let downwind = dot(tree.place.xz, normalize(forest.wind + vec2f(1e-5, 0.0)));
+    let beside = dot(tree.place.xz, vec2f(0.007, -0.004));
+    let gust = 0.55 + 0.25 * swing(29.0, -downwind * 0.016 + beside)
+        + 0.2 * swing(17.0, -downwind * 0.021 - beside * 1.7);
+    // Tall trees swing slowly, and every tree at its own moment.
+    let luck = f32(tree.look & 255) * 0.7;
+    let period = 1.5 + tall * 0.06;
+    let sway = 0.6 + 0.4 * swing(period, luck);
+    let aside = 0.25 * swing(period * 1.3, luck * 1.9);
+    let up = saturate(part.y / tall);
+    let far = tall * 0.022 * gust * up * up;
+    let along = forest.wind * sway + vec2f(-forest.wind.y, forest.wind.x) * aside;
+    return vec3f(along.x, 0.0, along.y) * far;
+}
+
+// How far a branch moves up and down in the wind, on top of that.
+fn bob(tree: Tree, part: vec3f) -> f32 {
+    let out = length(part.xz);
+    let phase = f32(tree.look & 255) + part.y * 0.9 + atan2(part.z, part.x) * 2.0;
+    return length(forest.wind) * out * 0.035 * swing(1.9, phase);
+}
+
 @vertex
 fn mesh_vertex(
     @location(0) entry: u32,
@@ -70,7 +105,9 @@ fn mesh_vertex(
     // The near mesh, or the simpler one.
     let share = select(vec2f(all.x, all.y), vec2f(0.0, all.x), entry >> 30 == 0);
     let angle = f32(tree.look & 255) / 256.0 * TURN;
-    let place = relative_place(tree) + turned(position, angle) * size(tree);
+    let part = turned(position, angle) * size(tree);
+    let moved = bend(tree, part, measure(tree).x) + vec3f(0.0, bob(tree, part), 0.0);
+    let place = relative_place(tree) + part + moved;
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(normal.xyz, angle), shade, uv * REPEATS,
         u32(color.a * 255.0 + 0.5), share);
@@ -153,11 +190,11 @@ fn picture_vertex(
     let upwards = vec3f(-up * around.x, flat, -up * around.y);
     let ahead = vec3f(flat * around.x, up, flat * around.y);
     let tall = measure.x * flat + 2.0 * measure.y * up;
-    let position = relative_place(tree)
-        + across * (uv.x * 2.0 - 1.0) * measure.y
+    let part = across * (uv.x * 2.0 - 1.0) * measure.y
         + upwards * ((1.0 - uv.y) * tall - measure.y * up)
         // Through the middle of the tree, not through its foot.
         + ahead * measure.x * 0.5 * up;
+    let position = relative_place(tree) + part + bend(tree, part, measure.x);
     let angle = f32(tree.look & 255) / 256.0 * TURN;
     let side = fract((atan2(around.x, around.y) - angle) / TURN + 1.0) * SIDES;
     // The image from the nearest height. Trees change it at slightly different

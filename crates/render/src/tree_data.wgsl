@@ -31,6 +31,10 @@ struct Forest {
     // Around those sizes, a tree fades from one level to the next. The width of
     // that range, as a part of the size.
     fade: f32,
+    // In seconds. Starts again after WIND_CYCLE.
+    time: f32,
+    // Which way the wind blows, and how strongly: 1 long for a storm.
+    wind: vec2f,
 }
 
 @group(0) @binding(0) var<uniform> view: View;

@@ -35,7 +35,8 @@ const LEVEL_BIT = 30u;
 
 fn may_see(center: vec3f, radius: f32) -> bool {
     for (var side = 0; side < 4; side++) {
-        if dot(forest.planes[side].xyz, center) < -radius {
+        // The wind can move a treetop a little out of its ball.
+        if dot(forest.planes[side].xyz, center) < -radius - 1.5 {
             return false;
         }
     }

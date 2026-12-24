@@ -82,9 +82,24 @@ pub struct Forest<'a> {
     pub leaves_are_cards: bool,
     /// Whether to draw only depths first, and then only the pixels in front.
     pub depth_first: bool,
+    pub wind: Wind,
     /// Another number for other data, which then gets sent to the GPU over the
     /// next frames. Until it is there, no trees are drawn.
     pub version: u32,
+}
+
+/// The wind in the trees.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Wind {
+    /// Which way it blows, along x and z. 0 long for still air, 1 for a storm.
+    pub towards: [f32; 2],
+    /// Goes from 0 to [`Wind::CYCLE`] and then starts again.
+    pub seconds: f32,
+}
+
+impl Wind {
+    /// Must match `WIND_CYCLE` in trees.wgsl.
+    pub const CYCLE: f32 = 600.0;
 }
 
 /// Must match `models` in tree_data.wgsl.
@@ -433,11 +448,7 @@ impl Trees {
         }
         let data = forest.data;
         let _zone = profiler::zone!("trees");
-        queue.write_buffer(
-            &self.forest,
-            0,
-            &data.forest_bytes(view, height, forest.leaves_are_cards),
-        );
+        queue.write_buffer(&self.forest, 0, &data.forest_bytes(view, height, forest));
         queue.write_buffer(&planted.draws, 0, &data.empty_draws);
         queue.write_buffer(&planted.seen, 0, &NO_BLOCKS);
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {

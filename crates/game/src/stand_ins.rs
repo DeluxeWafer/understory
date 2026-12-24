@@ -5,7 +5,9 @@ use std::f32::consts::TAU;
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::{Forest, ForestData, Materials, Tree, TreeMesh, TreeModel, TreeVertex, pictures};
+use render::{
+    Forest, ForestData, Materials, Tree, TreeMesh, TreeModel, TreeVertex, Wind, pictures,
+};
 use sim::HeightMap;
 
 use crate::fly_camera::WORLD_METRES;
@@ -99,6 +101,7 @@ impl StandIns {
             },
             leaves_are_cards: style.cards,
             depth_first: style.depth_first,
+            wind: Wind::default(),
             version: self.version * 2 + u32::from(style.cards),
         }
     }

@@ -616,3 +616,17 @@ Tests: The same forest with one thread and with several, on Windows and on Linux
 Known issues: Trees appear all at once. Streams are 16 m wide gaps, whatever their size. The player can walk through trunks.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-23: Wind in the trees (feat/wind)
+What changed:
+- Trees sway. Tall ones swing slowly and small ones fast, each at its own moment, and the foot of the trunk stands still. On near trees, branches also bob up and down. Gusts travel over the land with the wind.
+- "Trees" in the debug panels has a slider for the wind, from still air to a storm. It always comes from the west for now, a little from the north.
+- A new test reads and checks all shaders of the `render` crate.
+Why: Part of step 6 of docs/TREES.md.
+How it works: The GPU moves every corner of a tree when it draws it, from the time and the place alone. The three levels of detail bend in the same way, so a tree that fades from one to the next doesn't show twice. Wind is only something to look at; it isn't part of the world's state.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average, the whole forest: GPU foliage 1.48 ms inside the forest, 1.49 over the treetops, 2.04 from 90 m above the highest point and 2.13 looking down from there, vs 4.0 ms. That is 0.1 to 0.2 ms more than without wind. GPU culling at most 0.26 ms vs 0.5 ms, CPU render prep 0.33 ms vs 1.0 ms.
+Found on the way: a mistake in a shader passed every test and only showed when the game started. That is why there is a test for them now.
+Tests: Shaders are correct and agree with the code about the size of the forest's data, and wind stays smooth after many hours.
+Known issues: Leaves don't flutter on their own, and there is no sound.
+Concepts: vertex animation
+Unsafe / new dependencies: none. The test uses `naga`, the shader compiler inside `wgpu`.

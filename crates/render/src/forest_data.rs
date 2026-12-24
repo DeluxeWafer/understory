@@ -8,8 +8,8 @@ use crate::{
     impostor::{ALL_SIDES, HEIGHT, Materials, Pictures, ROWS, WIDTH, mip_levels},
     terrain::View,
     trees::{
-        BLOCK, FADE, FOREST_BYTES, LEVELS, MAX_MODELS, MAX_TREES, MIDDLE_PIXELS, NEAR_PIXELS, Tree,
-        TreeModel, tree_bytes, vertex_bytes,
+        BLOCK, FADE, FOREST_BYTES, Forest, LEVELS, MAX_MODELS, MAX_TREES, MIDDLE_PIXELS,
+        NEAR_PIXELS, Tree, TreeModel, tree_bytes, vertex_bytes,
     },
 };
 
@@ -164,7 +164,12 @@ impl ForestData {
     }
 
     /// The contents of `Forest` in tree_data.wgsl.
-    pub(crate) fn forest_bytes(&self, view: &View, height: u32, fades: bool) -> [u8; FOREST_BYTES] {
+    pub(crate) fn forest_bytes(
+        &self,
+        view: &View,
+        height: u32,
+        forest: &Forest,
+    ) -> [u8; FOREST_BYTES] {
         let mut bytes = [0; FOREST_BYTES];
         let sides = view.sides().map(|[x, y, z]| [x, y, z, 0.0]);
         let sides = sides.iter().flatten().map(|number| number.to_le_bytes());
@@ -178,12 +183,15 @@ impl ForestData {
             ]
         });
         // Solid leaves aren't cut out, so they can't fade.
-        let fade = if fades { FADE } else { 1e-4 };
+        let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
         let sizes = [
             view.pixels_per_metre(height),
             NEAR_PIXELS,
             MIDDLE_PIXELS,
             fade,
+            forest.wind.seconds,
+            forest.wind.towards[0],
+            forest.wind.towards[1],
         ];
         let all = (sides.chain(models))
             .chain([self.count.to_le_bytes()])

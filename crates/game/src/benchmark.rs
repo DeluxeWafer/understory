@@ -16,14 +16,14 @@ use std::{
 use ecs::WorldPosition;
 use platform::{App, Error, Frame, FramePhase, Power, Setup, WindowSettings};
 use profiler::{Profiler, Tier};
-use render::{Camera, LinearColor, Resolution, Scene, SceneRenderer};
+use render::{Camera, Forest, LinearColor, Resolution, Scene, SceneRenderer};
 use sim::HeightMap;
 
 use crate::{
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
     report::{Machine, Outcome, Report, Section},
     stand_ins::{STAND, STYLES, StandIns, Style},
-    trees::{Grown, Layout},
+    trees::{self, Grown, Layout},
     world::{self, World},
 };
 
@@ -240,6 +240,8 @@ struct Benchmark {
     schedule: Schedule,
     power_before: Power,
     report: Report,
+    /// How long the wind has blown.
+    seconds: f64,
     /// The first time that saving the log failed.
     save_error: Option<std::io::Error>,
     /// Kept from frame to frame, so that filling it needs no new memory.
@@ -260,6 +262,7 @@ impl Benchmark {
             power_before: Power::Unknown,
             report,
             save_error: None,
+            seconds: 0.0,
             message: String::with_capacity(256),
         }
     }
@@ -313,7 +316,8 @@ impl App for Benchmark {
         self.scene = Some(SceneRenderer::new(setup, world::GROUND_SIDE));
     }
 
-    fn update(&mut self, _seconds: f32) {
+    fn update(&mut self, seconds: f32) {
+        self.seconds += f64::from(seconds);
         let now = Instant::now();
         if self.views.is_empty()
             && let Some(land) = self.world.land()
@@ -391,13 +395,16 @@ impl App for Benchmark {
             ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
             overlay: None,
-            forest: (self.trees.as_ref().zip(step.trees)).map(
-                |((crude, firs, world), (way, _))| match way {
+            forest: (self.trees.as_ref().zip(step.trees))
+                .map(|((crude, firs, world), (way, _))| match way {
                     Way::Crude(style) => crude.for_renderer(style),
                     Way::Firs { depth_first } => firs.for_renderer(depth_first),
                     Way::World => world.for_renderer(false),
-                },
-            ),
+                })
+                .map(|forest| Forest {
+                    wind: trees::wind(trees::BREEZE, self.seconds),
+                    ..forest
+                }),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);

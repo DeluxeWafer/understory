@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, pictures};
+use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures};
 use sim::{GroundMaps, HeightMap};
 
 use crate::{
@@ -48,6 +48,19 @@ pub const SPECIES: [(&str, &[u8]); 8] = [
     ),
 ];
 const DOUGLAS_FIR: usize = 0;
+
+/// How strongly the wind blows on an ordinary day, from 0 to 1.
+pub const BREEZE: f32 = 0.3;
+
+/// The wind at a moment, given how much time has passed. It comes from the west
+/// and a little from the north.
+pub fn wind(strength: f32, seconds: f64) -> Wind {
+    Wind {
+        towards: [strength * 0.96, strength * 0.28],
+        // Before rounding, so that it stays smooth after many hours.
+        seconds: (seconds % f64::from(Wind::CYCLE)) as f32,
+    }
+}
 
 /// How many of every 1000 Douglas-firs have each shape: from a sapling to an old
 /// giant, then a dead one, and three whose top has folded over. Ales's estimate
@@ -113,6 +126,7 @@ impl Grown {
             data: &self.data,
             leaves_are_cards: true,
             depth_first,
+            wind: Wind::default(),
             version: self.version,
         }
     }
@@ -224,6 +238,16 @@ mod tests {
         stand_ins::{LARGE_STAND, STAND},
         world,
     };
+
+    #[test]
+    fn wind_stays_smooth_after_many_hours() {
+        let late = 600.0 * 1000.0;
+        assert_eq!(wind(0.5, late + 1.0).seconds, 1.0);
+        // One frame later.
+        let step = wind(0.5, late + 1.0 + 1.0 / 60.0).seconds - 1.0;
+        assert!((step - 1.0 / 60.0).abs() < 1e-5, "{step}");
+        assert_eq!(wind(0.0, 5.0).towards, [0.0; 2]);
+    }
 
     #[test]
     fn species_can_share_a_forest() {

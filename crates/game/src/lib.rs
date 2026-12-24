@@ -17,7 +17,7 @@ use debug_ui::{DebugUi, egui};
 use jobs::Task;
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{DECK_FACTOR, Profiler, Tier};
-use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
+use render::{Forest, LinearColor, Overlay, Resolution, Scene, SceneRenderer};
 use sim::{Clock, GroundMaps, Patch, Simulation};
 
 use benchmark::Kind;
@@ -105,6 +105,10 @@ struct PlantedTrees {
     planted: Option<Planted>,
     /// Changed by the debug panel.
     style: Style,
+    /// How strongly it blows, from 0 to 1. Changed by the debug panel.
+    wind: f32,
+    /// How long the wind has blown.
+    seconds: f64,
     version: u32,
 }
 
@@ -130,6 +134,7 @@ impl App for Game {
     fn update(&mut self, seconds: f32) {
         self.simulation.advance(seconds);
         self.camera.update(seconds);
+        self.trees.seconds += f64::from(seconds);
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
             self.overlay.update(&land.patches);
@@ -151,10 +156,15 @@ impl App for Game {
             ground: land.map(world::for_renderer),
             grid_lines: self.grid_lines,
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
-            forest: (self.trees.planted.as_ref()).map(|planted| match planted {
-                Planted::Grown(trees) => trees.for_renderer(self.trees.style.depth_first),
-                Planted::Crude(trees) => trees.for_renderer(self.trees.style),
-            }),
+            forest: (self.trees.planted.as_ref())
+                .map(|planted| match planted {
+                    Planted::Grown(trees) => trees.for_renderer(self.trees.style.depth_first),
+                    Planted::Crude(trees) => trees.for_renderer(self.trees.style),
+                })
+                .map(|forest| Forest {
+                    wind: trees::wind(self.trees.wind, self.trees.seconds),
+                    ..forest
+                }),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -410,6 +420,9 @@ fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Ch
                 }
             }
             ui.separator();
+            ui.label("Wind");
+            ui.add(egui::Slider::new(&mut planted.wind, 0.0..=1.0));
+            ui.separator();
             ui.label("How to draw leaves. Only crude trees have solid ones.");
             for (style, name) in STYLES {
                 ui.radio_value(&mut planted.style, style, name);
@@ -512,6 +525,8 @@ pub fn run() -> Result<(), Error> {
             overlay: MapOverlay::default(),
             trees: PlantedTrees {
                 planting: None,
+                wind: trees::BREEZE,
+                seconds: 0.0,
                 planted: None,
                 style: STYLES[2].0,
                 version: 0,
