@@ -799,3 +799,12 @@ Tests: `#check` also tests that small ridges grow with age. All fine in Chrome.
 Known issues: `bark.rs` still has the first version of the rule.
 Concepts: octave (already in the glossary)
 Unsafe / new dependencies: none
+
+## 2026-12-24: Bark as a net that keeps its area (feat/texture-lab)
+What changed: The lab now counts in metres. All growth goes into cracks: first mostly into small ones, later into large ones, half to each at year 180. A layer keeps the size it was made with, and old layers fall off, so ridge tops keep 42% of the surface. Ridges swing against their neighbours and join where they meet, which leaves cracks like lenses. Tiles get wider as a trunk grows, but not taller. Bark is brown, lichen turns it grey and then adds white splotches. More roughness. New sliders: pattern, criss-cross, ridge tops, "Large cracks take over", and the height of a tile. "Separate plates" keeps the older pattern for mud, scales, pine and lava.
+Why: Ales judged the second version.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, at 1920 x 1080 with a texture of 1024 pixels on the reference PC.
+Tests: `#check` also tests that ridge tops never lose area between 60 and 700 years, for three amounts of criss-cross (1.1 to 6.3 square metres on 1.6 m of trunk), and that small cracks give way to large ones (86% of the relief at 60 years, 27% at 600). This replaces the test that small ridges grow with age, because Ales turned that rule around. All fine in Chrome.
+Known issues: `bark.rs` still has the first version of the rule. Recipes from before today load, but look different.
+Concepts: none new
+Unsafe / new dependencies: none
