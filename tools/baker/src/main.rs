@@ -20,6 +20,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             let (outlines, heights) = (fs::read_to_string(input)?, fs::read(heights)?);
             (output, geology::bake(&outlines, &heights)?)
         }
+        ["slides", outlines, geology, output] => {
+            let (outlines, geology) = (fs::read_to_string(outlines)?, fs::read(geology)?);
+            (output, geology::bake_slides(&outlines, &geology)?)
+        }
         ["evolve", heights, geology, new_heights, new_geology] => {
             let (heights, geology) = (fs::read(heights)?, fs::read(geology)?);
             let (heights, geology) = evolve(&heights, &geology)?;
@@ -30,6 +34,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err(
                 "usage: baker terrain <input> <output> <metres per unit of height>\n\
                  or: baker geology <input> <baked heights> <output>\n\
+                 or: baker slides <outlines> <baked geology> <output>\n\
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>"
                     .into(),
             );

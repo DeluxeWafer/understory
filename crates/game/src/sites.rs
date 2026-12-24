@@ -44,7 +44,14 @@ const HARD: i32 = 150;
 /// Bagby Hot Springs. The heat that feeds them is what the wells would reach,
 /// so a station further away than this has to drill into colder rock.
 const SPRINGS: [i32; 2] = [6935, 8390];
-const FROM_SPRINGS: i32 = 4000;
+/// From Ales: thermal wells can reach up to 10 km.
+const FROM_SPRINGS: i32 = 10_000;
+
+/// Where there is a landslide today, one bit for every patch. Made by
+/// `tools/baker/fetch_geology.py` from the landslide database and the
+/// geological map of the Oregon Department of Geology and Mineral Industries.
+/// Nobody would have built there, whatever the ground is like by now.
+const SLIDES_TODAY: &[u8] = include_bytes!("../../../assets/old_cascades.slides");
 
 /// The eight directions to look along: four straight, four diagonal.
 const AROUND: [[i32; 2]; 8] = [
@@ -150,7 +157,8 @@ struct Look {
     /// How much of the ground within 112 m is gentle enough to build on, as a
     /// share of 16 places looked at.
     bench: i32,
-    /// Whether there is no landslide debris, till or gravel within 48 m.
+    /// Whether there is no landslide debris, till or gravel within 48 m, and
+    /// no landslide of today either.
     firm: bool,
     /// Whether there is a stream or river within 800 m.
     water: bool,
@@ -187,6 +195,11 @@ impl<'a> Land<'a> {
 
     fn patch(&self, x: i32, z: i32) -> Patch {
         self.maps.patches()[(z * self.side + x) as usize]
+    }
+
+    fn slid_today(&self, x: i32, z: i32) -> bool {
+        let index = (z * self.side + x) as usize;
+        SLIDES_TODAY[index / 8] >> (7 - index % 8) & 1 == 1
     }
 
     /// Everything the requirements need about one patch.
@@ -243,6 +256,7 @@ impl<'a> Land<'a> {
                 let (there_x, there_z) = (x + right, z + down);
                 !self.inside(there_x, there_z)
                     || !ground::is_loose(self.patch(there_x, there_z).rock)
+                        && !self.slid_today(there_x, there_z)
             })
         });
         Look {
@@ -277,7 +291,7 @@ impl<'a> Land<'a> {
         for z in (1..self.side - 1).step_by(STEP as usize) {
             for x in (1..self.side - 1).step_by(STEP as usize) {
                 let patch = self.patch(x, z);
-                if !worth_looking_at(&patch) {
+                if !worth_looking_at(&patch) || self.slid_today(x, z) {
                     continue;
                 }
                 let at = [x * PATCH + PATCH / 2, z * PATCH + PATCH / 2];
@@ -325,6 +339,12 @@ impl<'a> Land<'a> {
     }
 }
 
+/// In whole metres.
+fn distance(from: [i32; 2], to: [i32; 2]) -> i32 {
+    let square = |axis: usize| (from[axis] - to[axis]).pow(2);
+    (square(0) + square(1)).isqrt()
+}
+
 /// Whether a site this far along an axis is somewhere the player can reach.
 fn inside_the_world(metres: i32) -> bool {
     (FROM_EDGE..=WORLD_METRES - FROM_EDGE).contains(&metres)
@@ -370,7 +390,7 @@ fn vault_score(patch: &Patch, look: &Look, _at: [i32; 2]) -> Option<i32> {
 /// flooding, and the hot rock of the springs below.
 /// Deep wells mean it doesn't have to stand on the springs themselves.
 fn station_score(patch: &Patch, look: &Look, at: [i32; 2]) -> Option<i32> {
-    let from_springs = (at[0] - SPRINGS[0]).abs().max((at[1] - SPRINGS[1]).abs());
+    let from_springs = distance(at, SPRINGS);
     let wetness = i32::from(patch.wetness);
     let meets = look.firm
         && look.water
@@ -446,7 +466,7 @@ mod tests {
         for site in &sites.stations {
             let what = site.describe();
             let [x, z] = site.place.at;
-            let from_springs = (x - SPRINGS[0]).abs().max((z - SPRINGS[1]).abs());
+            let from_springs = distance([x, z], SPRINGS);
             assert!(from_springs <= FROM_SPRINGS, "{what}");
             assert!((15..=150).contains(&site.above), "{what}");
             assert!(ground::hardness(site.patch.rock) >= HARD as u8, "{what}");
@@ -457,8 +477,26 @@ mod tests {
                 let place = WorldPosition::from_metres(x + right, 0.0, z + down);
                 let rock = world().1.at(&place).rock;
                 assert!(!ground::is_loose(rock), "{}", site.describe());
+                let patch = |metres: i32| (metres / PATCH) as usize;
+                let index = patch(z + down) * world().1.side() + patch(x + right);
+                let slides = SLIDES_TODAY[index / 8] >> (7 - index % 8) & 1;
+                assert_eq!(slides, 0, "{}", site.describe());
             }
         }
+    }
+
+    #[test]
+    fn slides_of_today_fit_the_world() {
+        let patches = world().1.side().pow(2);
+        assert_eq!(SLIDES_TODAY.len(), patches.div_ceil(8));
+        // The database and the geological map together mark 42% of it.
+        let share = SLIDES_TODAY
+            .iter()
+            .map(|byte| byte.count_ones())
+            .sum::<u32>() as usize
+            * 100
+            / patches;
+        assert!((40..45).contains(&share), "{share}");
     }
 
     #[test]

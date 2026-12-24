@@ -8,6 +8,7 @@ Terms are added the first time they come up in a change.
 - **Bare-earth model:** heights of the ground itself, with trees and buildings taken out of the measurement.
 - **Barrier:** an instruction that makes later GPU work wait until earlier work has finished and its results can be read. Without one, the GPU may run the two at the same time.
 - **Binary crate:** a crate that compiles to a program you can run. It starts at `fn main()` in `src/main.rs`.
+- **Bit mask:** a row of yes-or-no answers packed eight to a byte. Where every 16 m patch only needs "landslide or not", that is an eighth of the size.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.

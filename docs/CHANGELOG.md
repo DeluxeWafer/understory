@@ -428,3 +428,13 @@ Measured: See the entry above, which was measured on this land. Making the world
 Tests: Baking again gives exactly the same files. Same results in Ubuntu on WSL. Heights and ground maps have new hashes, so benchmark logs of older versions show other ones.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-23: Sites away from today's landslides (feat/station-search)
+What changed: Vaults and power stations must now be 48 m or more from every landslide of today, besides standing on solid rock in the game's own time. The landslides come from the state's landslide database (SLIDO) and today's geological map. Together they mark 42% of the land, partly because some outlines in the database cover whole hillsides. A power station may now be up to 10 km from Bagby Hot Springs instead of 4 km, in a straight line. The shortlist is new, so the letters mean other places than before.
+Why: All three stations and four of the eight vaults were on landslides of today. They only passed because the erosion had worn the debris away, which depends on a guess of how thick it is. The 10 km are how far Ales wants thermal wells to reach.
+Measured: Only the search changed. Making the world takes 2.0 s in the background, as before.
+Reference PC, release build, Vulkan, 1920 x 1080: GPU terrain 0.061-0.101 ms on average vs 1.0 ms, render prep 0.21-0.22 ms vs 1.0 ms. Unchanged. One frame took 3.6 ms of render prep, the rare slow frame that is known already.
+Tests: Every site is checked against the landslides. The baked landslides fit the world, and agree with a separate calculation in Python on all 11 old and all 11 new sites.
+Credit: The landslide database is by DOGAMI, who are in the credits already.
+Concepts: bit mask
+Unsafe / new dependencies: none

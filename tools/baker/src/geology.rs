@@ -43,6 +43,33 @@ pub fn bake(input: &str, heights: &[u8]) -> Result<Vec<u8>, String> {
     bake_square(input, &steepness, SIDE)
 }
 
+/// Where there is a landslide today: one bit for every patch, the first in the
+/// highest bit of the first byte. `outlines` are areas as for [`bake`], and
+/// `map` is what it made, for the landslides on the geological map itself.
+pub fn bake_slides(outlines: &str, map: &[u8]) -> Result<Vec<u8>, String> {
+    slides_in_square(outlines, map, SIDE)
+}
+
+fn slides_in_square(outlines: &str, map: &[u8], side: usize) -> Result<Vec<u8>, String> {
+    let end = map.windows(2).position(|pair| pair == b"\n\n");
+    let (names, patches) = map.split_at(end.ok_or("the map has no list of names")?);
+    let surface = patches[2..].get(..side * side);
+    let surface = surface.ok_or("the map has the wrong size")?;
+    let is_slide: Vec<bool> = names
+        .split(|byte| *byte == b'\n')
+        .map(|name| name.starts_with(b"Landslide"))
+        .collect();
+    let mut slides: Vec<u8> = surface
+        .iter()
+        .map(|unit| u8::from(is_slide[usize::from(*unit)]))
+        .collect();
+    for area in read(outlines)? {
+        fill(&mut slides, side, &area.rings, 1);
+    }
+    let byte = |bits: &[u8]| (0..8).fold(0, |byte, i| byte << 1 | bits.get(i).unwrap_or(&0));
+    Ok(slides.chunks(8).map(byte).collect())
+}
+
 fn bake_square(input: &str, steepness: &[i64], side: usize) -> Result<Vec<u8>, String> {
     let areas = read(input)?;
     let mut units: Vec<(&str, bool)> = areas.iter().map(|area| (area.name, area.loose)).collect();
@@ -284,6 +311,20 @@ fn nearest_solid(surface: &[u8], side: usize, loose: &[bool]) -> Result<Vec<u8>,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slides_come_from_the_outlines_and_from_the_map() {
+        // Four patches wide. The map has a slide in the first patch, and the
+        // outline covers the last two of the third row.
+        let mut map = b"Landslide deposits\nLava\n\n".to_vec();
+        let first = map.len();
+        map.extend([1; 32]);
+        map[first] = 0;
+        let outline = "loose A Slide\n3200,3200 6400,3200 6400,4800 3200,4800\n";
+        let bits = slides_in_square(outline, &map, 4).unwrap();
+        assert_eq!(bits, [0b1000_0000, 0b0011_0000]);
+        assert!(slides_in_square(outline, &map[..30], 4).is_err());
+    }
 
     fn square(from: i64, to: i64) -> String {
         format!("{from},{from} {to},{from} {to},{to} {from},{to} {from},{from}")
