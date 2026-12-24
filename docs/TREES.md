@@ -4,7 +4,7 @@ What was decided for the tree generator and the forest renderer (P2). Based on A
 
 ## Decided
 
-- **Grown ahead of time.** `baker trees` grows the trees and paints bark and twigs into one file per species. The game loads it and makes the far-away pictures while it plants. Wind data and better far-away pictures will be added to the file later.
+- **Grown ahead of time.** `baker trees assets` grows the trees and paints bark and twigs into one file per species. The game loads it and makes the far-away pictures while it plants. Wind data and better far-away pictures will be added to the file later.
 - **Leaves are cards** for now: flat shapes with a picture of a twig. Solid leaves stay possible, if the laptop turns out to draw them much faster.
 - **They look like today's trees.** One or two evolved species may come later.
 - **Plain generated bark and twigs** stand in until Ales's own art exists.
@@ -28,6 +28,6 @@ Names from the 2018 species list of Opal Creek, the wilderness next to our map. 
 1. Stress test with crude trees, in four ways of drawing leaves. Done, except on the laptop.
 2. Generator, with Douglas-fir. Done: eight trees from a 5 m sapling to a 74 m giant that lost its top, and a dead one. Try them with "Trees" in the debug panels.
 3. Detail levels and far-away pictures from real trees. Done: levels fade into each other, and pictures exist from three heights.
-4. More species: western hemlock, Pacific silver fir and redcedar; then noble fir, mountain hemlock, red alder and vine maple; then the rest.
+4. More species: western hemlock, Pacific silver fir and redcedar; then noble fir, mountain hemlock, red alder and vine maple. Done, to be judged by Ales. The rest will follow.
 5. Placement from the ground maps.
 6. Wind, a canopy layer for far hills, and the full benchmark.

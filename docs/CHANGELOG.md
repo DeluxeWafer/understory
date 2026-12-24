@@ -581,3 +581,16 @@ Tests: Gradients and single colours come back nearly or exactly the same, blocks
 Known issues: None new.
 Concepts: block compression
 Unsafe / new dependencies: none. The GPU feature `TEXTURE_COMPRESSION_BC` is asked for where it exists.
+
+## 2026-12-23: Seven more species (feat/more-species)
+What changed:
+- The baker grows western hemlock, Pacific silver fir, western redcedar, noble fir, mountain hemlock, red alder and vine maple: 25 new models, 36 in total. "Trees" in the debug panels shows all shapes of one species side by side.
+- What used to be fixed numbers for Douglas-fir is now a table per species: how steeply branches rise, how far twigs hang, whether the tip nods, how wide the foot is, the bark and the leaves. The tables are in `tools/baker/src/species.rs`, one line per tree.
+- Alder and maple have real leaves, oval and lobed. Vine maple has several stems from one place.
+- A forest can mix species.
+Why: Step 4 of docs/TREES.md.
+Worth knowing: How each species looks comes from general knowledge, not from measurements or photographs. Heights, colours and shapes are for Ales to judge.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080: 200,000 Douglas-firs are drawn as fast as before, within 0.02 ms (foliage 1.08 ms inside the forest and 0.96 over the treetops vs 4.0 ms). Near trees have up to 14,400 triangles, simpler ones up to 2,450. Growing all species takes the baker about 6 s. The files take 24 MB together, because their images are compressed now; the Douglas-firs alone took 10.6 MB before. Forests of mixed species aren't planted yet, so not measured.
+Tests: All earlier tests of trees and images now run for every species, unchanged. New: two species in one forest keep their own images. Douglas-firs are the same as before to within 0.02 mm.
+Concepts: none new
+Unsafe / new dependencies: none

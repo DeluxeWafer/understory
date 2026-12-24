@@ -1,8 +1,9 @@
 //! Turns source data into the files the game uses: the shape of the land, see
-//! `terrain.rs`, its rock, see `geology.rs`, and its trees, see `trees.rs`.
+//! `terrain.rs`, its rock, see `geology.rs`, and its trees, see `species.rs` and `trees.rs`.
 
 mod evolve;
 mod geology;
+mod species;
 mod terrain;
 mod tree_images;
 mod trees;
@@ -32,14 +33,30 @@ fn main() -> Result<(), Box<dyn Error>> {
             fs::write(new_heights, heights)?;
             (new_geology, geology)
         }
-        ["trees", output] => (output, trees::bake().write()),
+        ["trees", folder] => {
+            // At the same time, because every species takes a while.
+            return std::thread::scope(|scope| {
+                let tasks = species::KINDS.each_ref().map(|kind| {
+                    scope.spawn(move || {
+                        let file = format!("{folder}/{}.trees", kind.name);
+                        let baked = trees::bake(kind).write();
+                        println!("{file}: {} bytes", baked.len());
+                        fs::write(file, baked)
+                    })
+                });
+                for task in tasks {
+                    task.join().map_err(|_| "growing trees failed")??;
+                }
+                Ok(())
+            });
+        }
         _ => {
             return Err(
                 "usage: baker terrain <input> <output> <metres per unit of height>\n\
                  or: baker geology <input> <baked heights> <output>\n\
                  or: baker slides <outlines> <baked geology> <output>\n\
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
-                 or: baker trees <output>"
+                 or: baker trees <folder>"
                     .into(),
             );
         }

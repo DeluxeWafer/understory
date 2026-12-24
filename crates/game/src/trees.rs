@@ -1,0 +1,263 @@
+//! Trees from the baker, planted to look at them. Where they really grow will be
+//! decided from the ground maps.
+
+use ecs::WorldPosition;
+use jobs::Pool;
+use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, pictures};
+use sim::HeightMap;
+
+use crate::stand_ins::{self, Random, Stand};
+
+/// Made by `baker trees`: see `tools/baker/src/species.rs`.
+pub const SPECIES: [(&str, &[u8]); 8] = [
+    (
+        "Douglas-fir",
+        include_bytes!("../../../assets/douglas_fir.trees"),
+    ),
+    (
+        "Western hemlock",
+        include_bytes!("../../../assets/western_hemlock.trees"),
+    ),
+    (
+        "Pacific silver fir",
+        include_bytes!("../../../assets/pacific_silver_fir.trees"),
+    ),
+    (
+        "Western redcedar",
+        include_bytes!("../../../assets/western_redcedar.trees"),
+    ),
+    (
+        "Noble fir",
+        include_bytes!("../../../assets/noble_fir.trees"),
+    ),
+    (
+        "Mountain hemlock",
+        include_bytes!("../../../assets/mountain_hemlock.trees"),
+    ),
+    (
+        "Red alder",
+        include_bytes!("../../../assets/red_alder.trees"),
+    ),
+    (
+        "Vine maple",
+        include_bytes!("../../../assets/vine_maple.trees"),
+    ),
+];
+const DOUGLAS_FIR: usize = 0;
+
+/// How many of every 1000 Douglas-firs have each shape: from a sapling to an old
+/// giant, then a dead one, and three whose top has folded over. Ales's estimate
+/// for those: 0.5 to 1% are fresh, and about 5% are dead.
+const SHARES: [u8; 11] = [140, 160, 205, 165, 105, 75, 40, 50, 8, 26, 26];
+
+/// Where to plant them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// Many Douglas-firs, around the camera.
+    Firs(Stand),
+    /// Every shape of one of the `SPECIES`, side by side in front of the camera.
+    Row(usize),
+}
+
+/// Trees that have been planted.
+pub struct Grown {
+    data: ForestData,
+    /// Changes with every new forest.
+    version: u32,
+}
+
+impl Grown {
+    /// `yaw` is where the camera looks. Takes a while.
+    pub fn plant(
+        map: &HeightMap,
+        around: &WorldPosition,
+        yaw: f32,
+        layout: Layout,
+        version: u32,
+        pool: &Pool,
+    ) -> Self {
+        let (models, trees) = match layout {
+            Layout::Firs(stand) => (load(&[DOUGLAS_FIR], pool), forest(map, around, stand)),
+            Layout::Row(species) => {
+                let models = load(&[species], pool);
+                let trees = row(map, around, yaw, &models.models);
+                (models, trees)
+            }
+        };
+        let materials = Materials {
+            images: &models.images,
+            side: models.image_side,
+        };
+        Self {
+            data: ForestData::new(&models.models, &materials, &trees),
+            version,
+        }
+    }
+
+    pub fn for_renderer(&self, depth_first: bool) -> Forest<'_> {
+        Forest {
+            data: &self.data,
+            leaves_are_cards: true,
+            depth_first,
+            version: self.version,
+        }
+    }
+}
+
+/// The shapes of several species, one after the other.
+struct Models {
+    models: Vec<TreeModel>,
+    images: Vec<Vec<[u8; 4]>>,
+    image_side: usize,
+}
+
+/// Reads the shapes of these `SPECIES`, and draws their pictures.
+fn load(species: &[usize], pool: &Pool) -> Models {
+    let mut images = Vec::new();
+    let mut shapes = Vec::new();
+    let mut image_side = 0;
+    for number in species {
+        let mut species = Species::read(SPECIES[*number].1).expect("the tree file is damaged");
+        // Its images come after those of the species before.
+        let first = images.len() as u8;
+        for shape in &mut species.shapes {
+            for vertex in shape.meshes.iter_mut().flat_map(|mesh| &mut mesh.vertices) {
+                vertex.material += first;
+            }
+        }
+        images.append(&mut species.images);
+        assert!(image_side == 0 || image_side == species.image_side);
+        image_side = species.image_side;
+        shapes.extend(species.shapes.into_iter().map(|shape| (shape, None)));
+    }
+    let materials = Materials {
+        images: &images,
+        side: image_side,
+    };
+    pool.for_each_chunk(&mut shapes, 1, |_, both| {
+        let (shape, model) = &mut both[0];
+        let (height, radius) = (shape.height, shape.radius);
+        *model = Some(TreeModel {
+            pictures: pictures(&shape.meshes[0], &materials, height, radius),
+            meshes: std::mem::take(&mut shape.meshes),
+            height,
+            radius,
+        });
+    });
+    Models {
+        models: shapes.into_iter().filter_map(|(_, model)| model).collect(),
+        images,
+        image_side,
+    }
+}
+
+fn forest(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
+    let mut trees = stand_ins::trees(map, around, stand);
+    for (index, tree) in trees.iter_mut().enumerate() {
+        let mut random = Random(index as u64 + 1_000_000);
+        let luck = random.between(0.0, 1000.0);
+        let mut sum = 0.0;
+        let shape = SHARES.iter().position(|share| {
+            sum += f32::from(*share);
+            luck < sum
+        });
+        tree.model = shape.unwrap_or(0) as u8;
+        // From 0.85 to 1.15 times the size of the model.
+        tree.size = random.between(90.0, 166.0) as u8;
+        tree.tint = random.between(70.0, 180.0) as u8;
+    }
+    trees
+}
+
+fn row(map: &HeightMap, from: &WorldPosition, yaw: f32, models: &[TreeModel]) -> Vec<Tree> {
+    let (sin, cos) = yaw.sin_cos();
+    let mut across = 0.0;
+    let mut places: Vec<f32> = Vec::new();
+    for model in models {
+        across += model.radius + 1.0;
+        places.push(across);
+        across += model.radius + 1.0;
+    }
+    // Far enough away to see all of them, and the tallest up to its top.
+    let tallest = models.iter().map(|model| model.height).fold(0.0, f32::max);
+    let away = (across * 0.65).max(tallest * 1.1);
+    places
+        .iter()
+        .enumerate()
+        .map(|(model, place)| {
+            let right = place - across / 2.0;
+            // The camera looks along (-sin, -cos), and its right is (cos, -sin).
+            let [x, z] = [right * cos - away * sin, -right * sin - away * cos];
+            let place = from.translated([x, 0.0, z]);
+            let [x, _, z] = place.metres();
+            Tree {
+                at: [x as f32, z as f32],
+                ground: map.height_at(&place),
+                turn: 0,
+                // The size of the model.
+                size: 128,
+                tint: 128,
+                model: model as u8,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        stand_ins::{LARGE_STAND, STAND},
+        world,
+    };
+
+    #[test]
+    fn species_can_share_a_forest() {
+        let both = load(&[6, 7], jobs::background());
+        let [first, second] = [6, 7].map(|number| Species::read(SPECIES[number].1).unwrap());
+        assert_eq!(both.models.len(), first.shapes.len() + second.shapes.len());
+        assert_eq!(both.images[first.images.len()..], second.images);
+        let used = |model: &TreeModel| {
+            let vertices = model.meshes[0].vertices.iter();
+            let used: Vec<_> = vertices
+                .map(|vertex| usize::from(vertex.material))
+                .collect();
+            used.iter().min().copied()..used.iter().max().copied()
+        };
+        assert!(used(&both.models[0]).end < Some(first.images.len()));
+        assert!(used(&both.models[first.shapes.len()]).start >= Some(first.images.len()));
+    }
+
+    #[test]
+    fn every_shape_gets_planted() {
+        assert_eq!(
+            SHARES.iter().map(|share| u32::from(*share)).sum::<u32>(),
+            1000
+        );
+        let map = world::make(jobs::background());
+        let middle = WorldPosition::from_metres(7000, 0.0, 7000);
+        let pool = jobs::background();
+        let trees = row(&map, &middle, 0.0, &load(&[DOUGLAS_FIR], pool).models);
+        let models: Vec<_> = trees.iter().map(|tree| tree.model).collect();
+        assert_eq!(models, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        // North of the camera, which is where it looks, from west to east.
+        assert!(trees.iter().all(|tree| tree.at[1] < 7000.0));
+        assert!(trees.is_sorted_by(|a, b| a.at[0] < b.at[0]));
+        // From a corner, where the square has to move to fit in.
+        let corner = WorldPosition::from_metres(10, 0.0, 14_990);
+        let large = forest(&map, &corner, LARGE_STAND);
+        assert!(large.len() >= 2_000_000);
+        let inside = |at: &f32| (0.0..15_000.0).contains(at);
+        assert!(large.iter().all(|tree| tree.at.iter().all(inside)));
+        let forest = forest(&map, &middle, STAND);
+        assert!(forest.len() >= 200_000);
+        for shape in 0..SHARES.len() as u8 {
+            let count = forest.iter().filter(|tree| tree.model == shape).count();
+            let share = count as f32 / forest.len() as f32 * 1000.0;
+            assert!(
+                (share - f32::from(SHARES[usize::from(shape)])).abs() < 5.0,
+                "{share}"
+            );
+        }
+    }
+}

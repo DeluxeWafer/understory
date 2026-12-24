@@ -20,10 +20,10 @@ use render::{Camera, LinearColor, Resolution, Scene, SceneRenderer};
 use sim::HeightMap;
 
 use crate::{
-    firs::{Firs, Layout},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
     report::{Machine, Outcome, Report, Section},
     stand_ins::{STAND, STYLES, StandIns, Style},
+    trees::{Grown, Layout},
     world::{self, World},
 };
 
@@ -231,7 +231,7 @@ struct Benchmark {
     /// Empty until the world has been made.
     views: Vec<Camera>,
     /// Planted once the world has been made, for the tree benchmark.
-    trees: Option<(StandIns, Firs)>,
+    trees: Option<(StandIns, Grown)>,
     schedule: Schedule,
     power_before: Power,
     report: Report,
@@ -323,7 +323,7 @@ impl App for Benchmark {
                 let pool = jobs::background();
                 self.trees = Some((
                     StandIns::plant(&land.map, &around, 1, pool),
-                    Firs::plant(&land.map, &around, 0.0, Layout::Forest(STAND), 2, pool),
+                    Grown::plant(&land.map, &around, 0.0, Layout::Firs(STAND), 2, pool),
                 ));
             } else {
                 self.views = views(&land.map).to_vec();

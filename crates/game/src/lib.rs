@@ -1,12 +1,12 @@
 //! Everything specific to this game.
 
 mod benchmark;
-mod firs;
 mod fly_camera;
 mod ground;
 mod report;
 mod sites;
 mod stand_ins;
+mod trees;
 mod world;
 
 /// For the baker, so that it wears down the same rock that the game shows.
@@ -20,11 +20,11 @@ use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
 use sim::{Clock, GroundMaps, Patch, Simulation};
 
 use benchmark::Kind;
-use firs::{Firs, Layout};
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use ground::{LAYERS, Layers};
 use sites::Sites;
 use stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style};
+use trees::{Grown, Layout};
 use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -108,14 +108,14 @@ struct PlantedTrees {
 }
 
 enum Planted {
-    Firs(Box<Firs>),
+    Grown(Box<Grown>),
     Crude(Box<StandIns>),
 }
 
 /// What to plant.
 #[derive(Clone, Copy)]
 enum Choice {
-    Firs(Layout),
+    Grown(Layout),
     Crude,
 }
 
@@ -151,7 +151,7 @@ impl App for Game {
             grid_lines: self.grid_lines,
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
             forest: (self.trees.planted.as_ref()).map(|planted| match planted {
-                Planted::Firs(firs) => firs.for_renderer(self.trees.style.depth_first),
+                Planted::Grown(trees) => trees.for_renderer(self.trees.style.depth_first),
                 Planted::Crude(trees) => trees.for_renderer(self.trees.style),
             }),
         };
@@ -190,9 +190,9 @@ impl App for Game {
             let (around, yaw) = (self.camera.position(), self.camera.view().yaw);
             let pool = jobs::background();
             self.trees.planting = Some(pool.start(move || match choice {
-                Choice::Firs(layout) => {
-                    let firs = Firs::plant(&map, &around, yaw, layout, version, pool);
-                    Planted::Firs(Box::new(firs))
+                Choice::Grown(layout) => {
+                    let trees = Grown::plant(&map, &around, yaw, layout, version, pool);
+                    Planted::Grown(Box::new(trees))
                 }
                 Choice::Crude => {
                     Planted::Crude(Box::new(StandIns::plant(&map, &around, version, pool)))
@@ -359,7 +359,7 @@ fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Plac
 }
 
 /// Chooses trees and how they are drawn. Returns what to plant, if anything.
-fn trees_panel(context: &egui::Context, trees: &mut PlantedTrees) -> Option<Choice> {
+fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Choice> {
     let mut plant = None;
     egui::Window::new("Trees")
         // To the right of the camera, where small screens have room too.
@@ -368,22 +368,25 @@ fn trees_panel(context: &egui::Context, trees: &mut PlantedTrees) -> Option<Choi
         .default_open(false)
         .resizable(false)
         .show(context, |ui| {
-            if trees.planting.is_some() {
+            if planted.planting.is_some() {
                 ui.label("Planting...");
             } else {
-                ui.label("Douglas-fir");
+                ui.label("All shapes of one species, in front of the camera");
+                for (number, (name, _)) in trees::SPECIES.iter().enumerate() {
+                    if ui.button(*name).clicked() {
+                        plant = Some(Choice::Grown(Layout::Row(number)));
+                    }
+                }
+                ui.separator();
+                ui.label("Douglas-firs");
                 let choices = [
                     (
-                        "One of each, in front of the camera",
-                        Choice::Firs(Layout::Row),
-                    ),
-                    (
                         "Plant 200,000 around the camera",
-                        Choice::Firs(Layout::Forest(STAND)),
+                        Choice::Grown(Layout::Firs(STAND)),
                     ),
                     (
                         "Plant 2,000,000, a little sparser",
-                        Choice::Firs(Layout::Forest(LARGE_STAND)),
+                        Choice::Grown(Layout::Firs(LARGE_STAND)),
                     ),
                     ("Plant 200,000 crude ones, to test the speed", Choice::Crude),
                 ];
@@ -392,14 +395,14 @@ fn trees_panel(context: &egui::Context, trees: &mut PlantedTrees) -> Option<Choi
                         plant = Some(choice);
                     }
                 }
-                if trees.planted.is_some() && ui.button("Remove them").clicked() {
-                    trees.planted = None;
+                if planted.planted.is_some() && ui.button("Remove them").clicked() {
+                    planted.planted = None;
                 }
             }
             ui.separator();
             ui.label("How to draw leaves. Only crude trees have solid ones.");
             for (style, name) in STYLES {
-                ui.radio_value(&mut trees.style, style, name);
+                ui.radio_value(&mut planted.style, style, name);
             }
         });
     plant

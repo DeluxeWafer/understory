@@ -2,6 +2,7 @@
 //! reads it.
 
 use crate::{
+    compress::Blocks,
     impostor::Materials,
     trees::{REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
 };
@@ -26,7 +27,7 @@ pub struct TreeShape {
 }
 
 /// The first bytes, with a version at the end.
-const START: &[u8; 8] = b"TREES 01";
+const START: &[u8; 8] = b"TREES 02";
 
 impl Species {
     pub fn materials(&self) -> Materials<'_> {
@@ -36,14 +37,18 @@ impl Species {
         }
     }
 
-    /// Whole numbers and sizes first, then the images, then every mesh.
+    /// Whole numbers and sizes first, then the images, then every mesh. Images
+    /// lose a little by being compressed.
     pub fn write(&self) -> Vec<u8> {
         let mut bytes = START.to_vec();
         for number in [self.shapes.len(), self.images.len(), self.image_side] {
             bytes.extend((number as u32).to_le_bytes());
         }
         for image in &self.images {
-            bytes.extend(image.as_flattened());
+            // Bark has no holes, and then half the size is enough.
+            let cut_out = image.iter().any(|pixel| pixel[3] < 255);
+            bytes.push(u8::from(cut_out));
+            bytes.extend(blocks(cut_out).compress(image, self.image_side));
         }
         for shape in &self.shapes {
             bytes.extend(shape.height.to_le_bytes());
@@ -71,14 +76,19 @@ impl Species {
             return Err("not a tree file of this version");
         }
         let [shapes, images, side] = [rest.number()?, rest.number()?, rest.number()?];
-        let area = side.checked_mul(side).ok_or("the images are too large")?;
+        // So that nothing below gets too large.
+        if side > 1 << 14 {
+            return Err("the images are too large");
+        }
         let mut species = Self {
             image_side: side,
             ..Self::default()
         };
         for _ in 0..images {
-            let image = rest.take(area.checked_mul(4).ok_or("the images are too large")?)?;
-            species.images.push(image.as_chunks::<4>().0.to_vec());
+            let [cut_out] = rest.array()?;
+            let blocks = blocks(cut_out > 0);
+            let image = rest.take(side.div_ceil(4).pow(2) * blocks.bytes())?;
+            species.images.push(blocks.restore(image, [side; 2]));
         }
         for _ in 0..shapes {
             species.shapes.push(TreeShape {
@@ -93,6 +103,10 @@ impl Species {
             Err("the file is too long")
         }
     }
+}
+
+fn blocks(cut_out: bool) -> Blocks {
+    if cut_out { Blocks::Bc3 } else { Blocks::Bc1 }
 }
 
 /// What hasn't been read yet.
@@ -178,7 +192,7 @@ mod tests {
                 height: 30.0,
                 radius: 4.0,
             }],
-            images: vec![vec![[9, 8, 7, 255]; 4], vec![[1; 4]; 4]],
+            images: vec![vec![[255, 0, 255, 255]; 4], vec![[0, 255, 0, 9]; 4]],
             image_side: 2,
         }
     }
