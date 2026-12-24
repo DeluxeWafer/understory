@@ -388,3 +388,19 @@ Tests: Same rocks in Ubuntu on WSL. New tests for loose ground on steep slopes, 
 Known issues: Straight seams where two surveys meet and disagree, clearest in the south-east. How hard and fertile each rock is, and at which heights the beds lie, are estimates. DOGAMI's landslide database marks about 19% more of the map as landslide than the geological map; vaults A, D and F are on such ground. The ground maps have a new hash.
 Concepts: formation, strike and dip
 Unsafe / new dependencies: none
+
+## 2026-12-23: Softer seams between the geological surveys (feat/survey-seams)
+What changed:
+- The geological map is put together from five surveys, and none of them share a unit name across a border. Within 240 m of a border, the slope of the lidar land now decides where landslides, till and gravel end, if one survey drew loose ground and the other solid rock. Above about 42% steep it becomes solid rock, below that loose ground. The further from the border, the clearer the slope has to be. 0.25% of the map changed.
+- "Tuff of Pansy Basin", the big unit in the south-east, is now andesite lava and tuff in turn instead of only tuff. The survey lists both as major parts and says that the lava makes the cliffs.
+- "Tertiary andesitic rocks", in the north-west corner, is now lava and mudflow rock. The survey lists only a little lava.
+Why: Slides and till ended in straight lines, and the south-east was one block of tuff.
+Correction: that the welded tuff is steeper than lava, in the entry above, was measured on the Pansy Basin unit. It has lava cliffs in it, so it says little about tuff alone.
+Measured: share of neighbouring patches that differ across a border, before and after:
+- Loose next to solid ground: 22.5% to 3.1% on all borders, 16.8% to 1.6% in the south-east. Inside the surveys it is 2.1%.
+- Another solid rock: 39% to 30% on all borders, 62.5% to 36% in the south-east. Inside the surveys it is 7.7%.
+- Reference PC, release build, Vulkan: GPU terrain 0.062-0.101 ms on average at 1920 x 1080 vs 1.0 ms, render prep 0.21-0.22 ms vs 1.0 ms. Unchanged. One frame went over budget, with 3.98 ms of render prep: the rare slow frame that is known already. Making the world takes 2.1 s, as before.
+Tests: New ones for a slide cut off by a border, for edges inside one survey, which must not move, and for the steepness. Same rocks in Ubuntu on WSL. The ground maps have a new hash. The site shortlist has the same places.
+Known issues: Which solid rock lies where still changes at the borders, because the surveys disagree and the shape of the land can't settle it. Where one survey drew a landslide and the other till, the straight edge is still there. The thickness of the tuff and lava beds is made up.
+Concepts: none
+Unsafe / new dependencies: none

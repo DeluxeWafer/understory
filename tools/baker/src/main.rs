@@ -13,11 +13,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["terrain", input, output, metres] => {
             (output, terrain::bake(&fs::read(input)?, metres.parse()?)?)
         }
-        ["geology", input, output] => (output, geology::bake(&fs::read_to_string(input)?)?),
+        ["geology", input, heights, output] => {
+            let (outlines, heights) = (fs::read_to_string(input)?, fs::read(heights)?);
+            (output, geology::bake(&outlines, &heights)?)
+        }
         _ => {
             return Err(
                 "usage: baker terrain <input> <output> <metres per unit of height>\n\
-                 or: baker geology <input> <output>"
+                 or: baker geology <input> <baked heights> <output>"
                     .into(),
             );
         }

@@ -34,8 +34,8 @@ const ROCKS: [Rock; 9] = [
         nutrients: 180,
         loose: false,
     },
-    // Ash that fell so hot that it melted together. As steep as the lava in the
-    // measured ground, so it must be about as hard.
+    // Ash that fell so hot that it melted together. Where it lies between lava
+    // flows, the ground is as steep as in lava alone, so it can't be much softer.
     Rock {
         hardness: 200,
         nutrients: 130,
@@ -113,6 +113,8 @@ const FLOWS: Unit = with_beds(LAVA, RUBBLE, 80, 20);
 const BASALT_FLOWS: Unit = with_beds(BASALT, RUBBLE, 80, 20);
 /// About as much mudflow as lava.
 const MIXED: Unit = with_beds(LAVA, MUDFLOW, 80, 36);
+/// About as much tuff as lava. The survey says that the lava makes the cliffs.
+const LAVA_AND_TUFF: Unit = with_beds(LAVA, TUFF, 80, 40);
 
 /// The units by the names they have on the map.
 const UNITS: [(&str, Unit); 28] = [
@@ -155,10 +157,10 @@ const UNITS: [(&str, Unit); 28] = [
         "Sardine Formation, Hornblende Ignimbrite of North Dickey Peak",
         only(TUFF),
     ),
-    ("Sardine Formation, Tuff of Pansy Basin", only(TUFF)),
+    ("Sardine Formation, Tuff of Pansy Basin", LAVA_AND_TUFF),
     ("Sardine Formation, lower member", MIXED),
     ("Sardine Formation, upper member", BASALT_FLOWS),
-    ("Tertiary andesitic rocks", FLOWS),
+    ("Tertiary andesitic rocks", MIXED),
     (
         "Tuffaceous sedimentary rocks, basalt flows, and tuffs, undivided",
         only(MUDFLOW),
