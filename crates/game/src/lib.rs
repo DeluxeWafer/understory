@@ -466,7 +466,7 @@ fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Ch
 /// to plant, if anything.
 fn volume_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<VolumeView> {
     let mut view = None;
-    ui.label("More volume. A works for all trees, B to D for the young firs below.");
+    ui.label("Better conifers. A works for all trees, the others for the firs below.");
     let mut near = planted.near_metres > 0.0;
     if ui
         .checkbox(&mut near, "A: every twig up to 30 m away")
@@ -476,7 +476,12 @@ fn volume_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Volu
     }
     let volume = &mut planted.volume;
     let busy = planted.planting.is_some();
-    let names = ["B: thicker twigs", "C: rounder light", "D: dark core"];
+    let names = [
+        "E: limbs like a roof, stray twigs",
+        "F: foliage by age",
+        "G: dead branches",
+        "C + D: rounder light, dark core",
+    ];
     ui.add_enabled_ui(!busy, |ui| {
         for (way, name) in volume.ways.iter_mut().zip(names) {
             if ui.checkbox(way, name).changed() && volume.grove.is_some() {
@@ -484,11 +489,14 @@ fn volume_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Volu
                 break;
             }
         }
-        if ui.button("Young firs around the camera").clicked() {
+        if ui.button("Firs around the camera").clicked() {
             volume.grove = None;
             view = Some(VolumeView::Grove(volume.ways));
         }
-        if ui.button("Side by side: now, B, C, D, all").clicked() {
+        if ui
+            .button("Side by side: now, E, F, G, those three, all")
+            .clicked()
+        {
             view = Some(VolumeView::SideBySide);
         }
     });

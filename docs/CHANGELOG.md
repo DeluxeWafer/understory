@@ -657,3 +657,21 @@ Tests: Each way changes only what it should, the file can be read back, leaves a
 Known issues: Trees still have no real shadows; C only darkens leaves inside one tree.
 Concepts: ambient occlusion
 Unsafe / new dependencies: none
+
+## 2026-12-24: New limbs to compare, and dead trees in the forest (feat/conifer-limbs)
+What changed, to compare with switches under "Trees" in the debug panels:
+- E: leaves slope down on both sides of a branch, and every twig is folded along its middle, so it looks like a ^ from its tip. A few stray twigs grow on top, more on old trees. This replaces B.
+- F: foliage by age. Young trees have straight, dense branches. Old ones have twigs of uneven length and angle with gaps and bare ends, and some branches with few leaves or none.
+- G: old trees have dead branches right below the crown, broken shorter further down, and the ends of older ones below that. Some trees have many of those and some few.
+- C and D share one switch now. The test trees are 5, 18 and 64 m tall, and the file has to be made again: `cargo run --release -p baker volume assets/experiments`.
+What changed in the game's forest: about 5% of the trees are young ones that have died, either whole or broken, and about 1.7% are thick, hollow stumps with a jagged edge. Stands that burned not long ago have more dead young trees and fewer stumps. Any conifer can be one, but the models are those of Douglas-fir.
+Why: Ales wants the shape of conifers right before more work on light.
+Worth knowing: How many are dead is a guess. The numbers are `DEAD_CONIFERS` and `STUMP` in `crates/game/src/forest.rs`. The forest's hash changed, because it is another forest.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average.
+- The whole forest: GPU foliage 1.47 ms inside it and 1.48 over the treetops vs 4.0 ms, GPU culling 0.12 vs 0.5 ms, CPU render prep 0.32 vs 1.0 ms. As before.
+- In the middle of the test firs, all with A, GPU foliage: 0.65 ms as they are now, E 0.87, F 0.67, G 0.65, those three 0.91, with C and D as well 0.99 ms.
+- From the side, leaves and wood cover 48% more of the picture of the 5 m tree with E and F, 41% more for the 18 m tree, and 7% less for the 64 m tree.
+Tests: Old twigs are sparser than even ones, both meshes of every test tree cover about as much, dead wood only grows on trees that aren't young, and the forest has as many dead trees and stumps as it should. Changed tests: the hash of the forest, and the number of Douglas-fir models, 14 instead of 11.
+Known issues: Dead trees have no bark of their own. Stumps have no moss or rot yet.
+Concepts: none new
+Unsafe / new dependencies: none

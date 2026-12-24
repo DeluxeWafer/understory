@@ -25,6 +25,9 @@ enum Material {
     OtherTwig,
     Branch,
     DeadTwig,
+    /// Uneven ones. Only in files that have `images::rough`.
+    RoughTwig,
+    RoughBranch,
 }
 
 /// How steeply the two cards of a simple branch lean, to the left and right.
@@ -60,10 +63,8 @@ pub fn shape(tree: &Tree, volume: Volume) -> TreeShape {
         maker.grow();
         maker.mesh
     });
-    if volume.round {
+    if volume.shaded {
         shade(&mut meshes);
-    }
-    if volume.core {
         for (mesh, detailed) in meshes.iter_mut().zip([true, false]) {
             core(tree, mesh, detailed);
         }
@@ -89,13 +90,20 @@ fn shade(meshes: &mut [TreeMesh; 2]) {
         (height.max(y), radius.max(x.hypot(z)))
     });
     let leaves = Leaves::new(&meshes[0], height, radius, |material| {
-        material == Material::Twig as u8 || material == Material::OtherTwig as u8
+        let twigs = [Material::Twig, Material::OtherTwig, Material::RoughTwig];
+        twigs.iter().any(|twig| *twig as u8 == material)
     });
     for vertex in meshes.iter_mut().flat_map(|mesh| &mut mesh.vertices) {
         // Bark would get black next to leaves that are only dark.
         let is_wood = vertex.material <= Material::YoungBark as u8;
         let least = if is_wood { 0.3 } else { 0.12 };
-        vertex.open_sky = least + (1.0 - least) * leaves.open_sky(vertex.position);
+        let light = least + (1.0 - least) * leaves.open_sky(vertex.position);
+        // The other trees aren't counted, so trunks would get too bright.
+        vertex.open_sky = if is_wood {
+            light.min(vertex.open_sky)
+        } else {
+            light
+        };
     }
 }
 
@@ -139,6 +147,16 @@ fn core(tree: &Tree, mesh: &mut TreeMesh, detailed: bool) {
         turn += 0.17;
     }
 }
+
+/// Half of that outline, from the middle to one side.
+const HALF: [[f32; 2]; 6] = [
+    [0.0, 0.0],
+    [0.06, 0.0],
+    [0.48, 0.42],
+    [0.42, 0.68],
+    [0.12, 0.99],
+    [0.0, 0.99],
+];
 
 /// The triangles of a card, given its first corner.
 fn fan(first: u32) -> impl Iterator<Item = u32> {
@@ -333,13 +351,59 @@ impl Maker<'_> {
         }
         self.hanging = false;
         self.new_top();
+        if self.volume.dead_wood && tree.alive {
+            self.dead_wood(start);
+            return;
+        }
         // Dead stubs below the crown.
         let stubs = (tree.age * tree.habit.stubs) as u32;
+        // On a thin dead tree, they are a good part of what there is to see.
+        let slim = !tree.alive && tree.trunk < 0.5;
         for _ in 0..stubs {
             let up = self.random.between(0.35, 1.0);
             let turn = self.random.between(0.0, 1.0);
             let long = tree.reach * self.random.between(0.08, 0.4);
-            self.stub(start * up, turn, long, self.detailed);
+            self.stub(start * up, turn, long, self.detailed || slim);
+        }
+    }
+
+    /// Below the crown of a tree that isn't young: branches that died a while
+    /// ago, and further down what is left of older ones.
+    fn dead_wood(&mut self, start: f32) {
+        let tree = self.tree;
+        // The shade of the crown kills the ones right below it first.
+        let branches = (tree.age * 16.0) as u32;
+        for number in 0..branches {
+            let down = (number as f32 + self.more_random.between(0.0, 1.0)) / branches as f32;
+            let height = start * (1.0 - 0.3 * down * down.sqrt());
+            let turn = number as f32 * 0.38 + self.more_random.between(-0.1, 0.1);
+            // Broken off closer to the trunk, the longer ago it died.
+            let left = self.more_random.between(0.45, 0.95) * (1.0 - 0.65 * down);
+            self.stub(
+                height,
+                turn,
+                tree.reach * left,
+                self.detailed || number % 2 == 0,
+            );
+        }
+        // Some trees have shed them cleanly.
+        let knobs = if tree.seed.is_multiple_of(3) {
+            26.0
+        } else {
+            8.0
+        };
+        for _ in 0..(tree.age * knobs) as u32 {
+            let height = start * self.more_random.between(0.12, 0.75);
+            let out = outwards(self.more_random.between(0.0, 1.0));
+            let long = self.more_random.between(0.08, 0.35);
+            let thick = self.more_random.between(0.02, 0.045);
+            if self.detailed {
+                let from = tree.trunk_at(height);
+                let radius = tree.trunk_radius(height);
+                let end = add(from, unit(add(out, [0.0, 1.0, 0.0], -0.2)), radius + long);
+                let path = [(add(from, out, radius * 0.7), thick), (end, thick * 0.6)];
+                self.tube(&path, 4, Material::YoungBark, [205, 195, 185], 1.0);
+            }
         }
     }
 
@@ -385,8 +449,12 @@ impl Maker<'_> {
             self.hanging = false;
         }
         if tree.broken.is_some() || tree.folded.is_some() {
-            // A splinter on top.
             let (end, radius) = path[rings];
+            if radius > 0.6 {
+                self.jagged_end(end, radius, color);
+                return;
+            }
+            // A splinter on top.
             let tip = add(end, [0.3, 1.0, 0.2], radius * 3.5);
             self.tube(
                 &[(end, radius), (tip, 0.01)],
@@ -395,6 +463,21 @@ impl Maker<'_> {
                 color,
                 1.0,
             );
+        }
+    }
+
+    /// Splinters all around the edge of a thick, hollow stump.
+    fn jagged_end(&mut self, end: Vector, radius: f32, color: [u8; 3]) {
+        const SPLINTERS: u32 = 9;
+        for number in 0..SPLINTERS {
+            let turn = number as f32 / SPLINTERS as f32 + self.random.between(-0.03, 0.03);
+            let out = outwards(turn);
+            let high = radius * self.random.between(0.25, 1.4);
+            // A little below the edge, to leave no gap.
+            let from = add(add(end, out, radius * 0.86), [0.0, 1.0, 0.0], -0.15);
+            let tip = add(add(end, out, radius * 0.95), [0.0, 1.0, 0.0], high);
+            let path = [(from, radius * 0.33), (tip, 0.02)];
+            self.tube(&path, 4, Material::OldBark, color, 1.0);
         }
     }
 
@@ -522,7 +605,9 @@ impl Maker<'_> {
         let mut long = base.long * mix(mix(0.8, 0.45, tree.age), 1.0, luck);
         if !tree.alive {
             long *= 0.2 + luck * luck * 0.9;
-            self.stub(height, turn, long, self.detailed || luck > 0.5);
+            // On thin trees, branches are more of what there is to see.
+            let left_out = if tree.trunk < 0.5 { 0.35 } else { 0.5 };
+            self.stub(height, turn, long, self.detailed || luck > left_out);
             return;
         }
         let habit = tree.habit;
@@ -534,11 +619,14 @@ impl Maker<'_> {
             mix(habit.rise[0], habit.rise[1], up.powf(1.2)) + self.random.between(-0.12, 0.12);
         let rise = rise - 0.15 * tree.age * (1.0 - up);
         let sag = long * habit.sag * (1.0 - up);
+        // Young branches are straight. They bend under their weight later.
+        let bent = if self.volume.aged { tree.age } else { 1.0 };
+        let sag = sag * bent;
         let inside = base.radius * 0.8;
         let place = |part: f32| {
             let far = inside + long * part;
-            let lift = rise * long * (part - 0.35 * part * part) - sag * (part * 4.0).sin();
-            let up_turn = habit.tip_up * long * part.powi(3);
+            let lift = rise * long * (part - 0.35 * bent * part * part) - sag * (part * 4.0).sin();
+            let up_turn = habit.tip_up * bent * long * part.powi(3);
             add(add(from, out, far * 0.96), [0.0, 1.0, 0.0], lift + up_turn)
         };
         let thick = (0.008 + long * 0.0105) * mix(1.0, 1.25, tree.age);
@@ -555,15 +643,42 @@ impl Maker<'_> {
             })
             .collect();
         self.branch = Some([place(0.0), place(1.0)]);
-        if self.detailed {
+        // Some branches of older trees have few leaves left, or none.
+        let leafy = if !self.volume.aged {
+            1.0
+        } else {
+            match self.more_random.between(0.0, 1.0) / tree.age.max(0.01) {
+                ..0.1 => 0.0,
+                0.1..0.32 => 0.45,
+                _ => 1.0,
+            }
+        };
+        if self.detailed || leafy == 0.0 {
             self.tube(&path, 3, Material::YoungBark, [215, 205, 195], 1.0);
         } else {
-            self.simple_branch(&place, across, long, luck);
+            self.simple_branch(&place, across, long, luck, leafy);
         }
 
         // Twigs to the left and right in turn. The part near the trunk is bare.
         let count = (3.0 + long * 1.25).round() as u32;
         let bare = mix(0.12, 0.3, tree.age) * (1.0 - up);
+        if self.volume.aged || self.volume.roof {
+            // As many as below, or the next branch would be elsewhere.
+            for _ in 0..count * 6 + 5 {
+                self.random.between(0.0, 1.0);
+            }
+            if leafy > 0.0 {
+                let much = if self.volume.aged {
+                    mix(1.55, 0.8, tree.age) * leafy
+                } else {
+                    1.0
+                };
+                let count = (count as f32 * much).round().max(2.0) as u32;
+                self.limb(&place, across, long, bare, count);
+            }
+            self.branch = None;
+            return;
+        }
         for number in 0..=count {
             let part = mix(bare, 0.9, number as f32 / count as f32);
             let start = place(part);
@@ -593,55 +708,140 @@ impl Maker<'_> {
             let shade = self.random.between(205.0, 255.0) as u8;
             // The simpler mesh does everything but this, to use up as many
             // random numbers. Otherwise its next branch would be elsewhere.
-            if self.detailed && self.volume.thick {
-                self.thick_twig(start, ahead, along, flat, size, material, shade);
-            } else if self.detailed {
+            if self.detailed {
                 self.card(start, along, flat, [size; 2], 0.12, material, shade);
             }
         }
         self.branch = None;
     }
 
-    /// Two cards that cross along the twig, and a smaller twig that grows up or
-    /// down from the same place.
+    /// The twigs of a branch, for the ways `roof` and `aged`.
+    fn limb(
+        &mut self,
+        place: &dyn Fn(f32) -> Vector,
+        across: Vector,
+        long: f32,
+        bare: f32,
+        count: u32,
+    ) {
+        let (tree, habit) = (self.tree, self.tree.habit);
+        let Volume { roof, aged, .. } = self.volume;
+        // How long and how level twigs are varies more on old trees.
+        let uneven = if aged { tree.age } else { 0.2 };
+        for number in 0..=count {
+            let part = mix(bare, 0.9, number as f32 / count as f32);
+            let start = place(part);
+            let ahead = unit(add(place(part + 0.06), start, -1.0));
+            let side = if number % 2 == 0 { 1.0 } else { -1.0 };
+            let is_tip = number == count;
+            let aside = side * self.more_random.between(0.7, 1.15);
+            let mut along = add(ahead, across, if is_tip { 0.0 } else { aside });
+            let hang = habit.hang + tree.age * habit.old_hang;
+            along[1] -= hang * self.more_random.between(0.05, 0.55);
+            if roof && !is_tip {
+                // Down on both sides of the branch, like a roof.
+                along[1] -= self.more_random.between(0.3, 0.55);
+            }
+            let along = unit(along);
+            let size = (0.32 + long * mix(0.4, 0.22, part)) * habit.twigs;
+            let size = size
+                * self
+                    .more_random
+                    .between(0.9 - 0.4 * uneven, 1.1 + 0.15 * uneven);
+            let flat = unit(cross([0.0, 1.0, 0.0], along));
+            let level = if roof { 0.1 } else { 0.45 };
+            let tilt = self.more_random.between(-level, level)
+                + self.more_random.between(-0.4, 0.4) * uneven;
+            let flat = unit(add(flat, [0.0, 1.0, 0.0], tilt));
+            let kind = self.more_random.between(0.0, 1.0);
+            let material = if aged && kind < tree.age * 1.1 - 0.25 {
+                Material::RoughTwig
+            } else if kind * 7.0 % 1.0 < 0.5 {
+                Material::Twig
+            } else {
+                Material::OtherTwig
+            };
+            let shade = self.more_random.between(205.0, 255.0) as u8;
+            // Now and then a twig grows on top, across the others.
+            let is_stray = self.more_random.between(0.0, 1.0) < 0.06 + 0.3 * tree.age;
+            let stray_rise = self.more_random.between(0.25, 0.8);
+            if !self.detailed {
+                continue;
+            }
+            if !roof {
+                self.card(start, along, flat, [size; 2], 0.12, material, shade);
+                continue;
+            }
+            self.folded_card(start, along, flat, [size; 2], 0.45, material, shade);
+            if is_stray {
+                let along = add(
+                    add(ahead, across, -aside * 0.6),
+                    [0.0, 1.0, 0.0],
+                    stray_rise,
+                );
+                let along = unit(along);
+                let flat = unit(cross([0.0, 1.0, 0.0], along));
+                self.folded_card(start, along, flat, [size * 0.7; 2], 0.3, material, shade);
+            }
+        }
+    }
+
+    /// A twig that is folded along its middle: from its tip it looks like a ^.
+    /// `fold` is how steeply both halves go down, in radians.
     #[expect(
         clippy::too_many_arguments,
         reason = "all of them are different things"
     )]
-    fn thick_twig(
+    fn folded_card(
         &mut self,
-        start: Vector,
-        ahead: Vector,
+        from: Vector,
         along: Vector,
-        flat: Vector,
-        size: f32,
+        across: Vector,
+        [long, wide]: [f32; 2],
+        fold: f32,
         material: Material,
         shade: u8,
     ) {
-        let up = cross(along, flat);
-        for (roll, wide) in [(0.45, 0.95), (-0.75, 0.75)] {
-            let across = unit(add(flat, up, roll));
-            self.card(
-                start,
-                along,
-                across,
-                [size, size * wide],
-                0.12,
-                material,
-                shade,
-            );
-        }
-        // More up than down: that is where the light is.
-        let rise = if self.more_random.between(0.0, 1.0) < 0.65 {
-            self.more_random.between(0.5, 1.1)
+        let up = cross(along, across);
+        let up = if up[1] < 0.0 {
+            up.map(|part| -part)
         } else {
-            self.more_random.between(-0.45, -0.2)
+            up
         };
-        let aside = self.more_random.between(-0.5, 0.5);
-        let along = unit(add(add(ahead, flat, aside), [0.0, 1.0, 0.0], rise));
-        let across = unit(cross(along, [aside, 0.4, 1.0 - aside]));
-        let size = size * self.more_random.between(0.5, 0.75);
-        self.card(start, along, across, [size; 2], 0.1, material, shade);
+        let (sin, cos) = fold.sin_cos();
+        for side in [1.0, -1.0] {
+            let first = self.mesh.vertices.len() as u32;
+            // Down the roof, and out of it.
+            let down = add(across.map(|part| part * side * cos), up, -sin);
+            let face = add(across.map(|part| part * side * sin), up, cos);
+            for [aside, v] in HALF {
+                let place = add(add(from, along, v * long), down, aside * wide);
+                let [x, y, z] = place;
+                let mut position = [x, y - 0.1 * long * v * v, z];
+                if self.hanging {
+                    position = self.tree.folded_place(position);
+                }
+                position[1] = position[1].max(0.0);
+                let [x, y, z] = position;
+                let away = x.hypot(z).max(0.05);
+                let normal = match self.branch {
+                    Some(branch) if self.volume.shaded => round_normal(position, branch),
+                    _ => [x / away, 0.25, z / away],
+                };
+                self.mesh.vertices.push(TreeVertex {
+                    position,
+                    // Both halves face their own way.
+                    normal: unit(add(normal, face, 0.8)),
+                    open_sky: self.open_sky([x, y, z]),
+                    color: [shade; 3],
+                    material: material as u8,
+                    uv: [0.5 + side * aside, v],
+                });
+            }
+            let corners =
+                (1..HALF.len() as u32 - 1).flat_map(|i| [first, first + i, first + i + 1]);
+            self.mesh.indices.extend(corners);
+        }
     }
 
     /// Two crossed cards with a picture of a whole branch. Both follow the
@@ -652,6 +852,7 @@ impl Maker<'_> {
         across: Vector,
         long: f32,
         luck: f32,
+        leafy: f32,
     ) {
         let start = place(0.0);
         let along = unit(add(place(1.0), start, -1.0));
@@ -662,16 +863,49 @@ impl Maker<'_> {
         let habit = self.tree.habit;
         let wide = twig * mix(1.4, 1.7, self.tree.age) * habit.simple;
         let tilt = (luck - 0.5) * 0.4;
-        let thin = [(tilt + CROSSED, 1.0), (tilt - CROSSED, 0.85)];
-        // The last one stands nearly upright.
-        let thick = [(tilt + 0.5, 1.0), (tilt - 0.6, 0.9), (tilt + 2.6, 0.75)];
-        let cards: &[(f32, f32)] = if self.volume.thick { &thick } else { &thin };
-        for &(roll, size) in cards {
+        let rough = self.volume.aged && (self.tree.age > 0.6 || leafy < 1.0);
+        let material = if rough {
+            Material::RoughBranch
+        } else {
+            Material::Branch
+        };
+        let wide = wide * mix(0.6, 1.0, leafy);
+        if self.volume.roof {
+            let flat = unit(add(across, up, tilt * 0.5));
+            // A steep roof, and a flatter one that begins a little further out.
+            let wide = wide * 1.15;
+            self.folded_card(start, along, flat, [long, wide], 0.7, material, 222);
+            let start = add(start, along, long * 0.08);
+            self.folded_card(
+                start,
+                along,
+                flat,
+                [long * 0.8, wide * 0.9],
+                0.2,
+                material,
+                210,
+            );
+            // The stray twigs on top of old branches.
+            if luck < self.tree.age * 0.6 {
+                let flat = unit(add(across, up, 1.6));
+                self.card(
+                    start,
+                    along,
+                    flat,
+                    [long * 0.8, wide * 0.6],
+                    0.1,
+                    material,
+                    222,
+                );
+            }
+            return;
+        }
+        for (roll, size) in [(tilt + CROSSED, 1.0), (tilt - CROSSED, 0.85)] {
             let flat = unit(add(across, up, roll));
             let size = [long * size, wide * size];
             // The sag is for the twigs that hang below the branch.
             let sag = 0.12 + habit.hang * 0.2;
-            self.card(start, along, flat, size, sag, Material::Branch, 222);
+            self.card(start, along, flat, size, sag, material, 222);
         }
     }
 
@@ -779,7 +1013,7 @@ impl Maker<'_> {
             let start = self.tree.height * self.tree.crown;
             let up = ((y - start) / (self.tree.height - start)).clamp(0.0, 1.0);
             let normal = match self.branch {
-                Some(branch) if self.volume.round => round_normal(position, branch),
+                Some(branch) if self.volume.shaded => round_normal(position, branch),
                 _ => unit([x / away, 0.25 + up * 0.6, z / away]),
             };
             self.mesh.vertices.push(TreeVertex {

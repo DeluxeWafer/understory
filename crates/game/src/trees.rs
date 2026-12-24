@@ -63,9 +63,10 @@ pub fn wind(strength: f32, seconds: f64) -> Wind {
 }
 
 /// How many of every 1000 Douglas-firs have each shape: from a sapling to an old
-/// giant, then a dead one, and three whose top has folded over. Ales's estimate
-/// for those: 0.5 to 1% are fresh, and about 5% are dead.
-const SHARES: [u8; 11] = [140, 160, 205, 165, 105, 75, 40, 50, 8, 26, 26];
+/// giant, then a dead one, three whose top has folded over, two young dead ones
+/// and a stump. Ales's estimate for folded ones: 0.5 to 1% are fresh, and about
+/// 5% are dead.
+const SHARES: [u8; 14] = [130, 145, 195, 160, 105, 75, 40, 45, 8, 26, 26, 25, 15, 5];
 
 /// Where to plant them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,22 +90,25 @@ pub const VOLUME_FILE: &str = concat!(
 /// What makes that file.
 pub const VOLUME_COMMAND: &str = "cargo run --release -p baker volume assets/experiments";
 
-/// Which of the ways B, C and D to use. A is `Forest::near_metres`.
-pub type Ways = [bool; 3];
+/// Which of the ways to use: E, F, G, and C with D. A is `Forest::near_metres`.
+pub type Ways = [bool; 4];
+/// How many trees there are for each combination: 5, 18 and 64 m tall.
+const VOLUME_TREES: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VolumeView {
     /// Many young trees, around the camera.
     Grove(Ways),
-    /// Pairs of trees in front of the camera: as they are now, with each way
-    /// alone, and with all of them.
+    /// Trees in front of the camera: as they are now, with E, F and G alone, with
+    /// those three, and with everything.
     SideBySide,
 }
 
-/// The first of two shapes in the file, 5 and 18 m tall. Must match
-/// `volume::bake` in the baker.
-fn volume_shape([thick, round, core]: Ways) -> usize {
-    (usize::from(thick) + usize::from(round) * 2 + usize::from(core) * 4) * 2
+/// The first shape of a combination in the file. Must match `volume::bake` in the
+/// baker.
+fn volume_shape(ways: Ways) -> usize {
+    let bits = (0..4).map(|bit| usize::from(ways[bit]) << bit);
+    bits.sum::<usize>() * VOLUME_TREES
 }
 
 /// Trees that have been planted.
@@ -143,7 +147,7 @@ impl Grown {
                 let models = load(vec![volume_species(view)], pool);
                 let trees = match view {
                     VolumeView::Grove(_) => grove(map, around),
-                    VolumeView::SideBySide => pairs(map, around, yaw, models.models.len()),
+                    VolumeView::SideBySide => sets(map, around, yaw, models.models.len()),
                 };
                 (models, trees)
             }
@@ -188,27 +192,28 @@ fn read(species: &[usize]) -> Vec<Species> {
 fn volume_species(view: VolumeView) -> Species {
     let file = std::fs::read(VOLUME_FILE).unwrap_or_default();
     let mut all = match Species::read(&file) {
-        Ok(all) if all.shapes.len() == 16 => all,
+        Ok(all) if all.shapes.len() == 16 * VOLUME_TREES => all,
         other => {
             log::error!("can't use {VOLUME_FILE}: {:?}", other.err());
             let mut firs = read(&[DOUGLAS_FIR]).remove(0);
-            firs.shapes.truncate(2);
+            firs.shapes.truncate(VOLUME_TREES);
             return firs;
         }
     };
     let ways = match view {
         VolumeView::Grove(ways) => vec![ways],
         VolumeView::SideBySide => vec![
-            [false; 3],
-            [true, false, false],
-            [false, true, false],
-            [false, false, true],
-            [true; 3],
+            [false; 4],
+            [true, false, false, false],
+            [false, true, false, false],
+            [false, false, true, false],
+            [true, true, true, false],
+            [true; 4],
         ],
     };
     let shapes = ways.into_iter().flat_map(|ways| {
         let first = volume_shape(ways);
-        [first, first + 1]
+        first..first + VOLUME_TREES
     });
     all.shapes = shapes
         .map(|shape| std::mem::take(&mut all.shapes[shape]))
@@ -273,7 +278,8 @@ fn forest(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
     trees
 }
 
-/// Young trees of both sizes, 4 m apart on average, with room for the camera.
+/// Young trees of both sizes with some old ones between them, 4 m apart on
+/// average, with room for the camera.
 fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
     const SIDE: i32 = 30;
     const APART: f32 = 4.0;
@@ -285,7 +291,12 @@ fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
             middle + random.between(-1.6, 1.6)
         });
         let [model, turn, size, tint] =
-            [2.0, 256.0, 1.0, 1.0].map(|most| random.between(0.0, most));
+            [1.0, 256.0, 1.0, 1.0].map(|most| random.between(0.0, most));
+        let model = match model {
+            ..0.45 => 0,
+            0.45..0.88 => 1,
+            _ => 2,
+        };
         if x.hypot(z) < 5.0 {
             return None;
         }
@@ -298,7 +309,7 @@ fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
             turn: turn as u8,
             size: 100 + (size * 60.0) as u8,
             tint: 80 + (tint * 90.0) as u8,
-            model: model as u8,
+            model,
         })
     });
     trees.collect()
@@ -322,14 +333,16 @@ fn row(map: &HeightMap, from: &WorldPosition, yaw: f32, models: &[TreeModel]) ->
         .collect()
 }
 
-/// Every second model is a large tree. The small one that belongs to it stands
+/// Every third model is an old tree. The two smaller ones that belong to it stand
 /// in front of it.
-fn pairs(map: &HeightMap, from: &WorldPosition, yaw: f32, models: usize) -> Vec<Tree> {
+fn sets(map: &HeightMap, from: &WorldPosition, yaw: f32, models: usize) -> Vec<Tree> {
     let trees = (0..models).map(|model| {
         // How far apart, and how far from the camera.
-        // The small ones a little to the right, to see both.
-        let [apart, away, aside] = [[4.2, 11.0, 1.2], [9.6, 26.0, -2.6]][model % 2];
-        let place = (model / 2) as f32 - (models / 2 - 1) as f32 / 2.0;
+        // Side by side as seen from the camera, to see all three.
+        let views = [[3.8, 11.0, 1.2], [9.0, 26.0, -1.6], [21.0, 60.0, 3.0]];
+        let [apart, away, aside] = views[model % VOLUME_TREES];
+        let sets = models / VOLUME_TREES;
+        let place = (model / VOLUME_TREES) as f32 - (sets - 1) as f32 / 2.0;
         in_front(map, from, yaw, [place * apart + aside, away], model as u8)
     });
     trees.collect()
@@ -385,15 +398,15 @@ mod tests {
         assert!(trees.len() > 850);
         let away = |tree: &Tree| (tree.at[0] - 7000.0).hypot(tree.at[1] - 7000.0);
         assert!(trees.iter().all(|tree| away(tree) > 4.9));
-        assert!((0..2).all(|model| trees.iter().any(|tree| tree.model == model)));
+        assert!((0..3).all(|model| trees.iter().any(|tree| tree.model == model)));
         // In front of a camera that looks west, from its left to its right.
-        let pairs = pairs(&map, &middle, std::f32::consts::FRAC_PI_2, 10);
-        assert!(pairs.iter().all(|tree| tree.at[0] < 6990.0));
-        let large = pairs.iter().skip(1).step_by(2);
+        let sets = sets(&map, &middle, std::f32::consts::FRAC_PI_2, 18);
+        assert!(sets.iter().all(|tree| tree.at[0] < 6990.0));
+        let large = sets.iter().skip(1).step_by(3);
         assert!(large.is_sorted_by(|a, b| a.at[1] > b.at[1] && a.model < b.model));
-        // Every combination has its own two shapes.
-        let all = (0..8).map(|bits| volume_shape([1, 2, 4].map(|bit| bits & bit != 0)));
-        assert!(all.eq((0..16).step_by(2)));
+        // Every combination has its own shapes.
+        let all = (0..16).map(|bits| volume_shape([1, 2, 4, 8].map(|bit| bits & bit != 0)));
+        assert!(all.eq((0..48).step_by(3)));
     }
 
     #[test]
@@ -424,7 +437,7 @@ mod tests {
         let pool = jobs::background();
         let trees = row(&map, &middle, 0.0, &load(read(&[DOUGLAS_FIR]), pool).models);
         let models: Vec<_> = trees.iter().map(|tree| tree.model).collect();
-        assert_eq!(models, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        assert!(models.iter().copied().eq(0..14));
         // North of the camera, which is where it looks, from west to east.
         assert!(trees.iter().all(|tree| tree.at[1] < 7000.0));
         assert!(trees.is_sorted_by(|a, b| a.at[0] < b.at[0]));

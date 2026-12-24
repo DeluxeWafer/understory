@@ -42,6 +42,11 @@ Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more 
    - C: every branch is lit like a rounded thing, with a dark underside and a dark inner crown.
    - D: dark, ragged cards around the trunk close the holes in the crown.
    Old trees can keep simple cards, because their crowns begin 25 m or more above the player.
+   Ales then asked for better shapes before more work on light. Agreed order:
+   - Limbs: E, a ^ shape with stray twigs on top; F, foliage by age; G, dead branches below old crowns. Built, with a switch each, waiting for Ales to choose. E replaces B. Dead young trees and thick stumps are in the forest.
+   - Asymmetrical trees: stronger and weaker sides, gaps, crooked trunks.
+   - Trees shaped by the wind that usually blows: leaning, with short branches on the windward side, more on exposed ridges. The GPU bends them, so every species can have it.
+   - Then light again, C and D.
 2. **The rest of the young conifers**, and far-away pictures made from the middle model instead of the near one.
 3. **Small crowns** where trees stand close together, more trees where it is dense, some of them very close to each other, and **giants**: 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, about as thick as the record. They stand on low, moist, deep soil that hasn't burned for a long time.
 4. **Wind** from the world's seed and the game time: often fully calm, changing over hours, strong on ridges and weak in valleys and under trees. On calm days a light breeze goes up the slopes by day and down at night.

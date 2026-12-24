@@ -16,7 +16,7 @@ use crate::{ground, stand_ins::Random};
 
 /// The hash of the forest on the reference PC.
 #[cfg(test)]
-const EXPECTED_HASH: u64 = 0x1739_BDAD_D7DD_A195;
+const EXPECTED_HASH: u64 = 0xA0D1_35AC_7A02_7DF3;
 
 /// Room for one tree, in metres.
 const SQUARE: i32 = 8;
@@ -72,7 +72,7 @@ const NEEDS: [Needs; 8] = [
         loose: 256,
         waiting: 25,
         shapes: 7,
-        all_shapes: 11,
+        all_shapes: 14,
     },
     Needs {
         #[cfg(test)]
@@ -171,6 +171,14 @@ const NEEDS: [Needs; 8] = [
 /// just folded over, and two where that was long ago. The shape in the file, and
 /// how many. The last three are Ales's estimate.
 const SPECIAL_FIRS: [(i32, i32); 4] = [(7, 50), (8, 8), (9, 26), (10, 26)];
+
+/// Of every 1000 conifers of any species: young ones that have died, for lack of
+/// light in most cases, and stumps of old ones that broke. Without bark they all
+/// look alike, so the shapes are those of Douglas-fir. A guess.
+const DEAD_CONIFERS: [(i32, i32); 2] = [(11, 28), (12, 17)];
+const STUMP: (i32, i32) = (13, 22);
+/// `NEEDS` up to here are conifers.
+const CONIFERS: usize = 6;
 
 /// How long ago a stand last burned down. Wide patches with ragged edges.
 const FIRES: Hills = Hills {
@@ -320,6 +328,21 @@ impl Site {
             }
         }
         let size = self.size * (ALL - 36 + random.below(72)) / ALL;
+        if species < CONIFERS {
+            // Counted from the other end than the special firs.
+            let mut left = 999 - special;
+            // A young stand thins itself out. It has few stumps yet.
+            let young = self.age < ALL / 2;
+            let dead =
+                DEAD_CONIFERS.map(|(shape, share)| (shape, if young { share * 2 } else { share }));
+            let stump = (STUMP.0, if young { STUMP.1 / 3 } else { STUMP.1 });
+            for (shape, share) in dead.into_iter().chain([stump]) {
+                if left < share {
+                    return Some((0, shape, size));
+                }
+                left -= share;
+            }
+        }
         Some((species, shape, size))
     }
 }
@@ -503,6 +526,22 @@ mod tests {
         );
         assert!(wet[3] > dry[3] * 3.0 && wet[6] > dry[6] * 3.0);
         assert!(dry[0] > wet[0] * 1.5);
+    }
+
+    #[test]
+    fn some_trees_are_dead() {
+        let (.., trees) = world();
+        let share = |shape: i32| {
+            let count = trees
+                .iter()
+                .filter(|tree| i32::from(tree.model) == shape)
+                .count();
+            count as f32 / trees.len() as f32 * 1000.0
+        };
+        let [slim, broken, stumps] = [11, 12, 13].map(share);
+        println!("of 1000 trees: {slim:.1} and {broken:.1} young dead, {stumps:.1} stumps");
+        assert!((25.0..40.0).contains(&slim) && (14.0..25.0).contains(&broken));
+        assert!((12.0..22.0).contains(&stumps));
     }
 
     #[test]

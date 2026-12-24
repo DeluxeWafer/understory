@@ -239,6 +239,42 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         branches: 175,
         ..FIR
     },
+    // Young trees that died in the shade of others, and one that has broken.
+    Tree {
+        seed: 12,
+        height: 16.0,
+        trunk: 0.2,
+        crown: 0.12,
+        reach: 2.6,
+        age: 0.2,
+        alive: false,
+        branches: 90,
+        ..FIR
+    },
+    Tree {
+        seed: 13,
+        height: 27.0,
+        trunk: 0.38,
+        crown: 0.2,
+        reach: 3.0,
+        age: 0.3,
+        broken: Some(0.62),
+        alive: false,
+        branches: 80,
+        ..FIR
+    },
+    // What is left of a giant.
+    Tree {
+        seed: 14,
+        height: 45.0,
+        trunk: 1.9,
+        crown: 0.03,
+        reach: 1.5,
+        broken: Some(0.075),
+        alive: false,
+        branches: 0,
+        ..FIR
+    },
 ];
 const HEMLOCK: Tree = Tree {
     seed: 21,

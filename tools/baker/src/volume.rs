@@ -12,30 +12,45 @@ use crate::{
 /// Which ways a tree uses.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Volume {
-    /// B: twigs of crossed cards, and some that grow up and down.
-    pub thick: bool,
-    /// C: branches lit like rounded things, and darker where leaves are above.
-    pub round: bool,
-    /// D: dark cards around the trunk.
-    pub core: bool,
+    /// E: leaves slope down on both sides of a branch and a twig, with a few
+    /// stray twigs on top.
+    pub roof: bool,
+    /// F: young trees have straight, dense branches. Old ones have uneven twigs
+    /// and some branches with few leaves or none.
+    pub aged: bool,
+    /// G: dead branches below the crown, and the ends of old ones further down.
+    pub dead_wood: bool,
+    /// C and D: branches lit like rounded things, darker where leaves are above,
+    /// and dark cards around the trunk.
+    pub shaded: bool,
 }
 
-/// A sapling and a young tree, 5 and 18 m tall, with each combination. Must
-/// match `trees::volume_shape` in the game.
+/// How many combinations there are.
+pub const COMBINATIONS: usize = 16;
+/// Which Douglas-firs: 5, 18 and 64 m tall.
+pub const TREES: [usize; 3] = [0, 1, 5];
+
+fn combination(bits: usize) -> Volume {
+    Volume {
+        roof: bits & 1 != 0,
+        aged: bits & 2 != 0,
+        dead_wood: bits & 4 != 0,
+        shaded: bits & 8 != 0,
+    }
+}
+
+/// Those trees with each combination. Must match `trees::volume_shape` in the
+/// game.
 pub fn bake() -> Species {
-    let shapes = (0..8).flat_map(|bits| {
-        let volume = Volume {
-            thick: bits & 1 != 0,
-            round: bits & 2 != 0,
-            core: bits & 4 != 0,
-        };
-        DOUGLAS_FIRS[..2]
-            .iter()
-            .map(move |tree| trees::shape(tree, volume))
+    let look = &KINDS[0].look;
+    let mut images = tree_images::all(look);
+    images.extend(tree_images::rough(look));
+    let shapes = (0..COMBINATIONS).flat_map(|bits| {
+        TREES.map(|number| trees::shape(&DOUGLAS_FIRS[number], combination(bits)))
     });
     Species {
         shapes: shapes.collect(),
-        images: tree_images::all(&KINDS[0].look),
+        images,
         image_side: tree_images::SIDE,
     }
 }
@@ -162,27 +177,69 @@ mod tests {
     #[test]
     fn every_way_changes_only_what_it_should() {
         let trees = bake();
-        assert_eq!(trees.shapes.len(), 16);
+        let count = COMBINATIONS * TREES.len();
+        assert_eq!(trees.shapes.len(), count);
         let read = Species::read(&trees.write()).unwrap();
-        assert_eq!(read.shapes.len(), 16);
+        assert_eq!(read.shapes.len(), count);
         // Without any, they are the trees of the game.
-        for (shape, tree) in trees.shapes.iter().zip(&DOUGLAS_FIRS[..2]) {
-            assert_eq!(*shape, trees::shape(tree, Volume::default()));
+        for (shape, number) in trees.shapes.iter().zip(TREES) {
+            let own = trees::shape(&DOUGLAS_FIRS[number], Volume::default());
+            assert_eq!(*shape, own);
         }
-        for size in 0..2 {
-            let mesh = |bits: usize, level: usize| &trees.shapes[bits * 2 + size].meshes[level];
+        for size in 0..TREES.len() {
+            let shape = |bits: usize| &trees.shapes[bits * TREES.len() + size];
+            let triangles = |bits, level: usize| shape(bits).meshes[level].indices.len() / 3;
             for level in 0..2 {
-                // Light only changes how it looks, and not where it is.
-                assert_eq!(mesh(0, level).indices, mesh(2, level).indices);
-                assert_ne!(mesh(0, level).vertices, mesh(2, level).vertices);
-                let places = |bits| mesh(bits, level).vertices.iter().map(|v| v.position);
-                assert!(places(0).eq(places(2)));
-                // The others add to it.
-                let triangles = |bits| mesh(bits, level).indices.len() / 3;
-                println!("{level}: {:?}", [0, 1, 2, 4, 7].map(triangles));
-                assert!(triangles(1) > triangles(0) && triangles(4) > triangles(0));
-                assert!(triangles(7) < [25_000, 5_000][level]);
+                println!(
+                    "{size} {level}: {:?}",
+                    [0, 1, 2, 4, 7, 15].map(|bits| triangles(bits, level))
+                );
+                let most = [30_000, 4_500][level];
+                assert!((0..COMBINATIONS).all(|bits| triangles(bits, level) < most));
+            }
+            // Dead wood grows on trees that aren't young.
+            assert_eq!(triangles(4, 0) == triangles(0, 0), size == 0);
+            for bits in 0..COMBINATIONS {
+                let (one, now) = (shape(bits), shape(0));
+                assert!((one.height / now.height - 1.0).abs() < 0.1, "{size} {bits}");
+                assert!(
+                    (one.radius / now.radius - 1.0).abs() < 0.25,
+                    "{size} {bits}"
+                );
             }
         }
+    }
+
+    /// Seen from the side, both meshes of a tree cover about as much.
+    #[test]
+    fn simpler_meshes_are_as_dense() {
+        let trees = bake();
+        let materials = trees.materials();
+        // At the same time, because every one takes a while.
+        let shares = std::thread::scope(|scope| {
+            let tasks: Vec<_> = (trees.shapes.chunks(4))
+                .map(|shapes| {
+                    scope.spawn(|| {
+                        let covers = shapes.iter().map(|shape| {
+                            shape.meshes.each_ref().map(|mesh| {
+                                let (height, radius) = (shape.height, shape.radius);
+                                let seen = render::pictures(mesh, &materials, height, radius);
+                                let covered = seen.outline(0).filter(|covered| *covered);
+                                covered.count() as f32 / (128.0 * 256.0)
+                            })
+                        });
+                        covers.collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            let shares = tasks.into_iter().flat_map(|task| task.join().unwrap());
+            shares.collect::<Vec<_>>()
+        });
+        for (number, [near, simple]) in shares.iter().enumerate() {
+            let (bits, size) = (number / TREES.len(), number % TREES.len());
+            println!("{size} {bits}: {near:.3}, {:.2}", simple / near);
+        }
+        let fits = |[near, simple]: &[f32; 2]| (0.75..1.25).contains(&(simple / near));
+        assert!(shares.iter().all(fits));
     }
 }

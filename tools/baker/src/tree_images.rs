@@ -76,6 +76,16 @@ pub fn all(look: &Look) -> Vec<Image> {
     ]
 }
 
+/// For old trees: a twig and a whole branch with gaps, bare ends and side twigs
+/// of very different lengths. They come after `all`.
+pub fn rough(look: &Look) -> Vec<Image> {
+    let leaves = &look.foliage;
+    vec![
+        rough_spray(31, Some((leaves, 0.034)), 0.085, 1.0),
+        rough_spray(32, Some((leaves, 0.024)), 0.065, 1.0),
+    ]
+}
+
 /// Numbers that look random, but are the same every time.
 pub struct Random(pub u64);
 
@@ -351,6 +361,11 @@ fn broad_leaves(
 /// A flat spray: a stalk with side twigs. `leaf` is what grows on it and how
 /// long, and `gap` the space between side twigs. Without leaves it is a dead one.
 fn spray(seed: u64, leaf: Option<(&Foliage, f32)>, gap: f32) -> Image {
+    rough_spray(seed, leaf, gap, 0.0)
+}
+
+/// The same, but `rough` from 0 to 1: how uneven it is, and how much is bare.
+fn rough_spray(seed: u64, leaf: Option<(&Foliage, f32)>, gap: f32, rough: f32) -> Image {
     let leaf = leaf.map(|(foliage, size)| (foliage, size * foliage.size));
     let mut canvas = Canvas::new();
     let random = &mut Random(seed);
@@ -363,7 +378,7 @@ fn spray(seed: u64, leaf: Option<(&Foliage, f32)>, gap: f32) -> Image {
     while y < 0.86 {
         // Widest a third of the way up.
         let wide = (0.44 - 0.52 * (y - 0.3).max(0.0) - 0.5 * (0.3 - y).max(0.0)).max(0.04);
-        let long = wide * random.between(0.85, 1.1);
+        let long = wide * random.between(0.85 - 0.5 * rough, 1.1);
         let along = turned([0.0, 1.0], -side * random.between(0.85, 1.1));
         twigs.push(([bend(y), y], along, long));
         y += gap * random.between(0.35, 0.65);
@@ -371,6 +386,9 @@ fn spray(seed: u64, leaf: Option<(&Foliage, f32)>, gap: f32) -> Image {
     }
     twigs.push(([bend(0.84), 0.84], [0.0, 1.0], 0.12));
     for (from, along, long) in &twigs {
+        // Some have lost their leaves. No luck is used up on even ones, so that
+        // their images stay the same.
+        let leaf = leaf.filter(|_| rough == 0.0 || random.between(0.0, 1.0) > 0.22 * rough);
         // Smaller twigs on the larger ones.
         let mut at = long * 0.3;
         let mut side = 1.0;
@@ -418,6 +436,22 @@ mod tests {
             for at in 0..SIDE {
                 let edges = [at * SIDE, at * SIDE + SIDE - 1, (SIDE - 1) * SIDE + at];
                 assert!(edges.iter().all(|index| image[*index][3] < 128), "{at}");
+            }
+        }
+    }
+
+    #[test]
+    fn old_twigs_are_sparser_and_as_empty_at_the_edges() {
+        let look = &KINDS[0].look;
+        let cover = |image: &Image| image.iter().filter(|pixel| pixel[3] >= 128).count() as f32;
+        let (even, rough) = (all(look), rough(look));
+        for (even, rough) in [(&even[2], &rough[0]), (&even[4], &rough[1])] {
+            let share = cover(rough) / cover(even);
+            println!("{share:.2} of an even one");
+            assert!((0.5..0.9).contains(&share), "{share}");
+            for at in 0..SIDE {
+                let edges = [at * SIDE, at * SIDE + SIDE - 1, (SIDE - 1) * SIDE + at];
+                assert!(edges.iter().all(|index| rough[*index][3] < 128), "{at}");
             }
         }
     }
