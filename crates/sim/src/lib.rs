@@ -14,7 +14,7 @@ pub use ground_maps::{
     ORDINARY_COLD, PATCH, Patch, Rock, Sun, Unit,
 };
 pub use height_map::{HeightMap, SPACING};
-pub use noise::Hills;
+pub use noise::{Hills, Noise, STEPS_PER_METRE};
 pub use simulation::{Clock, DAY_MINUTES, Simulation, TICKS_PER_SECOND, move_clock};
 pub use survey::Survey;
 

@@ -3,6 +3,7 @@
 Terms are added the first time they come up in a change.
 
 - **Absolute and relative mouse input:** relative input says how far the mouse moved, and absolute input says where the pointer is. Remote desktops send the second kind.
+- **Ambient occlusion:** how much of the light from the whole sky is blocked by what is nearby. It makes places deep inside a tree dark, even without shadows from the sun. Worked out ahead of time, it costs nothing while playing.
 - **Anisotropic filtering:** reading an image more often where it is seen at a slant, so that it stays sharp there, such as bark when you look up a trunk.
 - **APK:** the file an Android app is installed from. It is a zip with the program inside, once for each kind of processor.
 - **Backend:** the system graphics API that wgpu talks to underneath: DirectX 12 or Vulkan.
@@ -10,6 +11,8 @@ Terms are added the first time they come up in a change.
 - **Barrier:** an instruction that makes later GPU work wait until earlier work has finished and its results can be read. Without one, the GPU may run the two at the same time.
 - **Binary crate:** a crate that compiles to a program you can run. It starts at `fn main()` in `src/main.rs`.
 - **Bit mask:** a row of yes-or-no answers packed eight to a byte. Where every 16 m patch only needs "landslide or not", that is an eighth of the size.
+- **Bit packing:** storing several small numbers in one larger one, each in its own few bits. A tree fits its turn, size, tint, model and pull into 32 bits.
+- **Block compression:** storing every 4 x 4 pixels of an image in a few bytes, always the same number, so the GPU can read any part without unpacking the rest. BC1 and BC3 are two kinds.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.
@@ -21,12 +24,14 @@ Terms are added the first time they come up in a change.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
 - **Depth prepass:** drawing only the depths first, and then the colours of just the pixels in front. It saves work where many things overlap, but everything is drawn twice.
+- **Dithering:** choosing for each pixel separately, with a pattern that looks random, which of two things to show. From a distance it looks like a blend, but costs much less.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
 - **Fixed point:** storing a fraction as a whole number of small steps, for example 1.5 m as 1536 steps of 1/1024 m. Whole numbers give the same results on every machine.
+- **Flagging:** how trees grow on windy ridges: the wind kills the buds on its side, so that the crown points away like a flag.
 - **Flow accumulation:** adding up how much water passes each place, by letting rain run downhill from everywhere. High numbers are streams.
 - **Foreign function:** a function written in another language, such as one of Windows' own. Rust can't check what it does, so calling it needs `unsafe`.
 - **Formation:** a body of rock that formed together and can be recognised across the land, with a name of its own, such as the Rhododendron Formation.
@@ -34,9 +39,11 @@ Terms are added the first time they come up in a change.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
 - **Height map:** a grid of numbers that says how high the ground is at each point.
+- **Hexadecimal:** a way to write numbers with 16 digits, 0 to 9 and then A to F. In Rust they begin with `0x`: `0x35` is 3 x 16 + 5 = 53. Two digits go from 0 to 255, so colours are often written that way. Ordinary numbers work just as well.
 - **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
 - **Immediate-mode UI:** a style of user interface, used by egui, where the code describes every panel again each frame. Nothing has to be kept in step with the game's data, because each slider works on it directly.
 - **Impostor:** a flat picture of something, drawn instead of it when it is far away.
+- **Indirect dispatch:** starting a compute shader as many times as a number in GPU memory says. An earlier shader can write that number, so the CPU never has to know it.
 - **Indirect drawing:** draw calls that read from GPU memory how much to draw. The GPU can then decide that by itself, without waiting for the CPU.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
 - **Landscape evolution model:** a simulation of how land changes over thousands of years, by repeating small steps of uplift, rivers cutting, soil creeping and landslides.
@@ -70,6 +77,7 @@ Terms are added the first time they come up in a change.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
+- **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.
 - **Thread pool:** a group of threads that are started once and then wait for work, because starting a thread for every piece of work would be slow.
 - **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.
 - **Tile:** a 256 x 256 m square of the world. A position is a tile plus an offset inside it.
@@ -81,6 +89,7 @@ Terms are added the first time they come up in a change.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
 - **Uplift:** the slow rise of land, pushed up from below. Where it is as fast as erosion, mountains keep their height while their rock is replaced.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.
+- **Vertex animation:** moving the corners of a mesh in the shader that places them, for example with sine waves. The mesh in memory never changes, so a million swaying trees need no more memory than still ones.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
 - **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.
 - **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year.

@@ -94,9 +94,11 @@ impl Gpu {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("main device"),
-                // Lets the profiler time GPU work. Left out where the GPU
-                // can't do it, so that the game still starts there.
-                required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+                // Lets the profiler time GPU work, and the renderer use small
+                // images. Left out where the GPU can't do it, so that the game
+                // still starts there.
+                required_features: adapter.features()
+                    & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TEXTURE_COMPRESSION_BC),
                 ..Default::default()
             }))?;
 

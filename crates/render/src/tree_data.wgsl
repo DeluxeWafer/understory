@@ -3,7 +3,7 @@
 struct Tree {
     // Metres from the corner of the world, and height.
     place: vec3f,
-    // One byte each, lowest first: turn, size, tint and model.
+    // Many small numbers: see `tree_bytes` in trees.rs, and the functions below.
     look: u32,
 }
 
@@ -17,10 +17,21 @@ struct Model {
     room: u32,
 }
 
+// What to multiply the colours of leaves with.
+struct LeafColors {
+    // Where a twig begins, and at its tip.
+    near_branch: vec4f,
+    tips: vec4f,
+    // The last number is how much of this there is at the top of the tree.
+    top: vec4f,
+}
+
 struct Forest {
     // Pointing into the view: left, right, bottom and top edge.
     planes: array<vec4f, 4>,
-    models: array<Model, 8>,
+    models: array<Model, 40>,
+    // For every model.
+    leaves: array<LeafColors, 40>,
     count: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,
@@ -28,18 +39,63 @@ struct Forest {
     near_pixels: f32,
     // The same for the simpler mesh. Smaller ones are pictures.
     middle_pixels: f32,
+    // Around those sizes, a tree fades from one level to the next. The width of
+    // that range, as a part of the size.
+    fade: f32,
+    // In seconds. Starts again after WIND_CYCLE.
+    time: f32,
+    // Which way the wind blows, and how strongly: 1 long for a storm.
+    wind: vec2f,
+    // Trees at most this many metres away are drawn with every twig, whatever
+    // their size.
+    near_metres: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<uniform> forest: Forest;
 @group(0) @binding(2) var<storage, read> trees: array<Tree>;
 
-fn relative_place(tree: Tree) -> vec3f {
+// Where a place in the world is, seen from the camera.
+fn relative(place: vec3f) -> vec3f {
     // Whole steps first: those are exact.
-    let place = tree.place.xz - vec2f(view.camera_index) * view.spacing - view.camera_past;
-    return vec3f(place.x, tree.place.y - view.camera_height, place.y);
+    let flat = place.xz - vec2f(view.camera_index) * view.spacing - view.camera_past;
+    return vec3f(flat.x, place.y - view.camera_height, flat.y);
+}
+
+fn relative_place(tree: Tree) -> vec3f {
+    return relative(tree.place);
+}
+
+fn model_number(tree: Tree) -> u32 {
+    return tree.look >> 26;
+}
+
+// 256 steps for a whole turn.
+fn turn(tree: Tree) -> f32 {
+    return f32((tree.look & 63) * 4);
+}
+
+// The height and radius of a tree.
+fn measure(tree: Tree) -> vec2f {
+    let model = forest.models[model_number(tree)];
+    return vec2f(model.height, model.radius) * size(tree);
+}
+
+// How much of a tree the near mesh draws, and how much either mesh does, from 0
+// to 1. The picture draws the rest.
+fn shares(tree: Tree) -> vec2f {
+    let tall = measure(tree).x;
+    let center = relative_place(tree) + vec3f(0.0, tall * 0.5, 0.0);
+    let pixels = tall * forest.pixels / max(length(center), 0.1);
+    let sizes = vec2f(forest.near_pixels, forest.middle_pixels);
+    let by_size = saturate((pixels / sizes - 1.0) / forest.fade + 0.5);
+    // To the closest part of the trunk, so that tall trees aren't further away.
+    let foot = relative_place(tree);
+    let away = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + tall), foot.z));
+    let by_distance = saturate((forest.near_metres / max(away, 0.1) - 1.0) / forest.fade + 0.5);
+    return max(by_size, vec2f(by_distance));
 }
 
 fn size(tree: Tree) -> f32 {
-    return 0.5 + f32((tree.look >> 8) & 255) / 255.0;
+    return 0.5 + f32((tree.look >> 6) & 255) / 255.0;
 }

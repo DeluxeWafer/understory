@@ -471,7 +471,7 @@ Known issues: Ridges far away still have a slightly simpler outline against the 
 Concepts: normal map (and mip levels again)
 Unsafe / new dependencies: none
 
-## 2026-12-24: 200,000 crude trees, as a stress test (feat/tree-stress-test)
+## 2026-12-23: 200,000 crude trees, as a stress test (feat/tree-stress-test)
 What changed: The renderer can draw a forest. Every frame the GPU goes through all the trees, leaves out those outside the picture, and sorts the rest by how tall they are on screen: every twig, a simpler mesh, or a flat picture taken from 8 sides. The trees are crude conifers made by the game itself, and go once real ones exist. "Stand-in trees" in the debug panels plants 200,704 of them around the camera. `--tree-benchmark` compares four ways to draw their leaves, and `package_benchmark.ps1` makes a third zip that runs it. `docs/TREES.md` has the plan and the species.
 Why: Step 1 of the forest renderer. Drawing leaves is the riskiest part of the engine, so it gets measured before any real tree is made.
 Measured: Reference PC, release build, 1920 x 1080, 200 trees per hectare, Vulkan. GPU foliage on average, vs 4.0 ms:
@@ -488,7 +488,7 @@ Known issues: Trees change detail with a visible jump. Seen from far above, the 
 Concepts: compute shader, indirect drawing, overdraw, depth prepass, impostor
 Unsafe / new dependencies: none
 
-## 2026-12-24: Douglas-firs from the generator (feat/douglas-fir)
+## 2026-12-23: Douglas-firs from the generator (feat/douglas-fir)
 What changed:
 - `baker trees` grows eight Douglas-firs: a 5 m sapling, trees of 18, 33, 46, 53 and 64 m, a 74 m giant that lost its top, and a dead one. Young ones are cones down to the ground. In a dense forest the lower branches get no light and die, so older ones have a bare trunk with dead stubs, and a crown that turns from a cone into a ragged column. Low branches hang, high ones rise. Old bark is thick with deep furrows, young bark is smooth and grey.
 - The baker also paints the bark and twigs. They are stand-ins until Ales's own art exists.
@@ -512,7 +512,7 @@ Known issues: Trees change detail with a visible jump, and planting holds up a f
 Concepts: anisotropic filtering, `Result` and `?` (plus the supporting term whorl)
 Unsafe / new dependencies: none. `baker` now uses our own `render` crate.
 
-## 2026-12-24: Two million trees, and detail levels that match (feat/douglas-fir)
+## 2026-12-23: Two million trees, and detail levels that match (feat/douglas-fir)
 What changed:
 - "Trees" in the debug panels can plant 2,002,225 Douglas-firs, on 8 m squares instead of 7 m: about 160 per hectare instead of 200. They fill 11.3 of the world's 15 km.
 - The simpler mesh of a tree now has its branches in the same places as the near one, and they are as wide. The near meshes haven't changed at all.
@@ -528,4 +528,226 @@ Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on ave
 Tests: The simpler mesh looks like the near one, every tree has room in the lists of its model, and the large forest fits in the world even when planted from a corner.
 Known issues: Levels still change in one frame, without a blend.
 Concepts: none new (level of detail and impostor again)
+Unsafe / new dependencies: none
+
+## 2026-12-23: Folded tops, and closer detail levels (feat/folded-tips)
+What changed:
+- Three new Douglas-firs whose top has snapped but still hangs from the trunk. One happened recently and is green. On the other two it is long dead and bare, and a branch below has turned upwards and become the new top.
+- Of every 1000 trees, 8 have a fresh one and 52 a dead one. Ales's estimate was 0.5 to 1%, and about 5%.
+- The simple trees have two crossed cards per branch. Both follow the straight line from the start of the branch to its end, as Ales suggested.
+- Far-away pictures no longer change colour. They are drawn at double size and averaged, and the holes between needles take the colour of the needles around them.
+- The renderer can have 16 tree models instead of 8.
+Why: Ales has seen many firs like that, and noticed a jump in shading between simple trees and pictures.
+What was wrong with the shading: The holes had one fixed colour, too brown, and faced straight up. Smaller versions of a picture mix the holes into the needles.
+How folding works: The top grows upright as before. Then everything in it is turned over around the edge of the trunk, so its branches hang as they would.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 200,000 trees, on average: GPU foliage 0.93 ms inside the forest and 0.81 ms over the treetops vs 4.0 ms, GPU culling 0.02 ms vs 0.5 ms, render prep 0.25 ms vs 1.0 ms. Two million trees: foliage 1.28 to 2.68 ms, culling 0.26 to 0.48 ms. Unchanged.
+How close the colours are: average green of the pictures, compared with the near trees, from four directions: 0.87 to 1.02 times as bright. Before, they were 0.94 to 1.13 times as bright as the simple trees and up to 1.32 times as red. The simple trees are 0.94 to 1.25 times as bright as the near ones, and too bright on the side away from the sun; their cards are 7% darker since that measurement.
+Tests: Folded tops hang beside the trunk. Changed test: simple trees must share 0.72 of their shape with the near ones instead of 0.76, because the pictures it compares are finer now. On those, trees with misplaced branches score 0.56 to 0.69.
+Known issues: The simple trees are still too bright seen from the shaded side.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-23: Fading between detail levels, trees from above, faster culling (feat/detail-levels)
+What changed:
+- Trees no longer switch to another level of detail in one frame. Around the switch, both levels are drawn, each in its own share of the pixels.
+- Far-away pictures exist from three heights: level with the tree, 30 degrees above it and 60 degrees above it. Before, trees seen from above were cardboard standing upright.
+- The GPU first leaves out whole blocks of 64 neighbouring trees, and then looks only at the trees in the other blocks.
+- Planting no longer holds up a frame. The data gets ready on another thread and is sent in pieces of about 3 MB per frame.
+- The large forest has 2,005,056 trees instead of 2,002,225, so that it divides into blocks.
+Why: Step 3 of docs/TREES.md. The jumps were what Ales noticed first, and culling two million trees was over its budget.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. 200,000 trees, then two million:
+- GPU culling vs 0.5 ms: 0.01 and 0.05-0.17 ms. Before, 0.02-0.03 and 0.26-0.51 ms, which was a miss.
+- GPU foliage vs 4.0 ms: inside the forest 1.10 and 1.37 ms, over the treetops 1.03 and 1.80 ms, 90 m above the highest point 0.78 and 2.48 ms, and looking down from there 1.57 and 3.18 ms. Slower than before by 0.1 to 0.5 ms: fading costs about 0.1 to 0.2 ms, and from above the trees now cover the pixels that they should.
+- CPU render prep vs 1.0 ms: 0.25-0.28 ms. While two million trees are being sent, up to about 5 ms in a frame, which is over the budget but not over the frame: no frame took longer than 20 ms at 60 fps, where one took 331 ms with the first version of this change.
+- GPU memory: about 92 MB for the pictures of the 11 models, by calculation, vs a pool of 128 MB (floor) and 512 MB (reference). The 36 planned models would need about 300 MB, too much for the floor. They need compression first.
+- Colours seen from above, compared with near trees: simple trees 0.90 to 1.08 times as bright, pictures 0.92 to 1.07 times (green).
+Alternatives: Blending two heights in every pixel looked no better than choosing one per tree and cost up to 0.7 ms.
+Tests: Balls around blocks hold all of their trees, pictures from above fit the tree, and the pieces sent to the GPU cover every byte once.
+Known issues: While a tree fades, a fine pattern of dots is visible up close in a still picture. The renderer has no antialiasing yet that would hide it.
+Concepts: dithering, indirect dispatch
+Unsafe / new dependencies: none
+
+## 2026-12-23: Tree images take a fifth of the memory (feat/picture-compression)
+What changed: Bark, twigs and far-away pictures are compressed in a way that the GPU reads directly. On a GPU that can't, such as in most phones, they are restored while they are sent, and take as much memory as before.
+Why: The 36 planned models would have needed about 300 MB for their pictures. The pool for that is 128 MB on the floor machine.
+How it works: Each block of 4 x 4 pixels stores two colours, and for every pixel one of four steps between them. The encoder is our own, about 200 lines, so no new crate was needed.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average:
+- GPU memory by calculation: pictures of 11 models 17 MB instead of 92 MB, so about 57 MB for 36 models. Bark and twigs 2 MB per species instead of 8 MB.
+- GPU foliage vs 4.0 ms, 200,000 trees: 1.08 ms inside the forest, 0.96 over the treetops, 0.70 and 1.47 from 90 m above the highest point. Two million: 1.33, 1.74, 2.41 and 3.06 ms. Up to 0.1 ms faster than before.
+- GPU culling vs 0.5 ms and CPU render prep vs 1.0 ms: unchanged, at most 0.17 and 0.29 ms.
+- How it looks: the average difference to the same view without compression is 0.2 of 255.
+- Planting two million trees takes 2.6 s in the background: 1.6 s to draw the pictures, and 0.9 s to compress and arrange everything. Drawing them from three heights and at double size is what takes so long. With more species, the baker should do it.
+Tests: Gradients and single colours come back nearly or exactly the same, blocks never use the mode with holes, and images smaller than a block work.
+Known issues: None new.
+Concepts: block compression
+Unsafe / new dependencies: none. The GPU feature `TEXTURE_COMPRESSION_BC` is asked for where it exists.
+
+## 2026-12-23: Seven more species (feat/more-species)
+What changed:
+- The baker grows western hemlock, Pacific silver fir, western redcedar, noble fir, mountain hemlock, red alder and vine maple: 25 new models, 36 in total. "Trees" in the debug panels shows all shapes of one species side by side.
+- What used to be fixed numbers for Douglas-fir is now a table per species: how steeply branches rise, how far twigs hang, whether the tip nods, how wide the foot is, the bark and the leaves. The tables are in `tools/baker/src/species.rs`, one line per tree.
+- Alder and maple have real leaves, oval and lobed. Vine maple has several stems from one place.
+- A forest can mix species.
+Why: Step 4 of docs/TREES.md.
+Worth knowing: How each species looks comes from general knowledge, not from measurements or photographs. Heights, colours and shapes are for Ales to judge.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080: 200,000 Douglas-firs are drawn as fast as before, within 0.02 ms (foliage 1.08 ms inside the forest and 0.96 over the treetops vs 4.0 ms). Near trees have up to 14,400 triangles, simpler ones up to 2,450. Growing all species takes the baker about 6 s. The files take 24 MB together, because their images are compressed now; the Douglas-firs alone took 10.6 MB before. Forests of mixed species aren't planted yet, so not measured.
+Tests: All earlier tests of trees and images now run for every species, unchanged. New: two species in one forest keep their own images. Douglas-firs are the same as before to within 0.02 mm.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-23: A forest that follows the ground (feat/forest-placement)
+What changed:
+- The game now begins with its forest: 2,297,279 trees of eight species over the whole world. The ground shows first, and the trees appear about 10 s later. "Trees" in the debug panels can remove them, plant them again, or show other forests.
+- Which species grows where depends on height, wetness, sunlight, rock, how old the stand is, and what grows nearby. Douglas-fir and western hemlock share the low slopes, redcedar and alder the wet ground, silver and noble fir the high forest, and mountain hemlock the ridges.
+- Bare rock, thin soil, swamps, frost hollows and high ridges have fewer trees, open water has none, and here and there trees have fallen and left a gap.
+- Most of the forest is ancient. Some large patches burned more recently and have younger, even trees, with more Douglas-fir and noble fir.
+- The tree benchmark also measures this forest: 14 steps instead of 12.
+- The renderer can have 40 tree models instead of 16.
+Why: Step 5 of docs/TREES.md.
+Worth knowing: What each species likes is general knowledge, not measured. The tables are at the top of `crates/game/src/forest.rs` and easy to change, but every change makes another forest, and the test that knows its hash has to be told.
+Shares of all trees: Douglas-fir 28%, silver fir 23%, western hemlock 17%, noble fir 12%, vine maple 7%, redcedar 6%, mountain hemlock 6%, alder 2%. About 101 trees per hectare: at most one per 8 x 8 m, so the small trees below are still missing.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. Inside the forest, over the treetops, 90 m above the highest point, and looking down from there:
+- GPU foliage vs 4.0 ms: 1.33, 1.39, 1.86 and 1.95 ms.
+- GPU culling vs 0.5 ms: 0.13, 0.13, 0.26 and 0.25 ms. More than for two million Douglas-firs, because there are 108 lists to fill instead of 33.
+- CPU render prep vs 1.0 ms: 0.32 to 0.33 ms, before 0.27 to 0.29 ms, for the additional draw calls.
+- GPU memory by calculation: 64 MB for the trees and the lists of what is in view, 57 MB for the far-away pictures.
+- Growing the forest takes under 1 s on two threads. Drawing and compressing the pictures of 36 models takes most of the 9.3 s.
+Tests: The same forest with one thread and with several, on Windows and on Linux, and with the hash of the reference PC. Species grow where they belong, water stays open, trunks never touch, and the tables match the tree files. Changed test: the benchmark has 14 steps instead of 12.
+Known issues: Trees appear all at once. Streams are 16 m wide gaps, whatever their size. The player can walk through trunks.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-23: Wind in the trees (feat/wind)
+What changed:
+- Trees sway. Tall ones swing slowly and small ones fast, each at its own moment, and the foot of the trunk stands still. On near trees, branches also bob up and down. Gusts travel over the land with the wind.
+- "Trees" in the debug panels has a slider for the wind, from still air to a storm. It always comes from the west for now, a little from the north.
+- A new test reads and checks all shaders of the `render` crate.
+Why: Part of step 6 of docs/TREES.md.
+How it works: The GPU moves every corner of a tree when it draws it, from the time and the place alone. The three levels of detail bend in the same way, so a tree that fades from one to the next doesn't show twice. Wind is only something to look at; it isn't part of the world's state.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average, the whole forest: GPU foliage 1.48 ms inside the forest, 1.49 over the treetops, 2.04 from 90 m above the highest point and 2.13 looking down from there, vs 4.0 ms. That is 0.1 to 0.2 ms more than without wind. GPU culling at most 0.26 ms vs 0.5 ms, CPU render prep 0.33 ms vs 1.0 ms.
+Found on the way: a mistake in a shader passed every test and only showed when the game started. That is why there is a test for them now.
+Tests: Shaders are correct and agree with the code about the size of the forest's data, and wind stays smooth after many hours.
+Known issues: Leaves don't flutter on their own, and there is no sound.
+Concepts: vertex animation
+Unsafe / new dependencies: none. The test uses `naga`, the shader compiler inside `wgpu`.
+
+## 2026-12-23: The forest is ready a little sooner (feat/faster-planting)
+What changed: Preparing the forest takes about 8 s instead of 9.3 s on the reference PC, on two threads. Hidden needles no longer get a colour before they are covered up, and images are compressed on both threads.
+Why: On the laptop it could take around half a minute, and the tree benchmark waits for it.
+What is left: Nearly all of the time goes into drawing the far-away pictures, 24 for each of 36 models. The baker could draw them ahead of time. That would add about 57 MB of files to the repository, and again as much whenever a tree changes, so it needs a decision first.
+Measured: Only the loading time changed. The pictures of ten models are the same as before, except for 0.7% of their numbers, nearly all by rounding.
+Tests: The earlier ones.
+Concepts: none new
+Unsafe / new dependencies: none. `render` now uses our own `jobs` crate.
+
+## 2026-12-24: Four ways to give young conifers volume, to compare (feat/conifer-volume)
+What changed: "Trees" in the debug panels has a switch for each way, and trees to see them on. None of them is used in the game's forest yet.
+- A: trees keep every twig up to 30 m away, whatever their size. This one works for every forest, at once. Before, a 5 m sapling lost its twigs 7 m from the camera, and an 18 m tree at 24 m.
+- B: every twig is two crossed cards, with a smaller one that grows up or down beside it. The simpler model has three cards per branch instead of two.
+- C: branches are lit like rounded things, and leaves are darker where other leaves are above them. The baker works that out from how many leaves are in each small cube around the tree.
+- D: dark twigs hang around the trunk and close the holes.
+- "Young firs around the camera" plants 5 m and 18 m Douglas-firs. Switching B, C or D changes them in place. "Side by side" shows the trees as they are now, with B, C and D alone, and with all three.
+Why: Step 1 of "Better conifers" in docs/TREES.md. Young trees looked flat, like ferns. Ales wants to judge each way on its own.
+To see them: run `cargo run --release -p baker volume assets/experiments` once. The file isn't in the repository, because it is only for this comparison.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. GPU foliage vs 4.0 ms:
+- In the middle of the young firs: 0.49 ms as they are now, 0.54 with A, and with A plus one more: B 1.07, C 0.54, D 0.62. All four: 1.17 ms.
+- The whole forest: 1.48 ms inside it and 1.50 over the treetops, and with A 1.49 and 1.50.
+- Triangles of the near 18 m tree: 10,494 now, 23,538 with B, 11,124 with D, 24,168 with all. C adds none.
+Tests: Each way changes only what it should, the file can be read back, leaves above take light away, and the test trees stand where they should.
+Known issues: Trees still have no real shadows; C only darkens leaves inside one tree.
+Concepts: ambient occlusion
+Unsafe / new dependencies: none
+
+## 2026-12-24: New limbs to compare, and dead trees in the forest (feat/conifer-limbs)
+What changed, to compare with switches under "Trees" in the debug panels:
+- E: leaves slope down on both sides of a branch, and every twig is folded along its middle, so it looks like a ^ from its tip. A few stray twigs grow on top, more on old trees. This replaces B.
+- F: foliage by age. Young trees have straight, dense branches. Old ones have twigs of uneven length and angle with gaps and bare ends, and some branches with few leaves or none.
+- G: old trees have dead branches right below the crown, broken shorter further down, and the ends of older ones below that. Some trees have many of those and some few.
+- C and D share one switch now. The test trees are 5, 18 and 64 m tall, and the file has to be made again: `cargo run --release -p baker volume assets/experiments`.
+What changed in the game's forest: about 5% of the trees are young ones that have died, either whole or broken, and about 1.7% are thick, hollow stumps with a jagged edge. Stands that burned not long ago have more dead young trees and fewer stumps. Any conifer can be one, but the models are those of Douglas-fir.
+Why: Ales wants the shape of conifers right before more work on light.
+Worth knowing: How many are dead is a guess. The numbers are `DEAD_CONIFERS` and `STUMP` in `crates/game/src/forest.rs`. The forest's hash changed, because it is another forest.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average.
+- The whole forest: GPU foliage 1.47 ms inside it and 1.48 over the treetops vs 4.0 ms, GPU culling 0.12 vs 0.5 ms, CPU render prep 0.32 vs 1.0 ms. As before.
+- In the middle of the test firs, all with A, GPU foliage: 0.65 ms as they are now, E 0.87, F 0.67, G 0.65, those three 0.91, with C and D as well 0.99 ms.
+- From the side, leaves and wood cover 48% more of the picture of the 5 m tree with E and F, 41% more for the 18 m tree, and 7% less for the 64 m tree.
+Tests: Old twigs are sparser than even ones, both meshes of every test tree cover about as much, dead wood only grows on trees that aren't young, and the forest has as many dead trees and stumps as it should. Changed tests: the hash of the forest, and the number of Douglas-fir models, 14 instead of 11.
+Known issues: Dead trees have no bark of their own. Stumps have no moss or rot yet.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: A scroll bar for the trees panel, and a light sky (fix/trees-panel)
+What changed: "Trees" in the debug panels has a scroll bar where it would be taller than the screen. The sky, and what distant hills fade to, is now the light blue Ales chose: red 220, green 220, blue 255.
+Why: The panel had grown to 950 pixels, and its lower end couldn't be reached.
+Measured: Reference PC, only read from the table on screen: CPU render prep takes about 0.9 ms vs 1.0 ms with the panels open and 0.4 ms with them closed. It was 0.8 ms with the panels open before the bar could be seen. Single frames go over the budget with open panels.
+Tests: The open panel fits on a screen 600 pixels high. Removed test: the background had to be a dark green, which is no longer wanted. The one in its place accepts any colour.
+Concepts: hexadecimal numbers
+Unsafe / new dependencies: none
+
+## 2026-12-24: Fuller limbs for every conifer (feat/fuller-limbs)
+What changed: The limbs Ales liked (E, F and G) are now in the game's forest, on all six conifers, with these changes:
+- Another card stands on edge along every branch (I). It fills the space above and below the ^.
+- Branches are three times as thick, but never more than 0.6 times the trunk where they grow. That limit matters on young trees and near the top.
+- Four in five dead branches have broken off, at 12 to 50% of their length, with a splinter at the end. They are as thick as living ones. This includes the branches of dead trees.
+- The panel compares limbs as in the forest without I, and with H (a steeper ^), I, both, and C with D. The forest has I. The test trees have to be made again: `cargo run --release -p baker volume assets/experiments`.
+Why: Ales asked for a steeper ^ or a card from its top. In pictures and in numbers the card fills more. A steep ^ leaves gaps along the trunk of young trees.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average.
+- The whole forest: GPU foliage 1.47 ms inside it and 1.54 over the treetops vs 4.0 ms (before: 1.47 and 1.48), GPU culling 0.12 vs 0.5 ms, CPU render prep 0.33 vs 1.0 ms.
+- In the middle of the test firs, all with A, GPU foliage: 0.86 ms without H and I, H 0.92, I 0.85, both 0.89, with C and D as well 0.97 ms. I has fewer twigs, because the card fills part of the branch.
+- From the side, a 5 m tree covers 25% more of the picture with I, and 14% more with H. An 18 m tree 19 and 14%, a 64 m tree 23 and 13%.
+- The files of the conifers grew from 20 to 27 MB.
+Tests: Branches are as thick as they should be, and 15 to 25% of the dead ones are whole. The limits for triangles, and for how much both meshes look alike, are the same as before and hold for every tree.
+Known issues: Far pictures still come from the near mesh. Nothing hides the place where a very thick branch enters a thin trunk.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Leaf colours to tune, and narrower limbs (feat/leaf-colors)
+What changed:
+- "Leaf colours" in the debug panels: for every species a colour near the branch, one at the tips, and one for the treetop with how much of it. Trees change at once, and "Save all species" keeps the colours in `assets/leaf_colors.txt`.
+- `baker images <folder>` writes the pictures of bark and leaves as TGA files. Changed ones in `assets/tree_images/<species>/` are used instead: see "Pictures and colours of leaves" in docs/TREES.md.
+- Conifer branches are twice as thick as at first instead of three times. The limit of 0.6 times the trunk stays.
+- Leaves begin 0.66 of a branch's radius above its middle.
+- Twigs get shorter towards the tip of a branch, and the pictures of needles end in a thin tip.
+Why: Ales wants to tune how each species looks, and to change the pictures. Three times was too thick.
+How: The game multiplies the pictures with the chosen colour divided by their average. The shader tells leaves from wood by how green they are. So nothing has to be baked again, and near and far trees change together.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average.
+- The whole forest: GPU foliage 1.57 ms inside it and 1.61 over the treetops vs 4.0 ms (before: 1.46 and 1.53).
+- In the middle of the test firs, with A: GPU foliage 0.91 ms (before: 0.86).
+- GPU culling 0.12 vs 0.5 ms, and CPU render prep 0.34 vs 1.0 ms, with the panels closed.
+- Seen from the side, trees cover 10 to 13% less than before, because limbs are narrower.
+Tests: A palette survives being saved, the average colour changes nothing, the average leaves out wood and holes, pictures survive being a file (also compressed, and with the last row first), a changed one replaces the drawn one, and branches are twice as thick.
+Known issues: Twigs in far pictures are smaller than a pixel, so they get one colour from between the branch's and the tips'.
+Concepts: gradient, TGA file
+Unsafe / new dependencies: none
+
+## 2026-12-24: One set of conifers, with the steeper limbs (feat/steeper-limbs)
+What changed:
+- Ales chose H from the trees side by side: a steeper ^, without the upright card. All six conifers have it now.
+- The switches H and I and the trees side by side are gone. "Douglas-firs around the camera" shows the trees of the game, with C + D as the only switch, for the work on light that comes later.
+- Douglas-fir leaves are 77 104 58 near the branch and 81 131 112 at the tips.
+Why: One set to test, before Ales changes the pictures.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 3 s per view, on average. Ales's own game was open at the same time, so these may be a little high.
+- The whole forest: GPU foliage 1.59 ms inside it and 1.53 over the treetops vs 4.0 ms (before: 1.57 and 1.61), GPU culling 0.13 vs 0.5 ms, CPU render prep 0.35 vs 1.0 ms.
+- In the middle of the test firs, with A: GPU foliage 0.94 ms, and 1.02 with C and D.
+Tests: Shaded trees have the same shape as the others. It replaces the test of all combinations, which no longer exist. The limits for triangles are the same, so twigs are 10% fewer than side by side.
+Known issues: Without the card, there are small gaps along the trunks of young trees.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Trees shaped by wind and light, and flat twigs (feat/shaped-trees)
+What changed:
+- Branches of all conifers are nearly grey, and dead ones a little lighter. Trunks keep their colours.
+- Twigs on branches are flat cards instead of folded ones. They hang down on both sides of the branch, so only the branch as a whole has the ^ shape, and each is turned by up to 5 degrees around its own length.
+- The 46 m Douglas-fir has a short crown: the top quarter instead of about half. Trees of the canopy get it where others stand close, which is 31% of them.
+- Every conifer has a weak side, and older ones have gaps in the crown. Trunks are more crooked.
+- Every tree in the world has a "pull": the way that wind and light have drawn it while it grew. It leans that way, by up to 4.5% of its height, and has branches up to 30% longer there and up to 60% shorter on the other side. It is the sum of the wind (from the southwest; strong up high and on ridges, weak behind hills), the light that neighbours leave, the slope, and a little sun from the south.
+- The wind that moves the trees now comes from the southwest too, instead of the west-northwest.
+Why: Ales asked for them, before more work on light.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 2 s per view, on average. Ales's own game was open at the same time, so these may be a little high.
+- The whole forest: GPU foliage 1.65 ms inside it and 1.57 over the treetops vs 4.0 ms (before: 1.59 and 1.53), GPU culling 0.13 vs 0.5 ms, CPU render prep 0.35 vs 1.0 ms.
+- In the middle of the test firs, with A: GPU foliage 0.85 ms (before: 0.94).
+- The forest is ready after 8.6 s (before: 8.9). A tree still takes 16 bytes.
+Tests: Twigs are flat and turned by at most 5 degrees; crowns have a weak side and branches are grey; ridges pull trees along the wind and valleys don't; neighbours push each other away; the share of short crowns; heights that the world is made with match the files; the packed tree reads back right. The limits for triangles and likeness are the same. The number that stands for the forest has a new value, because the trees are different on purpose. They stand in the same places.
+Known issues: A far-away picture can stretch to both sides but not lean out of its plane towards the viewer. The lean of an old tree is as strong as that of a young one. The wind is a rule of thumb, not a simulation.
+Concepts: bit packing, flagging
 Unsafe / new dependencies: none

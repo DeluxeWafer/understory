@@ -2,6 +2,8 @@
 
 mod camera;
 mod clear;
+mod compress;
+mod forest_data;
 mod impostor;
 mod scene;
 mod terrain;
@@ -10,11 +12,15 @@ mod trees;
 
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
+pub use forest_data::ForestData;
 pub use impostor::{Materials, Pictures, pictures};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
-pub use trees::{Forest, MAX_MODELS, REPEATS, Tree, TreeMesh, TreeModel, TreeVertex};
+pub use trees::{
+    Forest, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree, TreeMesh, TreeModel, TreeVertex,
+    Wind, leaf_color,
+};
 
 /// This crate's name, filled in by Cargo at compile time.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -22,6 +28,40 @@ pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wgpu::naga::{front::wgsl, valid};
+
+    /// Compilers and other tests don't read shaders. A mistake in one would only
+    /// show when the game starts.
+    #[test]
+    fn shaders_are_correct() {
+        let shared = include_str!("shared.wgsl");
+        let tree_data = include_str!("tree_data.wgsl");
+        let shaders = [
+            vec![include_str!("upscale.wgsl")],
+            vec![shared, include_str!("terrain.wgsl")],
+            vec![shared, tree_data, include_str!("trees.wgsl")],
+            vec![shared, tree_data, include_str!("choose_trees.wgsl")],
+        ];
+        for shader in shaders {
+            let source = shader.concat();
+            let module = wgsl::parse_str(&source)
+                .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
+            let mut validator =
+                valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all());
+            let checked = validator.validate(&module);
+            checked.unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
+            // Both sides have to agree on how large this is.
+            let forest = module.types.iter().find_map(|(_, ty)| match ty.inner {
+                wgpu::naga::TypeInner::Struct { span, .. }
+                    if ty.name.as_deref() == Some("Forest") =>
+                {
+                    Some(span as usize)
+                }
+                _ => None,
+            });
+            assert!(forest.is_none_or(|size| size == trees::FOREST_BYTES));
+        }
+    }
 
     #[test]
     fn crate_is_wired_into_the_workspace() {

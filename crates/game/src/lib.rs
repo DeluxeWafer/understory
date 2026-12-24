@@ -1,12 +1,14 @@
 //! Everything specific to this game.
 
 mod benchmark;
-mod firs;
 mod fly_camera;
+mod forest;
 mod ground;
+mod leaf_colors;
 mod report;
 mod sites;
 mod stand_ins;
+mod trees;
 mod world;
 
 /// For the baker, so that it wears down the same rock that the game shows.
@@ -16,22 +18,27 @@ use debug_ui::{DebugUi, egui};
 use jobs::Task;
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{DECK_FACTOR, Profiler, Tier};
-use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
+use render::{Forest, LinearColor, Overlay, Resolution, Scene, SceneRenderer};
 use sim::{Clock, GroundMaps, Patch, Simulation};
 
 use benchmark::Kind;
-use firs::{Firs, Layout};
 use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
 use ground::{LAYERS, Layers};
+use leaf_colors::{Color, Leaves, Palette};
 use sites::Sites;
 use stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style};
+use trees::{Grown, Layout};
 use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
-/// Dark forest green: red, green and blue as in a colour picker.
-const BACKGROUND: [u8; 3] = [0x10, 0x38, 0x19];
+/// How close trees keep every twig, with "A" in the debug panel.
+const NEAR_METRES: f32 = 30.0;
+
+/// The sky, and what distant hills fade to: red, green and blue from 0 to 255, as
+/// in a colour picker. Here a light blue.
+const BACKGROUND: [u8; 3] = [220, 220, 255];
 
 /// What the scene can be drawn at. The window can't always be made this size:
 /// it may not fit on the screen.
@@ -104,18 +111,71 @@ struct PlantedTrees {
     planted: Option<Planted>,
     /// Changed by the debug panel.
     style: Style,
+    /// How strongly it blows, from 0 to 1. Changed by the debug panel.
+    wind: f32,
+    /// How long the wind has blown.
+    seconds: f64,
+    /// Trees closer than this keep every twig. Changed by the debug panel.
+    near_metres: f32,
+    grove: GroveTest,
+    leaves: LeafTest,
     version: u32,
 }
 
+impl Default for PlantedTrees {
+    fn default() -> Self {
+        Self {
+            planting: None,
+            planted: None,
+            style: STYLES[2].0,
+            wind: trees::BREEZE,
+            seconds: 0.0,
+            near_metres: 0.0,
+            grove: GroveTest::default(),
+            leaves: LeafTest::default(),
+            version: 0,
+        }
+    }
+}
+
+/// What the debug panel shows of the colours of leaves.
+struct LeafTest {
+    palette: Palette,
+    /// The one that is being changed.
+    species: usize,
+    /// What happened when they were saved.
+    message: String,
+}
+
+impl Default for LeafTest {
+    fn default() -> Self {
+        Self {
+            palette: Palette::saved(),
+            species: 0,
+            message: String::new(),
+        }
+    }
+}
+
+/// What the debug panel shows of the grove of test trees.
+#[derive(Default)]
+struct GroveTest {
+    shaded: bool,
+    /// Where the camera was when it was planted, if it is there now. The other
+    /// kind of trees is then shown in the same place.
+    place: Option<(ecs::WorldPosition, f32)>,
+    file_is_missing: bool,
+}
+
 enum Planted {
-    Firs(Firs),
-    Crude(StandIns),
+    Grown(Box<Grown>),
+    Crude(Box<StandIns>),
 }
 
 /// What to plant.
 #[derive(Clone, Copy)]
 enum Choice {
-    Firs(Layout),
+    Grown(Layout),
     Crude,
 }
 
@@ -129,11 +189,16 @@ impl App for Game {
     fn update(&mut self, seconds: f32) {
         self.simulation.advance(seconds);
         self.camera.update(seconds);
+        self.trees.seconds += f64::from(seconds);
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
             self.overlay.update(&land.patches);
         }
         if let Some(planted) = self.trees.planting.as_mut().and_then(Task::take) {
+            let mut planted = planted;
+            if let Planted::Grown(trees) = &mut planted {
+                trees.color_leaves(&self.trees.leaves.palette);
+            }
             self.trees.planted = Some(planted);
             self.trees.planting = None;
         }
@@ -150,10 +215,16 @@ impl App for Game {
             ground: land.map(world::for_renderer),
             grid_lines: self.grid_lines,
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
-            forest: (self.trees.planted.as_ref()).map(|planted| match planted {
-                Planted::Firs(firs) => firs.for_renderer(self.trees.style.depth_first),
-                Planted::Crude(trees) => trees.for_renderer(self.trees.style),
-            }),
+            forest: (self.trees.planted.as_ref())
+                .map(|planted| match planted {
+                    Planted::Grown(trees) => trees.for_renderer(self.trees.style.depth_first),
+                    Planted::Crude(trees) => trees.for_renderer(self.trees.style),
+                })
+                .map(|forest| Forest {
+                    near_metres: self.trees.near_metres,
+                    wind: trees::wind(self.trees.wind, self.trees.seconds),
+                    ..forest
+                }),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -180,20 +251,39 @@ impl App for Game {
             if let Some(land) = land {
                 sites_panel(context, &land.sites, &mut jump_to);
                 plant = trees_panel(context, &mut self.trees);
+                if let Some(Planted::Grown(trees)) = &mut self.trees.planted {
+                    leaves_panel(context, &mut self.trees.leaves, trees);
+                }
             }
             budget_panel(context, &mut estimate_deck, &mut self.resolution);
         });
         self.profiler.estimate_deck = estimate_deck;
+        if land.is_some() && self.trees.version == 0 {
+            // The world begins with its forest.
+            plant = Some(Choice::Grown(Layout::World));
+        }
         if let (Some(choice), Some(land)) = (plant, land) {
             self.trees.version += 1;
-            let (map, version) = (land.map.clone(), self.trees.version);
-            let (around, yaw) = (self.camera.position(), self.camera.view().yaw);
+            let (map, ground) = (land.map.clone(), land.patches.clone());
+            let version = self.trees.version;
+            let here = (self.camera.position(), self.camera.view().yaw);
+            let grove = &mut self.trees.grove;
+            let (around, yaw) = match choice {
+                Choice::Grown(Layout::Grove { .. }) => *grove.place.get_or_insert(here),
+                _ => {
+                    grove.place = None;
+                    here
+                }
+            };
             let pool = jobs::background();
             self.trees.planting = Some(pool.start(move || match choice {
-                Choice::Firs(layout) => {
-                    Planted::Firs(Firs::plant(&map, &around, yaw, layout, version, pool))
+                Choice::Grown(layout) => {
+                    let trees = Grown::plant(&map, &ground, &around, yaw, layout, version, pool);
+                    Planted::Grown(Box::new(trees))
                 }
-                Choice::Crude => Planted::Crude(StandIns::plant(&map, &around, version, pool)),
+                Choice::Crude => {
+                    Planted::Crude(Box::new(StandIns::plant(&map, &around, version, pool)))
+                }
             }));
         }
         if let Some(place) = jump_to {
@@ -355,51 +445,186 @@ fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Plac
         });
 }
 
+/// Tells the panel for trees apart from others.
+const TREES_PANEL: &str = "trees panel";
+
 /// Chooses trees and how they are drawn. Returns what to plant, if anything.
-fn trees_panel(context: &egui::Context, trees: &mut PlantedTrees) -> Option<Choice> {
+fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Option<Choice> {
     let mut plant = None;
+    // The rest of the screen is for its title, and for what is above it.
+    let tallest = (context.content_rect().height() - 110.0).max(100.0);
     egui::Window::new("Trees")
+        .id(egui::Id::unique(TREES_PANEL))
         // To the right of the camera, where small screens have room too.
         .default_pos([760.0, 60.0])
-        .default_size([165.0, 30.0])
+        .default_size([165.0, tallest])
         .default_open(false)
         .resizable(false)
         .show(context, |ui| {
-            if trees.planting.is_some() {
-                ui.label("Planting...");
-            } else {
-                ui.label("Douglas-fir");
-                let choices = [
-                    (
-                        "One of each, in front of the camera",
-                        Choice::Firs(Layout::Row),
-                    ),
-                    (
-                        "Plant 200,000 around the camera",
-                        Choice::Firs(Layout::Forest(STAND)),
-                    ),
-                    (
-                        "Plant 2,000,000, a little sparser",
-                        Choice::Firs(Layout::Forest(LARGE_STAND)),
-                    ),
-                    ("Plant 200,000 crude ones, to test the speed", Choice::Crude),
-                ];
-                for (name, choice) in choices {
-                    if ui.button(name).clicked() {
-                        plant = Some(choice);
+            // A bar that is there all the time, not only below the mouse.
+            ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+            egui::ScrollArea::vertical()
+                .max_height(tallest)
+                .show(ui, |ui| {
+                    if planted.planting.is_some() {
+                        ui.label("Planting...");
+                    } else {
+                        if ui.button("The forest of the whole world").clicked() {
+                            plant = Some(Choice::Grown(Layout::World));
+                        }
+                        ui.separator();
+                        ui.label("All shapes of one species, in front of the camera");
+                        for (number, (name, _)) in trees::SPECIES.iter().enumerate() {
+                            if ui.button(*name).clicked() {
+                                plant = Some(Choice::Grown(Layout::Row(number)));
+                            }
+                        }
+                        ui.separator();
+                        ui.label("Douglas-firs");
+                        let choices = [
+                            (
+                                "Plant 200,000 around the camera",
+                                Choice::Grown(Layout::Firs(STAND)),
+                            ),
+                            (
+                                "Plant 2,000,000, a little sparser",
+                                Choice::Grown(Layout::Firs(LARGE_STAND)),
+                            ),
+                            ("Plant 200,000 crude ones, to test the speed", Choice::Crude),
+                        ];
+                        for (name, choice) in choices {
+                            if ui.button(name).clicked() {
+                                plant = Some(choice);
+                            }
+                        }
+                        if planted.planted.is_some() && ui.button("Remove them").clicked() {
+                            planted.planted = None;
+                        }
                     }
-                }
-                if trees.planted.is_some() && ui.button("Remove them").clicked() {
-                    trees.planted = None;
-                }
-            }
-            ui.separator();
-            ui.label("How to draw leaves. Only crude trees have solid ones.");
-            for (style, name) in STYLES {
-                ui.radio_value(&mut trees.style, style, name);
-            }
+                    ui.separator();
+                    if let Some(layout) = grove_controls(ui, planted) {
+                        plant = Some(Choice::Grown(layout));
+                    }
+                    ui.separator();
+                    ui.label("Wind");
+                    ui.add(egui::Slider::new(&mut planted.wind, 0.0..=1.0));
+                    ui.separator();
+                    ui.label("How to draw leaves. Only crude trees have solid ones.");
+                    for (style, name) in STYLES {
+                        ui.radio_value(&mut planted.style, style, name);
+                    }
+                });
         });
     plant
+}
+
+/// Chooses the colours of leaves. Trees that are there change at once.
+fn leaves_panel(context: &egui::Context, test: &mut LeafTest, trees: &mut Grown) {
+    egui::Window::new("Leaf colours")
+        // Below the ground maps, and above the vault sites.
+        .default_pos([10.0, 246.0])
+        .default_size([240.0, 30.0])
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            let is_here = |species: usize| trees.leaf_averages[species].is_some();
+            if !is_here(test.species) {
+                test.species = (0..trees::SPECIES.len())
+                    .find(|species| is_here(*species))
+                    .unwrap_or(0);
+            }
+            egui::ComboBox::from_id_salt("species")
+                .selected_text(trees::SPECIES[test.species].0)
+                .show_ui(ui, |ui| {
+                    for (number, (name, _)) in trees::SPECIES.iter().enumerate() {
+                        if is_here(number) {
+                            ui.selectable_value(&mut test.species, number, *name);
+                        }
+                    }
+                });
+            let Some(average) = trees.leaf_averages[test.species] else {
+                ui.label("No leaves here.");
+                return;
+            };
+            if leaf_controls(ui, &mut test.palette.0[test.species], average) {
+                trees.color_leaves(&test.palette);
+                test.message.clear();
+            }
+            ui.separator();
+            if ui.button("Save all species").clicked() {
+                test.message = match test.palette.save() {
+                    Ok(()) => "Saved in assets/leaf_colors.txt".to_owned(),
+                    Err(error) => format!("Not saved: {error}"),
+                };
+            }
+            ui.label(&test.message);
+        });
+}
+
+/// Returns whether anything changed. `average` is the colour in the pictures.
+fn leaf_controls(ui: &mut egui::Ui, chosen: &mut Option<Leaves>, average: Color) -> bool {
+    let before = *chosen;
+    let mut leaves = before.unwrap_or(Leaves::plain(average));
+    let old = leaves;
+    let parts = [
+        (&mut leaves.near_branch, "Near the branch"),
+        (&mut leaves.tips, "At the tips"),
+        (&mut leaves.top, "Treetop"),
+    ];
+    for (color, name) in parts {
+        ui.horizontal(|ui| {
+            ui.color_edit_button_srgb(color);
+            ui.label(name);
+            let [red, green, blue] = color;
+            ui.monospace(format!("{red} {green} {blue}"));
+        });
+    }
+    ui.add(
+        egui::Slider::new(&mut leaves.top_percent, 0..=100)
+            .suffix(" %")
+            .text("treetop"),
+    );
+    if leaves != old {
+        *chosen = Some(leaves);
+    }
+    if chosen.is_some() && ui.button("Back to the pictures' colour").clicked() {
+        *chosen = None;
+    }
+    *chosen != before
+}
+
+/// Test trees around the camera. Returns what to plant, if anything.
+fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layout> {
+    let mut near = planted.near_metres > 0.0;
+    if ui
+        .checkbox(&mut near, "A: every twig up to 30 m away")
+        .changed()
+    {
+        planted.near_metres = if near { NEAR_METRES } else { 0.0 };
+    }
+    let grove = &mut planted.grove;
+    let mut layout = None;
+    ui.add_enabled_ui(planted.planting.is_none(), |ui| {
+        let now = ui.button("Douglas-firs around the camera").clicked();
+        if now {
+            grove.place = None;
+        }
+        let shade = ui.checkbox(&mut grove.shaded, "with C + D: rounder light, dark core");
+        if now || (shade.changed() && grove.place.is_some()) {
+            layout = Some(Layout::Grove {
+                shaded: grove.shaded,
+            });
+        }
+    });
+    if layout.is_some() {
+        grove.file_is_missing = grove.shaded && !std::path::Path::new(trees::SHADED_FILE).is_file();
+    }
+    if grove.file_is_missing {
+        ui.label("Trees with C + D have to be made first. Run this once:");
+        ui.monospace(trees::SHADED_COMMAND);
+        return None;
+    }
+    layout
 }
 
 /// Switches the table of timings between this PC and an estimate.
@@ -494,12 +719,7 @@ pub fn run() -> Result<(), Error> {
             resolution: Resolution::Window,
             grid_lines: false,
             overlay: MapOverlay::default(),
-            trees: PlantedTrees {
-                planting: None,
-                planted: None,
-                style: STYLES[2].0,
-                version: 0,
-            },
+            trees: PlantedTrees::default(),
             scene: None,
         },
     )?;
@@ -517,10 +737,44 @@ mod tests {
     }
 
     #[test]
-    fn background_is_a_dark_green() {
+    fn the_background_can_be_any_colour() {
         let LinearColor { r, g, b } = LinearColor::from_srgb(BACKGROUND);
-        assert!(g > r && g > b, "green is the strongest channel");
-        assert!(g < 0.1, "dark");
+        assert!([r, g, b].iter().all(|part| (0.0..=1.0).contains(part)));
+    }
+
+    #[test]
+    fn the_trees_panel_fits_on_a_small_screen() {
+        let context = egui::Context::default();
+        let mut planted = PlantedTrees::default();
+        let id = egui::Id::unique(TREES_PANEL);
+        let size = egui::vec2(1280.0, 600.0);
+        // It takes some frames to open and find its size.
+        for frame in 0..30 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                time: Some(f64::from(frame) * 0.1),
+                ..Default::default()
+            };
+            let output = context.run_ui(input, |ui| {
+                let context = ui.ctx();
+                let state = egui::collapsing_header::CollapsingState::load_with_default_open(
+                    context,
+                    id.with("collapsing"),
+                    false,
+                );
+                if !state.is_open() {
+                    let mut state = state;
+                    state.set_open(true);
+                    state.store(context);
+                }
+                trees_panel(context, &mut planted);
+            });
+            output.drop_without_applying_deltas();
+        }
+        let panel = context.memory(|memory| memory.area_rect(id)).unwrap();
+        // Open, and all of it on the screen.
+        assert!(panel.height() > 400.0, "{panel:?}");
+        assert!(panel.top() >= 0.0 && panel.bottom() <= size.y, "{panel:?}");
     }
 
     /// Runs one frame of the sliders without a window or GPU.

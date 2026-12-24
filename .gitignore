@@ -9,3 +9,6 @@
 
 # Cargo.lock is deliberately NOT ignored: this is an application, so every
 # machine should build with exactly the same dependency versions.
+
+# Trees to judge, made by `cargo run --release -p baker volume assets/experiments`
+/assets/experiments/

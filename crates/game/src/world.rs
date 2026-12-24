@@ -76,7 +76,7 @@ pub struct Land {
     /// Shared with work on other threads.
     pub map: Arc<HeightMap>,
     /// Rock, water, sunlight and soil.
-    pub patches: GroundMaps,
+    pub patches: Arc<GroundMaps>,
     /// Where a vault or its power station could stand.
     pub sites: Sites,
     /// The same, averaged for the renderer. See [`render::coarser_heights`].
@@ -110,7 +110,7 @@ impl World {
             log::info!("ground ready after {seconds:.2} s: {lowest:.0} to {highest:.0} m high");
             Land {
                 map: Arc::new(map),
-                patches,
+                patches: Arc::new(patches),
                 sites,
                 coarser,
                 normals,
