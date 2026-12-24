@@ -419,3 +419,12 @@ Tests: Hard rock ends up higher, two runs are the same, water gets out from ever
 Known issues: The edges of the world keep their height. Glaciers aren't simulated, they only bring the till back. Rock contacts go straight down. The baker rounds decimal numbers, so another computer could bake slightly different land. That is why the finished files are in the repository.
 Concepts: landscape evolution model, uplift
 Unsafe / new dependencies: none. The baker now uses `game` and `sim`.
+
+## 2026-12-23: The game moves to the eroded land (feat/land-evolution)
+What changed: The heights and the geological map in `assets` are now the ones that `baker evolve` makes: the Old Cascades after 300,000 years. The shortlist of vaults and stations is new, so the letters mean other places than before.
+Why: The game takes place 300,000 years after humans left.
+Changed test, approved by Ales: "rivers are where the real ones are" compares with the rivers of today, so it now runs on the land of today, with all its checks. On the eroded land, a stream near "Vault site 1" has moved to within 200 m. A new test there checks that Bagby still has its river and the peak has none.
+Measured: See the entry above, which was measured on this land. Making the world takes 2.1 s in the background, as before.
+Tests: Baking again gives exactly the same files. Same results in Ubuntu on WSL. Heights and ground maps have new hashes, so benchmark logs of older versions show other ones.
+Concepts: none
+Unsafe / new dependencies: none

@@ -186,16 +186,16 @@ const fn with_beds(rock: u8, between: u8, every: i32, thickness: i32) -> Unit {
 }
 
 /// The names on the map, then one unit per patch.
-fn geological_map() -> (impl Iterator<Item = &'static str>, &'static [u8]) {
-    let end = GEOLOGICAL_MAP.windows(2).position(|pair| pair == b"\n\n");
-    let (names, patches) = GEOLOGICAL_MAP.split_at(end.expect("the map has a list of names"));
+fn read_map(file: &[u8]) -> (impl Iterator<Item = &str>, &[u8]) {
+    let end = file.windows(2).position(|pair| pair == b"\n\n");
+    let (names, patches) = file.split_at(end.expect("the map has a list of names"));
     let names = str::from_utf8(names).expect("the names are text");
     (names.split('\n'), &patches[2..])
 }
 
 /// What the map calls the ground at a position.
 pub fn unit_name(maps: &GroundMaps, position: &WorldPosition) -> &'static str {
-    let (mut names, patches) = geological_map();
+    let (mut names, patches) = read_map(GEOLOGICAL_MAP);
     let unit = patches[maps.index(position)];
     names.nth(usize::from(unit)).expect("every unit has a name")
 }
@@ -245,7 +245,11 @@ const fn sun(towards: [i32; 3], weight: i32) -> Sun {
 
 /// Always the same, whatever the number of threads.
 pub fn make(map: &HeightMap, pool: &Pool) -> GroundMaps {
-    let (names, patches) = geological_map();
+    make_with(GEOLOGICAL_MAP, map, pool)
+}
+
+fn make_with(geological_map: &[u8], map: &HeightMap, pool: &Pool) -> GroundMaps {
+    let (names, patches) = read_map(geological_map);
     let units = units(names);
     GroundMaps::new(map, &bedrock(&units, patches), &SUNS, SEED, pool)
 }
@@ -397,12 +401,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn rivers_are_where_the_real_ones_are() {
-        let map = crate::world::make(jobs::background());
-        let maps = make(&map, jobs::background());
-        // Whether there is open water within 200 m.
-        let near_water = |[x, z]: [i32; 2]| {
+    /// Whether there is open water within 200 m of each of [`PLACES`].
+    fn near_water(maps: &GroundMaps) -> [bool; 3] {
+        PLACES.map(|place| {
+            let [x, z] = place.at;
             let steps = || (-200..=200).step_by(sim::PATCH as usize);
             steps().any(|right| {
                 steps().any(|down| {
@@ -410,10 +412,29 @@ mod tests {
                     maps.at(&place).wetness == OPEN_WATER
                 })
             })
-        };
-        let [vault, springs, peak] = PLACES.map(|place| near_water(place.at));
+        })
+    }
+
+    #[test]
+    fn rivers_are_where_the_real_ones_are() {
+        // The land as it is today, before the baker wears it down.
+        let heights = include_bytes!("../../../tools/baker/data/today.heights");
+        let geology = include_bytes!("../../../tools/baker/data/today.geology");
+        let map = crate::world::make_from(heights, jobs::background());
+        let maps = make_with(geology, &map, jobs::background());
+        let [vault, springs, peak] = near_water(&maps);
         assert!(springs, "Bagby is beside the Hot Springs Fork");
         assert!(!vault && !peak);
+    }
+
+    #[test]
+    fn the_big_rivers_stay_when_the_land_wears_down() {
+        let map = crate::world::make(jobs::background());
+        let maps = make(&map, jobs::background());
+        // Small streams may move, like the one near the vault.
+        let [_, springs, peak] = near_water(&maps);
+        assert!(springs, "Bagby is beside the Hot Springs Fork");
+        assert!(!peak);
     }
 
     #[test]
@@ -428,7 +449,10 @@ mod tests {
         assert_eq!(unit_name(&maps, &springs), "Landslide deposits");
         // Every unit in the table is really on the map.
         for (name, _) in UNITS {
-            assert!(geological_map().0.any(|on_map| on_map == name), "{name}");
+            assert!(
+                read_map(GEOLOGICAL_MAP).0.any(|on_map| on_map == name),
+                "{name}"
+            );
         }
     }
 

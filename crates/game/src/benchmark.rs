@@ -25,9 +25,9 @@ use crate::{
 // Changing the world, views or times makes new logs impossible to compare with
 // old ones. The log has the world's hash for that reason.
 /// The hash of the heights on the reference PC.
-const EXPECTED_HASH: u64 = 0xDC59_BAFB_218C_0117;
+const EXPECTED_HASH: u64 = 0x4DB8_D785_F08A_D1F7;
 /// The hash of the ground maps on the reference PC.
-const EXPECTED_PATCHES_HASH: u64 = 0xBC46_7112_D992_8F2C;
+const EXPECTED_PATCHES_HASH: u64 = 0xCE6C_D059_074E_C4F1;
 const SIZES: [[u32; 2]; 2] = [[1920, 1080], [960, 600]];
 const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(10);
