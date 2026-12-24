@@ -20,7 +20,7 @@ struct Model {
 struct Forest {
     // Pointing into the view: left, right, bottom and top edge.
     planes: array<vec4f, 4>,
-    models: array<Model, 8>,
+    models: array<Model, 16>,
     count: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,

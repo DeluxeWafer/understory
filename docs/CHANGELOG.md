@@ -529,3 +529,20 @@ Tests: The simpler mesh looks like the near one, every tree has room in the list
 Known issues: Levels still change in one frame, without a blend.
 Concepts: none new (level of detail and impostor again)
 Unsafe / new dependencies: none
+
+## 2026-12-24: Folded tops, and closer detail levels (feat/folded-tips)
+What changed:
+- Three new Douglas-firs whose top has snapped but still hangs from the trunk. One happened recently and is green. On the other two it is long dead and bare, and a branch below has turned upwards and become the new top.
+- Of every 1000 trees, 8 have a fresh one and 52 a dead one. Ales's estimate was 0.5 to 1%, and about 5%.
+- The simple trees have two crossed cards per branch. Both follow the straight line from the start of the branch to its end, as Ales suggested.
+- Far-away pictures no longer change colour. They are drawn at double size and averaged, and the holes between needles take the colour of the needles around them.
+- The renderer can have 16 tree models instead of 8.
+Why: Ales has seen many firs like that, and noticed a jump in shading between simple trees and pictures.
+What was wrong with the shading: The holes had one fixed colour, too brown, and faced straight up. Smaller versions of a picture mix the holes into the needles.
+How folding works: The top grows upright as before. Then everything in it is turned over around the edge of the trunk, so its branches hang as they would.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 200,000 trees, on average: GPU foliage 0.93 ms inside the forest and 0.81 ms over the treetops vs 4.0 ms, GPU culling 0.02 ms vs 0.5 ms, render prep 0.25 ms vs 1.0 ms. Two million trees: foliage 1.28 to 2.68 ms, culling 0.26 to 0.48 ms. Unchanged.
+How close the colours are: average green of the pictures, compared with the near trees, from four directions: 0.87 to 1.02 times as bright. Before, they were 0.94 to 1.13 times as bright as the simple trees and up to 1.32 times as red. The simple trees are 0.94 to 1.25 times as bright as the near ones, and too bright on the side away from the sun; their cards are 7% darker since that measurement.
+Tests: Folded tops hang beside the trunk. Changed test: simple trees must share 0.72 of their shape with the near ones instead of 0.76, because the pictures it compares are finer now. On those, trees with misplaced branches score 0.56 to 0.69.
+Known issues: The simple trees are still too bright seen from the shaded side.
+Concepts: none new
+Unsafe / new dependencies: none

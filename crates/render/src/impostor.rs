@@ -7,6 +7,8 @@ use crate::trees::{TreeMesh, TreeVertex};
 pub const SIDES: usize = 8;
 pub(crate) const WIDTH: usize = 128;
 pub(crate) const HEIGHT: usize = 256;
+/// Drawn this many times as large first, so that thin twigs get averaged.
+const FINER: usize = 2;
 
 /// What tree meshes are made of: pictures of bark, twigs and so on. They repeat
 /// endlessly in both directions.
@@ -41,15 +43,15 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
             let [x, y, z] = vertex.position;
             let across = (x * cos - z * sin) / radius * 0.5 + 0.5;
             [
-                across * WIDTH as f32,
-                (1.0 - y / height) * HEIGHT as f32,
+                across * (WIDTH * FINER) as f32,
+                (1.0 - y / height) * (HEIGHT * FINER) as f32,
                 x * sin + z * cos,
             ]
         };
-        let mut nearest = vec![f32::MIN; WIDTH * HEIGHT];
-        // What averages mix in around the edges.
-        let mut colors = vec![[70, 85, 50, 0]; WIDTH * HEIGHT];
-        let mut normals = vec![[128, 220, 128, 0]; WIDTH * HEIGHT];
+        let pixels = WIDTH * HEIGHT * FINER * FINER;
+        let mut nearest = vec![f32::MIN; pixels];
+        // The colour and the normal, both 0 where nothing is.
+        let mut seen = vec![[[0.0f32; 3]; 2]; pixels];
         for triangle in mesh.indices.as_chunks::<3>().0 {
             let corners = triangle.map(|index| &mesh.vertices[index as usize]);
             draw(corners.map(place), |pixel, depth, weights| {
@@ -70,21 +72,84 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
                     return;
                 }
                 nearest[pixel] = depth;
-                let sky = blend(&|vertex| vertex.open_sky).sqrt();
-                let [r, g, b] = [0, 1, 2].map(|part| {
-                    let color = blend(&|vertex| f32::from(vertex.color[part]));
-                    (color * f32::from(material[part]) / 255.0 * sky) as u8
-                });
-                colors[pixel] = [r, g, b, 255];
-                let [x, y, z] = [0, 1, 2]
-                    .map(|axis| (blend(&|vertex| vertex.normal[axis]) * 127.0 + 128.0) as u8);
-                normals[pixel] = [x, y, z, 0];
+                let sky = blend(&|vertex| vertex.open_sky);
+                seen[pixel] = [
+                    [0, 1, 2].map(|part| {
+                        let color = blend(&|vertex| f32::from(vertex.color[part]));
+                        // Out of the square root, or averages get too dark.
+                        (color / 255.0 * f32::from(material[part]) / 255.0).powi(2) * sky
+                    }),
+                    [0, 1, 2].map(|axis| blend(&|vertex| vertex.normal[axis])),
+                ];
             });
         }
-        result.colors.extend(colors);
-        result.normals.extend(normals);
+        let whole: Vec<_> = (0..WIDTH * HEIGHT)
+            .map(|index| {
+                let corner = [index % WIDTH, index / WIDTH].map(|at| at * FINER);
+                average((0..FINER * FINER).filter_map(|part| {
+                    let at = [corner[0] + part % FINER, corner[1] + part / FINER];
+                    let pixel = at[1] * WIDTH * FINER + at[0];
+                    (nearest[pixel] > f32::MIN).then_some((seen[pixel], 1.0))
+                }))
+            })
+            .collect();
+        let filled = fill_holes(&whole, WIDTH);
+        for ((_, cover), [color, normal]) in whole.iter().zip(filled) {
+            let [r, g, b] = color.map(|part| (part.sqrt() * 255.0) as u8);
+            let cover = cover / (FINER * FINER) as f32;
+            result.colors.push([r, g, b, (cover * 255.0) as u8]);
+            let long = normal.map(|part| part * part).iter().sum::<f32>().sqrt();
+            let [x, y, z] = normal.map(|part| (part / long.max(0.01) * 127.0 + 128.0) as u8);
+            result.normals.push([x, y, z, 0]);
+        }
     }
     result
+}
+
+/// A colour and a normal.
+type Seen = [[f32; 3]; 2];
+
+/// The average, and the sum of the weights.
+fn average(parts: impl Iterator<Item = (Seen, f32)>) -> (Seen, f32) {
+    let mut sum = [[0.0; 3]; 2];
+    let mut weights = 0.0;
+    for (seen, weight) in parts {
+        for (sum, part) in sum.as_flattened_mut().iter_mut().zip(seen.as_flattened()) {
+            *sum += part * weight;
+        }
+        weights += weight;
+    }
+    if weights > 0.0 {
+        sum = sum.map(|part| part.map(|part| part / weights));
+    }
+    (sum, weights)
+}
+
+/// Gives pixels where nothing is the average of what is around them. They are
+/// cut out, but smaller versions and smooth edges mix them in. Any other
+/// colour there makes trees change colour with distance.
+fn fill_holes(image: &[(Seen, f32)], width: usize) -> Vec<Seen> {
+    if width == 1 {
+        return image.iter().map(|(seen, _)| *seen).collect();
+    }
+    let half = width / 2;
+    let smaller: Vec<_> = (0..image.len() / 4)
+        .map(|index| {
+            let corner = index / half * 2 * width + index % half * 2;
+            let four = [corner, corner + 1, corner + width, corner + width + 1];
+            average(four.iter().map(|at| image[*at]))
+        })
+        .collect();
+    let smaller = fill_holes(&smaller, half);
+    (image.iter().enumerate())
+        .map(|(index, (seen, cover))| {
+            if *cover > 0.0 {
+                *seen
+            } else {
+                smaller[index / width / 2 * half + index % width / 2]
+            }
+        })
+        .collect()
 }
 
 /// Calls `pixel` for the middle of every pixel inside a triangle, with its
@@ -105,8 +170,8 @@ fn draw([a, b, c]: [[f32; 3]; 3], mut pixel: impl FnMut(usize, f32, [f32; 3])) {
         let high = values.into_iter().fold(0.0, f32::max).ceil() as usize;
         low..high.min(end)
     };
-    for y in range(1, HEIGHT) {
-        for x in range(0, WIDTH) {
+    for y in range(1, HEIGHT * FINER) {
+        for x in range(0, WIDTH * FINER) {
             let here = [x as f32 + 0.5, y as f32 + 0.5];
             let weights = [
                 area(flat(b), flat(c), here) / whole,
@@ -115,7 +180,7 @@ fn draw([a, b, c]: [[f32; 3]; 3], mut pixel: impl FnMut(usize, f32, [f32; 3])) {
             ];
             if weights.iter().all(|weight| *weight >= 0.0) {
                 let depth = a[2] * weights[0] + b[2] * weights[1] + c[2] * weights[2];
-                pixel(y * WIDTH + x, depth, weights);
+                pixel(y * WIDTH * FINER + x, depth, weights);
             }
         }
     }

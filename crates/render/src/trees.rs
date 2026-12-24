@@ -90,7 +90,8 @@ pub struct Forest<'a> {
     pub version: u32,
 }
 
-pub const MAX_MODELS: usize = 8;
+/// Must match `models` in tree_data.wgsl.
+pub const MAX_MODELS: usize = 16;
 
 /// Must match `LEVELS` in choose_trees.wgsl. The last one is the picture.
 const LEVELS: usize = 3;

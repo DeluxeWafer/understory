@@ -9,11 +9,13 @@ use sim::HeightMap;
 use crate::stand_ins::{self, Random, Stand};
 
 /// Made by `baker trees`: see `tools/baker/src/trees.rs`. From a sapling to an
-/// old giant, and a dead one last.
+/// old giant, then a dead one, and three
+/// whose top has folded over.
 const DOUGLAS_FIR: &[u8] = include_bytes!("../../../assets/douglas_fir.trees");
 
-/// How many of every 100 trees have each shape.
-const SHARES: [u8; 8] = [14, 16, 22, 18, 12, 9, 4, 5];
+/// How many of every 1000 trees have each shape. Ales's estimate for folded tops:
+/// 0.5 to 1% are fresh, and about 5% are dead.
+const SHARES: [u8; 11] = [140, 160, 205, 165, 105, 75, 40, 50, 8, 26, 26];
 
 /// Where to plant them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,7 +87,7 @@ fn forest(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
     let mut trees = stand_ins::trees(map, around, stand);
     for (index, tree) in trees.iter_mut().enumerate() {
         let mut random = Random(index as u64 + 1_000_000);
-        let luck = random.between(0.0, 100.0);
+        let luck = random.between(0.0, 1000.0);
         let mut sum = 0.0;
         let shape = SHARES.iter().position(|share| {
             sum += f32::from(*share);
@@ -114,7 +116,7 @@ fn row(map: &HeightMap, from: &WorldPosition, yaw: f32, models: &[TreeModel]) ->
         .map(|(model, place)| {
             let right = place - across / 2.0;
             // The camera looks along (-sin, -cos), and its right is (cos, -sin).
-            let away = 75.0;
+            let away = across * 0.65;
             let [x, z] = [right * cos - away * sin, -right * sin - away * cos];
             let place = from.translated([x, 0.0, z]);
             let [x, _, z] = place.metres();
@@ -143,14 +145,14 @@ mod tests {
     fn every_shape_gets_planted() {
         assert_eq!(
             SHARES.iter().map(|share| u32::from(*share)).sum::<u32>(),
-            100
+            1000
         );
         let map = world::make(jobs::background());
         let middle = WorldPosition::from_metres(7000, 0.0, 7000);
         let pool = jobs::background();
         let firs = Firs::plant(&map, &middle, 0.0, Layout::Row, 1, pool);
         let models: Vec<_> = firs.trees.iter().map(|tree| tree.model).collect();
-        assert_eq!(models, [0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(models, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
         // North of the camera, which is where it looks, from west to east.
         assert!(firs.trees.iter().all(|tree| tree.at[1] < 7000.0));
         assert!(firs.trees.is_sorted_by(|a, b| a.at[0] < b.at[0]));
@@ -162,11 +164,11 @@ mod tests {
         assert!(large.iter().all(|tree| tree.at.iter().all(inside)));
         let forest = forest(&map, &middle, STAND);
         assert!(forest.len() >= 200_000);
-        for shape in 0..8 {
+        for shape in 0..SHARES.len() as u8 {
             let count = forest.iter().filter(|tree| tree.model == shape).count();
-            let share = count as f32 / forest.len() as f32 * 100.0;
+            let share = count as f32 / forest.len() as f32 * 1000.0;
             assert!(
-                (share - f32::from(SHARES[usize::from(shape)])).abs() < 0.5,
+                (share - f32::from(SHARES[usize::from(shape)])).abs() < 5.0,
                 "{share}"
             );
         }
