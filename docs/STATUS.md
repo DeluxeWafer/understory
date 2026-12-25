@@ -5,7 +5,7 @@ Written on 2026-12-24, updated on 2026-12-25. Read it after `CLAUDE.md`. Update 
 ## In short
 
 - **P1 (ground):** its exit test is met. `CLAUDE.md` still names P1 as the current phase. Changing that is up to Ales.
-- **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. They take about 1.6 ms of the 4.0 ms for foliage at 1080p on the reference PC. There are no shadows, undergrowth or ground textures yet.
+- **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. They take about 1.6 ms of the 4.0 ms for foliage at 1080p on the reference PC. Ground cover and shadows exist on branches: see "Waiting for Ales".
 - All tree work up to `feat/shaped-trees` is merged into `main`. `feat/steady-bark` (still bark, grey firs, every twig up to 30 m) waits for Ales, `feat/bark-growth` builds on it, and `feat/texture-lab` on that.
 
 ## Being worked on
@@ -45,6 +45,7 @@ Known gaps: young trees show small gaps along the trunk; old trees lean as much 
 ## Waiting for Ales
 
 - **Forest floor** (`feat/forest-floor`, which builds on `feat/lab-tree`): ground with moss and litter, always on, and stones, logs and plants as a test, off by default ("Forest floor" in the debug panels). Six questions are at the end of `GROUND.md`.
+- **Shadows** (`feat/shadows`, which builds on `feat/forest-floor`): four versions in the panel "Shadows", off by default. Which one, how dark may the shade be, and is it steady while walking? They are in the tree benchmark too, so a laptop log would show which of them a Steam Deck can afford.
 - **Six more conifers** (same branch): draft recipes, to be judged in the game with "Trees", "from the tree lab". Which are right, and what to change? `SPECIES.md` has the facts and a suggested order.
 
 - **Laptop:** a log from the tree benchmark. It decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. The zip in `understory-builds` is from commit 60743c5, before the new limbs and shapes. Make a new one with `tools/harness/package_benchmark.ps1` first.
@@ -57,7 +58,7 @@ Known gaps: young trees show small gaps along the trunk; old trees lean as much 
 
 ## After the big trees
 
-More tree species (list in `TREES.md`), then shrubs and ground plants, shadows, water that can be seen, and ground textures. Ideas without a place in the plan: snowfall and game trails.
+More tree species (list in `TREES.md`), then shrubs and ground plants, water that can be seen, and ground textures. Ideas without a place in the plan: snowfall and game trails.
 
 ## Good to know
 

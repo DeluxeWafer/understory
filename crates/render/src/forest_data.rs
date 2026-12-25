@@ -275,15 +275,16 @@ impl ForestData {
         buffers.chain(images).collect()
     }
 
-    /// The contents of `Forest` in tree_data.wgsl.
+    /// The contents of `Forest` in tree_data.wgsl. `eye` decides what is in view, and
+    /// `camera` how detailed it is.
     pub(crate) fn forest_bytes(
         &self,
-        view: &View,
-        height: u32,
+        eye: &View,
+        camera: Seen,
         forest: &Forest,
     ) -> [u8; FOREST_BYTES] {
         let mut bytes = [0; FOREST_BYTES];
-        let sides = view.sides().map(|[x, y, z]| [x, y, z, 0.0]);
+        let sides = eye.sides();
         let sides = sides.iter().flatten().map(|number| number.to_le_bytes());
         let models = (self.measures.iter().zip(&self.lists)).flat_map(|(measure, lists)| {
             let [height, radius] = measure.map(f32::to_le_bytes);
@@ -307,23 +308,31 @@ impl ForestData {
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
         // Small cards are never needed far away, however large the tree is.
-        let near_pixels = self.card_sizes.map_or(NEAR_PIXELS, |_| f32::MAX);
+        let mut pixels = [
+            self.card_sizes.map_or(NEAR_PIXELS, |_| f32::MAX),
+            // Trees with shared branches are near ones up to a distance, whatever their
+            // size.
+            (self.branches.as_ref()).map_or(MIDDLE_PIXELS, |_| f32::MAX),
+        ];
+        let mut metres = forest.near_metres;
+        for level in 0..camera.shapes.levels().start {
+            pixels[level] = f32::MAX;
+            metres[level] = 0.0;
+        }
         let cards = self.card_sizes.map_or([0.0; 4], |cards| {
             let [from, to] = cards.change;
             [f32::from(cards.small), f32::from(cards.large), from, to]
         });
-        // Trees with shared branches are near ones up to a distance, whatever their size.
-        let middle_pixels = (self.branches.as_ref()).map_or(MIDDLE_PIXELS, |_| f32::MAX);
         let sizes = [
-            view.pixels_per_metre(height),
-            near_pixels,
-            middle_pixels,
+            camera.view.pixels_per_metre(camera.height),
+            pixels[0],
+            pixels[1],
             fade,
             forest.wind.seconds,
             forest.wind.towards[0],
             forest.wind.towards[1],
-            forest.near_metres[0],
-            forest.near_metres[1],
+            metres[0],
+            metres[1],
             f32::from(u8::from(forest.are_trees)),
             // To a multiple of 16 bytes.
             0.0,
@@ -337,6 +346,32 @@ impl ForestData {
             *place = number;
         }
         bytes
+    }
+}
+
+/// How the camera sees things. Their shadows have the same level of detail.
+#[derive(Clone, Copy)]
+pub(crate) struct Seen<'a> {
+    pub view: &'a View,
+    /// How many pixels tall the picture is.
+    pub height: u32,
+    pub shapes: Detail,
+}
+
+/// How detailed things may be at most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Detail {
+    EveryTwig,
+    /// The simpler mesh.
+    Simple,
+    /// Only trees, and those as pictures.
+    Pictures,
+}
+
+impl Detail {
+    /// Which levels of detail there can be.
+    pub fn levels(self) -> std::ops::Range<usize> {
+        self as usize..LEVELS
     }
 }
 

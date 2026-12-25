@@ -64,6 +64,7 @@ Terms are added the first time they come up in a change.
 - **`Option`:** a Rust type for a value that may be missing: `Some(value)` or `None`. The compiler makes the code deal with both.
 - **Overdraw:** drawing the same pixel several times, because things overlap. Leaves have a lot of it.
 - **Package:** a folder with a `Cargo.toml` that describes one or more crates. Here each package holds exactly one crate, so the two words are used interchangeably.
+- **Penumbra:** the blurred edge of a shadow, where only a part of the sun is hidden. The sun is about 0.5 degrees wide, so the edge gets about 1 cm wider for each metre between a thing and its shadow.
 - **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
@@ -76,6 +77,7 @@ Terms are added the first time they come up in a change.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.
 - **Seamless texture:** a picture whose left edge continues at its right edge, and its top at its bottom, so copies side by side show no line.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
+- **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.

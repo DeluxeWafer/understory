@@ -22,6 +22,7 @@ use sim::HeightMap;
 use crate::{
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
     report::{Machine, Outcome, Report, Section},
+    shadows,
     stand_ins::{STAND, STYLES, StandIns, Style},
     trees::{self, Grown, Layout},
     world::{self, World},
@@ -75,15 +76,21 @@ enum Way {
     },
     /// All species in the whole world.
     World,
+    /// The same with shadows: which number in `shadows::WAYS`.
+    Shaded(usize),
 }
 
-const GROWN_WAYS: [(Way, &str); 3] = [
+const GROWN_WAYS: [(Way, &str); 7] = [
     (Way::Firs { depth_first: false }, "Douglas-firs"),
     (
         Way::Firs { depth_first: true },
         "Douglas-firs - depth first",
     ),
     (Way::World, "the whole forest"),
+    (Way::Shaded(1), "the whole forest - fast shadows"),
+    (Way::Shaded(2), "the whole forest - sharp shadows"),
+    (Way::Shaded(3), "the whole forest - soft shadows"),
+    (Way::Shaded(4), "the whole forest - real sun shadows"),
 ];
 
 fn steps(kind: Kind) -> Vec<Step> {
@@ -396,11 +403,15 @@ impl App for Benchmark {
             grid_lines: false,
             overlay: None,
             floor: None,
+            shadows: step.trees.and_then(|(way, _)| match way {
+                Way::Shaded(number) => shadows::WAYS[number].2,
+                _ => None,
+            }),
             forest: (self.trees.as_ref().zip(step.trees))
                 .map(|((crude, firs, world), (way, _))| match way {
                     Way::Crude(style) => crude.for_renderer(style),
                     Way::Firs { depth_first } => firs.for_renderer(depth_first),
-                    Way::World => world.for_renderer(false),
+                    Way::World | Way::Shaded(_) => world.for_renderer(false),
                 })
                 .map(|forest| Forest {
                     wind: trees::wind(trees::BREEZE, self.seconds),
@@ -632,7 +643,7 @@ mod tests {
     #[test]
     fn trees_are_measured_in_every_view_and_style() {
         let steps = steps(Kind::Trees);
-        assert_eq!(steps.len(), 14);
+        assert_eq!(steps.len(), 14 + 2 * (shadows::WAYS.len() - 1));
         for (index, step) in steps.iter().enumerate() {
             assert!(step.view < 2 && step.trees.is_some());
             assert!(!steps[..index].contains(step));

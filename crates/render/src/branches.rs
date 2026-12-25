@@ -15,6 +15,7 @@ use crate::{
     forest_data::Images,
     impostor::CardSizes,
     scene::DEPTH_FORMAT,
+    terrain::EYES,
     trees::{DRAW_BYTES, buffers_group},
 };
 
@@ -304,8 +305,9 @@ fn images(images: &[Image], side: usize, parts: usize, cut_out: bool, pool: &Poo
 
 /// What the lists of near trees are made of.
 pub(crate) struct NearTrees<'a> {
-    pub view: &'a wgpu::Buffer,
-    pub forest: &'a wgpu::Buffer,
+    /// For the camera, and for every map of shadows.
+    pub views: &'a [wgpu::Buffer; EYES],
+    pub forests: &'a [wgpu::Buffer; EYES],
     pub trees: &'a wgpu::Buffer,
     pub draws: &'a wgpu::Buffer,
     pub chosen: &'a wgpu::Buffer,
@@ -315,13 +317,16 @@ pub(crate) struct NearTrees<'a> {
 pub(crate) struct PlantedBranches {
     /// In the order of `BranchData::buffers`.
     buffers: [wgpu::Buffer; 4],
-    settings: wgpu::Buffer,
+    /// For the camera, and for shadows.
+    settings: [wgpu::Buffer; 2],
     draws: wgpu::Buffer,
+    /// What `draws` are before branches are counted.
+    empty_draws: wgpu::Buffer,
     chosen: wgpu::Buffer,
     dispatch: wgpu::Buffer,
     count_group: wgpu::BindGroup,
-    choose_group: wgpu::BindGroup,
-    draw_group: wgpu::BindGroup,
+    choose_groups: [wgpu::BindGroup; EYES],
+    draw_groups: [wgpu::BindGroup; 2],
     lists: Vec<[Range<u64>; 2]>,
     whole: Range<u64>,
 }
@@ -339,9 +344,27 @@ impl PlantedBranches {
         change: BranchChange,
         pixels_per_metre: f32,
     ) {
-        let settings = data.settings(change, pixels_per_metre);
-        queue.write_buffer(&self.settings, 0, &settings);
-        queue.write_buffer(&self.draws, 0, &data.empty_draws);
+        // Shadows only come from whole branches: they are never groups of twigs.
+        let whole = BranchChange {
+            groups: [0.0; 2],
+            ..change
+        };
+        for (buffer, change) in self.settings.iter().zip([change, whole]) {
+            queue.write_buffer(buffer, 0, &data.settings(change, pixels_per_metre));
+        }
+    }
+
+    /// Forgets which branches were chosen for another eye.
+    pub fn reset(&self, encoder: &mut wgpu::CommandEncoder) {
+        let bytes = self.empty_draws.size();
+        encoder.copy_buffer_to_buffer(&self.empty_draws, 0, &self.draws, 0, bytes);
+    }
+
+    fn draw_whole(&self, pass: &mut wgpu::RenderPass, pipeline: &wgpu::RenderPipeline) {
+        pass.set_pipeline(pipeline);
+        pass.set_vertex_buffer(0, self.chosen.slice(self.whole.clone()));
+        let call = self.lists.len() * STAGES * DRAW_BYTES;
+        pass.draw_indexed_indirect(&self.draws, call as u64);
     }
 }
 
@@ -350,6 +373,8 @@ pub(crate) struct Branches {
     choose: wgpu::ComputePipeline,
     /// Small cards, groups, wood and whole branches.
     draw: [wgpu::RenderPipeline; 4],
+    /// Whole branches for shadows.
+    depth: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
 }
 
@@ -359,6 +384,7 @@ impl Branches {
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         trees: &wgpu::BindGroupLayout,
+        shadows: &wgpu::BindGroupLayout,
     ) -> Self {
         let module = |label, code: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -379,6 +405,7 @@ impl Branches {
             "branches",
             concat!(
                 include_str!("shared.wgsl"),
+                include_str!("shadows.wgsl"),
                 include_str!("tree_data.wgsl"),
                 include_str!("trees.wgsl"),
                 include_str!("twigs.wgsl"),
@@ -397,15 +424,18 @@ impl Branches {
             })
         };
         let layout = layout(device);
-        let both = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("branches"),
-            bind_group_layouts: &[Some(trees), Some(&layout)],
-            immediate_size: 0,
-        });
-        let pipeline = |vertex, fragment| {
+        let all = [Some(trees), Some(&layout), Some(shadows)];
+        let targets = [Some(format.into())];
+        let pipeline = |vertex, fragment, has_color: bool| {
+            let used = if has_color { &all } else { &all[..2] };
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("branches"),
+                bind_group_layouts: used,
+                immediate_size: 0,
+            });
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment),
-                layout: Some(&both),
+                layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some(vertex),
@@ -430,7 +460,7 @@ impl Branches {
                     module: &shader,
                     entry_point: Some(fragment),
                     compilation_options: Default::default(),
-                    targets: &[Some(format.into())],
+                    targets: if has_color { &targets } else { &[] },
                 }),
                 multiview_mask: None,
                 cache: None,
@@ -440,11 +470,12 @@ impl Branches {
             count: compute("count_trees"),
             choose: compute("choose_branches"),
             draw: [
-                pipeline("small_vertex", "small_fragment"),
-                pipeline("group_vertex", "group_fragment"),
-                pipeline("wood_vertex", "wood_fragment"),
-                pipeline("whole_vertex", "whole_fragment"),
+                pipeline("small_vertex", "small_fragment", true),
+                pipeline("group_vertex", "group_fragment", true),
+                pipeline("wood_vertex", "wood_fragment", true),
+                pipeline("whole_vertex", "whole_fragment", true),
             ],
+            depth: pipeline("whole_vertex", "whole_depth", false),
             layout,
         }
     }
@@ -472,11 +503,18 @@ impl Branches {
         let indices = buffer("branch triangles", sizes[1], wgpu::BufferUsages::INDEX);
         let places = buffer("branch places", sizes[2], storage);
         let kinds = buffer("branch kinds", sizes[3], storage);
-        let settings = buffer(
-            "branch settings",
-            SETTINGS_BYTES as u64,
-            wgpu::BufferUsages::UNIFORM,
-        );
+        let settings: [_; 2] = std::array::from_fn(|_| {
+            buffer(
+                "branch settings",
+                SETTINGS_BYTES as u64,
+                wgpu::BufferUsages::UNIFORM,
+            )
+        });
+        let empty_draws = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("no branches"),
+            contents: &data.empty_draws,
+            usage: wgpu::BufferUsages::COPY_SRC,
+        });
         let draws = buffer("branch draw calls", data.empty_draws.len() as u64, indirect);
         let chosen = buffer(
             "chosen branches",
@@ -489,46 +527,50 @@ impl Branches {
             contents: &data.directions,
             usage: wgpu::BufferUsages::UNIFORM,
         });
-        let mut entries: Vec<_> = [&settings, &rows, &places, &kinds]
-            .map(wgpu::Buffer::as_entire_binding)
-            .into();
-        entries.extend(pictures.iter().map(wgpu::BindingResource::TextureView));
-        let entries: Vec<_> = (entries.into_iter().enumerate())
-            .map(|(binding, resource)| wgpu::BindGroupEntry {
-                binding: binding as u32,
-                resource,
+        let draw_groups = settings.each_ref().map(|settings| {
+            let buffers = [settings, &rows, &places, &kinds].map(wgpu::Buffer::as_entire_binding);
+            let pictures = pictures.iter().map(wgpu::BindingResource::TextureView);
+            let entries: Vec<_> = (buffers.into_iter().chain(pictures).enumerate())
+                .map(|(binding, resource)| wgpu::BindGroupEntry {
+                    binding: binding as u32,
+                    resource,
+                })
+                .collect();
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("branches"),
+                layout: &self.layout,
+                entries: &entries,
             })
-            .collect();
+        });
         PlantedBranches {
             count_group: buffers_group(
                 device,
                 &self.count,
-                &[(4, near.draws), (5, &settings), (10, &dispatch)],
+                &[(4, near.draws), (5, &settings[0]), (10, &dispatch)],
             ),
-            choose_group: buffers_group(
-                device,
-                &self.choose,
-                &[
-                    (0, near.view),
-                    (1, near.forest),
-                    (2, near.trees),
-                    (3, near.chosen),
-                    (5, &settings),
-                    (6, &places),
-                    (7, &kinds),
-                    (8, &draws),
-                    (9, &chosen),
-                    (11, &directions),
-                ],
-            ),
-            draw_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("branches"),
-                layout: &self.layout,
-                entries: &entries,
+            choose_groups: std::array::from_fn(|eye| {
+                buffers_group(
+                    device,
+                    &self.choose,
+                    &[
+                        (0, &near.views[eye]),
+                        (1, &near.forests[eye]),
+                        (2, near.trees),
+                        (3, near.chosen),
+                        (5, &settings[eye.min(1)]),
+                        (6, &places),
+                        (7, &kinds),
+                        (8, &draws),
+                        (9, &chosen),
+                        (11, &directions),
+                    ],
+                )
             }),
+            draw_groups,
             buffers: [rows, indices, places, kinds],
             settings,
             draws,
+            empty_draws,
             chosen,
             dispatch,
             lists: data.lists.clone(),
@@ -536,19 +578,19 @@ impl Branches {
         }
     }
 
-    /// Call after the near trees have been chosen in the same pass.
-    pub fn choose(&self, pass: &mut wgpu::ComputePass, planted: &PlantedBranches) {
+    /// Call after the near trees have been chosen for the same eye in the same pass.
+    pub fn choose(&self, pass: &mut wgpu::ComputePass, planted: &PlantedBranches, eye: usize) {
         pass.set_pipeline(&self.count);
         pass.set_bind_group(0, &planted.count_group, &[]);
         pass.dispatch_workgroups(1, 1, 1);
         pass.set_pipeline(&self.choose);
-        pass.set_bind_group(0, &planted.choose_group, &[]);
+        pass.set_bind_group(0, &planted.choose_groups[eye], &[]);
         pass.dispatch_workgroups_indirect(&planted.dispatch, 0);
     }
 
     /// Call with what drawing trees needs in bind group 0.
     pub fn draw(&self, pass: &mut wgpu::RenderPass, planted: &PlantedBranches) {
-        pass.set_bind_group(1, &planted.draw_group, &[]);
+        pass.set_bind_group(1, &planted.draw_groups[0], &[]);
         pass.set_index_buffer(planted.buffers[1].slice(..), wgpu::IndexFormat::Uint32);
         // The nearest level first, because it hides the others.
         for (stage, pipeline) in self.draw[..STAGES].iter().enumerate() {
@@ -563,13 +605,16 @@ impl Branches {
                 }
             }
         }
-        pass.set_pipeline(&self.draw[STAGES]);
-        pass.set_vertex_buffer(0, planted.chosen.slice(planted.whole.clone()));
-        let call = planted.lists.len() * STAGES * DRAW_BYTES;
-        pass.draw_indexed_indirect(&planted.draws, call as u64);
+        planted.draw_whole(pass, &self.draw[STAGES]);
+    }
+
+    /// Draws only depths, for shadows. Call with what drawing trees needs in bind group 0.
+    pub fn draw_depths(&self, pass: &mut wgpu::RenderPass, planted: &PlantedBranches) {
+        pass.set_bind_group(1, &planted.draw_groups[1], &[]);
+        pass.set_index_buffer(planted.buffers[1].slice(..), wgpu::IndexFormat::Uint32);
+        planted.draw_whole(pass, &self.depth);
     }
 }
-
 /// What the shaders in branches.wgsl can read, in the order of their bindings.
 fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let buffer = |ty| wgpu::BindingType::Buffer {

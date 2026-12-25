@@ -7,6 +7,8 @@ use crate::{
     LinearColor,
     camera::Camera,
     clear::clear,
+    forest_data::{Detail, Seen},
+    shadows::{ShadowMaps, Shadows},
     terrain::{Ground, Look, Overlay, Terrain, View},
     trees::{Forest, Trees},
 };
@@ -57,12 +59,16 @@ pub struct Scene<'a> {
     ///
     /// [`ForestData::with_trees`]: crate::ForestData::with_trees
     pub floor: Option<Forest<'a>>,
+    /// `None` for a sun that shines through everything.
+    pub shadows: Option<Shadows>,
 }
 
 /// The images a pass draws to.
 pub(crate) struct Target<'a> {
     pub color: &'a wgpu::TextureView,
     pub depth: &'a wgpu::TextureView,
+    /// What to look at while drawing: see shadows.wgsl.
+    pub shadows: &'a wgpu::BindGroup,
 }
 
 /// Images that are replaced when the resolution changes.
@@ -84,6 +90,7 @@ pub struct SceneRenderer {
     trees: Trees,
     /// The same renderer, for `Scene::floor`.
     floor: Trees,
+    shadows: ShadowMaps,
     upscale: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     images: Option<Images>,
@@ -116,10 +123,13 @@ impl SceneRenderer {
             multiview_mask: None,
             cache: None,
         });
+        let shadows = ShadowMaps::new(device);
+        let layout = &shadows.layout;
         Self {
-            terrain: Terrain::new(device, setup.queue, setup.format, ground_side),
-            trees: Trees::new(device, setup.format),
-            floor: Trees::new(device, setup.format),
+            terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout),
+            trees: Trees::new(device, setup.format, layout),
+            floor: Trees::new(device, setup.format, layout),
+            shadows,
             upscale,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("upscale"),
@@ -148,7 +158,71 @@ impl SceneRenderer {
         }
         let Some(images) = &self.images else { return };
 
+        // The window's shape, not the image's: 960 x 600 is narrower than most
+        // windows, and gets stretched back.
+        let aspect = scene
+            .aspect
+            .unwrap_or(frame.width as f32 / frame.height as f32);
+        let ground = (scene.ground.as_ref())
+            .filter(|ground| self.terrain.load(frame.queue, ground))
+            .map(|ground| View::new(&scene.camera, aspect, ground));
+        // The floor is closest to the camera, so it hides parts of the trees.
+        let mut forests = [
+            (&mut self.floor, &scene.floor),
+            (&mut self.trees, &scene.forest),
+        ];
+        let look = Look {
+            haze: scene.background,
+            lines: scene.grid_lines,
+        };
+        if let Some(view) = &ground {
+            (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
+            for (trees, forest) in &mut forests {
+                let views = self.terrain.view_buffers();
+                trees.plant(frame.device, frame.queue, views, forest.as_ref());
+            }
+            let _zone = profiler::zone!("shadows");
+            let maps = self.shadows.start(
+                frame.device,
+                frame.queue,
+                scene.shadows.as_ref(),
+                &scene.camera,
+                aspect,
+                view,
+            );
+            for (number, map) in maps.iter().enumerate() {
+                let Some(map) = map else { continue };
+                let eye = number + 1;
+                let shapes = (scene.shadows).map_or(Detail::Simple, |all| all.detail(number));
+                let camera = Seen {
+                    view,
+                    height: size[1],
+                    shapes,
+                };
+                // Things on the ground have no pictures.
+                let forests = if shapes == Detail::Pictures {
+                    &forests[1..]
+                } else {
+                    &forests[..]
+                };
+                let encoder = &mut frame.encoder;
+                for (trees, forest) in forests {
+                    if let Some(forest) = forest {
+                        trees.choose(encoder, frame.queue, eye, map, camera, forest, profiler);
+                    }
+                }
+                let mut pass = begin_map(encoder, self.shadows.map(number), profiler);
+                (self.terrain).draw_depths(&mut pass, frame.queue, eye, map, look);
+                for (trees, forest) in forests {
+                    if let Some(forest) = forest {
+                        trees.draw_depths(&mut pass, eye, shapes, forest);
+                    }
+                }
+            }
+        }
+
         let target = Target {
+            shadows: self.shadows.bind_group(),
             color: images
                 .scene
                 .as_ref()
@@ -156,46 +230,25 @@ impl SceneRenderer {
             depth: &images.depth,
         };
         clear(&mut frame.encoder, &target, scene.background, profiler);
-        // The window's shape, not the image's: 960 x 600 is narrower than most
-        // windows, and gets stretched back.
-        let aspect = scene
-            .aspect
-            .unwrap_or(frame.width as f32 / frame.height as f32);
-        if let Some(ground) = &scene.ground
-            && self.terrain.load(frame.queue, ground)
-        {
-            let look = Look {
-                haze: scene.background,
-                lines: scene.grid_lines,
-            };
-            (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
-            let view = View::new(&scene.camera, aspect, ground);
-            self.terrain.draw(
+        if let Some(view) = &ground {
+            (self.terrain).draw(
                 &mut frame.encoder,
                 frame.queue,
                 &target,
-                &view,
+                view,
                 look,
                 profiler,
             );
-            let view_buffer = self.terrain.view_buffer();
-            // The floor is closest to the camera, so it hides parts of the trees.
-            let forests = [
-                (&mut self.floor, &scene.floor),
-                (&mut self.trees, &scene.forest),
-            ];
-            for (trees, forest) in forests {
-                trees.plant(frame.device, frame.queue, view_buffer, forest.as_ref());
+            let camera = Seen {
+                view,
+                height: size[1],
+                shapes: Detail::EveryTwig,
+            };
+            for (trees, forest) in &forests {
                 if let Some(forest) = forest {
-                    trees.draw(
-                        &mut frame.encoder,
-                        frame.queue,
-                        &target,
-                        &view,
-                        size[1],
-                        forest,
-                        profiler,
-                    );
+                    let encoder = &mut frame.encoder;
+                    trees.choose(encoder, frame.queue, 0, view, camera, forest, profiler);
+                    trees.draw(encoder, &target, forest, profiler);
                 }
             }
         }
@@ -274,6 +327,30 @@ impl SceneRenderer {
         pass.set_bind_group(0, &scene.bind_group, &[]);
         pass.draw(0..3, 0..1);
     }
+}
+
+/// Starts to draw a map of shadows, which only has depths.
+fn begin_map<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    map: &wgpu::TextureView,
+    profiler: &mut Profiler,
+) -> wgpu::RenderPass<'a> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("shadows"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: map,
+            depth_ops: Some(wgpu::Operations {
+                // As far from the sun as possible.
+                load: wgpu::LoadOp::Clear(0.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: profiler.time_pass(Stage::Shadows),
+        occlusion_query_set: None,
+        multiview_mask: None,
+    })
 }
 
 #[cfg(test)]

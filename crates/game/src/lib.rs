@@ -7,6 +7,7 @@ mod forest;
 mod ground;
 mod leaf_colors;
 mod report;
+mod shadows;
 mod sites;
 mod stand_ins;
 mod trees;
@@ -62,6 +63,7 @@ struct Game {
     overlay: MapOverlay,
     trees: PlantedTrees,
     floor: floor::Floor,
+    shadows: shadows::ShadowTest,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -238,6 +240,7 @@ impl App for Game {
                     ..forest
                 }),
             floor: (self.floor).for_renderer(trees::wind(self.trees.wind, self.trees.seconds)),
+            shadows: self.shadows.for_renderer(),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -265,6 +268,7 @@ impl App for Game {
                 sites_panel(context, &land.sites, &mut jump_to);
                 plant = trees_panel(context, &mut self.trees);
                 floor_panel(context, &mut self.floor);
+                shadows::panel(context, &mut self.shadows);
                 if let Some(Planted::Grown(trees)) = &mut self.trees.planted {
                     leaves_panel(context, &mut self.trees.leaves, trees);
                 }
@@ -796,6 +800,7 @@ pub fn run() -> Result<(), Error> {
             overlay: MapOverlay::default(),
             trees: PlantedTrees::default(),
             floor: floor::Floor::default(),
+            shadows: shadows::ShadowTest::default(),
             scene: None,
         },
     )?;

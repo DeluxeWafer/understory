@@ -68,9 +68,12 @@ fn leaf_tint(tree: Tree, along: f32, up: f32) -> vec3f {
 
 // Leaves are green and wood isn't, so the pictures needn't say which is which.
 // Must match `leaf_share` in trees.rs.
+fn leaf_share(color: vec3f) -> f32 {
+    return saturate((color.g / max(color.r, 1e-4) - 1.1) * 5.0);
+}
+
 fn with_leaf_tint(color: vec3f, tint: vec3f) -> vec3f {
-    let leaf = saturate((color.g / max(color.r, 1e-4) - 1.1) * 5.0);
-    return color * mix(vec3f(1.0), tint, leaf);
+    return color * mix(vec3f(1.0), tint, leaf_share(color));
 }
 
 // Which way wind and light have pulled a tree while it grew, along x and z. At
@@ -217,7 +220,11 @@ fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
         * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint);
     let normal = normalize(corner.normal);
     let sky = corner.color.a;
-    return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze), 1.0);
+    let is_leaf = leaf_share(material.rgb * material.rgb) > 0.5;
+    let leaf = select(LARGE_LEAF, NEEDLES, forest.are_trees > 0.0);
+    let surface = select(SMOOTH, leaf, is_leaf);
+    let sun = sun_share(corner.position, normal, 0.0, surface, corner.clip.xy);
+    return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun, shadows.sky), 1.0);
 }
 
 @fragment
@@ -228,11 +235,11 @@ fn solid_fragment(corner: Corner) -> @location(0) vec4f {
 @fragment
 fn card_fragment(corner: Corner) -> @location(0) vec4f {
     let material = material(corner);
-    let color = mesh_light(corner, material);
     if is_hole(corner, material.a) {
         discard;
+        return vec4f();
     }
-    return color;
+    return mesh_light(corner, material);
 }
 
 // After a depth prepass, only pixels with a needle are left.
@@ -266,6 +273,8 @@ struct PictureCorner {
     @location(8) @interpolate(flat) reaches: vec2f,
     // Between which heights it is seen from.
     @location(9) @interpolate(flat) row: f32,
+    // How far its surface is in front of the picture, in metres, at about its middle.
+    @location(10) @interpolate(flat) front: f32,
 }
 
 @vertex
@@ -276,7 +285,7 @@ fn picture_vertex(
     let tree = trees[entry & TREE_BITS];
     let measure = measure(tree);
     let middle = vec3f(0.0, measure.x * 0.5, 0.0);
-    let to_camera = normalize(-relative_place(tree) - middle + vec3f(1e-4, 0.0, 0.0));
+    let to_camera = normalize(to_eye(relative_place(tree) + middle, view) + vec3f(1e-6, 0.0, 0.0));
     // The sine and cosine of the angle that the camera looks down by.
     let up = to_camera.y;
     let flat = sqrt(1.0 - up * up);
@@ -306,7 +315,7 @@ fn picture_vertex(
         // Whole twigs are smaller than a pixel here. Leaves in view are 0.51 to
         // 0.55 along them on average, and those at the tips are brighter.
         shares(tree).y, leaf_tint(tree, 0.55, part.y / measure.x), reaches,
-        row);
+        row, measure.y * 0.5);
 }
 
 // How fast the place on the image changes from pixel to pixel. Without this, an
@@ -360,7 +369,10 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     let normal = picture(corner, slopes, picture_normals).xyz * 2.0 - 1.0;
     let turned_normal = normalize(turned(normal, corner.angle));
     let shade = with_leaf_tint(color.rgb * color.rgb, corner.leaf_tint) * corner.tint;
-    return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze), 1.0);
+    // The picture is flat and goes through the trunk, but what it shows is around that.
+    let sun = sun_share(corner.position, turned_normal, corner.front, NEEDLES, corner.clip.xy);
+    return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun, shadows.sky),
+        1.0);
 }
 
 fn picture_is_hole(corner: PictureCorner, alpha: f32) -> bool {

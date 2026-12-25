@@ -27,7 +27,8 @@ struct LeafColors {
 }
 
 struct Forest {
-    // Pointing into the view: left, right, bottom and top edge.
+    // Pointing into the view: left, right, bottom and top edge, and how far it is from
+    // there to the camera.
     planes: array<vec4f, 4>,
     models: array<Model, 40>,
     // For every model.
@@ -121,7 +122,7 @@ fn turned(v: vec3f, angle: f32) -> vec3f {
 fn may_see(center: vec3f, radius: f32) -> bool {
     for (var side = 0; side < 4; side++) {
         // The wind can move a treetop a little out of its ball.
-        if dot(forest.planes[side].xyz, center) < -radius - 1.5 {
+        if dot(forest.planes[side], vec4f(center, 1.0)) < -radius - 1.5 {
             return false;
         }
     }

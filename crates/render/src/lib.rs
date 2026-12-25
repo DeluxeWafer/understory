@@ -8,6 +8,7 @@ mod compress;
 mod forest_data;
 mod impostor;
 mod scene;
+mod shadows;
 mod terrain;
 mod tree_file;
 mod trees;
@@ -18,6 +19,7 @@ pub use clear::LinearColor;
 pub use forest_data::ForestData;
 pub use impostor::{BARK_STEPS, CardSizes, GROWN_BARK, Materials, Pictures, pictures};
 pub use scene::{Resolution, Scene, SceneRenderer};
+pub use shadows::{Edges, MAX_MAPS, Shadows};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{
@@ -39,17 +41,20 @@ mod tests {
     fn shaders_are_correct() {
         let shared = include_str!("shared.wgsl");
         let tree_data = include_str!("tree_data.wgsl");
+        let shadows = include_str!("shadows.wgsl");
         let shaders = [
             vec![include_str!("upscale.wgsl")],
-            vec![shared, include_str!("terrain.wgsl")],
+            vec![shared, shadows, include_str!("terrain.wgsl")],
             vec![
                 shared,
+                shadows,
                 tree_data,
                 include_str!("trees.wgsl"),
                 include_str!("twigs.wgsl"),
             ],
             vec![
                 shared,
+                shadows,
                 tree_data,
                 include_str!("trees.wgsl"),
                 include_str!("twigs.wgsl"),
@@ -75,6 +80,8 @@ mod tests {
             // Both sides have to agree on how large this is.
             let sizes = [
                 ("Forest", trees::FOREST_BYTES),
+                ("Shadows", shadows::SHADOWS_BYTES),
+                ("View", terrain::VIEW_BYTES),
                 ("BranchSettings", branches::SETTINGS_BYTES),
                 ("Kind", branches::KIND_BYTES),
             ];

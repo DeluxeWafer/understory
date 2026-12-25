@@ -184,7 +184,7 @@ fn whole_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
         start.xyz + (along.xyz + across.xyz) * 0.5), branch.angle) * size(branch.tree);
     let front = turned(turn_on_branch(branch.place, normalize(cross(along.xyz, across.xyz))),
         branch.angle);
-    if number >= kind.cards || abs(dot(front, normalize(middle))) < 0.07 {
+    if number >= kind.cards || abs(dot(front, to_eye(middle, view))) < 0.07 {
         result.clip = vec4f(2.0, 2.0, 2.0, 1.0);
     }
     return result;
@@ -221,8 +221,11 @@ fn is_for_small(corner: BranchCorner) -> bool {
 }
 
 fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
-    return vec4f(lit(color * color * corner.color.rgb, normalize(normal), corner.color.a,
-        LEAF_SOFTNESS, corner.position, view.haze), 1.0);
+    let facing = normalize(normal);
+    // Shadows come from whole branches, which are a little beside the twigs.
+    let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
+    return vec4f(lit(color * color * corner.color.rgb, facing, corner.color.a,
+        LEAF_SOFTNESS, corner.position, view.haze, sun, shadows.sky), 1.0);
 }
 
 // How fast something changes from pixel to pixel has to be known before an "if", so all
@@ -281,6 +284,15 @@ fn whole_fragment(corner: BranchCorner) -> @location(0) vec4f {
         + corner.normal * on_branch.x + cross(corner.side, corner.normal) * on_branch.y
         + corner.side * on_branch.z;
     return branch_light(corner, picture.rgb, normal);
+}
+
+// For shadows.
+@fragment
+fn whole_depth(corner: BranchCorner) {
+    let solid = textureSample(branch_pictures, picture_sampler, corner.uv, corner.layer).a;
+    if solid * settings.whole.x < 0.5 || is_other_level(corner) {
+        discard;
+    }
 }
 
 @fragment

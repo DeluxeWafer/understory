@@ -1082,3 +1082,26 @@ Tests: Things are gone before the distance where planting may end. The floor's h
 Known issues: On slopes all stones point up or down, within about 17 degrees. Moss on stones has strands that are too large up close.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-25: Shadows of the sun, in four versions (feat/shadows)
+What changed: The sun throws shadows. A new panel "Shadows" switches between five settings while the game runs. "Off" is the default until one is chosen.
+- Fast: three maps of 1024 pixels up to 300 m away, simpler shapes.
+- Sharp: four maps of 2048 pixels up to 420 m away, with every twig close to the camera.
+- Soft: the same maps, and each pixel of ground, wood and stone blends nine looks. The blur is a few pixels of the map wide.
+- Real sun: the same maps, but the blur follows from the size of the sun and the distance to what throws the shadow.
+In all of them only the nearest map and one other are drawn each frame. Maps from the third on only contain the ground and the pictures of trees. The panel also has the number of pixels, the size of the sun and how much light there is in the shade. The tree benchmark measures all four in the whole forest.
+How: The world is drawn from the sun's side with the shaders it already has. A view can now be parallel, as if from infinitely far away. The lists of chosen trees are used in turns by the camera and all maps, so 2.3 million trees need no second set of them.
+Why: Things on the ground seemed to float, and the forest was as bright inside as outside.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan, with the forest floor. Shadows have 2.5 ms, foliage 4.0 and terrain 1.0. The highest average of six views, and in brackets the slowest frames:
+- Off: foliage 1.50 ms, terrain 0.41.
+- Fast: shadows 0.85 ms (1.42), foliage 1.80, terrain 0.44.
+- Sharp: shadows 1.82 ms (2.40), foliage 1.88, terrain 0.45. Two views only.
+- Soft: shadows 1.83 ms (2.46), foliage 2.08, terrain 0.52.
+- Real sun: shadows 1.83 ms (2.50), foliage 3.44, terrain 0.86.
+Right beside the 11.5 m firs from the lab, foliage goes from 3.29 ms to 3.63 with Fast, 3.65 with Soft, and 4.14 with Real sun, which is over its budget. The first version of the detailed maps took 6.1 ms, before far maps used pictures and took turns.
+Over budget: CPU render preparation averages 0.8 ms, but single frames reach 1.0 to 1.35 of 1.0 ms with shadows on. Every map records its own draw calls.
+Memory: 13 MB for Fast and 67 MB for the others, of 128 MB on a Steam Deck and 512 MB on the reference PC.
+Tests: Everything in view is on its map, maps move by whole pixels, older maps still show the same places, the axes are right, the sun is the same in Rust and in the shader, and maps fit into memory.
+Known issues: Past 420 m (300 with Fast) there are no shadows, and they fade out before that. Plants and stones throw none beyond about 30 m. Large leaves close to the camera show a fine grain with Real sun. Not measured on the laptop yet, so there is no estimate for the Steam Deck.
+Concepts: shadow map, penumbra
+Unsafe / new dependencies: none
