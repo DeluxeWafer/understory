@@ -65,7 +65,9 @@ fn choose(
         let size = measure(tree);
         // A ball around the whole tree.
         let center = relative_place(tree) + vec3f(0.0, size.x * 0.5, 0.0);
-        if may_see(center, length(vec2f(size.x * 0.5, size.y))) {
+        // What lies on a slope reaches further.
+        let reach = size.y * select(1.35, 1.0, forest.are_trees > 0.0);
+        if may_see(center, length(vec2f(size.x * 0.5, reach))) {
             let share = shares(tree);
             levels[0] = share.x > 0.0;
             levels[1] = share.x < 1.0 && share.y > 0.0;

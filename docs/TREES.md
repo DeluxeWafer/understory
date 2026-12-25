@@ -46,7 +46,7 @@ Colours can also be tuned while the game runs, with "Leaf colours" in the debug 
 
 **Twigs to play with:** open `tools/twig_lab/index.html` in a browser. It grows a twig year by year with real needles, moss and lichen, and shows the same twig as cards. "Pictures of the whole twig" saves a `twig.tga` for the steps above. "Pictures of the blocks" saves four flat cards that any twig can be put together from: a plain piece, a tip, and both with one half sparse. They are photographed from above from a straight piece of the same twig, so its sliders change them too. Add `#check` to the address to run its tests. Shapes and sizes come from general knowledge of the species, not from measurements.
 
-**The whole tree to play with:** press "Whole tree" in the same page. It grows a tree from the twig and shows it as small cards, groups, whole branches or one picture. Pick two stages with "Side by side" or "Blink" and a distance, then use "Match the stages" to make their size and light equal. "Recipe" holds the twig and the tree. The game doesn't read the tree's part yet. Add `#treecheck` to the address to run its tests.
+**The whole tree to play with:** press "Whole tree" in the same page. It grows a tree from the twig and shows it as small cards, groups, whole branches or one picture. Pick two stages with "Side by side" or "Blink" and a distance, then use "Match the stages" to make their size and light equal. "Recipe" holds the twig and the tree. "Save this tree for the game" makes a file for `assets/experiments`, which "Trees", then "Douglas-firs from the tree lab" plants. Add `#treecheck` to the address to run its tests.
 
 **Twig cards in the game (a test):** Ales's recipe is `tools/twig_lab/recipes/douglas_fir.json`. To see a tree from any recipe:
 

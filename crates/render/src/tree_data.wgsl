@@ -49,6 +49,8 @@ struct Forest {
     // Trees at most this many metres away are drawn with every twig, or with either
     // mesh, whatever their size.
     near_metres: vec2f,
+    // 0 for things on the ground: see `Forest` in trees.rs.
+    are_trees: f32,
     // For leaves that are cards of two sizes: the first material of each, and between
     // which distances the small ones change to the large ones. See twigs.wgsl.
     cards: vec4f,

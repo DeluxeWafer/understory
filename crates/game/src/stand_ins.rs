@@ -107,6 +107,7 @@ impl StandIns {
             near_metres: [0.0; 2],
             branch_change: None,
             wind: Wind::default(),
+            are_trees: true,
             leaf_colors: &[],
             version: self.version * 2 + u32::from(style.cards),
         }

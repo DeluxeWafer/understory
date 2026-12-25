@@ -395,6 +395,7 @@ impl App for Benchmark {
             ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
             overlay: None,
+            floor: None,
             forest: (self.trees.as_ref().zip(step.trees))
                 .map(|((crude, firs, world), (way, _))| match way {
                     Way::Crude(style) => crude.for_renderer(style),

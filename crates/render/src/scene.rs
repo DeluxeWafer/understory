@@ -52,6 +52,11 @@ pub struct Scene<'a> {
     pub overlay: Option<Overlay<'a>>,
     /// Only drawn together with the ground.
     pub forest: Option<Forest<'a>>,
+    /// What lies and grows on the ground around the camera: many small things, which
+    /// can be replaced while the camera moves. See [`ForestData::with_trees`].
+    ///
+    /// [`ForestData::with_trees`]: crate::ForestData::with_trees
+    pub floor: Option<Forest<'a>>,
 }
 
 /// The images a pass draws to.
@@ -77,6 +82,8 @@ struct SceneImage {
 pub struct SceneRenderer {
     terrain: Terrain,
     trees: Trees,
+    /// The same renderer, for `Scene::floor`.
+    floor: Trees,
     upscale: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     images: Option<Images>,
@@ -112,6 +119,7 @@ impl SceneRenderer {
         Self {
             terrain: Terrain::new(device, setup.queue, setup.format, ground_side),
             trees: Trees::new(device, setup.format),
+            floor: Trees::new(device, setup.format),
             upscale,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("upscale"),
@@ -171,22 +179,24 @@ impl SceneRenderer {
                 profiler,
             );
             let view_buffer = self.terrain.view_buffer();
-            (self.trees).plant(
-                frame.device,
-                frame.queue,
-                view_buffer,
-                scene.forest.as_ref(),
-            );
-            if let Some(forest) = &scene.forest {
-                self.trees.draw(
-                    &mut frame.encoder,
-                    frame.queue,
-                    &target,
-                    &view,
-                    size[1],
-                    forest,
-                    profiler,
-                );
+            // The floor is closest to the camera, so it hides parts of the trees.
+            let forests = [
+                (&mut self.floor, &scene.floor),
+                (&mut self.trees, &scene.forest),
+            ];
+            for (trees, forest) in forests {
+                trees.plant(frame.device, frame.queue, view_buffer, forest.as_ref());
+                if let Some(forest) = forest {
+                    trees.draw(
+                        &mut frame.encoder,
+                        frame.queue,
+                        &target,
+                        &view,
+                        size[1],
+                        forest,
+                        profiler,
+                    );
+                }
             }
         }
         if let Some(image) = &images.scene {

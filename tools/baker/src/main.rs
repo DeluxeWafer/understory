@@ -3,6 +3,8 @@
 
 mod bark;
 mod evolve;
+mod floor;
+mod floor_images;
 mod geology;
 mod leaf_files;
 mod species;
@@ -76,6 +78,18 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
             return Ok(());
         }
+        ["floor", folder] => {
+            fs::create_dir_all(folder)?;
+            let baked = floor::bake();
+            for shape in &baked.shapes {
+                let triangles = shape.meshes.each_ref().map(|mesh| mesh.indices.len() / 3);
+                let (height, radius) = (shape.height, shape.radius);
+                println!("{height:.2} m tall, radius {radius:.2} m: {triangles:?} triangles");
+            }
+            fs::write(format!("{folder}/floor.trees"), baked.write())?;
+            println!("Done. Now start the game, and open \"Forest floor\" in the debug panels.");
+            return Ok(());
+        }
         ["bark", folder] => {
             bark::export(folder)?;
             println!("Done. Look at all.tga first. White and black are in heights.txt.");
@@ -101,7 +115,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker volume <folder>\n\
                  or: baker twigs <folder>\n\
                  or: baker images <folder>\n\
-                 or: baker bark <folder>"
+                 or: baker bark <folder>\n\
+                 or: baker floor <folder>"
                     .into(),
             );
         }

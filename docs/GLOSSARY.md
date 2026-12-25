@@ -95,6 +95,7 @@ Terms are added the first time they come up in a change.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
 - **Uplift:** the slow rise of land, pushed up from below. Where it is as fast as erosion, mountains keep their height while their rock is replaced.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.
+- **Value noise:** random numbers at the corners of a grid, blended smoothly in between. Several grids, each finer than the last, give patches with ragged edges. The moss and litter on the ground are made this way, so they need no picture and never repeat visibly.
 - **Vertex animation:** moving the corners of a mesh in the shader that places them, for example with sine waves. The mesh in memory never changes, so a million swaying trees need no more memory than still ones.
 - **Vertex attribute:** a number that every corner of a mesh carries for the shader, such as its position, its colour, or how far out on its branch it is. Work that is done once in the baker and stored this way is free of guesses in the shader.
 - **Vertex pulling:** the shader that places corners looks them up in GPU memory itself, instead of being handed each one. A flat card then needs one entry for all four corners, and one draw call can mix things of different kinds.

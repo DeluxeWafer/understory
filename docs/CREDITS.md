@@ -14,3 +14,8 @@ Facts and numbers from these shaped the game. None of their text, drawings or ph
 - **Quilhó, T., and others. 2018.** Bark development and cork of Douglas-fir. *Wood Science and Technology*, doi 10.1007/s00226-018-1055-5. For how fast bark gets thicker.
 - **Tappeiner, J. C., and others. 1997.** *Canadian Journal of Forest Research* 27. For how many trees stand in old and young forests of the Oregon Coast Range.
 - **conifers.org**, the Gymnosperm Database. For the thickest known Douglas-fir.
+- **The Gymnosperm Database, conifers.org**, also for sizes, needles and bark of the conifers in `docs/SPECIES.md`.
+- **USDA Forest Service:** *Silvics of North America* (Agriculture Handbook 654), the Fire Effects Information System, and Spies and Franklin 1991 (PNW-GTR-285). For where trees and shrubs grow, and how much of everything an old forest has.
+- **Sollins, P., and others. 1987.** *Canadian Journal of Forest Research* 17. For how logs decay.
+- **Verdian, J. P., and others. 2021.** *Earth Surface Dynamics* 9, CC BY 4.0. For the shapes of broken stones.
+- The full list for the forest floor is in `docs/GROUND.md`.

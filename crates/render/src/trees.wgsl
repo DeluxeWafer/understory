@@ -76,7 +76,7 @@ fn with_leaf_tint(color: vec3f, tint: vec3f) -> vec3f {
 // most 1 long.
 fn pull(tree: Tree) -> vec2f {
     // Four bits each, with a sign.
-    return vec2f(f32(i32(tree.look << 10) >> 28), f32(i32(tree.look << 6) >> 28)) / 7.0;
+    return forest.are_trees * vec2f(f32(i32(tree.look << 10) >> 28), f32(i32(tree.look << 6) >> 28)) / 7.0;
 }
 
 // How much longer branches are in a direction. The wind kills the buds on its
@@ -90,6 +90,12 @@ fn reach(pull: vec2f, direction: vec2f) -> f32 {
 fn lean(pull: vec2f, height: f32, tall: f32) -> vec3f {
     let up = saturate(height / tall);
     return vec3f(pull.x, 0.0, pull.y) * tall * 0.045 * up * up;
+}
+
+// How many metres something on the ground rises for each metre along its x axis. Must
+// match `tilt` in trees.rs.
+fn tilt(tree: Tree) -> f32 {
+    return (1.0 - forest.are_trees) * f32(i32(tree.look << 6) >> 24) / 100.0;
 }
 
 // Moves a part of a tree to where it is after a life in wind and shade.
@@ -128,7 +134,7 @@ fn bend(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     let up = saturate(part.y / tall);
     let far = tall * 0.022 * gust * up * up;
     let along = forest.wind * sway + vec2f(-forest.wind.y, forest.wind.x) * aside;
-    return vec3f(along.x, 0.0, along.y) * far;
+    return vec3f(along.x, 0.0, along.y) * far * forest.are_trees;
 }
 
 // How far a branch moves up and down in the wind, on top of that. It turns
@@ -167,7 +173,8 @@ fn mesh_corner(
     // The near mesh, or the simpler one.
     let share = select(vec2f(all.x, all.y), vec2f(0.0, all.x), entry >> 30 == 0);
     let angle = turn(tree) / 256.0 * TURN;
-    let part = grown(tree, turned(position, angle) * size(tree), measure(tree).x);
+    var part = grown(tree, turned(position, angle) * size(tree), measure(tree).x);
+    part.y += position.x * size(tree) * tilt(tree);
     let up_down = bob(tree, branch.x * LONGEST_BRANCH * size(tree), branch.y);
     let moved = bend(tree, part, measure(tree).x) + vec3f(0.0, up_down, 0.0);
     let place = relative_place(tree) + part + moved;

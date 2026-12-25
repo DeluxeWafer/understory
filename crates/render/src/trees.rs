@@ -5,12 +5,14 @@
 //! twig, a simpler mesh, or a picture. One draw call then draws a whole list.
 //! The CPU never knows which trees were drawn, so it has almost nothing to do.
 
+use std::sync::Arc;
+
 use profiler::{Profiler, Stage};
 
 use crate::{
     branch_file::BranchChange,
     branches::{Branches, NearTrees, PlantedBranches},
-    forest_data::{ForestData, Images, Lists, Part},
+    forest_data::{ForestData, Images, Lists, Part, Shapes},
     impostor::Pictures,
     scene::{DEPTH_FORMAT, Target},
     terrain::View,
@@ -89,6 +91,15 @@ pub struct Tree {
     pub pull: [i8; 2],
 }
 
+/// What to use as [`Tree::pull`] for things on the ground that lie on a slope: metres
+/// up for each metre along the x axis of the model, from -1.2 to 1.2.
+pub fn tilt(slope: f32) -> [i8; 2] {
+    // Eight bits, of which each half goes where a pull has a number. Must match `tilt`
+    // in trees.wgsl.
+    let steps = (slope.clamp(-1.2, 1.2) * 100.0).round() as i8;
+    [(steps << 4) >> 4, steps >> 4]
+}
+
 const TREE_BYTES: usize = 16;
 
 /// All the trees, and how to draw them.
@@ -106,6 +117,9 @@ pub struct Forest<'a> {
     /// file says.
     pub branch_change: Option<BranchChange>,
     pub wind: Wind,
+    /// If not, they are things on the ground: only their leaves move in the wind, and
+    /// [`Tree::pull`] comes from [`tilt`].
+    pub are_trees: bool,
     /// For every model. Leaves of models without any look like their pictures.
     pub leaf_colors: &'a [LeafColors],
     /// Another number for other data, which then gets sent to the GPU over the
@@ -198,6 +212,8 @@ pub(crate) const DRAW_BYTES: usize = 20;
 /// A forest on the GPU.
 struct Planted {
     version: u32,
+    /// What its models look like. Another forest with the same needs only new places.
+    shapes: Arc<Shapes>,
     /// What still has to be sent, last part first.
     parts: Vec<Part>,
     /// In the order of `ForestData::buffers`, without those that are empty at the end.
@@ -399,9 +415,19 @@ impl Trees {
         let forest = forest.filter(|forest| forest.data.count > 0);
         let version = forest.map(|forest| forest.version);
         if version != self.planted.as_ref().map(|planted| planted.version) {
-            // The old one goes first, so that there is never memory for two.
-            self.planted = None;
-            self.planted = forest.map(|forest| self.make(device, view, forest));
+            // The old one goes first, so that there is never memory for two. Only what
+            // both have in common stays.
+            let old = self.planted.take().zip(forest).filter(|(old, forest)| {
+                let same = Arc::ptr_eq(&old.shapes, &forest.data.shapes);
+                same && old.parts.is_empty() && forest.data.branches.is_none()
+            });
+            let models = old.map(|(old, _)| {
+                let [vertices, indices, ..] = &old.buffers[..] else {
+                    unreachable!("every forest has these buffers")
+                };
+                ([vertices.clone(), indices.clone()], old.textures)
+            });
+            self.planted = forest.map(|forest| self.make(device, view, forest, models));
         }
         if let (Some(planted), Some(forest)) = (&mut self.planted, forest)
             && !planted.parts.is_empty()
@@ -411,8 +437,15 @@ impl Trees {
         }
     }
 
-    /// Makes room for the forest.
-    fn make(&self, device: &wgpu::Device, view: &wgpu::Buffer, forest: &Forest) -> Planted {
+    /// Makes room for the forest. `models` are the buffers and textures of its models if
+    /// they are on the GPU already.
+    fn make(
+        &self,
+        device: &wgpu::Device,
+        view: &wgpu::Buffer,
+        forest: &Forest,
+        models: Option<([wgpu::Buffer; 2], Vec<wgpu::Texture>)>,
+    ) -> Planted {
         let data = forest.data;
         let buffer = |label, bytes: usize, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -425,16 +458,20 @@ impl Trees {
         let storage = wgpu::BufferUsages::STORAGE;
         let indirect = storage | wgpu::BufferUsages::INDIRECT;
         let contents = data.buffers();
-        let vertices = buffer(
-            "tree corners",
-            contents[0].len(),
-            wgpu::BufferUsages::VERTEX,
-        );
-        let indices = buffer(
-            "tree triangles",
-            contents[1].len(),
-            wgpu::BufferUsages::INDEX,
-        );
+        let parts = if models.is_some() {
+            data.places()
+        } else {
+            data.parts()
+        };
+        let ([vertices, indices], textures) = models.unwrap_or_else(|| {
+            let [vertices, indices] = [contents[0].len(), contents[1].len()];
+            let buffers = [
+                buffer("tree corners", vertices, wgpu::BufferUsages::VERTEX),
+                buffer("tree triangles", indices, wgpu::BufferUsages::INDEX),
+            ];
+            let textures = data.images().map(|images| texture(device, images));
+            (buffers, textures.collect())
+        });
         let trees = buffer("trees", contents[2].len(), storage);
         let blocks = buffer("tree blocks", contents[3].len(), storage);
         let seen_blocks = buffer("tree blocks in view", contents[3].len() / 4, storage);
@@ -449,9 +486,6 @@ impl Trees {
             data.count as usize * LEVELS * 4,
             storage | wgpu::BufferUsages::VERTEX,
         );
-        let textures = (data.images())
-            .map(|images| texture(device, images))
-            .collect::<Vec<_>>();
         let views: Vec<_> = (textures.iter())
             .map(|texture| {
                 texture.create_view(&wgpu::TextureViewDescriptor {
@@ -489,7 +523,8 @@ impl Trees {
             .collect();
         Planted {
             version: forest.version,
-            parts: data.parts(),
+            shapes: data.shapes.clone(),
+            parts,
             blocks_group: buffers_group(
                 device,
                 &self.choose_blocks,
@@ -894,6 +929,25 @@ mod tests {
         let light = [140, 200, 100, 255];
         let [_, green, _] = leaf_color(&[vec![leaf], vec![light]]).unwrap();
         assert_eq!(green, 158);
+    }
+
+    #[test]
+    fn a_tilt_survives_the_way_to_the_gpu() {
+        for steps in -120..=120 {
+            let tree = Tree {
+                at: [0.0; 2],
+                ground: 0.0,
+                turn: 255,
+                size: 255,
+                tint: 255,
+                model: 63,
+                pull: tilt(steps as f32 / 100.0),
+            };
+            let bytes = tree_bytes(&tree);
+            let look = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
+            // As in trees.wgsl.
+            assert_eq!((look << 6) as i32 >> 24, steps);
+        }
     }
 
     #[test]

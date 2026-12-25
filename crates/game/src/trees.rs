@@ -271,6 +271,7 @@ impl Grown {
             near_metres: self.near_metres,
             branch_change: self.branch_change,
             wind: Wind::default(),
+            are_trees: true,
             leaf_colors: &self.leaf_colors,
             version: self.version,
         }

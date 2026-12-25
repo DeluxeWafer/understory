@@ -1,6 +1,7 @@
 //! Everything specific to this game.
 
 mod benchmark;
+mod floor;
 mod fly_camera;
 mod forest;
 mod ground;
@@ -60,6 +61,7 @@ struct Game {
     grid_lines: bool,
     overlay: MapOverlay,
     trees: PlantedTrees,
+    floor: floor::Floor,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -193,6 +195,9 @@ impl App for Game {
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
             self.overlay.update(&land.patches);
+            let camera = self.camera.position();
+            let pool = jobs::background();
+            (self.floor).update(&land.map, &land.patches, &camera, pool);
         }
         if let Some(planted) = self.trees.planting.as_mut().and_then(Task::take) {
             let mut planted = planted;
@@ -230,6 +235,7 @@ impl App for Game {
                     wind: trees::wind(self.trees.wind, self.trees.seconds),
                     ..forest
                 }),
+            floor: (self.floor).for_renderer(trees::wind(self.trees.wind, self.trees.seconds)),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -256,6 +262,7 @@ impl App for Game {
             if let Some(land) = land {
                 sites_panel(context, &land.sites, &mut jump_to);
                 plant = trees_panel(context, &mut self.trees);
+                floor_panel(context, &mut self.floor);
                 if let Some(Planted::Grown(trees)) = &mut self.trees.planted {
                     leaves_panel(context, &mut self.trees.leaves, trees);
                 }
@@ -448,6 +455,26 @@ fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Plac
                     }
                     ui.monospace(site.numbers());
                 });
+            }
+        });
+}
+
+/// Shows stones, logs and plants on the ground, or not.
+fn floor_panel(context: &egui::Context, floor: &mut floor::Floor) {
+    egui::Window::new("Forest floor")
+        .default_pos([760.0, 30.0])
+        .default_width(200.0)
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            let changed = (ui.checkbox(&mut floor.is_shown, "Stones, logs and plants")).changed();
+            if changed {
+                // Perhaps the file is there now.
+                floor.error = None;
+            }
+            if let Some(error) = &floor.error {
+                ui.label(format!("Can't read their file: {error}. Run this once:"));
+                ui.monospace(floor::COMMAND);
             }
         });
 }
@@ -753,6 +780,7 @@ pub fn run() -> Result<(), Error> {
             grid_lines: false,
             overlay: MapOverlay::default(),
             trees: PlantedTrees::default(),
+            floor: floor::Floor::default(),
             scene: None,
         },
     )?;
