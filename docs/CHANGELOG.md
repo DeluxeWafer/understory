@@ -944,3 +944,12 @@ Tests: `#check` compares these outlines for six starting points, from above and 
 Known issues: Upright cards show the picture from above as well, so from the side they are less exact, most for Douglas-fir in shade. Cut needles can be seen from close up at the lower end of a twig, where the card starts.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Looser needles on twig cards (feat/twig-lab)
+What changed: In the twig lab, needles on the pictures of building blocks have narrow bases, uneven widths and less even places and directions, are 20% narrower on average, and go from dark at the shoot to light outside. Five new sliders under "Building blocks" set how much. The real needles stay as they were.
+Why: Ales asked for it, so that cards look more like single needles. Flat cards don't get the shade that real needles give each other.
+Measured: No frame stage of the game is affected. From above, cards now cover 80 to 105% as many pixels as the real needles for six starting points, 95% on average. From the side 92 to 131%. The outline stays within the limits of the last entry. Numbers of cards and their triangles are the same.
+Tests: `#check` also tests that each new slider changes the pictures, and prints how much is covered. All fine in Chrome.
+Known issues: "Three years, for cards" is the thinnest from above, at 80%. Tips on very short shoots are still fuller and lighter than real ones.
+Concepts: none new
+Unsafe / new dependencies: none
