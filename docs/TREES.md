@@ -70,7 +70,7 @@ A proposal, not decided yet. The best source is Robert Van Pelt, "Identifying Ma
 - Small cracks come first. From year 245 on, only the 12 large ones around the trunk grow.
 - Each year adds 0.27 mm to an upright trunk that is 2 m thick at 600 years, and more to one that grows faster. A sheltered side keeps 0.46 mm. So a giant has 35 cm there, the most the guide names, and 15 cm on its worn side.
 - Bark made after year 200 is soft. High up that begins later: 5 years for every metre. From then on, tops of ridges fall off in chunks.
-- Colour is age: red-brown when new, grey when old. The outermost bark of a young tree is grey after 5 years, a fallen spot after 65, and the walls of cracks from the bottom up.
+- Colour is age: red-brown when new, grey when old. The outermost bark of a young tree is grey after 5 years, a fallen spot after 10, and the walls of cracks from the bottom up.
 
 The input is only age, thickness, height on the trunk and wear. The numbers to turn are at the top of the file. They are those of the recipe that Ales tuned by eye, except for the sheltered side and what comes with height.
 

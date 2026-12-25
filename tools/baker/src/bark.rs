@@ -77,7 +77,7 @@ const SOFT_LATER: f32 = 5.0;
 const FLAKING: f32 = 1.58;
 /// How many years a bare spot takes to look like the oldest bark, how many years
 /// have the same shade, and how old a young trunk is when it has turned grey.
-const GREY_AFTER: f32 = 65.0;
+const GREY_AFTER: f32 = 10.0;
 const SHADE_YEARS: f32 = 5.0;
 const YOUNG_GREY_AFTER: f32 = 5.0;
 /// How far colour comes from the age of a layer, from 0 to 1.
