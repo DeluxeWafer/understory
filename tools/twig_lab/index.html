@@ -106,12 +106,16 @@ const GROUPS=[
  ['planes','Cards through each other',1,3,1,2,'1 is flat, 2 is a cross'],
  ['spare','Needles left in the sparse half',0,1,.01,.3],
  ['shalf','Which half is sparse',0,1,1,0,'0 is one side of the shoot, 1 is the lower half'],
- ['often','How many are sparse ones',0,1,.01,.25,'More on old wood'],
+ ['often','How many are sparse ones',0,1,.01,.15,'More on old wood'],
  ['cwid','Needle width on cards',.3,1.5,.01,.8,'1 is as wide as the real ones'],
- ['cvar','Uneven needle widths',0,1,.01,.5],
+ ['cmore','Needles on cards',.5,2.5,.01,1.25,'1 is as many as real ones'],
+ ['cvar','Uneven needle widths',0,1,.01,.3],
  ['cbase','Narrow needle bases',0,1,.01,.7],
- ['cjit','Uneven needle places',0,1,.01,.35],
+ ['cjit','Uneven needle places',0,1,.01,.2],
  ['cdark','Dark inside, light outside',0,1,.01,.3,'Makes up for shade that flat cards don\'t get'],
+ ['bright','Brightness of cards',.5,1.5,.01,1,'To match real needles where they change'],
+ ['until','Real needles up to (m)',.2,15,.1,5,'For "Needles, then cards"'],
+ ['blend','Length of the change (m)',.1,8,.1,2],
  ['bage','Age of the plain piece (years)',1,12,.1,2.5,'It is photographed at this age, with the moss and colours it has then']]]];
 const COLORS=[['n0','Newest needles','#86a850'],['n1','Old needles','#3d6636'],['tip','Yellow tips','#b5b13f'],['un','Under a needle','#8aa58a'],['w0','New shoot','#8b7a4a'],['w1','Old wood','#71675b'],['bud','Buds','#9a5a35'],['moss','Moss','#6f7f38'],['beard','Beard lichen','#b4bda2']];
 const P=GROUPS.flatMap(g=>g[2]);
@@ -168,7 +172,7 @@ const blockLong=p=>Math.max(p.blong/100,p.nlen/1000*2.2),past1=p=>p.nlen/1000*1.
 /// With `piece`, only the first year of the main shoot, straight, at this `age` and
 /// `long`: what building blocks are photographed from.
 function grow(s,piece){
- const p=piece?{...s.p,age:piece.age,shoot:piece.long*100,droop:0,lift:0,bend:0,tilt:0,snap:0,dead:0,gens:0,slow:0,uneven:0}:s.p,c=Object.fromEntries(Object.entries(s.c).map(([k,v])=>[k,rgb(v)]));
+ const p=piece?{...s.p,age:piece.age,dens:s.p.dens*s.p.cmore,shoot:piece.long*100,droop:0,lift:0,bend:0,tilt:0,snap:0,dead:0,gens:0,slow:0,uneven:0}:s.p,c=Object.fromEntries(Object.entries(s.c).map(([k,v])=>[k,rgb(v)]));
  const cards=[];let nb=0,nc=0,needles=0,woody=0,mossy=0,full=false,shoots=0,wood=0,bareWood=0;
  const low=[0,0,0],high=[0,0,0];
  const see=(q,r=0)=>{for(let i=0;i<3;i++){if(q[i]-r<low[i])low[i]=q[i]-r;if(q[i]+r>high[i])high[i]=q[i]+r}};
@@ -329,12 +333,17 @@ const view=$('view'),gl=view.getContext('webgl2',{antialias:true,alpha:false,pre
 if(!gl){oops('This page needs WebGL 2, which this browser or graphics card doesn\'t offer.');root.dataset.check='no webgl';throw Error('no WebGL 2')}
 const HEAD=`#version 300 es
 precision highp float;precision highp sampler2DShadow;
-uniform mat4 vp,sunvp;uniform vec3 eye,sun,mossc,underc,tipc;uniform vec3 inner;uniform float root,ylen,blunt,mode,fat,asCards,deep;`;
-const LIGHT=`in vec3 P,N,C;in float K,S,E,M;out vec4 result;uniform sampler2DShadow shade;
+uniform mat4 vp,sunvp;uniform vec3 eye,sun,mossc,underc,tipc;uniform vec3 inner;uniform float root,ylen,blunt,mode,fat,asCards,deep,lamp;uniform vec2 fade;`;
+// Both are there while needles change to cards: each pixel shows one of them, by
+// the noise the game uses between two levels of a tree.
+const FADE=`float real(vec3 p){return 1.-smoothstep(fade.x-fade.y,fade.x,distance(p,eye));}
+float grain(){return fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));}`;
+const LIGHT=FADE+`in vec3 P,N,C;in float K,S,E,M;out vec4 result;uniform sampler2DShadow shade;
 float h3(vec3 p){p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float bump(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=0.;for(int k=0;k<8;k++){vec3 o=vec3(k&1,(k>>1)&1,k>>2);vec3 w=mix(1.-f,f,o);a+=h3(i+o)*w.x*w.y*w.z;}return a;}
 float sunlit(vec3 n){vec4 q=sunvp*vec4(P+n*.0012,1.);vec3 c=q.xyz*.5+.5;c.z-=.0015;float a=0.;for(int k=0;k<4;k++)a+=texture(shade,c+vec3(float(k&1)-.5,float(k>>1)-.5,0.)/1024.);return a*.25;}
 void main(){
+ if(fade.x>0.&&abs(K)<.5&&grain()>=real(P))discard;
  if(mode==2.){result=vec4(1);return;}
  vec3 n=normalize(N),v=normalize(eye-P),c=C;float soft=.15,through=0.;
  if(K<-.5){ // wood
@@ -347,7 +356,7 @@ void main(){
   c=mix(c,tipc*mix(.8,1.05,S),clamp(K*2.5,0.,1.)*smoothstep(1.-ylen,1.,S));
   if(below){c=mix(c,underc,.55);n=-n;}soft=.35;through=1.;
  }else{c*=mix(.45,1.15,S);if(dot(n,v)<0.)n=-n;soft=.5;through=.6;}
- if(mode==1.){if(inner.x>0.&&K>-.5)c*=mix(1.-inner.x,1.+inner.x*.35,smoothstep(0.,1.,length(vec2(P.z,max(0.,P.x-inner.z)))/inner.y));if(deep>0.)c*=mix(.58,1.,smoothstep(-deep,deep*.6,P.y));result=vec4(c,1.);return;} // only the colour, for pictures
+ if(mode==1.){if(inner.x>0.&&K>-.5)c*=mix(1.-inner.x*.75,1.+inner.x*.5,smoothstep(0.,1.,length(vec2(P.z,max(0.,P.x-inner.z)))/inner.y));if(deep>0.)c*=lamp;if(deep>0.)c*=mix(.58,1.,smoothstep(-deep,deep*.6,P.y));result=vec4(c,1.);return;} // only the colour, for pictures
  c=pow(c,vec3(2.2));
  float l=sunlit(n),d=max(0.,(dot(n,sun)+soft)/(1.+soft));
  vec3 sky=mix(vec3(.10,.13,.08),vec3(.55,.68,.72),n.y*.5+.5);
@@ -368,7 +377,7 @@ void main(){float e=q.y;K=c.w;
  P=a.xyz+(d*s+way*g.w*s*s)*a.w;
  if(K>1.5)P+=r*sin(s*9.+a.x*900.)*.02*a.w;
  vec3 n=normalize(cross(r,t));P+=r*e*w+n*abs(e)*w*.25;N=normalize(n-r*e*.45);C=c.rgb;S=s;E=e;M=0.;
- gl_Position=vp*vec4(P,1.);if(asCards>.5&&(K<.5||fract(K)>.2))gl_Position=vec4(2,2,2,1);}`;
+ gl_Position=vp*vec4(P,1.);if(asCards>.5&&(K<.5||fract(K)>.2)||fade.x>0.&&K<.5&&distance(a.xyz,eye)>fade.x+.05)gl_Position=vec4(2,2,2,1);}`;
 const CONES=HEAD+`layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec3 c;layout(location=4)in vec3 m;
 out vec3 P,N,C;out float K,S,E,M;
 void main(){vec3 d=normalize(b.xyz-a.xyz+vec3(1e-7,0,0)),h=abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),r=normalize(cross(d,h)),u=cross(r,d);
@@ -382,9 +391,9 @@ const CARD=HEAD+`layout(location=0)in vec2 q;uniform vec3 o,x,y;out vec3 P,N;out
 const GONE=`uniform float cut[10];float noise(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 bool gone(float a,vec2 t,vec3 at){vec2 x=dFdx(t*512.),y=dFdy(t*512.);float level=.5*log2(max(dot(x,x),dot(y,y)));vec3 u=max(abs(dFdx(at)),abs(dFdy(at)));
  float cell=exp2(floor(log2(max(length(u),1e-6))));return a<mix(cut[int(clamp(level+.5,0.,9.))],.02+.98*noise(floor(at/cell)+500.),smoothstep(2.5,5.,level));}`;
-const CARDF=(kind,at)=>HEAD+GONE+`precision highp ${kind};in vec3 P,N;in vec2 T;${kind=='sampler2DArray'?'flat in float L;':''}out vec4 result;uniform ${kind} pic;uniform sampler2DShadow shade;
+const CARDF=(kind,at)=>HEAD+FADE+GONE+`precision highp ${kind};in vec3 P,N;in vec2 T;${kind=='sampler2DArray'?'flat in float L;':''}out vec4 result;uniform ${kind} pic;uniform sampler2DShadow shade;
 float sunlit(){vec4 q=sunvp*vec4(P,1.);vec3 c=q.xyz*.5+.5;c.z-=.006;float a=0.;for(int k=0;k<4;k++)a+=texture(shade,c+vec3(float(k&1)-.5,float(k>>1)-.5,0.)/1024.);return a*.25;}
-void main(){vec4 t=texture(pic,${at});if(gone(t.a,T,P)${kind=='sampler2DArray'?'||mod(L,2.)>.5&&T.y>.985':''})discard;if(mode==2.){result=vec4(1);return;}vec3 c=pow(t.rgb,vec3(2.2)),n=normalize(N);float d=max(0.,(dot(n,sun)+.35)/1.35)*sunlit();vec3 sky=mix(vec3(.10,.13,.08),vec3(.55,.68,.72),n.y*.5+.5);vec3 o=c*(sky*.95+vec3(1.9,1.8,1.55)*d);result=vec4(pow(o/(o*.32+.95),vec3(1./2.2)),1.);}`;
+void main(){vec4 t=texture(pic,${at});if(gone(t.a,T,P)${kind=='sampler2DArray'?'||mod(L,2.)>.5&&T.y>.985':''})discard;if(fade.x>0.&&grain()<real(P))discard;if(mode==2.){result=vec4(1);return;}vec3 c=pow(t.rgb,vec3(2.2)),n=normalize(N);float d=max(0.,(dot(n,sun)+.35)/1.35)*sunlit();vec3 sky=mix(vec3(.10,.13,.08),vec3(.55,.68,.72),n.y*.5+.5);vec3 o=c*(sky*.95+vec3(1.9,1.8,1.55)*d);result=vec4(pow(o/(o*.32+.95),vec3(1./2.2)),1.);}`;
 const PIECE=HEAD+`layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;uniform vec2 reach[6];out vec3 P,N;out vec2 T;flat out float L;void main(){L=mod(a.w,4.);vec2 e=reach[int(a.w/4.)*2+int(mod(L,2.))];float m=mix(-e.x,e.y,q.x),x=m/(2.*max(e.x,e.y));P=mix(a.xyz,b.xyz,q.y)+g.xyz*m*b.w;N=normalize(c.xyz+g.xyz*x*1.4);T=vec2(.5+(g.w<0.?-x:x),c.w+q.y*abs(g.w));gl_Position=vp*vec4(P,1.);}`;
 const program=(vs,fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)&&!gl.isContextLost())throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(gl.getProgramInfoLog(p));const u={};return{p,at:n=>n in u?u[n]:u[n]=gl.getUniformLocation(p,n)}};
 const progB=program(BLADES,HEAD+LIGHT),progC=program(CONES,HEAD+LIGHT),progK=program(CARD,CARDF('sampler2D','T')),progP=program(PIECE,CARDF('sampler2DArray','vec3(T,L)'));
@@ -413,7 +422,7 @@ const look=(r,u,b,e)=>[r[0],u[0],b[0],0,r[1],u[1],b[1],0,r[2],u[2],b[2],0,-dot(r
 const FOV=60*Math.PI/180,cam={yaw:-.55,pitch:.62,far:.6,at:[.2,0,0],sun:[.55,1.05]};
 let shown=null;
 const looks=s=>({moss:rgb(s.c.moss),under:rgb(s.c.un),tip:rgb(s.c.tip),ylen:s.p.ylen,blunt:s.p.blunt});
-const uniforms=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniformMatrix4fv(q.at('sunvp'),false,o.sunvp||o.vp);gl.uniform3fv(q.at('eye'),o.eye||[0,9,0]);gl.uniform3fv(q.at('sun'),o.sun||[0,1,0]);gl.uniform3fv(q.at('mossc'),o.moss);gl.uniform3fv(q.at('underc'),o.under);gl.uniform3fv(q.at('tipc'),o.tip);gl.uniform1f(q.at('ylen'),o.ylen);gl.uniform1f(q.at('root'),o.root||0);gl.uniform3fv(q.at('inner'),o.inner||[0,1,0]);gl.uniform1f(q.at('blunt'),o.blunt);gl.uniform1f(q.at('mode'),o.mode);gl.uniform1f(q.at('fat'),o.fat||1);gl.uniform1f(q.at('asCards'),o.asCards||0);gl.uniform1f(q.at('deep'),o.deep||0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,o.mode==2?null:shadeTex);gl.uniform1i(q.at('shade'),0)};
+const uniforms=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniformMatrix4fv(q.at('sunvp'),false,o.sunvp||o.vp);gl.uniform3fv(q.at('eye'),o.eye||[0,9,0]);gl.uniform3fv(q.at('sun'),o.sun||[0,1,0]);gl.uniform3fv(q.at('mossc'),o.moss);gl.uniform3fv(q.at('underc'),o.under);gl.uniform3fv(q.at('tipc'),o.tip);gl.uniform1f(q.at('ylen'),o.ylen);gl.uniform1f(q.at('root'),o.root||0);gl.uniform1f(q.at('lamp'),o.lamp||1);gl.uniform3fv(q.at('inner'),o.inner||[0,1,0]);gl.uniform1f(q.at('blunt'),o.blunt);gl.uniform1f(q.at('mode'),o.mode);gl.uniform1f(q.at('fat'),o.fat||1);gl.uniform1f(q.at('asCards'),o.asCards||0);gl.uniform2fv(q.at('fade'),o.fade||[0,1]);gl.uniform1f(q.at('deep'),o.deep||0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,o.mode==2?null:shadeTex);gl.uniform1i(q.at('shade'),0)};
 const things=(g,o)=>{uniforms(progC,o);gl.bindVertexArray(vCone.o);gl.drawElementsInstanced(gl.TRIANGLES,vCone.n,gl.UNSIGNED_SHORT,0,g.nc);uniforms(progB,o);gl.bindVertexArray(vBlade.o);gl.drawElementsInstanced(gl.TRIANGLES,vBlade.n,gl.UNSIGNED_SHORT,0,g.nb)};
 const send=g=>{for(const[v,a,n]of[[vBlade,blades,g.nb*BLADE],[vCone,cones,g.nc*CONE],[vPiece,g.cards,g.cards?.length]])if(a){gl.bindBuffer(gl.ARRAY_BUFFER,v.b);gl.bufferData(gl.ARRAY_BUFFER,a.subarray(0,n),gl.DYNAMIC_DRAW)}};
 const middle=g=>[0,1,2].map(i=>(g.low[i]+g.high[i])/2),radius=g=>Math.hypot(...[0,1,2].map(i=>g.high[i]-g.low[i]))/2;
@@ -425,11 +434,11 @@ const pieces=(g,o)=>{uniforms(progP,o);gl.activeTexture(gl.TEXTURE1);gl.bindText
 function draw(s,g,w,h,eye,at,how){
  const sun=sunDir(),sunvp=sunView(g),o={...looks(s),sun,sunvp};
  gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
- gl.bindFramebuffer(gl.FRAMEBUFFER,shadeFb);gl.viewport(0,0,SH,SH);gl.clear(gl.DEPTH_BUFFER_BIT);const all=o=>{things(g,{...o,asCards:how});if(how==1)pieces(g,o)};all({...o,vp:sunvp,mode:2});
+ gl.bindFramebuffer(gl.FRAMEBUFFER,shadeFb);gl.viewport(0,0,SH,SH);gl.clear(gl.DEPTH_BUFFER_BIT);const all=o=>{things(g,{...o,asCards:how<3?how:0});if(how&1)pieces(g,o)};if(how==3)o.fade=[s.p.until,Math.min(s.p.until,s.p.blend)];all({...o,vp:sunvp,eye,mode:2});
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.clearColor(.075,.129,.106,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const b=unit(add(eye,at,-1)),r=unit(cross([0,1,0],b)),u=cross(b,r),far=Math.hypot(...add(eye,at,-1)),R=radius(g);
  const vp=mul(persp(FOV,w/h,Math.max(.004,far-R*3),far+R*3+.1),look(r,u,b,eye));
- if(how<2)all({...o,vp,eye,mode:0});
+ if(how!=2)all({...o,vp,eye,mode:0});
  else{uniforms(progK,{...o,vp,eye,mode:0,sunvp:mul(ortho(1,1,1),look([1,0,0],[0,1,0],[0,0,1],[0,0,99]))});gl.uniform1i(progK.at('pic'),1);gl.bindVertexArray(vCard.o);const z=picSize(g);
   [[0,0,z],[0,z,0]].forEach((x,i)=>{gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,cardTex[i]);gl.uniform1fv(progK.at('cut'),pairCut[i]);gl.uniform3f(progK.at('o'),0,0,0);gl.uniform3fv(progK.at('x'),x);gl.uniform3f(progK.at('y'),z,0,0);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0)});gl.activeTexture(gl.TEXTURE0)}
  gl.bindVertexArray(null);
@@ -439,7 +448,7 @@ const picSize=g=>Math.max(g.high[0],...[1,2].map(i=>2*Math.max(g.high[i],-g.low[
 /// A picture from above (0) or from the side (1). The twig grows upwards from the
 /// middle of the lower edge. Only colours, and how much of a pixel is covered.
 function picture(s,g,which,size){
- const[wide,z,bud]=size||[picSize(g),picSize(g)],e=[z/2,0,0],o={...looks(s),mode:1,fat:size?1:fat,deep:size?s.p.nlen/1000*.6:0,root:size?s.p.cbase:0,inner:size?[s.p.cdark,wide*.45,bud]:0};
+ const[wide,z,bud]=size||[picSize(g),picSize(g)],e=[z/2,0,0],o={...looks(s),mode:1,fat:size?1:fat,deep:size?s.p.nlen/1000*.6:0,root:size?s.p.cbase:0,lamp:size?s.p.bright:1,inner:size?[s.p.cdark,wide*.45,bud]:0};
  // Right, up and towards the eye.
  const[r,u,b]=which?[[0,1,0],[1,0,0],[0,0,-1]]:[[0,0,1],[1,0,0],[0,1,0]];
  gl.bindFramebuffer(gl.FRAMEBUFFER,picFb);gl.viewport(0,0,big,big);gl.clearColor(0,0,0,0);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -518,7 +527,7 @@ const nice=(k,v)=>k=='age'?(+v).toFixed(1)+' years':String(+(+v).toFixed(2));
 const fields=()=>{for(const[k]of P){$('p_'+k).value=now.p[k];$('o_'+k).textContent=nice(k,now.p[k])}for(const[k]of COLORS)$('c_'+k).value=now.c[k];$('seed').value=now.seed};
 const set=s=>{now=clone(s);stale=true;fields()};
 const fmt=n=>Math.round(n).toLocaleString('en');
-const facts=()=>{const g=shown,cm=x=>Math.round(x*100)+' cm';$('fact').textContent=`${cm(g.high[0]-g.low[0])} long, ${cm(g.high[2]-g.low[2])} wide. ${fmt(g.shoots)} yearly pieces, ${fmt(g.needles)} needles${g.mossy?`, ${fmt(g.mossy)} pieces of moss and lichen`:''}. `+[`${fmt(g.nb*EACH+g.nc*16)} triangles, or ${fmt(g.cards.length/8)} as building blocks, without wood.`,`Now ${fmt(g.cards.length/16)} cards from 4 pictures: ${fmt(g.cards.length/8)} triangles, and ${fmt(g.woody*16)} for wood here.`,'Now 2 crossed cards with their own pictures: 4 triangles.'][how]+(g.full?' This is the most this page grows: some is left out.':'')};
+const facts=()=>{const g=shown,cm=x=>Math.round(x*100)+' cm';$('fact').textContent=`${cm(g.high[0]-g.low[0])} long, ${cm(g.high[2]-g.low[2])} wide. ${fmt(g.shoots)} yearly pieces, ${fmt(g.needles)} needles${g.mossy?`, ${fmt(g.mossy)} pieces of moss and lichen`:''}. `+[`${fmt(g.nb*EACH+g.nc*16)} triangles, or ${fmt(g.cards.length/8)} as building blocks, without wood.`,`Now ${fmt(g.cards.length/16)} cards from 4 pictures: ${fmt(g.cards.length/8)} triangles, and ${fmt(g.woody*16)} for wood here.`,'Now 2 crossed cards with their own pictures: 4 triangles.',`Real needles up to ${+(Math.max(0,now.p.until-now.p.blend)).toFixed(1)} m, only cards from ${now.p.until} m. Now ${cam.far.toFixed(1)} m away.`][how]+(g.full?' This is the most this page grows: some is left out.':'')};
 const fit=()=>{const g=shown;cam.at=middle(g);const a=view.clientWidth/Math.max(1,view.clientHeight);cam.far=Math.max(.03,radius(g)/Math.sin(FOV/2)/Math.min(1,a)*.7);fresh=true};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // ---------------------------------------------------------------- controls
@@ -532,8 +541,8 @@ $('side').innerHTML=GROUPS.map(([name,about,ps],i)=>`<details ${i!=5?'open':''}>
 <div class="row"><label for="file">Name of the file</label><select id="file">${['twig','other_twig','rough_twig','dead_twig','branch','rough_branch'].map(n=>`<option>${n}</option>`).join('')}</select></div>
 <div class="btns"><button id="s_top" class="go">Save from above</button><button id="s_side">Save from the side</button></div><div class="row"><label for="form">File type</label><select id="form"><option value="tga">TGA, for the baker</option><option value="png">PNG</option></select></div>
 <p>512 x 512 pixels, cut out. The one from above goes into <code>assets/tree_images/douglas_fir</code>, and then <code>cargo run --release -p baker trees assets</code>. The game has no use for the one from the side yet.</p><p id="saved" role="status"></p></div></details>`;
-const VIEWS=['Real needles','Building blocks','One crossed pair'];
-$('views').innerHTML=VIEWS.map((n,i)=>`<button data-view="${i}" id="v_${i}" aria-pressed="${!i}">${n}</button>`).join('')+'<button id="whole">Fit</button><button id="top">From above</button><button id="flank">From the side</button>'+[.3,1,3,10].map(d=>`<button data-far="${d}">${d<1?'30 cm':d+' m'} away</button>`).join('');
+const VIEWS=['Real needles','Building blocks','One crossed pair','Needles, then cards'];
+$('views').innerHTML=VIEWS.map((n,i)=>`<button data-view="${i}" id="v_${i}" aria-pressed="${!i}">${n}</button>`).join('')+'<button id="whole">Fit</button><button id="top">From above</button><button id="flank">From the side</button>'+[.3,1,3,4,5,10].map(d=>`<button data-far="${d}">${d<1?'30 cm':d+' m'} away</button>`).join('');
 $('views').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.view){how=+b.dataset.view;fresh=true;for(const x of $('views').querySelectorAll('[data-view]'))x.setAttribute('aria-pressed',x==b);facts()}if(b.dataset.far){cam.at=middle(shown);cam.far=+b.dataset.far;fresh=true}};
 $('whole').onclick=()=>fit();$('top').onclick=()=>{cam.pitch=1.55;cam.yaw=0;fit()};$('flank').onclick=()=>{cam.pitch=0;cam.yaw=0;fit()};
 for(const[k]of P){const e=$('p_'+k);e.addEventListener('input',()=>{if(k=='age')stop();now.p[k]=+e.value;$('o_'+k).textContent=nice(k,e.value);stale=true});e.addEventListener('change',settle)}
@@ -623,7 +632,9 @@ function check(){const bad=[],info=[],say=(ok,t)=>{if(!ok)bad.push(t)},T0=perfor
  {const q=make(),b=blocks(q),cov=(p,f)=>{let n=0;for(let y=0;y<SIDE;y++)for(let x=0;x<SIDE;x++)if(f(x,y)&&p.data[(y*SIDE+x)*4+3]>=128)n++;return n},left=x=>x<SIDE*.46,right=x=>x>SIDE*.54;
   // Neighbouring rows differ by a pixel or two where a needle crosses them.
   const row=(q,y)=>Array.from({length:SIDE},(_,x)=>q.data[(y*SIDE+x)*4+3]>=128),off=(a,b)=>a.filter((v,x)=>v&&![-3,-2,-1,0,1,2,3].some(d=>b[x+d])).length;
-  const seam=[0,2].map(i=>off(row(b[i],0),row(b[i],SIDE-1))+off(row(b[i],SIDE-1),row(b[i],0)));say(seam[0]<4&&seam[1]<4,'plain pieces don\'t fit onto each other: '+seam);
+  const seam=[0,2].map(i=>off(row(b[i],0),row(b[i],SIDE-1))+off(row(b[i],SIDE-1),row(b[i],0)));// Rows inside a picture show how much neighbours differ anyway.
+  const usual=[0,2].map(i=>Math.max(...Array.from({length:40},(_,k)=>{const y=12*k+9;return off(row(b[i],y),row(b[i],y+1))+off(row(b[i],y+1),row(b[i],y))})));info.push('seams '+seam+', rows inside up to '+usual);
+  say(seam.every((v,i)=>v<=Math.max(3,usual[i])),'plain pieces don\'t fit onto each other: '+seam);
   let up=0;for(let x=0;x<SIDE;x++)up+=b[1].data[x*4+3]>=128;say(!up,'a tip touches the upper edge');
   const L=[0,2].map(i=>cov(b[i],left)),W=[0,2].map(i=>cov(b[i],right)),lo=Math.min(L[1]/L[0],W[1]/W[0]),hi=Math.max(L[1]/L[0],W[1]/W[0]);say(lo<.6&&hi>.8,'one half sparse: '+lo+' '+hi);
   const g=(y0,y1)=>{let r=0,n=0;for(let y=y0;y<y1;y++)for(let x=0;x<SIDE;x++){const k=(y*SIDE+x)*4;if(b[1].data[k+3]>=128){r+=b[1].data[k+1];n++}}return r/n};say(g(0,200)>g(330,512)*1.15,'the tip isn\'t lighter');
@@ -631,9 +642,11 @@ function check(){const bad=[],info=[],say=(ok,t)=>{if(!ok)bad.push(t)},T0=perfor
  {const y=(p)=>{const g=at(p);let n=0,c=0,m=0;for(let i=0;i<g.nb;i++){const b=i*BLADE;if(blades[b+15]>=.5)continue;n+=blades[b+15]>.05;c+=blades[b+13];m++}return[n/m,c/m]};
   say(y({age:1})[0]==0,'yellow tips on new needles');say(y({age:5})[0]>.1&&y({age:5,ytip:0})[0]==0,'yellow tips');const green=(age,dark)=>{const g=grow(make({dark}),{age,long:.08});let c=0,m=0;for(let i=0;i<g.nb;i++)if(blades[i*BLADE+15]<.5){c+=blades[i*BLADE+13];m++}return c/m};
   say(green(4.5,1)<green(4.5,0)*.75,'old needles don\'t get darker');say(Math.abs(green(.8,1)-green(.8,0))<1e-6,'new needles get darker');say(green(3,1)<green(2,1)&&green(4,1)<green(3,1),'needles don\'t darken gradually');
-  const mean=q=>blocks(q).map(p=>p.mean.map(Math.round).join()+' '+p.cover.toFixed(3)).join(';'),a=mean(make());for(const[n,q]of[['needles',{nlen:15}],['angles',{nang:35}],['wood',{w0:4}],['yellow tips',{ytip:1,yage:0}],['age',{bage:5}],['moss',{moss:1,mage:0}],['parting',{part:1}],['tips',{blunt:0}],['card width',{cwid:1.2}],['card variety',{cvar:0}],['card bases',{cbase:0}],['card places',{cjit:1}],['card shade',{cdark:0}]])say(mean(make(q))!=a,'blocks don\'t follow '+n);}
+  const mean=q=>blocks(q).map(p=>p.mean.map(Math.round).join()+' '+p.cover.toFixed(3)).join(';'),a=mean(make());for(const[n,q]of[['needles',{nlen:15}],['angles',{nang:35}],['wood',{w0:4}],['yellow tips',{ytip:1,yage:0}],['age',{bage:5}],['moss',{moss:1,mage:0}],['parting',{part:1}],['tips',{blunt:0}],['card width',{cwid:1.2}],['card variety',{cvar:0}],['card bases',{cbase:0}],['card places',{cjit:1}],['card shade',{cdark:0}],['more needles',{cmore:2}],['card brightness',{bright:.8}]])say(mean(make(q))!=a,'blocks don\'t follow '+n);}
  for(const i of [0,1,3,6,7,8])for(const which of [0,1]){const o=outlines(PRESETS[i][1],which);info.push(`${PRESETS[i][0]} ${which?'side':'above'}: filled ${Math.round(o.filled*100)}% extra ${Math.round(o.extra*100)}% short ${(o.short*1000).toFixed(0)} mm, solid ${Math.round(o.solid*100)}%`);// Upright cards show the picture from above too, so the side is less exact.
   say((which?o.filled>.85&&o.extra<.25:o.filled>.93&&o.extra<.08)&&Math.abs(o.short)<.006,'cards have another outline: '+PRESETS[i][0]+' '+which)}
+ {const q=make({until:5,blend:2}),g=grow(q);four=blocks(q);loadBlocks();send(grow(q));const at=middle(g),look3=(how,d)=>{view.width=1000;view.height=800;fresh=true;draw(q,g,1000,800,add(at,unit([-.35,.75,.55]),d),at,how);const raw=new Uint8Array(32e5);gl.readPixels(0,0,1000,800,gl.RGBA,gl.UNSIGNED_BYTE,raw);let n=0;for(let i=0;i<raw.length;i+=4)n+=Math.abs(raw[i]-19)+Math.abs(raw[i+1]-33)+Math.abs(raw[i+2]-27);return n};
+  const near=look3(3,1)/look3(0,1),far=look3(3,7)/look3(1,7),mid=look3(3,4)/((look3(0,4)+look3(1,4))/2);info.push('change '+[near,mid,far].map(v=>v.toFixed(2)));say(Math.abs(near-1)<.01&&Math.abs(far-1)<.06&&mid>.8&&mid<1.2,'the change from needles to cards: '+[near,mid,far]);}
  for(const i of [0,1,3,6,7,8]){const l=[.5,1,3,5,10].map(d=>left(PRESETS[i][1],d));info.push(PRESETS[i][0]+' left at 0.5, 1, 3, 5, 10 m: '+l.map(v=>Math.round(v*100)+'%').join(' '));say(l.every(v=>v>.7&&v<1.4),'blocks vanish or grow far away: '+PRESETS[i][0])}
  const big=at({age:20,count:14,gens:4,dens:40});say(big.full&&big.nb<=MOST_BLADES,'no limit');say(gl.getError()==0,'graphics error');
  info.push(Math.round(performance.now()-T0)+' ms');root.dataset.check=bad.length?bad.join('; '):'all fine';root.dataset.info=info.join(' | ');stale=true}
