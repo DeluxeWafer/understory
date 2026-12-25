@@ -158,7 +158,11 @@ const OUTSIDE_VIEW: &str = "outside - 20 m from a trunk";
 const WAYS: [([&str; trees::MODELS.len()], usize, Option<Quality>); 5] = [
     (["5 m fir now", "18 m fir now"], 0, None),
     (["5 m fir - shared", "18 m fir - shared"], 1, None),
-    (["5 m fir - best", "18 m fir - best"], 2, Some(Quality::Best)),
+    (
+        ["5 m fir - best", "18 m fir - best"],
+        2,
+        Some(Quality::Best),
+    ),
     (
         ["5 m fir - better", "18 m fir - better"],
         2,
