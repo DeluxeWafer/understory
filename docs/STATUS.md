@@ -32,13 +32,15 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 
 ## Next for the trees, in the agreed order
 
-1. **Blended detail levels for the real trees.** The next thing to build. The lab fir was only there to test blending, so its method moves to the trees of the forest, and then it goes:
-   - The baker cuts the real models into shared branches, starting with the 5 m and 18 m Douglas-firs.
-   - Every simpler level is made from that same model, so silhouettes match. `the_simpler_mesh_looks_like_the_near_one` in the baker's `trees.rs` compares two levels from one side: extend it to all levels and several directions.
-   - Groups of twigs are the closest level. Single twigs are an extra for fast PCs.
-   - Delete the lab fir once those trees look right and stay within budget.
+1. **Blended detail levels for the real trees.** Half done, on `feat/blended-trees`. The lab fir was only there to test blending, so its method moves to the trees of the forest, and then it goes:
+   - Done: `baker branches assets/experiments` cuts the 5 m and 18 m Douglas-firs into 16 shared branches each. All levels come from those, and a test compares their outlines from 24 directions. See "The forest's own trees with shared branches" in `TREES.md`.
+   - **Ales judges them now:** "Trees", then "Shared" and "Now" for the same trees in the same places.
+   - Next: put them into the forest. The renderer can only have one model with shared branches at a time, and it doesn't bend their branches by wind and shade (`pull`). Both have to change. Then the files become part of the `.trees` files.
+   - Then the other Douglas-firs and species. Tops that hang down aren't cut yet.
+   - Single twigs, as an extra for fast PCs, don't exist for these trees yet.
+   - Delete the lab fir once those trees look right and stay within budget. They do stay within it.
    - Not answered by Ales: do the six other lab conifers go too? Suggested: use their needles and branch angles for the real models, then delete them.
-2. **Far-away pictures** made from the middle model instead of the near one.
+2. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches make theirs from their closest level.
 3. **A denser forest.** Now there is one tree at most per 8 x 8 m, about 100 per hectare. Idea: 0 to 4 per square, in clumps, some very close together. Things that depend on one per square: `Around` and `shade` in `forest.rs`, the blocks of 64 trees, `MAX_TREES`, and the test that trunks never touch.
 4. **Giants:** 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, on low, moist, deep soil that hasn't burned for long.
 5. **Wind from the land:** often calm, strong on ridges, weak in valleys. `exposure` in `forest.rs` is a start. The wind that moves trees is the same everywhere now, from the southwest.

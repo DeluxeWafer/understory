@@ -244,10 +244,11 @@ pub fn run() -> Result<(), Error> {
             "--benchmark" => return benchmark::run(Kind::Ground),
             "--tree-benchmark" => return benchmark::run(Kind::Trees),
             "--shadow-benchmark" => return benchmark::run(Kind::Shadows),
+            "--branch-benchmark" => return benchmark::run(Kind::Branches),
             "--sites" => return print_sites(),
             _ => {
                 return Err("the options are --benchmark, --tree-benchmark, \
-                            --shadow-benchmark and --sites"
+                            --shadow-benchmark, --branch-benchmark and --sites"
                     .into());
             }
         }

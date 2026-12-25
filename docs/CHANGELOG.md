@@ -1136,3 +1136,18 @@ Why: Ales only wanted the lab fir to test blending, and wants levels that match 
 Measured: see "What needles cost" in `TREES.md`.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-25: Shared branches for the forest's own firs (feat/blended-trees)
+What changed: The 5 m and 18 m Douglas-firs of the forest can be drawn like the fir from the lab: with 16 branches that all places on the tree share, and with every branch blending to a simpler version at its own distance. A new command, `baker branches assets/experiments`, cuts them up. In the game, "Trees" has "Shared" and "Now", which plant the same trees in the same places both ways. The forest itself hasn't changed yet.
+How: A whole branch is two pictures that lean against each other like a roof, because the limbs of these trees do. All levels are made from the closest one. The file format has a second version for the baker, and the lab's still works.
+Why: Step 1 of the plan for the trees. Ales wants levels whose silhouettes match the real models.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan, soft shadows, a stand with a tree every 4 m. Budgets: foliage 4.0 ms, shadows 2.5, culling 0.5, CPU render preparation 1.0. All averages are within budget.
+- 18 m firs, from 6 m to 0.6 m: foliage 1.99 to 2.26 ms, now 1.75 to 2.11. Shadows 1.48 to 1.49, now 1.98 to 2.06, where the slowest frames are over budget (2.8). Together a little less than now.
+- 18 m firs from outside the stand: foliage 0.78 ms, now 1.03.
+- 5 m firs, from 6 m to 0.6 m: foliage 0.38 to 0.73 ms, now 0.39 to 0.57. Shadows 0.31 to 0.33, now 0.35 to 0.38.
+- Culling 0.03 to 0.07 ms, now 0.01. CPU render preparation 0.42 to 0.48, now 0.35 to 0.41.
+- Memory for the pictures of one model, calculated: about 9 MB. No Steam Deck estimate: that needs a log from the laptop.
+Tests: Outlines of all levels from 24 directions, that cutting loses nothing, that every place gets a branch of about its size, that branches lack most seen from their tip, that the file survives being written and read, and the triangles of groups. The baked trees of the forest are unchanged. The buttons in the game were not clicked: the same trees were seen through the new `--branch-benchmark`. Not run in WSL.
+Known issues: Treetops look a little softer than now. Whole branches seen level cover 7 to 11% less than twigs. Only one such model can be planted at a time, and wind and shade don't shape its branches. The lab fir took 6.7 ms at 1.3 m and 5.7 at 0.6 m in a run while other programs were busy, more than the 5.9 and 5.2 measured before. Part of that may be the leaf colours that its shader now has too. It was over budget already, and it goes away.
+Concepts: k-medoids, orthographic projection
+Unsafe / new dependencies: none

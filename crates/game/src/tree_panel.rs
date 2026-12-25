@@ -74,6 +74,8 @@ struct GroveTest {
     place: Option<(WorldPosition, f32)>,
     /// One of the `LAB_TREES`.
     lab_tree: usize,
+    /// One of the `MODELS`, and whether it shares its branches.
+    model: (usize, bool),
     missing_branches: Option<String>,
 }
 
@@ -119,7 +121,9 @@ impl PlantedTrees {
         let version = self.version;
         let grove = &mut self.grove;
         let (around, yaw) = match choice {
-            Choice::Grown(Layout::Grove | Layout::Branches(_)) => *grove.place.get_or_insert(here),
+            Choice::Grown(
+                Layout::Grove | Layout::Branches(_) | Layout::Shared(_) | Layout::Unshared(_),
+            ) => *grove.place.get_or_insert(here),
             _ => {
                 grove.place = None;
                 here
@@ -319,6 +323,32 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
             grove.missing_branches = None;
             layout = Some(Layout::Grove);
         }
+        ui.label("One of them, with shared branches or as it is in the forest now:");
+        for shared in [true, false] {
+            ui.horizontal(|ui| {
+                ui.label(if shared { "Shared" } else { "Now" });
+                for (number, (name, _, _)) in trees::MODELS.iter().enumerate() {
+                    if !ui.button(*name).clicked() {
+                        continue;
+                    }
+                    // The other kind takes the same places, to compare them.
+                    if grove.model != (number, !shared) {
+                        grove.place = None;
+                    }
+                    grove.model = (number, shared);
+                    let file = trees::model_file(number);
+                    let is_there = !shared || std::path::Path::new(&file).is_file();
+                    grove.missing_branches = (!is_there).then_some(file);
+                    if is_there {
+                        layout = Some(if shared {
+                            Layout::Shared(number)
+                        } else {
+                            Layout::Unshared(number)
+                        });
+                    }
+                }
+            });
+        }
         ui.horizontal(|ui| {
             let was = grove.lab_tree;
             egui::ComboBox::from_id_salt("lab tree")
@@ -341,8 +371,12 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
         });
     });
     if let Some(file) = &grove.missing_branches {
-        ui.label("Save this tree in the twig lab first, and put it here:");
+        ui.label("This file is missing:");
         ui.monospace(file);
+        ui.label(
+            "The twig lab saves those from the lab, and \"cargo run --release -p baker \
+             branches assets/experiments\" makes those of the forest.",
+        );
     }
     if let Some(Planted::Grown(trees)) = &mut planted.planted
         && let Some(change) = &mut trees.branch_change

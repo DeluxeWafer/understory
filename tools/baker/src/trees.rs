@@ -18,8 +18,8 @@ use crate::{
 pub type Vector = [f32; 3];
 
 /// The materials, in the order of the file.
-#[derive(Clone, Copy)]
-enum Material {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Material {
     OldBark,
     YoungBark,
     Twig,
@@ -52,33 +52,61 @@ pub fn bake(kind: &Kind, images: Vec<Image>, barks: Vec<Image>) -> Species {
     }
 }
 
-fn shape(kind: &Kind, tree: &Tree) -> TreeShape {
-    let [living, dead] = if kind.limbs {
+/// What the bark of living and dead branches is multiplied with.
+fn wood_colors(kind: &Kind) -> [[u8; 3]; 2] {
+    if kind.limbs {
         // Dead wood bleaches.
         let bright = living_grey(kind);
         [bright, bright + 12.0].map(|bright| greyed(&kind.look, bright))
     } else {
         [[215, 205, 195], [190, 185, 180]]
-    };
+    }
+}
+
+/// A branch with twigs that was cut off its tree. All places are where they were on the
+/// tree.
+#[derive(Clone, Debug)]
+pub struct Cut {
+    /// Where it begins, inside the trunk, and where it ends.
+    pub ends: [Vector; 2],
+    /// 1 if all of its twigs have leaves, and less if some are bare.
+    pub leafy: f32,
+    pub cards: Vec<CutCard>,
+    /// The middle and radius of the wood, from the trunk to the tip.
+    pub wood: Vec<(Vector, f32)>,
+}
+
+/// A twig on a cut branch.
+#[derive(Clone, Copy, Debug)]
+pub struct CutCard {
+    /// The middle of the side where it begins.
+    pub from: Vector,
+    /// Along it and across it, as long and wide as it is.
+    pub along: Vector,
+    pub across: Vector,
+    /// Which way it faces.
+    pub face: Vector,
+    pub material: Material,
+    pub shade: u8,
+}
+
+/// The near mesh of a tree without its living branches, and those. Only for conifers with
+/// limbs.
+pub fn cut_apart(kind: &Kind, tree: &Tree) -> (TreeMesh, Vec<Cut>) {
+    let mut maker = Maker::new(kind, tree, true);
+    maker.cuts = Some(Vec::new());
+    maker.grow();
+    (maker.mesh, maker.cuts.unwrap_or_default())
+}
+
+/// The colour of a living branch, to multiply its bark with.
+pub fn living_wood(kind: &Kind) -> [u8; 3] {
+    wood_colors(kind)[0]
+}
+
+pub fn shape(kind: &Kind, tree: &Tree) -> TreeShape {
     let meshes = [true, false].map(|detailed| {
-        let mut maker = Maker {
-            tree,
-            detailed,
-            limbs: kind.limbs,
-            random: Random(tree.seed),
-            // Of its own, so that the rest of the tree stays the same.
-            more_random: Random(tree.seed + 1000),
-            breaks: Random(tree.seed + 3000),
-            stubs: 0,
-            wood: [living, dead],
-            // Dead trunks have lost most of theirs.
-            barks: if tree.alive { kind.barks } else { &[] },
-            sides: Sides::new(tree),
-            mesh: TreeMesh::default(),
-            hanging: false,
-            branch: None,
-            moment: 0.0,
-        };
+        let mut maker = Maker::new(kind, tree, detailed);
         maker.grow();
         maker.mesh
     });
@@ -214,6 +242,15 @@ impl Tree {
         self.trunk / 2.0 * left.powf(self.habit.taper) * foot + 0.008
     }
 
+    /// How much of the sky's light reaches a place in the crown. Shared branches know it
+    /// at both ends: see `branch_corner` in branches.wgsl.
+    pub fn open_sky(&self, [x, y, z]: Vector) -> f32 {
+        let start = self.height * self.crown;
+        let up = ((y - start) / (self.height - start)).clamp(0.0, 1.0);
+        let away = (x.hypot(z) / self.branch_length(up)).min(1.0);
+        (0.25 + 0.6 * away * away + 0.3 * up).min(1.0)
+    }
+
     /// How long branches are, with 0 at the start of the crown and 1 at the top.
     pub fn branch_length(&self, up: f32) -> f32 {
         let down = 1.0 - up;
@@ -272,6 +309,10 @@ struct Maker<'a> {
     branch: Option<[Vector; 2]>,
     /// Its `moment`: see [`TreeVertex`].
     moment: f32,
+    /// Its twigs, only while branches are cut off.
+    cards: Vec<CutCard>,
+    /// Living branches go here instead of into the mesh, if this is there.
+    cuts: Option<Vec<Cut>>,
 }
 
 /// How bright the living branches of a species are.
@@ -361,7 +402,30 @@ struct Base {
     long: f32,
 }
 
-impl Maker<'_> {
+impl<'a> Maker<'a> {
+    fn new(kind: &'a Kind, tree: &'a Tree, detailed: bool) -> Self {
+        Maker {
+            tree,
+            detailed,
+            limbs: kind.limbs,
+            random: Random(tree.seed),
+            // Of its own, so that the rest of the tree stays the same.
+            more_random: Random(tree.seed + 1000),
+            breaks: Random(tree.seed + 3000),
+            stubs: 0,
+            wood: wood_colors(kind),
+            // Dead trunks have lost most of theirs.
+            barks: if tree.alive { kind.barks } else { &[] },
+            sides: Sides::new(tree),
+            mesh: TreeMesh::default(),
+            hanging: false,
+            branch: None,
+            moment: 0.0,
+            cards: Vec::new(),
+            cuts: None,
+        }
+    }
+
     fn grow(&mut self) {
         let tree = self.tree;
         if tree.stems > 0 {
@@ -748,7 +812,9 @@ impl Maker<'_> {
                 (place(part_long), thick_at(part))
             })
             .collect();
-        self.branch = Some([place(0.0), place(1.0)]);
+        let ends = [place(0.0), place(1.0)];
+        self.branch = Some(ends);
+        let uncut = [self.mesh.vertices.len(), self.mesh.indices.len()];
         // Any will do, if both meshes have the same and neighbours don't.
         self.moment = (turn * 1.7 + from[1] * 0.37).rem_euclid(1.0);
         // Leaves grow from the upper side of the wood.
@@ -792,6 +858,16 @@ impl Maker<'_> {
                 let much = much * 0.9;
                 let count = (count as f32 * much).round().max(2.0) as u32;
                 self.limb(&place, across, long, bare, count);
+            }
+            if let Some(cuts) = &mut self.cuts {
+                self.mesh.vertices.truncate(uncut[0]);
+                self.mesh.indices.truncate(uncut[1]);
+                cuts.push(Cut {
+                    ends,
+                    leafy,
+                    cards: std::mem::take(&mut self.cards),
+                    wood: path,
+                });
             }
             self.branch = None;
             return;
@@ -875,6 +951,16 @@ impl Maker<'_> {
     ) {
         let face = cross(along, across);
         let face = face.map(|part| part * face[1].signum());
+        if self.cuts.is_some() {
+            self.cards.push(CutCard {
+                from,
+                along: along.map(|part| part * size),
+                across: across.map(|part| part * size),
+                face,
+                material,
+                shade,
+            });
+        }
         let first = self.mesh.vertices.len() as u32;
         for [u, v] in OUTLINE {
             let place = add(add(from, along, v * size), across, (u - 0.5) * size);
@@ -1042,13 +1128,8 @@ impl Maker<'_> {
         }
     }
 
-    /// How much of the sky's light reaches a place in the crown.
-    fn open_sky(&self, [x, y, z]: Vector) -> f32 {
-        let tree = self.tree;
-        let start = tree.height * tree.crown;
-        let up = ((y - start) / (tree.height - start)).clamp(0.0, 1.0);
-        let away = (x.hypot(z) / tree.branch_length(up)).min(1.0);
-        (0.25 + 0.6 * away * away + 0.3 * up).min(1.0)
+    fn open_sky(&self, place: Vector) -> f32 {
+        self.tree.open_sky(place)
     }
 
     /// How far a place is from where its branch begins. Trunks and dead wood are

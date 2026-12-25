@@ -72,6 +72,7 @@ fn older(part: f32, brighter: f32) -> f32 {
 }
 
 /// One image for every height, with all sides next to each other.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pictures {
     /// The square root of the colour, and whether there is any tree.
     pub colors: [Vec<[u8; 4]>; ROWS],
@@ -86,7 +87,12 @@ impl Pictures {
     /// Whether there is any tree, for every pixel of one side seen from the
     /// ground. For tests.
     pub fn outline(&self, side: usize) -> impl Iterator<Item = bool> {
-        let rows = self.colors[LEVEL_ROW].chunks(ALL_SIDES);
+        self.outline_from(LEVEL_ROW, side)
+    }
+
+    /// The same from one of the [`ROWS`] heights.
+    pub fn outline_from(&self, row: usize, side: usize) -> impl Iterator<Item = bool> {
+        let rows = self.colors[row].chunks(ALL_SIDES);
         rows.flat_map(move |row| {
             let side = &row[side * WIDTH..][..WIDTH];
             side.iter().map(|pixel| pixel[3] >= 128)
@@ -163,11 +169,15 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
         };
         for (number, triangle) in triangles.iter().enumerate() {
             let corners = triangle.map(|index| places[index as usize]);
-            draw(corners, |pixel, depth, weights| {
-                if depth > nearest[pixel].0 && look(number, weights).1[3] >= 128 {
-                    nearest[pixel] = (depth, number, weights);
-                }
-            });
+            draw(
+                [WIDTH, HEIGHT].map(|side| side * FINER),
+                corners,
+                |pixel, depth, weights| {
+                    if depth > nearest[pixel].0 && look(number, weights).1[3] >= 128 {
+                        nearest[pixel] = (depth, number, weights);
+                    }
+                },
+            );
         }
         // Only what is in front gets a colour and a normal.
         let seen = |pixel: usize| {
@@ -224,7 +234,7 @@ fn bark_step(corners: [&TreeVertex; 3], weights: [f32; 3]) -> f32 {
 }
 
 /// A colour and a normal.
-type Seen = [[f32; 3]; 2];
+pub type Seen = [[f32; 3]; 2];
 
 /// The average, and the sum of the weights.
 fn average(parts: impl Iterator<Item = (Seen, f32)>) -> (Seen, f32) {
@@ -245,9 +255,15 @@ fn average(parts: impl Iterator<Item = (Seen, f32)>) -> (Seen, f32) {
 /// Gives pixels where nothing is the average of what is around them. They are
 /// cut out, but smaller versions and smooth edges mix them in. Any other
 /// colour there makes trees change colour with distance.
-fn fill_holes(image: &[(Seen, f32)], width: usize) -> Vec<Seen> {
+pub fn fill_holes(image: &[(Seen, f32)], width: usize) -> Vec<Seen> {
     if width == 1 {
         return image.iter().map(|(seen, _)| *seen).collect();
+    }
+    if !width.is_multiple_of(2) {
+        // It can't be halved any further.
+        let (all, _) = average(image.iter().copied());
+        let own = |(seen, cover): &(Seen, f32)| if *cover > 0.0 { *seen } else { all };
+        return image.iter().map(own).collect();
     }
     let half = width / 2;
     let smaller: Vec<_> = (0..image.len() / 4)
@@ -270,8 +286,12 @@ fn fill_holes(image: &[(Seen, f32)], width: usize) -> Vec<Seen> {
 }
 
 /// Calls `pixel` for the middle of every pixel inside a triangle, with its
-/// index, its depth and how much each corner counts there.
-fn draw([a, b, c]: [[f32; 3]; 3], mut pixel: impl FnMut(usize, f32, [f32; 3])) {
+/// index, its depth and how much each corner counts there. Places are in pixels.
+pub fn draw(
+    [width, height]: [usize; 2],
+    [a, b, c]: [[f32; 3]; 3],
+    mut pixel: impl FnMut(usize, f32, [f32; 3]),
+) {
     // Twice the area of a triangle, negative if it goes the other way around.
     let area = |a: [f32; 2], b: [f32; 2], c: [f32; 2]| {
         (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -293,14 +313,14 @@ fn draw([a, b, c]: [[f32; 3]; 3], mut pixel: impl FnMut(usize, f32, [f32; 3])) {
         let start = area(from, to, [0.5, 0.5]) / whole;
         [start, (from[1] - to[1]) / whole, (to[0] - from[0]) / whole]
     });
-    let columns = range(0, WIDTH * FINER);
-    for y in range(1, HEIGHT * FINER) {
+    let columns = range(0, width);
+    for y in range(1, height) {
         let row = edges.map(|[start, _, down]| start + down * y as f32);
         for x in columns.clone() {
             let weights = [0, 1, 2].map(|corner| row[corner] + edges[corner][1] * x as f32);
             if weights.iter().all(|weight| *weight >= 0.0) {
                 let depth = a[2] * weights[0] + b[2] * weights[1] + c[2] * weights[2];
-                pixel(y * WIDTH * FINER + x, depth, weights);
+                pixel(y * width + x, depth, weights);
             }
         }
     }

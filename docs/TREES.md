@@ -143,6 +143,33 @@ Sizes to aim for: ten old stands in the Oregon Coast Range had 47 to 126 trees p
 | 1.3 m | 2.93 ms |
 | 0.6 m | 3.26 ms |
 
+### The forest's own trees with shared branches
+
+`cargo run --release -p baker branches assets/experiments` makes `douglas_fir_5m.branches` and `douglas_fir_18m.branches` from the models of the forest, and "Trees", then "Shared" plants them. "Now" plants the same trees in the same places as they are in the forest. The code is `tools/baker/src/shared_branches.rs`.
+
+- **Cutting:** the baker grows the tree as always, but keeps every living branch apart. Trunk and dead wood stay one mesh.
+- **Choosing:** 16 branches stand in for all 80 or 175. The baker picks those that differ least from the others in length, steepness, and size and number of twigs. Each place gets the one that fits best, made larger or smaller.
+- **Closest level:** the same twig cards as in the model. One is about 1 m long, so they are what the lab calls groups.
+- **Whole branch:** two pictures that lean against each other like a roof, as the limbs do. Each shows what is on its side.
+- **Whole tree:** eight sides from three heights, made from the closest level. It takes over where the tree is about as tall as its picture: 25 m away for the small one, 65 m for the other.
+- **Light, bark and leaf colours** follow the rules of the forest's trees, not those of the lab.
+
+Outlines, from below, level and above, from eight sides each. "Same place" is how much of what is covered is in the same squares of 8 x 8 pixels. The simpler meshes that the forest has now only have to reach 72%.
+
+| | Size | Same place |
+| --- | --- | --- |
+| Closest level, compared to the model | 98 to 103% | 95 to 97% |
+| Whole branches, compared to the closest level | 89 to 101% | 80 to 96% |
+
+`cargo run --release -p game -- --branch-benchmark` compares both ways in a stand with a tree every 4 m, with soft shadows. RX 6600 XT, 1920 x 1080, foliage and shadows in ms, of 4.0 and 2.5:
+
+| | 5 m now | 5 m shared | 18 m now | 18 m shared |
+| --- | --- | --- | --- | --- |
+| 6 m from the trunk ahead | 0.39 + 0.35 | 0.38 + 0.31 | 2.11 + 1.98 | 2.26 + 1.49 |
+| 1.3 m | 0.54 + 0.37 | 0.60 + 0.33 | 1.87 + 2.06 | 2.13 + 1.48 |
+| 0.6 m | 0.57 + 0.38 | 0.73 + 0.33 | 1.75 + 2.05 | 1.99 + 1.48 |
+| 20 m outside the stand | 0.16 + 0.11 | 0.10 + 0.13 | 1.03 + 0.41 | 0.78 + 0.39 |
+
 ### What needles cost
 
 Measured on 2026-12-25 on the RX 6600 XT at 1920 x 1080, in a stand of 11.5 m lab firs with soft shadows. Trees and foliage may take 4.0 ms.

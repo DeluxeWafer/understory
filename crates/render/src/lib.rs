@@ -13,11 +13,14 @@ mod terrain;
 mod tree_file;
 mod trees;
 
-pub use branch_file::{BranchChange, BranchedTree};
+pub use branch_file::{BranchChange, BranchedTree, DIRECTIONS, Kind, Looks, Place};
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
-pub use impostor::{BARK_STEPS, BARK_TALL, GROWN_BARK, Materials, Pictures, pictures};
+pub use impostor::{
+    BARK_STEPS, BARK_TALL, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw, fill_holes,
+    pictures,
+};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use shadows::{Edges, MAX_MAPS, Shadows};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};

@@ -11,7 +11,7 @@ use jobs::Pool;
 use wgpu::util::DeviceExt;
 
 use crate::{
-    branch_file::{BranchChange, BranchedTree, CARDS, Image, for_game, undiluted},
+    branch_file::{BranchChange, BranchedTree, CARDS, Image},
     forest_data::Images,
     impostor::Cards,
     scene::DEPTH_FORMAT,
@@ -20,18 +20,21 @@ use crate::{
 };
 
 /// At most this many trees near the camera have branches. Any more would only be trunks.
-const MOST_TREES: u32 = 256;
+const MOST_TREES: u32 = 1024;
 /// Lists for every kind: small cards, and groups with their wood.
 const LISTS: u32 = 2;
 /// Draw calls for every kind. Must match `STAGES` in branch_data.wgsl.
 const STAGES: usize = 3;
 /// Rows of four numbers for every card, and for every piece of wood.
 const CARD_ROWS: usize = 4;
-/// Must match branches.wgsl.
+/// Every group has room for so many corners. Must match branches.wgsl.
+const GROUP_CORNERS: u32 = 8;
+/// At most this many pictures of groups next to each other on one image.
 const ACROSS: usize = 8;
+/// Must match branches.wgsl.
 const WOOD_SIDES: u32 = 6;
 /// Must match `BranchSettings` in branch_data.wgsl.
-pub(crate) const SETTINGS_BYTES: usize = 128;
+pub(crate) const SETTINGS_BYTES: usize = 144;
 /// Must match `Kind` there.
 pub(crate) const KIND_BYTES: usize = 256;
 
@@ -87,8 +90,8 @@ impl BranchData {
             parts.push([small, groups, whole, pieces]);
         }
         // Two triangles for every card, and then two for every side of the wood.
-        let quads = (0..cards.len() as u32)
-            .flat_map(|card| [0, 1, 2, 1, 3, 2].map(|corner| card * 4 + corner));
+        const QUAD: [u32; 6] = [0, 1, 2, 1, 3, 2];
+        let quads = (0..cards.len() as u32).flat_map(|card| QUAD.map(|corner| card * 4 + corner));
         let tubes = (0..wood.len() as u32).flat_map(|piece| {
             (0..WOOD_SIDES).flat_map(move |side| {
                 let next = (side + 1) % WOOD_SIDES;
@@ -96,16 +99,31 @@ impl BranchData {
                 [a, b, a + WOOD_SIDES, b, b + WOOD_SIDES, a + WOOD_SIDES]
             })
         });
-        let indices: Vec<u32> = quads.chain(tubes).collect();
+        // Groups have triangles of their own. The pictures of models have empty corners,
+        // and it takes time to find out that there is nothing in a pixel.
+        let trimmed: Vec<u32> = (1..GROUP_CORNERS - 1).flat_map(|i| [0, i, i + 1]).collect();
+        let group = if tree.model.is_some() {
+            &trimmed[..]
+        } else {
+            &QUAD
+        };
+        let groups = (0..cards.len() as u32).flat_map(|card| {
+            group
+                .iter()
+                .map(move |corner| card * GROUP_CORNERS + corner)
+        });
+        let indices: Vec<u32> = quads.chain(tubes).chain(groups).collect();
         let mut draw = |indices: Range<u32>| {
             for number in [indices.end - indices.start, 0, indices.start, 0, 0] {
                 empty_draws.extend(number.to_le_bytes());
             }
         };
         let wood_start = cards.len() as u32 * 6;
+        let group_start = wood_start + wood.len() as u32 * WOOD_SIDES * 6;
         for [small, groups, _, pieces] in &parts {
             draw(small.start * 6..small.end * 6);
-            draw(groups.start * 6..groups.end * 6);
+            let long = group.len() as u32;
+            draw(group_start + groups.start * long..group_start + groups.end * long);
             let index = |piece| wood_start + piece * WOOD_SIDES * 6;
             draw(index(pieces.start)..index(pieces.end));
         }
@@ -144,7 +162,8 @@ impl BranchData {
                 .collect::<Vec<_>>()
         });
         let looks = &tree.looks;
-        let [red, green, blue] = looks.wood.map(|part| part.powf(2.2));
+        let [red, green, blue] = looks.wood;
+        let across = across(tree.groups.len());
         // Shaders read whole numbers from the same bytes.
         let whole_number = f32::from_bits;
         let mut settings = [0.0; SETTINGS_BYTES / 4];
@@ -158,13 +177,15 @@ impl BranchData {
             blue,
             looks.uneven,
         ]);
-        settings[14..19].copy_from_slice(&[
+        settings[14..20].copy_from_slice(&[
             whole_number(tree.places.len() as u32),
             whole_number(most_trees),
             whole_number((cards.len() * CARD_ROWS) as u32),
             whole_number(kinds.len() as u32),
             whole_number(first),
+            whole_number(across as u32),
         ]);
+        settings[32] = whole_number(u32::from(tree.model.is_some()));
         for (number, reach) in settings[20..].iter_mut().zip(looks.reach.as_flattened()) {
             *number = *reach;
         }
@@ -182,32 +203,14 @@ impl BranchData {
             kinds: kind_bytes,
             directions: floats(&directions),
             groups: images(
-                &sheets(&tree.groups, tree.group_side),
-                tree.group_side * ACROSS,
-                8,
+                &sheets(&tree.groups, tree.group_side, across),
+                tree.group_side * across,
+                across,
                 true,
                 pool,
             ),
-            branches: images(
-                &tree
-                    .branches
-                    .iter()
-                    .map(|image| colors(image))
-                    .collect::<Vec<_>>(),
-                tree.branch_side,
-                1,
-                true,
-                pool,
-            ),
-            facing: images(
-                &(tree.facing.iter())
-                    .map(|image| image.iter().copied().map(undiluted).collect())
-                    .collect::<Vec<_>>(),
-                tree.branch_side / 2,
-                1,
-                false,
-                pool,
-            ),
+            branches: images(&tree.branches, tree.branch_side, 1, true, pool),
+            facing: images(&tree.facing, tree.branch_side / 2, 1, false, pool),
             empty_draws,
             lists,
             whole: bytes_of(first..first + tree.places.len() as u32 * most_trees),
@@ -263,23 +266,24 @@ impl crate::branch_file::Kind {
     }
 }
 
-/// The colours of cards as they are in the game.
-fn colors(image: &[[u8; 4]]) -> Image {
-    image
-        .iter()
-        .map(|pixel| for_game(undiluted(*pixel)))
-        .collect()
+/// How many of so many pictures go next to each other: 1, 2, 4 or 8.
+fn across(pictures: usize) -> usize {
+    let mut across = 1;
+    while across < ACROSS && across * across < pictures {
+        across *= 2;
+    }
+    across
 }
 
 /// Many small pictures on each image: a GPU may only have 256 layers.
-fn sheets(pictures: &[Image], side: usize) -> Vec<Image> {
-    let wide = side * ACROSS;
-    (pictures.chunks(ACROSS * ACROSS))
+fn sheets(pictures: &[Image], side: usize, across: usize) -> Vec<Image> {
+    let wide = side * across;
+    (pictures.chunks(across * across))
         .map(|pictures| {
             let mut sheet = vec![[0; 4]; wide * wide];
             for (number, picture) in pictures.iter().enumerate() {
-                let corner = [number % ACROSS, number / ACROSS].map(|at| at * side);
-                for (y, row) in colors(picture).chunks(side).enumerate() {
+                let corner = [number % across, number / across].map(|at| at * side);
+                for (y, row) in picture.chunks(side).enumerate() {
                     let start = (corner[1] + y) * wide + corner[0];
                     sheet[start..start + side].copy_from_slice(row);
                 }
@@ -664,15 +668,34 @@ mod tests {
             .collect();
         // One small card, two groups, three cards for the whole branch, and one piece
         // of wood after all cards.
+        // Groups have triangles of their own after those.
         let wood = [WOOD_SIDES * 6, 0, 6 * 6];
-        assert_eq!(draws, [[6, 0, 0], [12, 0, 6], wood, [18, 0, 0]]);
+        let after = 36 + WOOD_SIDES * 6;
+        assert_eq!(draws, [[6, 0, 0], [12, 0, after + 6], wood, [18, 0, 0]]);
         let indices = whole_numbers(&data.indices);
-        assert_eq!(indices.len() as u32, 36 + WOOD_SIDES * 6);
-        // Rows of a card begin at a corner's number without its last two bits.
+        let groups = &indices[after as usize..];
+        assert_eq!(groups.len(), 36);
+        // Rows of a card begin at a corner's number without its last two bits, and
+        // those of a group without three.
         assert_eq!(indices[6..12], [4, 5, 6, 5, 7, 6]);
-        let last = indices[36..].iter().max();
+        assert_eq!(groups[6..12], [8, 9, 10, 9, 11, 10]);
+        let last = indices[36..after as usize].iter().max();
         assert_eq!(last, Some(&(WOOD_SIDES * 2 - 1)));
         assert_eq!(data.rows.len(), (6 * CARD_ROWS + 2) * 16);
+    }
+
+    #[test]
+    fn groups_of_models_have_no_empty_corners() {
+        let mut tree = BranchedTree::read(&file()).unwrap();
+        tree.model = Some(crate::TreeMesh::default());
+        let data = BranchData::new(&tree, 1, jobs::background());
+        let draws = whole_numbers(&data.empty_draws);
+        // The second draw call: two groups of six triangles, after the first card's.
+        let [count, first] = [draws[5], draws[7]];
+        assert_eq!(count, 2 * 18);
+        let indices = whole_numbers(&data.indices);
+        let own = &indices[first as usize..][..18];
+        assert!(own.iter().all(|corner| corner / GROUP_CORNERS == 1));
     }
 
     #[test]
@@ -703,6 +726,15 @@ mod tests {
         assert_eq!(scale(500.0), 2000.0);
         // The distance is the root of this.
         assert_eq!(scale(125.0), 8000.0);
+    }
+
+    #[test]
+    fn few_pictures_take_little_room() {
+        assert_eq!([1, 3, 4, 5, 64, 100].map(across), [1, 2, 2, 4, 8, 8]);
+        let pictures: Vec<Image> = (0..3).map(|number| vec![[number; 4]; 4]).collect();
+        let sheets = sheets(&pictures, 2, 2);
+        assert_eq!(sheets.len(), 1);
+        assert_eq!([0, 2, 8, 10].map(|at| sheets[0][at][0]), [0, 1, 2, 0]);
     }
 
     #[test]

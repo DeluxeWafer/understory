@@ -7,6 +7,7 @@ mod floor;
 mod floor_images;
 mod geology;
 mod leaf_files;
+mod shared_branches;
 mod species;
 mod terrain;
 mod tree_images;
@@ -56,6 +57,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Ok(())
             });
         }
+        ["branches", folder] => {
+            fs::create_dir_all(folder)?;
+            let kind = &species::KINDS[0];
+            let images = leaf_files::images(kind, leaf_files::FOLDER)?;
+            let barks = bark::for_game(kind.barks);
+            for (number, name) in shared_branches::FILES {
+                let tree = shared_branches::share(kind, &kind.trees[number], &images, &barks);
+                shared_branches::describe(name, &tree);
+                fs::write(format!("{folder}/{name}.branches"), tree.write())?;
+            }
+            println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
+            return Ok(());
+        }
         ["floor", folder] => {
             fs::create_dir_all(folder)?;
             let baked = floor::bake();
@@ -90,6 +104,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker slides <outlines> <baked geology> <output>\n\
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
                  or: baker trees <folder>\n\
+                 or: baker branches <folder>\n\
                  or: baker images <folder>\n\
                  or: baker bark <folder>\n\
                  or: baker floor <folder>"

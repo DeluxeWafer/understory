@@ -67,17 +67,7 @@ impl Species {
             bytes.extend(shape.height.to_le_bytes());
             bytes.extend(shape.radius.to_le_bytes());
             for mesh in &shape.meshes {
-                for number in [mesh.vertices.len(), mesh.indices.len()] {
-                    bytes.extend((number as u32).to_le_bytes());
-                }
-                bytes.extend(mesh.vertices.iter().flat_map(vertex_bytes));
-                if mesh.vertices.len() <= SHORT_INDICES {
-                    let indices = mesh.indices.iter().map(|index| *index as u16);
-                    bytes.extend(indices.flat_map(u16::to_le_bytes));
-                } else {
-                    let indices = mesh.indices.iter().copied();
-                    bytes.extend(indices.flat_map(u32::to_le_bytes));
-                }
+                bytes.extend(mesh_bytes(mesh));
             }
         }
         bytes
@@ -114,7 +104,10 @@ impl Species {
             species.shapes.push(TreeShape {
                 height: f32::from_le_bytes(rest.array()?),
                 radius: f32::from_le_bytes(rest.array()?),
-                meshes: [rest.mesh([images, barks])?, rest.mesh([images, barks])?],
+                meshes: [
+                    rest.mesh_of([images, barks])?,
+                    rest.mesh_of([images, barks])?,
+                ],
             });
         }
         if rest.0.is_empty() {
@@ -125,15 +118,33 @@ impl Species {
     }
 }
 
+/// How many corners and triangles there are, and then all of them. [`Rest::mesh`] reads
+/// it.
+pub(crate) fn mesh_bytes(mesh: &TreeMesh) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for number in [mesh.vertices.len(), mesh.indices.len()] {
+        bytes.extend((number as u32).to_le_bytes());
+    }
+    bytes.extend(mesh.vertices.iter().flat_map(vertex_bytes));
+    if mesh.vertices.len() <= SHORT_INDICES {
+        let indices = mesh.indices.iter().map(|index| *index as u16);
+        bytes.extend(indices.flat_map(u16::to_le_bytes));
+    } else {
+        let indices = mesh.indices.iter().copied();
+        bytes.extend(indices.flat_map(u32::to_le_bytes));
+    }
+    bytes
+}
+
 fn blocks(cut_out: bool) -> Blocks {
     if cut_out { Blocks::Bc3 } else { Blocks::Bc1 }
 }
 
 /// What hasn't been read yet.
-struct Rest<'a>(&'a [u8]);
+pub(crate) struct Rest<'a>(pub &'a [u8]);
 
 impl<'a> Rest<'a> {
-    fn take(&mut self, count: usize) -> Result<&'a [u8], &'static str> {
+    pub fn take(&mut self, count: usize) -> Result<&'a [u8], &'static str> {
         let (taken, rest) = self
             .0
             .split_at_checked(count)
@@ -151,7 +162,44 @@ impl<'a> Rest<'a> {
         Ok(u32::from_le_bytes(self.array()?) as usize)
     }
 
-    fn mesh(&mut self, [images, barks]: [usize; 2]) -> Result<TreeMesh, &'static str> {
+    pub fn numbers<const N: usize>(&mut self) -> Result<[usize; N], &'static str> {
+        let words = self.take(N * 4)?.as_chunks().0;
+        Ok(std::array::from_fn(|i| {
+            u32::from_le_bytes(words[i]) as usize
+        }))
+    }
+
+    pub fn floats<const N: usize>(&mut self) -> Result<[f32; N], &'static str> {
+        let words = self.take(N * 4)?.as_chunks().0;
+        let floats = std::array::from_fn(|i| f32::from_le_bytes(words[i]));
+        if floats.iter().all(|float| float.is_finite()) {
+            Ok(floats)
+        } else {
+            Err("a number in the file is broken")
+        }
+    }
+
+    pub fn rows<const N: usize>(&mut self, count: usize) -> Result<Vec<[f32; N]>, &'static str> {
+        (0..count).map(|_| self.floats()).collect()
+    }
+
+    /// Not compressed.
+    pub fn images(
+        &mut self,
+        count: usize,
+        pixels: usize,
+    ) -> Result<Vec<Vec<[u8; 4]>>, &'static str> {
+        let image = |_| Ok(self.take(pixels * 4)?.as_chunks().0.to_vec());
+        (0..count).map(image).collect()
+    }
+
+    /// A mesh whose materials are in another file.
+    pub fn mesh(&mut self) -> Result<TreeMesh, &'static str> {
+        self.mesh_of([usize::from(GROWN_BARK); 2])
+    }
+
+    /// `images` and `barks` are how many there are.
+    fn mesh_of(&mut self, [images, barks]: [usize; 2]) -> Result<TreeMesh, &'static str> {
         let [vertices, indices] = [self.number()?, self.number()?];
         let too_large = "a mesh is too large";
         let bytes = self.take(vertices.checked_mul(VERTEX_BYTES).ok_or(too_large)?)?;

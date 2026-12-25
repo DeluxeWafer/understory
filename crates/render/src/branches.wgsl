@@ -10,15 +10,13 @@
 @group(1) @binding(1) var<storage, read> rows: array<vec4f>;
 @group(1) @binding(2) var<storage, read> places: array<Place>;
 @group(1) @binding(3) var<storage, read> kinds: array<Kind>;
-// 8 x 8 pictures of groups on each.
+// Several pictures of groups on each.
 @group(1) @binding(4) var group_pictures: texture_2d_array<f32>;
 @group(1) @binding(5) var branch_pictures: texture_2d_array<f32>;
 // Which way everything on those faces, in the branch's own directions.
 @group(1) @binding(6) var branch_facing: texture_2d_array<f32>;
 
-// Must match branches.rs.
-const ACROSS = 8u;
-// Around a piece of wood.
+// Around a piece of wood. Must match branches.rs.
 const WOOD_SIDES = 6u;
 
 struct BranchCorner {
@@ -38,6 +36,7 @@ struct BranchCorner {
     @location(7) uneven: f32,
     // For whole branches: to its side.
     @location(8) @interpolate(flat) side: vec3f,
+    @location(9) leaf_tint: vec3f,
 }
 
 // A branch on a tree.
@@ -77,19 +76,33 @@ fn branch_corner(
     let moment = fract(dot(branch.place.at, vec3f(3.7, 7.3, 5.9)));
     let up_down = bob(tree, max(on_branch.x, 0.0) * branch.place.size * size, moment);
     let position = relative_place(tree) + part + bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
-    let light = saturate(mix(branch.place.light_in, branch.place.light_out,
-        on_branch.x / branch.tip.w));
+    var out = saturate(on_branch.x / branch.tip.w);
+    if settings.is_model > 0 {
+        // Must match `open_sky` in the baker's trees.rs.
+        out *= out;
+    }
+    let light = saturate(mix(branch.place.light_in, branch.place.light_out, out));
     var clip = to_clip(position, view);
     if share.x >= share.y {
         clip = vec4f(2.0, 2.0, 2.0, 1.0);
     }
     return BranchCorner(clip, position, turned(normal, branch.angle),
-        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0));
+        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0),
+        // In pictures of whole branches, leaves are 0.55 along their twig on average.
+        leaf_tint(tree, 0.55, part.y / tall));
 }
 
 fn groups_share(branch: Branch) -> vec2f {
     return vec2f(0.0, min(branch.detailed, branch.near));
 }
+
+// Leaves of models face away from the trunk, and a little to where their card does. Must
+// match `leaf_corner` in the baker's trees.rs.
+fn away_from_trunk(at: vec3f) -> vec3f {
+    let away = max(length(at.xz), 0.05);
+    return vec3f(at.x / away, 0.25, at.z / away);
+}
+const CARD_FACING = 0.8;
 
 // Needles face away from their branch, and a bit away from the trunk.
 fn needle_normal(branch: Branch, at: vec3f, up: vec3f) -> vec3f {
@@ -147,20 +160,36 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     return result;
 }
 
+// Must match `OUTLINE` in the baker's trees.rs.
+const GROUP_CORNERS = 8u;
+const OUTLINE = array<vec2f, 8>(vec2f(0.44, 0.0), vec2f(0.56, 0.0), vec2f(0.98, 0.42),
+    vec2f(0.92, 0.68), vec2f(0.62, 0.99), vec2f(0.38, 0.99), vec2f(0.08, 0.68), vec2f(0.02, 0.42));
+
 @vertex
 fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
-    let row = vertex & ~3u;
+    let row = vertex / GROUP_CORNERS * 4;
     let start = rows[row];
     let along = rows[row + 1].xyz;
     let across = rows[row + 2].xyz;
-    let corner = corner_of(vertex);
+    var corner = corner_of(vertex);
+    if settings.is_model > 0 {
+        var outline = OUTLINE;
+        corner = outline[vertex % GROUP_CORNERS];
+    }
     let branch = branch(entry);
+    let up = turn_on_branch(branch.place, rows[row + 3].xyz);
     let middle = on_tree(branch.place, start.xyz + (along + across) * 0.5);
-    let normal = needle_normal(branch, middle, turn_on_branch(branch.place, rows[row + 3].xyz))
+    var normal = needle_normal(branch, middle, up)
         + normalize(turn_on_branch(branch.place, across)) * (corner.x - 0.5) * 0.6;
     let on_branch = start.xyz + along * corner.y + across * corner.x;
-    return branch_corner(branch, on_branch, on_tree(branch.place, on_branch), normal,
-        vec3f(settings.groups.y), corner, start.w, groups_share(branch));
+    let at = on_tree(branch.place, on_branch);
+    if settings.is_model > 0 {
+        normal = away_from_trunk(at) + up * CARD_FACING;
+    }
+    var result = branch_corner(branch, on_branch, at, normal,
+        vec3f(settings.groups.y * rows[row + 3].w), corner, start.w, groups_share(branch));
+    result.leaf_tint = leaf_tint(branch.tree, corner.y, result.still.y / measure(branch.tree).x);
+    return result;
 }
 
 @vertex
@@ -190,6 +219,11 @@ fn whole_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     return result;
 }
 
+// Metres of wood that one image of bark covers, and its number. Must match the baker's
+// trees.rs.
+const BARK_SIZE = 1.6;
+const YOUNG_BARK = 1.0;
+
 @vertex
 fn wood_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
     let row = settings.wood_row + vertex / (WOOD_SIDES * 2) * 2;
@@ -205,8 +239,10 @@ fn wood_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) ->
     let ring = select(start, end, corner >= WOOD_SIDES);
     let on_branch = ring.xyz + normal * ring.w;
     return branch_corner(branch, on_branch, on_tree(branch.place, on_branch),
-        turn_on_branch(branch.place, normal), settings.wood, vec2f(0.0), 0.0,
-        groups_share(branch));
+        turn_on_branch(branch.place, normal), settings.wood,
+        // There and back again, so that there is no seam.
+        vec2f(abs(f32(corner % WOOD_SIDES) / f32(WOOD_SIDES) - 0.5), on_branch.x / BARK_SIZE),
+        YOUNG_BARK, groups_share(branch));
 }
 
 fn is_other_level(corner: BranchCorner) -> bool {
@@ -253,7 +289,7 @@ fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     let facing = normalize(normal);
     // Shadows come from whole branches, which are a little beside the twigs.
     let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
-    return vec4f(lit(color * color * corner.color.rgb, facing, corner.color.a,
+    return vec4f(lit(with_leaf_tint(color * color, corner.leaf_tint) * corner.color.rgb, facing, corner.color.a,
         LEAF_SOFTNESS, corner.position, view.haze, sun, shadows.sky), 1.0);
 }
 
@@ -279,13 +315,14 @@ fn small_fragment(corner: BranchCorner) -> @location(0) vec4f {
 
 @fragment
 fn group_fragment(corner: BranchCorner) -> @location(0) vec4f {
-    let side = f32(textureDimensions(group_pictures).x) / f32(ACROSS);
-    let number = corner.layer % (ACROSS * ACROSS);
+    let side = f32(textureDimensions(group_pictures).x) / f32(settings.across);
+    let number = corner.layer % (settings.across * settings.across);
     // This stays away from the edge, where the next picture begins.
     let within = clamp(corner.uv, vec2f(0.5 / side), vec2f(1.0 - 0.5 / side));
-    let uv = (vec2f(f32(number % ACROSS), f32(number / ACROSS)) + within) / f32(ACROSS);
+    let uv = (vec2f(f32(number % settings.across), f32(number / settings.across)) + within)
+        / f32(settings.across);
     let picture = textureSample(group_pictures, material_sampler, uv,
-        corner.layer / (ACROSS * ACROSS));
+        corner.layer / (settings.across * settings.across));
     let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
         max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
     if picture.a * settings.groups.x < least || is_other_level(corner) || is_for_small(corner) {
@@ -309,7 +346,8 @@ fn whole_fragment(corner: BranchCorner) -> @location(0) vec4f {
     // The picture says how needles lie on the branch. Away from the trunk comes on top.
     let on_branch = (facing.xyz - 0.5) * 4.0;
     let away = max(length(corner.still.xz), 0.05);
-    let normal = vec3f(corner.still.x / away * 0.55, 0.3, corner.still.z / away * 0.55)
+    let lab = vec3f(corner.still.x / away * 0.55, 0.3, corner.still.z / away * 0.55);
+    let normal = select(lab, away_from_trunk(corner.still), settings.is_model > 0)
         + corner.normal * on_branch.x + cross(corner.side, corner.normal) * on_branch.y
         + corner.side * on_branch.z;
     return branch_light(corner, picture.rgb, normal);
@@ -326,8 +364,9 @@ fn whole_depth(corner: BranchCorner) {
 
 @fragment
 fn wood_fragment(corner: BranchCorner) -> @location(0) vec4f {
+    let bark = textureSample(materials, material_sampler, corner.uv, corner.layer).rgb;
     if is_other_level(corner) {
         discard;
     }
-    return branch_light(corner, vec3f(1.0), corner.normal);
+    return branch_light(corner, select(vec3f(1.0), bark, settings.is_model > 0), corner.normal);
 }

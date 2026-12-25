@@ -47,6 +47,7 @@ Terms are added the first time they come up in a change.
 - **Indirect dispatch:** starting a compute shader as many times as a number in GPU memory says. An earlier shader can write that number, so the CPU never has to know it.
 - **Indirect drawing:** draw calls that read from GPU memory how much to draw. The GPU can then decide that by itself, without waiting for the CPU.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
+- **k-medoids:** picking a few members of a group so that every other one is close to one of them. Used to choose which branches of a tree are shared.
 - **Landscape evolution model:** a simulation of how land changes over thousands of years, by repeating small steps of uplift, rivers cutting, soil creeping and landslides.
 - **Leaf card:** a flat shape with a picture of a twig on it, cut out along the needles. A few of them look like hundreds of leaves.
 - **Level of detail (LOD):** drawing far away things with fewer, larger triangles, because the difference is too small to see.
@@ -62,6 +63,7 @@ Terms are added the first time they come up in a change.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
 - **`OnceLock`:** a Rust box that is filled in once, the first time anything asks for it, and shared from then on. Later askers wait for the first to finish and then get the same value. The tests use one so that the world is built once instead of once per test.
 - **`Option`:** a Rust type for a value that may be missing: `Some(value)` or `None`. The compiler makes the code deal with both.
+- **Orthographic projection:** a picture without perspective, as if taken from infinitely far away. Pictures of branches and trees are made that way.
 - **Overdraw:** drawing the same pixel several times, because things overlap. Leaves have a lot of it.
 - **Package:** a folder with a `Cargo.toml` that describes one or more crates. Here each package holds exactly one crate, so the two words are used interchangeably.
 - **Penumbra:** the blurred edge of a shadow, where only a part of the sun is hidden. The sun is about 0.5 degrees wide, so the edge gets about 1 cm wider for each metre between a thing and its shadow.

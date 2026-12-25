@@ -7,6 +7,9 @@
 //! `--shadow-benchmark` measures the forest with everything on its floor, and trees from
 //! the lab, with every kind of shadows. Its files aren't part of the program yet: see
 //! `trees::experiment`.
+//!
+//! `--branch-benchmark` compares models of the forest with shared branches to the same
+//! ones as they are in the forest, close to a tree. It also needs files.
 
 use std::{
     f32::consts::{FRAC_PI_2, FRAC_PI_4},
@@ -60,6 +63,18 @@ pub enum Kind {
     Ground,
     Trees,
     Shadows,
+    Branches,
+}
+
+impl Kind {
+    /// How long to wait before every view, and how long to measure it.
+    fn times(self) -> [Duration; 2] {
+        match self {
+            // Many views, to run again after every change.
+            Kind::Branches => [Duration::from_millis(1500), Duration::from_millis(2500)],
+            _ => [WARM_UP, MEASURE],
+        }
+    }
 }
 
 /// One view at one size, drawn in one way.
@@ -88,6 +103,8 @@ enum Way {
     WithFloor(usize),
     /// Douglas-firs from the tree lab, with shadows.
     Lab(usize),
+    /// One of `trees::MODELS` with soft shadows, and whether it shares its branches.
+    Model(usize, bool),
 }
 
 const GROWN_WAYS: [(Way, &str); 7] = [
@@ -125,7 +142,42 @@ fn steps(kind: Kind) -> Vec<Step> {
         Kind::Ground => ground.collect(),
         Kind::Trees => trees.collect(),
         Kind::Shadows => shadow_steps(),
+        Kind::Branches => branch_steps(),
     }
+}
+
+/// How far the nearest trunk is in the branch benchmark, in metres. The last view is
+/// from outside.
+const TRUNK_VIEWS: [(f32, &str); 3] = [
+    (6.0, "6 m from a trunk"),
+    (1.3, "1.3 m from a trunk"),
+    (0.6, "0.6 m from a trunk"),
+];
+const OUTSIDE_VIEW: &str = "outside - 20 m from a trunk";
+/// In the order of `trees::MODELS`: as they are in the forest, and with shared branches.
+const MODEL_WAYS: [[&str; 2]; trees::MODELS.len()] = [
+    ["5 m fir as it is now", "5 m fir with shared branches"],
+    ["18 m fir as it is now", "18 m fir with shared branches"],
+];
+const SOFT_SHADOWS: usize = 3;
+
+/// One forest after the other, because planting takes a moment.
+fn branch_steps() -> Vec<Step> {
+    let ways = MODEL_WAYS.iter().enumerate().flat_map(|(model, names)| {
+        let way = move |shared: bool| (Way::Model(model, shared), names[usize::from(shared)]);
+        [way(false), way(true)]
+    });
+    let steps = ways.flat_map(|way| {
+        let names = TRUNK_VIEWS.iter().map(|(_, name)| *name);
+        let views = names.chain([OUTSIDE_VIEW]).enumerate();
+        views.map(move |(view, name)| Step {
+            name,
+            view,
+            size: None,
+            trees: Some(way),
+        })
+    });
+    steps.collect()
 }
 
 /// What to call the numbers in `shadows::WAYS` in the log.
@@ -179,21 +231,40 @@ fn shadow_views(map: &HeightMap) -> (Vec<Camera>, WorldPosition) {
             vertical_fov: VERTICAL_FOV,
         })
         .collect();
-    // 2 m from the nearest trunk, on the open side, and looking at it.
+    let (camera, stand) = trunk_view(map, 2.0);
+    cameras.push(camera);
+    (cameras, stand)
+}
+
+/// So many metres from the nearest trunk of a grove, on the open side, and looking at it.
+/// Also where to plant the grove.
+fn trunk_view(map: &HeightMap, away: f32) -> (Camera, WorldPosition) {
     let [x, z] = HILLS_VIEW;
     let stand = WorldPosition::from_metres(x, 0.0, z);
     let nearest = (trees::grove(map, &stand).iter())
         .map(|tree| [tree.at[0] - x as f32, tree.at[1] - z as f32])
         .min_by(|a, b| a[0].hypot(a[1]).total_cmp(&b[0].hypot(b[1])))
         .unwrap_or([0.0, -10.0]);
-    let part = 1.0 - 2.0 / nearest[0].hypot(nearest[1]);
-    cameras.push(Camera {
-        position: eye(stand.translated([nearest[0] * part, 0.0, nearest[1] * part])),
+    let part = 1.0 - away / nearest[0].hypot(nearest[1]);
+    let place = stand.translated([nearest[0] * part, 0.0, nearest[1] * part]);
+    let camera = Camera {
+        position: place.at_height(map.height_at(&place) + EYE_HEIGHT),
         yaw: (-nearest[0]).atan2(-nearest[1]),
         pitch: 0.0,
         vertical_fov: VERTICAL_FOV,
-    });
-    (cameras, stand)
+    };
+    (camera, stand)
+}
+
+/// 20 m from the edge of a grove, with it in the free part of the picture.
+fn outside_view(map: &HeightMap, stand: &WorldPosition) -> Camera {
+    let place = stand.translated([0.0, 0.0, 80.0]);
+    Camera {
+        position: place.at_height(map.height_at(&place) + EYE_HEIGHT),
+        yaw: -0.45,
+        pitch: 0.15,
+        vertical_fov: VERTICAL_FOV,
+    }
 }
 
 /// The second view's place in metres: a slope with a view over many ridges.
@@ -255,6 +326,8 @@ struct Schedule {
     /// When this step's warm-up began. `None` before its first frame.
     started: Option<Instant>,
     measuring: bool,
+    /// See `Kind::times`.
+    times: [Duration; 2],
 }
 
 #[derive(Debug, PartialEq)]
@@ -267,8 +340,9 @@ enum Event {
 }
 
 impl Schedule {
-    fn new(steps: usize) -> Self {
+    fn new(steps: usize, times: [Duration; 2]) -> Self {
         Self {
+            times,
             steps,
             step: 0,
             started: None,
@@ -279,17 +353,18 @@ impl Schedule {
     /// Call once per frame.
     fn advance(&mut self, now: Instant) -> Event {
         let passed = now - *self.started.get_or_insert(now);
-        if !self.measuring && passed >= WARM_UP {
+        let [warm_up, measure] = self.times;
+        if !self.measuring && passed >= warm_up {
             self.measuring = true;
             // Counted from here, so that a slow frame at the end of the warm-up
             // doesn't shorten the measurement.
-            self.started = Some(now - WARM_UP);
+            self.started = Some(now - warm_up);
             Event::Measure
-        } else if self.measuring && passed >= WARM_UP + MEASURE {
+        } else if self.measuring && passed >= warm_up + measure {
             let step = self.step;
             *self = Self {
                 step: step + 1,
-                ..Self::new(self.steps)
+                ..Self::new(self.steps, self.times)
             };
             Event::Measured(step)
         } else {
@@ -309,7 +384,7 @@ impl Schedule {
 
     fn seconds_left(&self, now: Instant) -> u64 {
         let passed = self.started.map_or(Duration::ZERO, |started| now - started);
-        let left = (WARM_UP + MEASURE) * (self.steps - self.step) as u32;
+        let left = (self.times[0] + self.times[1]) * (self.steps - self.step) as u32;
         left.saturating_sub(passed).as_secs_f32().ceil() as u64
     }
 }
@@ -325,6 +400,8 @@ struct Benchmark {
     trees: Option<(StandIns, Grown, Grown)>,
     /// The forest and the trees from the lab, for the shadow benchmark.
     forests: Option<[Grown; 2]>,
+    /// For the branch benchmark, in the order of `MODEL_WAYS`.
+    models: Vec<[Grown; 2]>,
     /// Only for the shadow benchmark.
     floor: Floor,
     schedule: Schedule,
@@ -350,8 +427,9 @@ impl Benchmark {
             views: Vec::new(),
             trees: None,
             forests: None,
+            models: Vec::new(),
             floor,
-            schedule: Schedule::new(steps.len()),
+            schedule: Schedule::new(steps.len(), kind.times()),
             steps,
             power_before: Power::Unknown,
             report,
@@ -428,6 +506,24 @@ impl App for Benchmark {
                 };
                 self.forests = Some([grown(Layout::World, 1), grown(Layout::Branches(0), 2)]);
                 self.views = views;
+            } else if matches!(self.steps[0].trees, Some((Way::Model(..), _))) {
+                let (_, stand) = trunk_view(&land.map, 1.0);
+                let view = |(away, _): &(f32, &str)| trunk_view(&land.map, *away).0;
+                self.views = TRUNK_VIEWS.iter().map(view).collect();
+                self.views.push(outside_view(&land.map, &stand));
+                self.models = (0..trees::MODELS.len())
+                    .map(|model| {
+                        [Layout::Unshared(model), Layout::Shared(model)].map(|layout| {
+                            let version = match layout {
+                                Layout::Shared(_) => model * 2 + 2,
+                                _ => model * 2 + 1,
+                            };
+                            let (map, ground) = (&land.map, &land.patches);
+                            let pool = jobs::background();
+                            Grown::plant(map, ground, &stand, 0.0, layout, version as u32, pool)
+                        })
+                    })
+                    .collect();
             } else if self.steps.iter().any(|step| step.trees.is_some()) {
                 self.views = tree_views(&land.map).to_vec();
                 // Nothing is measured yet, so the window may wait for this.
@@ -518,10 +614,15 @@ impl App for Benchmark {
                 Way::Shaded(number) | Way::WithFloor(number) | Way::Lab(number) => {
                     shadows::WAYS[number].2
                 }
+                Way::Model(..) => shadows::WAYS[SOFT_SHADOWS].2,
                 _ => None,
             }),
             forest: (step.trees)
                 .and_then(|(way, _)| {
+                    if let Way::Model(model, shared) = way {
+                        let trees = &self.models.get(model)?[usize::from(shared)];
+                        return Some(trees.for_renderer(false));
+                    }
                     if let Some([world, lab]) = &self.forests {
                         let is_lab = matches!(way, Way::Lab(_));
                         return Some(if is_lab { lab } else { world }.for_renderer(false));
@@ -601,13 +702,15 @@ pub fn run(kind: Kind) -> Result<(), Error> {
         Kind::Ground => Report::new("benchmark", "understory benchmark"),
         Kind::Trees => Report::new("tree-benchmark", "understory tree benchmark"),
         Kind::Shadows => Report::new("shadow-benchmark", "understory shadow benchmark"),
+        Kind::Branches => Report::new("branch-benchmark", "understory branch benchmark"),
     }?;
-    if kind == Kind::Shadows {
-        for file in [trees::experiment(floor::FILE), trees::lab_file(0)] {
-            if !Path::new(&file).is_file() {
-                return Err("the files in the folder \"data\" are missing: unzip all of it".into());
-            }
-        }
+    let files = match kind {
+        Kind::Ground | Kind::Trees => Vec::new(),
+        Kind::Shadows => vec![trees::experiment(floor::FILE), trees::lab_file(0)],
+        Kind::Branches => (0..trees::MODELS.len()).map(trees::model_file).collect(),
+    };
+    if files.iter().any(|file| !Path::new(file).is_file()) {
+        return Err("the files in the folder \"data\" are missing: unzip all of it".into());
     }
     // Before anything that could fail, or crash without a chance to say so.
     if let Err(error) = report.save() {
@@ -623,6 +726,7 @@ pub fn run(kind: Kind) -> Result<(), Error> {
         Kind::Ground => "two",
         Kind::Trees => "five",
         Kind::Shadows => "five",
+        Kind::Branches => "two",
     };
     println!("Benchmark running. It takes about {minutes} minutes.");
 
@@ -744,7 +848,7 @@ mod tests {
 
     #[test]
     fn every_view_is_measured_at_every_size_for_10_seconds() {
-        let mut schedule = Schedule::new(steps(Kind::Ground).len());
+        let mut schedule = Schedule::new(steps(Kind::Ground).len(), Kind::Ground.times());
         let start = Instant::now();
         let mut measuring_since = None;
         let mut measured = Vec::new();
@@ -797,8 +901,31 @@ mod tests {
     }
 
     #[test]
+    fn every_model_is_measured_both_ways_from_every_distance() {
+        let steps = steps(Kind::Branches);
+        assert_eq!(steps.len(), 2 * MODEL_WAYS.len() * (TRUNK_VIEWS.len() + 1));
+        let map = world::make(jobs::background());
+        for (away, _) in TRUNK_VIEWS {
+            let (view, stand) = trunk_view(&map, away);
+            let trees = trees::grove(&map, &stand);
+            // The one in the middle of the picture. Others may be a little closer than the
+            // farthest view, but none is in the way.
+            let [x, _, z] = view.position.metres();
+            let forward = view.axes().forward;
+            let ahead = trees.iter().filter_map(|tree| {
+                let [a, b] = [f64::from(tree.at[0]) - x, f64::from(tree.at[1]) - z];
+                let far = a.hypot(b) as f32;
+                let along = a as f32 * forward[0] + b as f32 * forward[2];
+                (along > far * 0.999).then_some(far)
+            });
+            let ahead = ahead.fold(f32::MAX, f32::min);
+            assert!((ahead - away).abs() < 0.02, "{ahead} {away}");
+        }
+    }
+
+    #[test]
     fn hiding_the_window_starts_the_step_again() {
-        let mut schedule = Schedule::new(steps(Kind::Ground).len());
+        let mut schedule = Schedule::new(steps(Kind::Ground).len(), Kind::Ground.times());
         let start = Instant::now();
         let at = |seconds| start + Duration::from_secs(seconds);
         assert!(!schedule.restart(), "nothing to start again");

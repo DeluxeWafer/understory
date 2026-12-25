@@ -90,6 +90,20 @@ pub enum Layout {
     Grove,
     /// One of the [`LAB_TREES`] again and again. They share their branches.
     Branches(usize),
+    /// The same with one of the [`MODELS`].
+    Shared(usize),
+    /// The same trees in the same places, but with the meshes they have in the forest.
+    Unshared(usize),
+}
+
+/// Models of the forest that `baker branches` has cut into shared branches: the names of
+/// them and their files, and their number in the first of the [`SPECIES`].
+pub const MODELS: [(&str, &str, u8); 2] =
+    [("5 m", "douglas_fir_5m", 0), ("18 m", "douglas_fir_18m", 1)];
+
+/// Where the file of one of the [`MODELS`] belongs.
+pub fn model_file(number: usize) -> String {
+    experiment(&format!("{}.branches", MODELS[number].1))
 }
 
 /// Whole trees from `tools/twig_lab`, the same way, and the names of their files.
@@ -143,6 +157,8 @@ pub struct Grown {
     pub near_metres: [f32; 2],
     /// Only for trees that share their branches.
     pub branch_change: Option<BranchChange>,
+    /// Whether the palette has none for these leaves.
+    has_own_colors: bool,
 }
 
 impl Grown {
@@ -159,9 +175,11 @@ impl Grown {
         let start = Instant::now();
         let numbers = match layout {
             Layout::World => (0..SPECIES.len()).collect(),
-            Layout::Firs(_) | Layout::Grove | Layout::Branches(_) => {
-                vec![DOUGLAS_FIR]
-            }
+            Layout::Firs(_)
+            | Layout::Grove
+            | Layout::Branches(_)
+            | Layout::Shared(_)
+            | Layout::Unshared(_) => vec![DOUGLAS_FIR],
             Layout::Row(species) => vec![species],
         };
         let mut branched = None;
@@ -177,23 +195,26 @@ impl Grown {
                 let trees = row(map, around, yaw, &models.models);
                 (models, trees)
             }
-            Layout::Branches(number) => {
-                let file = lab_file(number);
-                let mut trees = grove(map, around);
+            Layout::Unshared(number) => {
+                let trees = grove_of(map, around, MODELS[number].2);
+                (load(read(&numbers), pool), trees)
+            }
+            Layout::Branches(_) | Layout::Shared(_) => {
+                let file = match layout {
+                    Layout::Shared(number) => model_file(number),
+                    Layout::Branches(number) => lab_file(number),
+                    _ => unreachable!("only these share branches"),
+                };
                 match read_branches(&file) {
                     Ok(tree) => {
-                        for number in &mut trees {
-                            number.model = 0;
-                            // Their branches would have to be bent one by one.
-                            number.pull = [0; 2];
-                        }
+                        let trees = grove_of(map, around, 0);
                         let models = branch_models(&tree, read(&numbers));
                         branched = Some(tree);
                         (models, trees)
                     }
                     Err(error) => {
                         log::error!("can't use {file}: {error}");
-                        (load(read(&numbers), pool), trees)
+                        (load(read(&numbers), pool), grove(map, around))
                     }
                 }
             }
@@ -210,6 +231,7 @@ impl Grown {
         if let Some(tree) = &branched {
             data = data.with_branches(tree, pool);
         }
+        let has_own_colors = branched.as_ref().is_some_and(|tree| tree.model.is_none());
         let branch_change = branched.map(|tree| tree.change);
         let seconds = start.elapsed().as_secs_f32();
         log::info!("{} trees ready after {seconds:.2} s", trees.len());
@@ -229,6 +251,7 @@ impl Grown {
                 _ => NEAR_METRES,
             },
             branch_change,
+            has_own_colors,
         };
         grown.color_leaves(&Palette::saved());
         grown
@@ -236,7 +259,7 @@ impl Grown {
 
     pub fn color_leaves(&mut self, palette: &Palette) {
         // Trees from the lab have colours of their own.
-        if self.data.has_branches() {
+        if self.has_own_colors {
             return;
         }
         for (colors, species) in self.leaf_colors.iter_mut().zip(&self.model_species) {
@@ -287,9 +310,28 @@ fn read_branches(file: &str) -> Result<BranchedTree, String> {
 /// Around a trunk.
 const TRUNK_SIDES: usize = 12;
 
-/// The trunk of a tree whose branches are shared, with the bark of the game's own firs.
+/// The trunk of a tree whose branches are shared. Trees from the lab get the bark of the
+/// game's own firs.
 fn branch_models(tree: &BranchedTree, firs: Vec<Species>) -> Models {
     let mut firs = firs.into_iter().next().unwrap_or_default();
+    let model = |mesh: TreeMesh| TreeModel {
+        pictures: tree.far.clone(),
+        meshes: [mesh.clone(), mesh],
+        height: tree.height,
+        radius: tree.radius,
+    };
+    if let Some(mesh) = &tree.model {
+        return Models {
+            models: vec![model(mesh.clone())],
+            species: vec![0],
+            leaf_averages: vec![leaf_color(&firs.images)],
+            images: firs.images,
+            image_side: firs.image_side,
+            barks: firs.barks,
+            bark_size: firs.bark_size,
+            small_cards: false,
+        };
+    }
     // A young trunk's, which is the first shape.
     let mut bark = firs
         .shapes
@@ -301,12 +343,7 @@ fn branch_models(tree: &BranchedTree, firs: Vec<Species>) -> Models {
     });
     let mesh = trunk(&tree.trunk, look);
     Models {
-        models: vec![TreeModel {
-            pictures: tree.pictures(),
-            meshes: [mesh.clone(), mesh],
-            height: tree.height,
-            radius: tree.radius,
-        }],
+        models: vec![model(mesh)],
         species: vec![0],
         leaf_averages: vec![None],
         images: tree.small.clone(),
@@ -480,6 +517,17 @@ pub fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
         })
     });
     trees.collect()
+}
+
+/// The same places, with only one model.
+fn grove_of(map: &HeightMap, around: &WorldPosition, model: u8) -> Vec<Tree> {
+    let mut trees = grove(map, around);
+    for tree in &mut trees {
+        tree.model = model;
+        // Shared branches would have to be bent one by one.
+        tree.pull = [0; 2];
+    }
+    trees
 }
 
 fn row(map: &HeightMap, from: &WorldPosition, yaw: f32, models: &[TreeModel]) -> Vec<Tree> {

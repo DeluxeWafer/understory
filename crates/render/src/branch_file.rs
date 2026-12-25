@@ -1,21 +1,31 @@
 //! The file with a tree whose branches are shared: every kind of branch is in it once,
-//! together with all the places on the tree where it grows. `treeForGame` in
-//! `tools/twig_lab/index.html` writes it.
+//! together with all the places on the tree where it grows. `tools/baker` writes it for
+//! the models of the forest, and `treeForGame` in `tools/twig_lab/index.html` for trees
+//! from the lab.
 
-use crate::impostor::{ALL_SIDES, HEIGHT, Pictures, ROWS, SIDES, WIDTH};
+use crate::{
+    impostor::{ALL_SIDES, HEIGHT, Pictures, ROWS, SIDES, WIDTH},
+    tree_file::{Rest, mesh_bytes},
+    trees::TreeMesh,
+};
 
-pub(crate) type Image = Vec<[u8; 4]>;
+pub type Image = Vec<[u8; 4]>;
 
 /// From how many directions it was measured what a simple branch lacks. Must match
 /// branches.wgsl and choose_branches.wgsl.
-pub(crate) const DIRECTIONS: usize = 49;
+pub const DIRECTIONS: usize = 49;
 /// A whole branch is at most this many cards.
-pub(crate) const CARDS: usize = 3;
+pub const CARDS: usize = 3;
 /// Two for every plane of small cards. Must match branches.wgsl.
 pub(crate) const MOST_REACHES: usize = 6;
 
-/// One tree. A branch grows along x from the origin, with y up.
-#[derive(Clone, Debug)]
+/// The first bytes, with a version at the end: from the lab, and from the baker.
+const FROM_LAB: &[u8; 8] = b"BRANCH02";
+const FROM_BAKER: &[u8; 8] = b"BRANCH03";
+
+/// One tree. A branch grows along x from the origin, with y up. Images are like those in
+/// [`crate::Materials`]: the square root of the colour, and how solid it is.
+#[derive(Clone, Debug, PartialEq)]
 pub struct BranchedTree {
     /// Metres.
     pub height: f32,
@@ -23,24 +33,28 @@ pub struct BranchedTree {
     pub radius: f32,
     /// From the foot up: x, y, z and the radius, for both ends of every piece.
     pub trunk: Vec<[[f32; 4]; 2]>,
+    /// For a model of the forest instead: all of it that isn't a living branch, made of
+    /// the materials of its species.
+    pub model: Option<TreeMesh>,
     pub change: BranchChange,
-    pub(crate) kinds: Vec<Kind>,
-    pub(crate) places: Vec<Place>,
-    pub(crate) looks: Looks,
+    pub kinds: Vec<Kind>,
+    pub places: Vec<Place>,
+    pub looks: Looks,
     /// Towards the camera, for every number in `Kind::lacks`.
-    pub(crate) directions: Vec<[f32; 3]>,
-    /// The twigs on small cards, as [`crate::Materials`] want them.
+    pub directions: Vec<[f32; 3]>,
+    /// The twigs on small cards. Not used for models of the forest.
     pub small: Vec<Image>,
     pub small_side: usize,
-    /// Of groups of twigs. Colours times how solid they are, like all that follow.
-    pub(crate) groups: Vec<Image>,
-    pub(crate) group_side: usize,
+    /// Of groups of twigs.
+    pub groups: Vec<Image>,
+    pub group_side: usize,
     /// Of whole branches: two for every kind.
-    pub(crate) branches: Vec<Image>,
-    pub(crate) branch_side: usize,
-    /// Which way what is on those faces, half as large.
-    pub(crate) facing: Vec<Image>,
-    far: [Vec<Image>; 2],
+    pub branches: Vec<Image>,
+    pub branch_side: usize,
+    /// Which way what is on those faces, half as large. 0 to 255 for -2 to 2.
+    pub facing: Vec<Image>,
+    /// The whole tree from all around.
+    pub far: Pictures,
 }
 
 /// When branches change from one level of detail to the next.
@@ -62,15 +76,13 @@ pub struct BranchChange {
 
 /// How to draw the cards.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Looks {
+pub struct Looks {
     /// How much more small cards go from dark to light, at most.
     pub uneven: f32,
     /// How solid and how bright groups are, and whole branches.
     pub groups: [f32; 2],
     pub branches: [f32; 2],
-    /// The same for pictures of the whole tree.
-    pub far: [f32; 2],
-    /// As a colour picker shows it, from 0 to 1.
+    /// What wood reflects, from 0 to 1. Models of the forest have bark on top of that.
     pub wood: [f32; 3],
     /// How far small cards reach to the left and right, for both pictures of each plane.
     pub reach: Vec<[f32; 2]>,
@@ -78,19 +90,24 @@ pub(crate) struct Looks {
 
 /// Numbers as the shaders read them: see branches.wgsl.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Kind {
+pub struct Kind {
     /// Where the branch ends, and how long it is.
     pub tip: [f32; 4],
     /// Square metres that whole branches don't show, from every direction.
     pub lacks: Vec<f32>,
     pub small: Vec<[f32; 16]>,
+    /// The corner where it begins and its picture, then along it, across it, and up from
+    /// it. The last number is what its colour is multiplied with.
     pub groups: Vec<[f32; 16]>,
+    /// Both ends of a piece, with their radius.
     pub wood: Vec<[f32; 8]>,
+    /// The corner where it begins and its picture, along it, and across it. The last
+    /// numbers of those say from where to where in the picture it goes.
     pub cards: Vec<[f32; 12]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Place {
+pub struct Place {
     pub kind: usize,
     /// Where it begins, and its size.
     pub at: [f32; 4],
@@ -100,47 +117,79 @@ pub(crate) struct Place {
     pub side: [f32; 4],
 }
 
-struct Rest<'a>(&'a [u8]);
-
-impl Rest<'_> {
-    fn take(&mut self, count: usize) -> Result<&[u8], &'static str> {
-        let (taken, rest) = (self.0.split_at_checked(count)).ok_or("the tree is cut off")?;
-        self.0 = rest;
-        Ok(taken)
-    }
-
-    fn numbers<const N: usize>(&mut self) -> Result<[usize; N], &'static str> {
-        let words = self.take(N * 4)?.as_chunks().0;
-        Ok(std::array::from_fn(|i| {
-            u32::from_le_bytes(words[i]) as usize
-        }))
-    }
-
-    fn floats<const N: usize>(&mut self) -> Result<[f32; N], &'static str> {
-        let words = self.take(N * 4)?.as_chunks().0;
-        let floats = std::array::from_fn(|i| f32::from_le_bytes(words[i]));
-        if floats.iter().all(|float| float.is_finite()) {
-            Ok(floats)
-        } else {
-            Err("a number in the tree is broken")
-        }
-    }
-
-    fn rows<const N: usize>(&mut self, count: usize) -> Result<Vec<[f32; N]>, &'static str> {
-        (0..count).map(|_| self.floats()).collect()
-    }
-
-    fn images(&mut self, count: usize, pixels: usize) -> Result<Vec<Image>, &'static str> {
-        let image = |_| Ok(self.take(pixels * 4)?.as_chunks().0.to_vec());
-        (0..count).map(image).collect()
-    }
-}
-
 impl BranchedTree {
+    pub fn write(&self) -> Vec<u8> {
+        let mut bytes = FROM_BAKER.to_vec();
+        let numbers = |bytes: &mut Vec<u8>, all: &[usize]| {
+            bytes.extend((all.iter()).flat_map(|number| (*number as u32).to_le_bytes()));
+        };
+        let floats = |bytes: &mut Vec<u8>, all: &[f32]| {
+            bytes.extend(all.iter().flat_map(|number| number.to_le_bytes()));
+        };
+        let looks = &self.looks;
+        let change = &self.change;
+        let counts = [
+            0,
+            self.small_side,
+            self.group_side,
+            self.groups.len(),
+            self.branch_side,
+            self.branches.len(),
+            looks.reach.len(),
+            self.kinds.len(),
+            self.places.len(),
+            self.trunk.len(),
+        ];
+        numbers(&mut bytes, &counts);
+        floats(&mut bytes, &[self.height, self.radius]);
+        floats(&mut bytes, &change.small);
+        floats(&mut bytes, &[looks.uneven]);
+        floats(&mut bytes, &change.groups);
+        floats(&mut bytes, &[change.pixels, change.fade, change.picture]);
+        for look in [&looks.groups[..], &looks.branches, &[1.0; 2], &looks.wood] {
+            floats(&mut bytes, look);
+        }
+        floats(&mut bytes, looks.reach.as_flattened());
+        floats(&mut bytes, self.directions.as_flattened());
+        floats(&mut bytes, self.trunk.as_flattened().as_flattened());
+        for kind in &self.kinds {
+            let parts = [&kind.small, &kind.groups].map(Vec::len);
+            numbers(&mut bytes, &parts);
+            numbers(&mut bytes, &[kind.wood.len(), kind.cards.len()]);
+            floats(&mut bytes, &kind.tip);
+            floats(&mut bytes, &kind.lacks);
+            floats(&mut bytes, kind.small.as_flattened());
+            floats(&mut bytes, kind.groups.as_flattened());
+            floats(&mut bytes, kind.wood.as_flattened());
+            floats(&mut bytes, kind.cards.as_flattened());
+        }
+        for place in &self.places {
+            numbers(&mut bytes, &[place.kind]);
+            for part in [place.at, place.along, place.side] {
+                floats(&mut bytes, &part);
+            }
+        }
+        let far = self.far.colors.iter().chain(&self.far.normals);
+        let images = (self.small.iter().chain(&self.groups))
+            .chain(&self.branches)
+            .chain(&self.facing)
+            .chain(far);
+        for image in images {
+            bytes.extend(image.as_flattened());
+        }
+        numbers(&mut bytes, &[usize::from(self.model.is_some())]);
+        if let Some(mesh) = &self.model {
+            bytes.extend(mesh_bytes(mesh));
+        }
+        bytes
+    }
+
     pub fn read(bytes: &[u8]) -> Result<Self, &'static str> {
         let mut rest = Rest(bytes);
-        if rest.take(8)? != b"BRANCH02" {
-            return Err("not a tree from this version of the twig lab");
+        let start = rest.take(FROM_LAB.len())?;
+        let is_from_lab = start == FROM_LAB;
+        if !is_from_lab && start != FROM_BAKER {
+            return Err("not a tree from this version of the twig lab or the baker");
         }
         let [recipe, small_side, group_side, groups, branch_side] = rest.numbers()?;
         let [branches, planes, kinds, places, trunk] = rest.numbers()?;
@@ -155,13 +204,13 @@ impl BranchedTree {
         let [height, radius, near, far, uneven, least, most, pixels] = rest.floats()?;
         let [fade, picture, group_cover, group_light] = rest.floats()?;
         let [branch_cover, branch_light, far_cover, far_light] = rest.floats()?;
-        let wood = rest.floats()?;
+        let wood: [f32; 3] = rest.floats()?;
         let reach = rest.rows(planes)?;
         let directions = rest.rows(DIRECTIONS)?;
         let trunk = (rest.rows::<8>(trunk)?.iter())
             .map(|piece| [0, 4].map(|end| std::array::from_fn(|i| piece[end + i])))
             .collect();
-        let kinds: Vec<_> = (0..kinds)
+        let mut kinds: Vec<_> = (0..kinds)
             .map(|_| {
                 let [small, groups, wood, cards] = rest.numbers()?;
                 Ok(Kind {
@@ -186,10 +235,46 @@ impl BranchedTree {
             })
             .collect::<Result<_, &'static str>>()?;
         let square = |side: usize| side * side;
+        let small = rest.images(4, square(small_side))?;
+        let mut groups = rest.images(groups, square(group_side))?;
+        let mut branches_seen = rest.images(branches, square(branch_side))?;
+        let mut facing = rest.images(branches, square(branch_side / 2))?;
+        let far_pictures = if is_from_lab {
+            let colors = rest.images(ROWS * SIDES, WIDTH * HEIGHT)?;
+            let normals = rest.images(ROWS * SIDES, WIDTH * HEIGHT)?;
+            lab_pictures([&colors, &normals], [far_cover, far_light])
+        } else {
+            let mut rows = || rest.images(ROWS, ALL_SIDES * HEIGHT);
+            let [colors, normals] = [rows()?, rows()?].map(|rows| rows.try_into().ok());
+            let (colors, normals) = colors.zip(normals).ok_or("the tree has no pictures")?;
+            Pictures { colors, normals }
+        };
+        if is_from_lab {
+            // The lab has every colour times how solid it is, and as a screen shows it.
+            for pixel in (groups.iter_mut().chain(&mut branches_seen)).flatten() {
+                *pixel = for_game(undiluted(*pixel));
+            }
+            for pixel in facing.iter_mut().flatten() {
+                *pixel = undiluted(*pixel);
+            }
+            // It has nothing in this place.
+            for card in kinds
+                .iter_mut()
+                .flat_map(|kind: &mut Kind| &mut kind.groups)
+            {
+                card[15] = 1.0;
+            }
+        }
+        let model = if is_from_lab || rest.numbers::<1>()? == [0] {
+            None
+        } else {
+            Some(rest.mesh()?)
+        };
         let tree = Self {
             height,
             radius,
             trunk,
+            model,
             change: BranchChange {
                 small: [near, far],
                 groups: [least, most],
@@ -201,22 +286,22 @@ impl BranchedTree {
                 uneven,
                 groups: [group_cover, group_light],
                 branches: [branch_cover, branch_light],
-                far: [far_cover, far_light],
-                wood,
+                wood: if is_from_lab {
+                    wood.map(|part| part.powf(2.2))
+                } else {
+                    wood
+                },
                 reach,
             },
             directions,
-            small: rest.images(4, square(small_side))?,
+            small,
             small_side,
-            groups: rest.images(groups, square(group_side))?,
+            groups,
             group_side,
-            branches: rest.images(branches, square(branch_side))?,
+            branches: branches_seen,
             branch_side,
-            facing: rest.images(branches, square(branch_side / 2))?,
-            far: [
-                rest.images(ROWS * SIDES, WIDTH * HEIGHT)?,
-                rest.images(ROWS * SIDES, WIDTH * HEIGHT)?,
-            ],
+            facing,
+            far: far_pictures,
             kinds,
             places,
         };
@@ -249,7 +334,8 @@ impl BranchedTree {
             self.change.pixels,
             self.change.fade,
         ];
-        if self.trunk.is_empty() || self.kinds.is_empty() || self.places.is_empty() {
+        let has_trunk = !self.trunk.is_empty() || self.model.is_some();
+        if !has_trunk || self.kinds.is_empty() || self.places.is_empty() {
             Err("the tree has no branches")
         } else if !fits
             || self
@@ -264,55 +350,54 @@ impl BranchedTree {
             Ok(())
         }
     }
+}
 
-    /// The whole tree from all around.
-    pub fn pictures(&self) -> Pictures {
-        let [colors, normals] = &self.far;
-        let [cover, light] = self.looks.far;
-        // Shaders square colours.
-        let light = light.max(0.0).sqrt();
-        let lit = |part: u8| (f32::from(part) * light).round().min(255.0) as u8;
-        let row = |images: &[Image], row: usize, is_color: bool| {
-            let sides = &images[row * SIDES..][..SIDES];
-            // As many solid pixels as there would be if none was solid only in part.
-            let mut solid: Vec<_> = sides.iter().flatten().map(|pixel| pixel[3]).collect();
-            let sum: f32 = solid.iter().map(|part| f32::from(*part)).sum();
-            solid.sort_unstable_by(|a, b| b.cmp(a));
-            let last = ((sum / 255.0) as usize).min(solid.len() - 1);
-            let raise = cover * 128.0 / f32::from(solid[last].max(1));
-            let mut sheet = vec![[0; 4]; ALL_SIDES * HEIGHT];
-            for (number, pixel) in sheet.iter_mut().enumerate() {
-                let [x, y] = [number % ALL_SIDES, HEIGHT - 1 - number / ALL_SIDES];
-                let raw = sides[x / WIDTH][y * WIDTH + x % WIDTH];
-                if raw[3] == 0 {
-                    continue;
-                }
-                let [red, green, blue, cover] = undiluted(raw);
-                let cover = (f32::from(cover) * raise).min(255.0) as u8;
-                *pixel = if is_color {
-                    let [red, green, blue, cover] = for_game([red, green, blue, cover]);
-                    [lit(red), lit(green), lit(blue), cover]
-                } else {
-                    [red, green, blue, cover]
-                };
+/// The whole tree from all around, given what the lab has photographed: colours and
+/// directions. `cover` and `light` are how solid and how bright to make it.
+fn lab_pictures([colors, normals]: [&[Image]; 2], [cover, light]: [f32; 2]) -> Pictures {
+    // Shaders square colours.
+    let light = light.max(0.0).sqrt();
+    let lit = |part: u8| (f32::from(part) * light).round().min(255.0) as u8;
+    let row = |images: &[Image], row: usize, is_color: bool| {
+        let sides = &images[row * SIDES..][..SIDES];
+        // As many solid pixels as there would be if none was solid only in part.
+        let mut solid: Vec<_> = sides.iter().flatten().map(|pixel| pixel[3]).collect();
+        let sum: f32 = solid.iter().map(|part| f32::from(*part)).sum();
+        solid.sort_unstable_by(|a, b| b.cmp(a));
+        let last = ((sum / 255.0) as usize).min(solid.len() - 1);
+        let raise = cover * 128.0 / f32::from(solid[last].max(1));
+        let mut sheet = vec![[0; 4]; ALL_SIDES * HEIGHT];
+        for (number, pixel) in sheet.iter_mut().enumerate() {
+            let [x, y] = [number % ALL_SIDES, HEIGHT - 1 - number / ALL_SIDES];
+            let raw = sides[x / WIDTH][y * WIDTH + x % WIDTH];
+            if raw[3] == 0 {
+                continue;
             }
-            sheet
-        };
-        Pictures {
-            colors: std::array::from_fn(|number| row(colors, number, true)),
-            normals: std::array::from_fn(|number| row(normals, number, false)),
+            let [red, green, blue, cover] = undiluted(raw);
+            let cover = (f32::from(cover) * raise).min(255.0) as u8;
+            *pixel = if is_color {
+                let [red, green, blue, cover] = for_game([red, green, blue, cover]);
+                [lit(red), lit(green), lit(blue), cover]
+            } else {
+                [red, green, blue, cover]
+            };
         }
+        sheet
+    };
+    Pictures {
+        colors: std::array::from_fn(|number| row(colors, number, true)),
+        normals: std::array::from_fn(|number| row(normals, number, false)),
     }
 }
 
 /// Screens show a colour as a number to the power of 2.2, and the game squares it.
-pub(crate) fn for_game([red, green, blue, cover]: [u8; 4]) -> [u8; 4] {
+fn for_game([red, green, blue, cover]: [u8; 4]) -> [u8; 4] {
     let part = |part: u8| ((f32::from(part) / 255.0).powf(1.1) * 255.0).round() as u8;
     [part(red), part(green), part(blue), cover]
 }
 
 /// The colour itself, from one that is less where less is covered.
-pub(crate) fn undiluted([red, green, blue, cover]: [u8; 4]) -> [u8; 4] {
+fn undiluted([red, green, blue, cover]: [u8; 4]) -> [u8; 4] {
     let part = |part: u8| (f32::from(part) * 255.0 / f32::from(cover.max(1))).min(255.0) as u8;
     [part(red), part(green), part(blue), cover]
 }
@@ -383,7 +468,7 @@ pub(crate) mod tests {
     #[test]
     fn pictures_stand_upright_and_have_their_full_colour() {
         let tree = BranchedTree::read(&file()).unwrap();
-        let pictures = tree.pictures();
+        let pictures = &tree.far;
         let last = ALL_SIDES * (HEIGHT - 1);
         assert_eq!(pictures.colors[0][0][3], 0);
         // Half covered, so twice the colour that is in the file.
@@ -392,6 +477,18 @@ pub(crate) mod tests {
         // A quarter of the light is half of its root.
         assert_eq!(pictures.colors[2][last][1], 97);
         assert!(pictures.colors[2][last][3] >= 128);
+    }
+
+    #[test]
+    fn a_tree_from_the_baker_survives_being_written_and_read() {
+        let mut tree = BranchedTree::read(&file()).unwrap();
+        assert_eq!(tree.kinds[0].groups[1][15], 1.0);
+        for model in [None, Some(TreeMesh::default())] {
+            tree.model = model;
+            let bytes = tree.write();
+            assert_eq!(BranchedTree::read(&bytes).as_ref(), Ok(&tree));
+            assert!(BranchedTree::read(&bytes[..bytes.len() - 1]).is_err());
+        }
     }
 
     #[test]

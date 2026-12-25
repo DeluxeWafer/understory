@@ -28,9 +28,13 @@ struct BranchSettings {
     kinds: u32,
     // Where the list of whole branches begins.
     whole_first: u32,
-    unused: u32,
+    // How many pictures of groups are next to each other on one image.
+    across: u32,
     // How far small cards reach to the left and right, for two of them each.
     reach: array<vec4f, 3>,
+    // 1 for a model of the forest, whose light and bark follow the rules of its mesh, and
+    // 0 for a tree from the lab.
+    is_model: u32,
 }
 
 // A branch that many places share. It grows along x, with y up.
