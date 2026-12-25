@@ -888,3 +888,12 @@ Tests: `#check` has a new part: the colour of a trunk of 1 to 30 years, year by 
 Known issues: `bark.rs` still has the first version of the rule.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: The baker grows the bark of the lab (feat/texture-lab)
+What changed: `tools/baker/src/bark.rs` is rewritten. `baker bark` now grows the bark of the lab with Ales's final recipe. Maps are 8 m tall and reach half of the way around the trunk, in 1024 x 2048 pixels. A sheltered side keeps more bark than the recipe says, because the guide of Van Pelt names up to 35 cm and the recipe alone gives about 20. The game doesn't use these maps yet.
+Why: Ales finished the recipe.
+Measured: No frame stage is affected. Growing all seven maps took 29 s on the reference PC, with the build. Compared with the lab, pixel by pixel, for trunks of 80, 330 and 600 years: heights differ by 0.03 to 0.06 cm on average (correlation 0.9999), colours by less than 1 step of 255.
+Tests: One new test: a young trunk turns grey slowly and stays grey. Limits of the old tests are the same. What the test for colours counts has changed with the rule: it counted fresh spots only where the bark beneath was made after year 200. Now chunks fall once the trunk is that old, whatever lies beneath, so it counts all fresh spots. Tests use maps of 128 x 256 pixels.
+For the decision on image size (calculated, not measured): bark images in the game are 512 x 512 for 1.6 m, so 3 mm per pixel and 1.4 MB each. For 8 m that is 16 mm per pixel, too blurry close by. 1024 x 2048 gives 2 to 4 mm on trunks up to 330 years, for 11 MB each, or 2.8 MB with BC7 compression. Five ages would be 56 MB or 14 MB, of 384 MB for all vegetation on the Deck.
+Concepts: none new
+Unsafe / new dependencies: none

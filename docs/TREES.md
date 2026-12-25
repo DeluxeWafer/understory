@@ -62,19 +62,19 @@ A proposal, not decided yet. The best source is Robert Van Pelt, "Identifying Ma
 
 **On top of any pattern:** charcoal from old fires, pale lichen crusts or moss, small scars in rings where branches were, and a skirt of shed bark around the foot of old trees. Moss is a matter of wetness, shade and height: strongest near the ground.
 
-**Rough maps exist.** `cargo run --release -p baker bark assets/experiments/bark` grows seven, each with a height map, colours, and all of them in one picture, `all.tga`. The code is `tools/baker/src/bark.rs`. They aren't in the game yet.
+**Maps exist.** `cargo run --release -p baker bark assets/experiments/bark_from_lab` grows seven, each with a height map, colours, and all of them in one picture, `all.tga`. The code is `tools/baker/src/bark.rs`. They aren't in the game yet.
 
 **One rule decides crack width and colour**, instead of a drawing for each pattern:
 
-- New bark forms beneath the old. A layer from when the trunk was half as thick now reaches only half of the way around, and the rest is crack. So cracks get as wide as the trunk has grown since.
-- There are always 32 large cracks around a trunk. They only get further apart.
-- Each year adds 0.6 mm, so the age gives the depth: 3 cm after 50 years, up to 36 cm after 600.
-- Bark made after year 200 is soft. High up that begins later: 5 years for every metre. Soft bark lets go of the hard bark on top of it, and what falls on the trunk wears it off.
-- Colour shows only where a flake came off and soft bark lies beneath. It fades to grey-brown.
+- New bark forms beneath the old. A layer keeps the size that the trunk had when it was made, so later it covers only a part of the way around, and the rest is crack.
+- Small cracks come first. From year 245 on, only the 12 large ones around the trunk grow.
+- Each year adds 0.27 mm to an upright trunk that is 2 m thick at 600 years, and more to one that grows faster. A sheltered side keeps 0.46 mm. So a giant has 35 cm there, the most the guide names, and 15 cm on its worn side.
+- Bark made after year 200 is soft. High up that begins later: 5 years for every metre. From then on, tops of ridges fall off in chunks.
+- Colour is age: red-brown when new, grey when old. The outermost bark of a young tree is grey after 5 years, a fallen spot after 65, and the walls of cracks from the bottom up.
 
-So young trees and high parts stay grey, and colour begins at the foot. A leaning tree gets a rough, grey lower side and a smooth, colourful upper side. The input is only age, thickness, height on the trunk and wear. The numbers to turn are at the top of the file: `PER_YEAR`, `FIRST_CRACKS`, `CRACKS_AROUND`, `SOFT_FROM`, `SOFT_LATER`, and `FACETS` for the colours. The 32, the 200 and the 5 are guesses that fit the guide.
+The input is only age, thickness, height on the trunk and wear. The numbers to turn are at the top of the file. They are those of the recipe that Ales tuned by eye, except for the sheltered side and what comes with height.
 
-**To play with it:** open `tools/texture_lab/index.html` in a browser. It grows the same kind of bark live, with sliders, other noises, and other skins such as mud and lava. "For the game" saves an `old_bark.tga` that the baker accepts, see "Pictures and colours of leaves". It began with the rule of `bark.rs`, and is ahead of it since Ales judged the first version: small cracks come first and stop getting deeper after about 90 years (a guess), 12 large ridges around the trunk take over, ridges form a net with cracks like lenses in it, every layer keeps the size the trunk had when it was made, ridge tops break off when they are too high for their width, ridges run straight and meet a neighbour now and then (large ones about every 20 widths, small ones every 17 in the recipe Ales tuned), small ridges sit on the large ridge they belong to, crack walls show layers and narrow to a line at the bottom, ridges break across and pull apart, their tops fall off in whole pieces and turn grey again over about 20 years in shades of 5 years, and colour follows how long a layer has weathered, thin flakes follow the ridges, and lichen turns brown bark grey. `bark.rs` should get the same once the look is settled.
+**To play with it:** open `tools/texture_lab/index.html` in a browser. It grows the same kind of bark live, with sliders, other noises, and other skins such as mud and lava. "For the game" saves an `old_bark.tga` that the baker accepts, see "Pictures and colours of leaves". "Old Douglas-fir" there and `bark.rs` are the same bark, down to the random numbers. After a change in one, the other has to follow.
 
 **Into the game:** bake about five of these for the trunk's age and height, and let the shader blend two of them ridge by ridge. Moss, lichen and charcoal come on top, by height. First needed: an age for every tree, a lean that says which side is worn, and light that follows the height map.
 
