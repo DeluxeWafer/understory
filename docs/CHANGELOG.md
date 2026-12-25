@@ -968,6 +968,6 @@ What changed: In the twig lab, cards have 25% more needles, their widths and pla
 Why: Ales asked for denser, more even and lighter cards, and thinks single needles are only needed up to about 5 m if the change is smooth.
 Measured: No frame stage of the game is affected. Brightness and size together, compared to real needles at 5 m, for six starting points: 99 to 127%, 114% on average. With "Brightness of cards" at 0.9 it is 87 to 114%, 100% on average. In the middle of the change the picture is as bright as the average of needles and cards.
 Tests: `#check` also tests the change (only needles at 1 m, half way at 4 m, only cards at 7 m) and the new sliders. The test that plain pieces fit onto each other now allows as much difference as between neighbouring rows inside the pictures (9 and 10 pixels) where that is more than the old limit of 3, because more needles cross the edge. Measured 6 and 0. All fine in Chrome.
-Known issues: Cards are a little yellower than real needles at 4 m. One 5-year twig with real needles has 225,000 triangles here, 14 times the limit of a whole near tree in the game (16,000), so real needles up to 5 m need far simpler needles or a shorter distance.
+Known issues: Cards are a little yellower than real needles at 4 m. One 5-year twig with real needles has 265,520 triangles here with its wood, about 17 times the limit of a whole near tree in the game (16,000), so real needles up to 5 m need far simpler needles or a shorter distance.
 Concepts: none new
 Unsafe / new dependencies: none
