@@ -926,3 +926,12 @@ Tests: `#check` grows every starting point twice and compares them, and tests gr
 Known issues: The game can't use the building blocks or the picture from the side yet. Moss isn't in the building blocks, it is still drawn on top of them. Sizes come from general knowledge, not from measurements.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Blocks from the real twig, and needles that age (feat/twig-lab)
+What changed: The four building blocks of the twig lab are now pictures from above of a straight piece of the twig itself, with its needles, wood, bud, moss and colours, instead of a simpler copy. A tip is photographed at one year, a plain piece at an age with its own slider. Needles have blunt tips. Every needle is darker at its foot, gets darker with the years, and gets a yellow tip after a while. A new group "Needle colours" and sliders for blunt needle tips and full round shoot tips.
+Why: Ales asked for blocks that follow the settings of the branch, bullet-shaped tips, and colours that change with age.
+Measured: No frame stage of the game is affected. The page still runs at 60 fps, the limit of the screen, on the reference PC. A needle has 20 triangles instead of 12 for its round tip: 228,416 for the 5-year Douglas-fir twig. As building blocks it stays at 1,680, without its wood.
+Tests: `#check` also tests that blocks change with needles, angles, wood, yellow tips, age, moss, parting and blunt tips, that new needles have no yellow, and that old ones darken year by year while new ones don't. All fine in Chrome.
+Known issues: All plain cards share one picture, so on cards the colours of the years between a tip and the oldest wood don't differ. Recipes from before get the new settings at their starting values and look a little different.
+Concepts: none new
+Unsafe / new dependencies: none

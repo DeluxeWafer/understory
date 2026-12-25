@@ -84,10 +84,15 @@ const GROUPS=[
  ['nang','Angle to the shoot',10,110,1,62],
  ['part','Parted left and right',0,1,.01,.45,'0 is a bottle brush, 1 is flat like a comb'],
  ['sweep','Swept upwards',0,1,.01,.15],
- ['curve','Curved',-1,1,.01,.12],
+ ['curve','Curved',-1,1,.01,.12],['blunt','Blunt tips',0,1,.01,.7,'0 is a spear, 1 is round like a bullet'],
+ ['round','Full round shoot tips',0,1,.01,.5,'Needles that close around the bud'],
  ['nvar','Different lengths',0,1,.01,.2],['nang2','Untidy',0,1,.01,.25],
  ['stay','Stay on for (years)',1,12,.1,5.5,'Older wood is bare'],
  ['thinout','Lost early',0,1,.01,.08]]],
+['Needle colours','Every needle is darker at its foot. Tips and shade change with the years.',[
+ ['fresh','Lighter part of a new shoot',.1,1,.01,.7],
+ ['ytip','Yellow tips',0,1,.01,.5],['yage','They begin after (years)',0,10,.1,1.5],['ylen','Yellow part of a needle',.05,1,.01,.35],
+ ['dark','Darker with age',0,1,.01,.4]]],
 ['Wood and buds','',[
  ['w0','New shoot (mm thick)',.5,6,.1,1.9],['w1','Thicker each year (mm)',0,3,.05,.75],
  ['rough','Rough',0,1,.01,.4],['bud','Buds (mm)',0,14,.5,6],
@@ -96,14 +101,14 @@ const GROUPS=[
  ['moss','Moss',0,1,.01,0],['mage','Begins on wood of (years)',0,12,.5,3],
  ['mlen','Length of moss (mm)',2,40,1,9],['mhang','Moss hangs down',0,1,.01,.2],['mtop','Only on top',0,1,.01,.6],
  ['beard','Beard lichen',0,1,.01,0],['blen','Length of beards (mm)',10,250,5,70]]],
-['Building blocks','Four flat pictures that a whole twig can be put together from: a plain piece, a tip with a rounded, lighter end, and both again with one half sparse. "Building blocks" above the twig shows how that looks.',[
+['Building blocks','Four pictures of a real piece of this twig, seen from above, so every slider changes them too: a plain piece, a tip, and both again with one half sparse. A whole twig can be put together from them. "Building blocks" above the twig shows how that looks.',[
  ['blong','Length of a block (cm)',3,25,.5,8,'Longer yearly pieces get several'],
  ['planes','Cards through each other',1,3,1,2,'1 is flat, 2 is a cross'],
  ['spare','Needles left in the sparse half',0,1,.01,.3],
  ['shalf','Which half is sparse',0,1,1,0,'0 is one side of the shoot, 1 is the lower half'],
  ['often','How many are sparse ones',0,1,.01,.25,'More on old wood'],
- ['fresh','Lighter part of a tip',.1,1,.01,.7]]]];
-const COLORS=[['n0','Newest needles','#86a850'],['n1','Old needles','#3d6636'],['un','Under a needle','#8aa58a'],['w0','New shoot','#8b7a4a'],['w1','Old wood','#71675b'],['bud','Buds','#9a5a35'],['moss','Moss','#6f7f38'],['beard','Beard lichen','#b4bda2']];
+ ['bage','Age of the plain piece (years)',1,12,.1,2.5,'It is photographed at this age, with the moss and colours it has then']]]];
+const COLORS=[['n0','Newest needles','#86a850'],['n1','Old needles','#3d6636'],['tip','Yellow tips','#b5b13f'],['un','Under a needle','#8aa58a'],['w0','New shoot','#8b7a4a'],['w1','Old wood','#71675b'],['bud','Buds','#9a5a35'],['moss','Moss','#6f7f38'],['beard','Beard lichen','#b4bda2']];
 const P=GROUPS.flatMap(g=>g[2]);
 const START={seed:7,p:Object.fromEntries(P.map(d=>[d[0],d[5]])),c:Object.fromEntries(COLORS.map(d=>[d[0],d[2]]))};
 const make=(p={},c={},seed=7)=>({seed,p:{...START.p,...p},c:{...START.c,...c}});
@@ -135,7 +140,7 @@ const MOST_SHOOTS=5000,MOST_BLADES=260000,BLADE=16,CONE=14;
 let blades=new Float32Array(MOST_BLADES*BLADE),cones=new Float32Array(90000*CONE);
 /// One needle. `phi` is where around the shoot, `t` from 0 to 1 where in its year,
 /// and `close` how far it lies along the shoot, as at a rounded tip.
-function needle(p,blade,h,phi,[l1,l3],old,t,order,col,close=0){
+function needle(p,blade,h,phi,[l1,l3],old,t,order,col,close=0,size=1){
  // Around the shoot, pushed flat to both sides or up.
  const side=cross(h.d,h.u);let o=[Math.cos(phi),Math.sin(phi)*(1-p.part)];const long=Math.hypot(...o)||1;o=[o[0]/long,o[1]/long];
  if(p.sweep>0){o[1]=mix(o[1],Math.abs(o[1])*.8+.35,p.sweep);const m=Math.hypot(...o);o=[o[0]/m,o[1]/m]}
@@ -144,19 +149,24 @@ function needle(p,blade,h,phi,[l1,l3],old,t,order,col,close=0){
  const dir=unit(add(add([0,0,0],h.d,Math.cos(ang)),out,Math.sin(ang)));
  // Shorter where a year begins and ends.
  const ends=.6+.4*Math.min(1,Math.min(t,1-t)*9);
- const nl=p.nlen/1000*(1-p.nvar*l1*.75)*ends*(.15+.85*young)*(order>1?.92:1),v=.88+.24*l3;
+ const nl=p.nlen/1000*(1-p.nvar*l1*.75)*ends*(.15+.85*young)*(order>1?.92:1)*size;
+ // Old needles are darker, and their tips turn yellow, some sooner than others.
+ const v=(.88+.24*l3)*(1-.55*p.dark*smooth(.8,Math.max(2,p.stay),old)),yellow=p.ytip*smooth(p.yage,p.yage+2,old+(l1-.5))*(.6+.4*l3);
  // Needles turn their upper side to the sky.
  const face=square(add(mix3(h.d,[0,0,0],.4),h.u,1.2),dir);
- blade(add(h.at,out,h.r*.8),dir,face,nl,p.nwid/1000,p.curve,[col[0]*v,col[1]*v,col[2]*v],0);
+ blade(add(h.at,out,h.r*.8),dir,face,nl,p.nwid/1000,p.curve,[col[0]*v,col[1]*v,col[2]*v],yellow*.4);
  return[dir,nl];
 }
 /// Lengths are in metres. The twig starts at 0 and grows along x; y is up.
-function grow(s){
- const p=s.p,c=Object.fromEntries(Object.entries(s.c).map(([k,v])=>[k,rgb(v)]));
+/// With `piece`, only the first year of the main shoot, straight, at this `age` and
+/// `long`: what building blocks are photographed from.
+function grow(s,piece){
+ const p=piece?{...s.p,age:piece.age,shoot:piece.long*100,droop:0,lift:0,bend:0,tilt:0,snap:0,dead:0,gens:0,slow:0,uneven:0}:s.p,c=Object.fromEntries(Object.entries(s.c).map(([k,v])=>[k,rgb(v)]));
  const cards=[];let nb=0,nc=0,needles=0,woody=0,mossy=0,full=false,shoots=0,wood=0,bareWood=0;
  const low=[0,0,0],high=[0,0,0];
  const see=(q,r=0)=>{for(let i=0;i<3;i++){if(q[i]-r<low[i])low[i]=q[i]-r;if(q[i]+r>high[i])high[i]=q[i]+r}};
- // kind: 0 needle, 1 moss, 2 beard
+ // kind: 0 to 0.4 needle and how yellow its tip is, 1 moss, 2 beard. A quarter
+ // more for moss that is also in the picture on a card.
  const blade=(at,dir,up,len,wid,bend,col,kind)=>{if(nb>=MOST_BLADES){full=true;return}const o=nb++*BLADE;blades[o]=at[0];blades[o+1]=at[1];blades[o+2]=at[2];blades[o+3]=len;blades[o+4]=dir[0];blades[o+5]=dir[1];blades[o+6]=dir[2];blades[o+7]=wid;blades[o+8]=up[0];blades[o+9]=up[1];blades[o+10]=up[2];blades[o+11]=bend;blades[o+12]=col[0];blades[o+13]=col[1];blades[o+14]=col[2];blades[o+15]=kind};
  // `real` ones are still needed when cards show the thin shoots.
  const cone=(a,b,ra,rb,col,moss,rough,real=0)=>{if((nc+1)*CONE>cones.length){full=true;return}woody+=real;cones.set([...a,ra,...b,rb,...col,moss,rough,real],nc++*CONE)};
@@ -166,7 +176,7 @@ function grow(s){
   if(shoots>=MOST_SHOOTS){full=true;break}
   const x=queue[q];let{at,d,u}=x;const id=x.id;
   const ends=luck(id,2)<p.snap?x.born+1+Math.floor(luck(id,3)*3):1e9;
-  for(let k=x.born;k<p.age;k++){
+  for(let k=x.born;k<(piece?1:p.age);k++){
    const old=p.age-k,f=smooth(0,1,Math.min(1,old)*.92+.08*Math.min(1,old)),n=(k-x.born)*100+10;
    const whole=p.shoot/100*x.str*Math.pow(1-p.slow,k)*(1+p.uneven*(luck(id,n)-.5));
    if(whole<.003)break;
@@ -192,18 +202,27 @@ function grow(s){
    wood+=len;if(gone>0)bareWood+=len;
    // Needles
    if(!x.dead&&p.dens>0&&old-1.5<p.stay+1){
-    const many=Math.round(whole*(isBroken?.35:1)*100*p.dens);
+    const many=Math.round(whole*(isBroken?.35:1)*100*p.dens),closing=isBroken?0:p.round*2*(1-smooth(1,1.6,old))*clamp(whole/(p.nlen/1000*3));
+    // A dome around the bud, from one side over the front to the other. It gives
+    // way to next year's shoot.
+    if(closing>0)for(let i=0,all=Math.round((5+p.dens*.6)*p.round*2*clamp(whole/(p.nlen/1000*3)));i<all;i++){
+     const l=[0,1,2].map(j=>luck(id,n*1000+900000+i*3+j)),h=place(1-(1-(i+.5)/all)*Math.min(.5,p.nlen/1000*.3/whole));
+     const[dir,nl]=needle(p,blade,h,(i%2?Math.PI:0)+(l[1]-.5)*1.8,[l[0],l[2]],old,.5,x.order,mix3(c.n0,c.n1,smooth(.3,2.2,old+(l[1]-.5)*.5)),.38+.62*(i+.5)/all,1-smooth(1,1.6,old));needles++;see(add(h.at,dir,nl));
+    }
     for(let i=0;i<many;i++){
      const l1=luck(id,n*1000+i*4),l2=luck(id,n*1000+i*4+1),l3=luck(id,n*1000+i*4+2);
      if(luck(id,n*1000+i*4+3)<p.thinout*Math.min(1,old))continue;
      if(old>p.stay+(l1-.5)*1.6)continue;
      const t=(i+.5+(l2-.5)*.6)/many,h=place(t),phi=i*2.399963;
-     const[dir,nl]=needle(p,blade,h,phi,[l1,l3],old,t,x.order,mix3(c.n0,c.n1,smooth(.3,2.2,old+(l2-.5)*.5)));needles++;
+     // The foot of a year's shoot is older than its tip.
+     const light=smooth(1-p.fresh,1-p.fresh*.25,t+(l2-.5)*.12),close=closing*smooth(1-p.nlen/1000/whole,1,t)*(.1+.5*l3);
+     const[dir,nl]=needle(p,blade,h,phi,[l1,l3],old,t,x.order,mix3(c.n0,c.n1,smooth(.3,2.2,old+(l2-.5)*.5+(1-light)*1.3)),close);needles++;
      if(!(i&7))see(add(h.at,dir,nl));
     }
    }
    // The same piece as flat cards.
-   if(!x.dead&&p.dens>0&&gone<.5){
+   const carded=!x.dead&&p.dens>0&&gone<.5,held=carded&&p.bage>p.mage?.25:0;
+   if(carded&&!piece){
     const parts=Math.max(1,Math.round(len/(p.blong/100))),isTip=old<=1||isBroken||k+1>=p.age;
     for(let i=0;i<parts;i++){
      const h=place(i/parts),e=place((i+1)/parts),last=isTip&&i==parts-1,part=len/parts/(p.blong/100);
@@ -226,7 +245,7 @@ function grow(s){
      if(g>lump*(.4+green))continue;
      const dir=unit(add(add(out,h.d,(e-.5)*1.6),[0,-1,0],p.mhang*1.3));
      const ml=p.mlen/1000*(.35+.65*lump)*(.5+b)*(.4+.6*crust),v=.65+.6*e;
-     blade(add(h.at,out,h.r*.9),dir,square(out,dir),ml,Math.min(.0022,ml*.22),.25+p.mhang,[c.moss[0]*v,c.moss[1]*v,c.moss[2]*v],1);mossy++;
+     blade(add(h.at,out,h.r*.9),dir,square(out,dir),ml,Math.min(.0022,ml*.22),.25+p.mhang,[c.moss[0]*v,c.moss[1]*v,c.moss[2]*v],1+held);mossy++;
     }
    }
    if(p.beard>0&&crust>0){
@@ -238,7 +257,7 @@ function grow(s){
      const h=place((tuft+.5+(b-.5)*.25)/Math.max(1,len*70)),fan=(e-.5)*1.6;
      const dir=unit(add([0,-1,0],[Math.cos(b*6.28)*.5,0,Math.sin(b*6.28)*.5],Math.abs(fan)));
      const bl=p.blen/1000*(.25+.75*e)*(.4+.9*luck(id,n+800+tuft))*(.5+.5*crust),v=.8+.4*b;
-     blade(add(h.at,[0,-1,0],h.r*.6),dir,square([b-.5,0,e-.5],dir),bl,.0009,.35,[c.beard[0]*v,c.beard[1]*v,c.beard[2]*v],2);mossy++;see(add(h.at,[0,-1,0],bl));
+     blade(add(h.at,[0,-1,0],h.r*.6),dir,square([b-.5,0,e-.5],dir),bl,.0009,.35,[c.beard[0]*v,c.beard[1]*v,c.beard[2]*v],2+held);mossy++;see(add(h.at,[0,-1,0],bl));
     }
    }
    // Side shoots begin next year.
@@ -266,31 +285,19 @@ function grow(s){
  return{cards:new Float32Array(cards),woody,nb,nc,needles,mossy,full,shoots,wood,bareWood,low,high};
 }
 /// The needles of a building block: 0 a plain piece, 1 a tip, and 2 and 3 the same
-/// with a sparse half. Plain ones fit onto each other: what sticks out at one end
-/// comes in at the other.
+/// with a sparse half. They are those of the first piece of this twig. Plain ones
+/// fit onto each other: what sticks out at one end comes in at the other.
 function block(s,which){
- const p=s.p,c=Object.fromEntries(Object.entries(s.c).map(([k,v])=>[k,rgb(v)])),isTip=which&1,sparse=which>1;
- let nb=0,nc=0;const id=hash(s.seed,4242),long=Math.max(p.blong/100,p.nlen/1000*2.2),many=Math.max(1,Math.round(long*100*p.dens));
- const blade=(at,dir,up,len,wid,bend,col,kind)=>blades.set([...at,len,...dir,wid,...up,bend,...col,kind],nb++*BLADE);
- const cone=(a,b,ra,rb,col)=>cones.set([...a,ra,...b,rb,...col,0,p.rough,0],nc++*CONE);
- const end=isTip?long-p.nlen/1000*1.06:long,r=p.w0/2000,d=[1,0,0],u=[0,1,0];let half=0;
- const wood=t=>mix3(c.w1,c.w0,isTip?smooth(0,.8,t):.5);
- for(let i=0;i<8;i++){const a=i/8,b=(i+1)/8;cone([end*a,0,0],[end*b,0,0],r*(isTip?1-.35*a:1),r*(isTip?1-.35*b:1),wood(a))}
- for(let i=-many;i<many*2;i++){
-  const m=((i%many)+many)%many,l1=luck(id,m*4),l2=luck(id,m*4+1),l3=luck(id,m*4+2),phi=m*2.399963;
-  if(luck(id,m*4+3)<p.thinout)continue;
-  const t=(i+.5+(l2-.5)*.6)/many,x=t*long;if(x>end)continue;
-  const left=p.shalf<.5?Math.cos(phi)<0:t<.5;if(sparse&&left&&luck(id,m+90000)>p.spare)continue;
-  // Towards the end they close, so that the outline gets round.
-  const close=isTip?smooth(end-p.nlen/1000,end,x)*(.1+.5*l3):0;
-  const light=isTip?smooth(1-p.fresh,1-p.fresh*.25,t+(l2-.5)*.12):0;
-  const[dir,nl]=needle(p,blade,{at:[x,0,0],d,u,r},phi,[l1,l3],3,.5,0,mix3(c.n1,c.n0,light),close);
-  half=Math.max(half,Math.abs(dir[2])*nl+r);
- }
- // A fan at the very end, from one side over the front to the other.
- if(isTip&&p.dens>0)for(let i=0,n=Math.round(5+p.dens*.6);i<n;i++){const l=[0,1,2].map(k=>luck(id,95000+i*3+k));if(sparse&&p.shalf<.5&&i%2&&l[1]>p.spare)continue;
-  const[dir,nl]=needle(p,blade,{at:[end-(1-(i+.5)/n)*p.nlen/1000*.3,0,0],d,u,r:r*.6},(i%2?Math.PI:0)+(l[1]-.5)*1.8,[l[0],l[2]],3,.5,0,mix3(c.n1,c.n0,.6+.3*l[1]),.38+.62*(i+.5)/n);half=Math.max(half,Math.abs(dir[2])*nl+r)}
- if(isTip&&p.bud>0)cone([end,0,0],[end+p.bud/1000*.8,0,0],r*1.1,r*.1,c.bud);
+ const p=s.p,isTip=which&1,sparse=which>1,long=Math.max(p.blong/100,p.nlen/1000*2.2);
+ const take=(age,long,shifts)=>{const g=grow(s,{age,long}),out=[[],[]];
+  for(const by of shifts){
+   for(let i=0;i<g.nb;i++){const b=blades.slice(i*BLADE,(i+1)*BLADE);if(sparse&&b[15]<.5&&(p.shalf<.5?b[6]<0:b[0]<long/2)&&luck(s.seed+77,i)>p.spare)continue;b[0]+=by;out[0].push(b)}
+   for(let i=0;i<g.nc;i++){const c=cones.slice(i*CONE,(i+1)*CONE);c[0]+=by;c[4]+=by;out[1].push(c)}}
+  return out};
+ // Below a tip there is a plain piece.
+ const parts=isTip?[take(1,long-p.nlen/1000*1.06,[0]),take(p.bage,long,[-long])]:[take(p.bage,long,[-long,0,long])];
+ let nb=0,nc=0,half=p.w0/1000;
+ for(const[b,c]of parts){for(const x of b){blades.set(x,nb++*BLADE);if(x[15]<.5)half=Math.max(half,Math.abs(x[2]+x[6]*x[3]))}for(const x of c)cones.set(x,nc++*CONE)}
  return{nb,nc,long,wide:half*2};
 }
 // ---------------------------------------------------------------- graphics card
@@ -298,7 +305,7 @@ const view=$('view'),gl=view.getContext('webgl2',{antialias:true,alpha:false,pre
 if(!gl){oops('This page needs WebGL 2, which this browser or graphics card doesn\'t offer.');root.dataset.check='no webgl';throw Error('no WebGL 2')}
 const HEAD=`#version 300 es
 precision highp float;precision highp sampler2DShadow;
-uniform mat4 vp,sunvp;uniform vec3 eye,sun,mossc,underc;uniform float mode,fat,asCards,deep;`;
+uniform mat4 vp,sunvp;uniform vec3 eye,sun,mossc,underc,tipc;uniform float ylen,blunt,mode,fat,asCards,deep;`;
 const LIGHT=`in vec3 P,N,C;in float K,S,E,M;out vec4 result;uniform sampler2DShadow shade;
 float h3(vec3 p){p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float bump(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=0.;for(int k=0;k<8;k++){vec3 o=vec3(k&1,(k>>1)&1,k>>2);vec3 w=mix(1.-f,f,o);a+=h3(i+o)*w.x*w.y*w.z;}return a;}
@@ -313,6 +320,7 @@ void main(){
  }else if(K<.5){ // needle: pale below, a groove above
   bool below=dot(n,v)<0.;if(mode==1.)below=false;
   c*=mix(.62,1.08,smoothstep(0.,.55,S))*(1.-.16*smoothstep(.35,0.,abs(E)));
+  c=mix(c,tipc*mix(.8,1.05,S),clamp(K*2.5,0.,1.)*smoothstep(1.-ylen,1.,S));
   if(below){c=mix(c,underc,.55);n=-n;}soft=.35;through=1.;
  }else{c*=mix(.45,1.15,S);if(dot(n,v)<0.)n=-n;soft=.5;through=.6;}
  if(mode==1.){if(deep>0.)c*=mix(.58,1.,smoothstep(-deep,deep*.6,P.y));result=vec4(c,1.);return;} // only the colour, for pictures
@@ -326,14 +334,17 @@ void main(){
 }`;
 const BLADES=HEAD+`layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;
 out vec3 P,N,C;out float K,S,E,M;
-void main(){float s=q.x,e=q.y;vec3 d=b.xyz,u=g.xyz,r=normalize(cross(d,u));K=c.w;
- float w=K<.5?min(1.,.35+s*9.)*(1.-pow(s,6.)):(K<1.5?1.-s*.85:1.-s*.6);
+void main(){float e=q.y;K=c.w;
+ // From 0 to 1 is the needle as wide as it gets, from 1 to 2 its rounded tip, which
+ // is so many widths long.
+ float tl=K<.5?clamp(b.w*fat*mix(7.,.9,blunt)/a.w,.01,.6):.4,s=q.x<1.?q.x*(1.-tl):1.-tl+(q.x-1.)*tl,v=max(0.,q.x-1.);vec3 d=b.xyz,u=g.xyz,r=normalize(cross(d,u));
+ float w=K<.5?min(1.,.35+s*9.)*mix(1.-v*v,sqrt(max(0.,1.-v*v)),blunt):(K<1.5?1.-s*.85:1.-s*.6);
  vec3 way=K<.5?u:vec3(0,-1,0);w*=.5*b.w*fat;
  vec3 t=normalize(d+way*g.w*s*2.);
  P=a.xyz+(d*s+way*g.w*s*s)*a.w;
  if(K>1.5)P+=r*sin(s*9.+a.x*900.)*.02*a.w;
  vec3 n=normalize(cross(r,t));P+=r*e*w+n*abs(e)*w*.25;N=normalize(n-r*e*.45);C=c.rgb;S=s;E=e;M=0.;
- gl_Position=vp*vec4(P,1.);if(asCards>.5&&K<.5)gl_Position=vec4(2,2,2,1);}`;
+ gl_Position=vp*vec4(P,1.);if(asCards>.5&&(K<.5||fract(K)>.2))gl_Position=vec4(2,2,2,1);}`;
 const CONES=HEAD+`layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec3 c;layout(location=4)in vec3 m;
 out vec3 P,N,C;out float K,S,E,M;
 void main(){vec3 d=normalize(b.xyz-a.xyz+vec3(1e-7,0,0)),h=abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),r=normalize(cross(d,h)),u=cross(r,d);
@@ -343,15 +354,15 @@ const CARD=HEAD+`layout(location=0)in vec2 q;uniform vec3 o,x,y;out vec3 P,N;out
 const CARDF=(kind,at)=>HEAD+`precision highp ${kind};in vec3 P,N;in vec2 T;${kind=='sampler2DArray'?'flat in float L;':''}out vec4 result;uniform ${kind} pic;uniform sampler2DShadow shade;
 float sunlit(){vec4 q=sunvp*vec4(P,1.);vec3 c=q.xyz*.5+.5;c.z-=.006;float a=0.;for(int k=0;k<4;k++)a+=texture(shade,c+vec3(float(k&1)-.5,float(k>>1)-.5,0.)/1024.);return a*.25;}
 void main(){vec4 t=texture(pic,${at});if(t.a<.5)discard;if(mode==2.){result=vec4(1);return;}vec3 c=pow(t.rgb,vec3(2.2)),n=normalize(N);float d=max(0.,(dot(n,sun)+.35)/1.35)*sunlit();vec3 sky=mix(vec3(.10,.13,.08),vec3(.55,.68,.72),n.y*.5+.5);vec3 o=c*(sky*.95+vec3(1.9,1.8,1.55)*d);result=vec4(pow(o/(o*.32+.95),vec3(1./2.2)),1.);}`;
-const PIECE=HEAD+`layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;uniform float wide;out vec3 P,N;out vec2 T;flat out float L;void main(){P=mix(a.xyz,b.xyz,q.y)+g.xyz*(q.x-.5)*wide*b.w;N=normalize(c.xyz+g.xyz*(q.x-.5)*1.4);T=vec2(g.w<0.?1.-q.x:q.x,q.y);L=a.w;gl_Position=vp*vec4(P,1.);}`;
+const PIECE=HEAD+`layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;uniform vec2 wide;out vec3 P,N;out vec2 T;flat out float L;void main(){P=mix(a.xyz,b.xyz,q.y)+g.xyz*(q.x-.5)*(mod(a.w,2.)<.5?wide.x:wide.y)*b.w;N=normalize(c.xyz+g.xyz*(q.x-.5)*1.4);T=vec2(g.w<0.?1.-q.x:q.x,q.y);L=a.w;gl_Position=vp*vec4(P,1.);}`;
 const program=(vs,fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)&&!gl.isContextLost())throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(gl.getProgramInfoLog(p));const u={};return{p,at:n=>n in u?u[n]:u[n]=gl.getUniformLocation(p,n)}};
 const progB=program(BLADES,HEAD+LIGHT),progC=program(CONES,HEAD+LIGHT),progK=program(CARD,CARDF('sampler2D','T')),progP=program(PIECE,CARDF('sampler2DArray','vec3(T,L)'));
-// Two halves of three pieces each: 12 triangles for a needle here.
+// Two halves of five pieces each.
 const shape=(rows,cols,at)=>{const v=[],t=[];for(let i=0;i<rows;i++)for(let j=0;j<cols;j++)v.push(...at(i,j));for(let i=0;i<rows-1;i++)for(let j=0;j<cols-1;j++){const a=i*cols+j;t.push(a,a+1,a+cols,a+1,a+cols+1,a+cols)}return{v,t}};
 const vao=(g,parts,stride)=>{const o=gl.createVertexArray();gl.bindVertexArray(o);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(g.v),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(g.t),gl.STATIC_DRAW);
  const b=gl.createBuffer();if(parts){gl.bindBuffer(gl.ARRAY_BUFFER,b);let at=0;parts.forEach((n,i)=>{gl.enableVertexAttribArray(i+1);gl.vertexAttribPointer(i+1,n,gl.FLOAT,false,stride*4,at*4);gl.vertexAttribDivisor(i+1,1);at+=n})}gl.bindVertexArray(null);return{o,b,n:g.t.length}};
-const ROWS=[0,.3,.72,1];
-const vBlade=vao(shape(4,3,(i,j)=>[ROWS[i],j-1]),[4,4,4,4],BLADE),vCone=vao(shape(2,9,(i,j)=>[i,j/8]),[4,4,3,3],CONE),vCard=vao(shape(2,2,(i,j)=>[j,i])),vPiece=vao(shape(2,2,(i,j)=>[j,i]),[4,4,4,4],16);
+const ROWS=[0,.5,1,1.45,1.8,2],EACH=20;
+const vBlade=vao(shape(ROWS.length,3,(i,j)=>[ROWS[i],j-1]),[4,4,4,4],BLADE),vCone=vao(shape(2,9,(i,j)=>[i,j/8]),[4,4,3,3],CONE),vCard=vao(shape(2,2,(i,j)=>[j,i])),vPiece=vao(shape(2,2,(i,j)=>[j,i]),[4,4,4,4],16);
 const SH=2048,shadeTex=gl.createTexture(),shadeFb=gl.createFramebuffer();
 gl.bindTexture(gl.TEXTURE_2D,shadeTex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,SH,SH);
 for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE],[gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL]])gl.texParameteri(gl.TEXTURE_2D,k,v);
@@ -361,7 +372,7 @@ const SIDE=512,BIG=SIDE*4,picFb=gl.createFramebuffer(),picTex=gl.createTexture()
 const big=Math.min(BIG,gl.getParameter(gl.MAX_TEXTURE_SIZE)),FINER=big/SIDE;
 gl.bindTexture(gl.TEXTURE_2D,picTex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,big,big);gl.bindRenderbuffer(gl.RENDERBUFFER,picDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,big,big);
 gl.bindFramebuffer(gl.FRAMEBUFFER,picFb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,picTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,picDepth);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-const cardTex=[0,1].map(()=>gl.createTexture()),blockTex=gl.createTexture();let blockWide=.04;
+const cardTex=[0,1].map(()=>gl.createTexture()),blockTex=gl.createTexture();let blockWide=[.04,.04];
 // Column by column.
 const mul=(a,b)=>{const r=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];r[i*4+j]=s}return r};
 const persp=(fov,asp,n,f)=>{const t=1/Math.tan(fov/2);return[t/asp,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0]};
@@ -370,17 +381,18 @@ const look=(r,u,b,e)=>[r[0],u[0],b[0],0,r[1],u[1],b[1],0,r[2],u[2],b[2],0,-dot(r
 // ---------------------------------------------------------------- drawing
 const FOV=60*Math.PI/180,cam={yaw:-.55,pitch:.62,far:.6,at:[.2,0,0],sun:[.55,1.05]};
 let shown=null;
-const uniforms=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniformMatrix4fv(q.at('sunvp'),false,o.sunvp||o.vp);gl.uniform3fv(q.at('eye'),o.eye||[0,9,0]);gl.uniform3fv(q.at('sun'),o.sun||[0,1,0]);gl.uniform3fv(q.at('mossc'),o.moss);gl.uniform3fv(q.at('underc'),o.under);gl.uniform1f(q.at('mode'),o.mode);gl.uniform1f(q.at('fat'),o.fat||1);gl.uniform1f(q.at('asCards'),o.asCards||0);gl.uniform1f(q.at('deep'),o.deep||0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,o.mode==2?null:shadeTex);gl.uniform1i(q.at('shade'),0)};
+const looks=s=>({moss:rgb(s.c.moss),under:rgb(s.c.un),tip:rgb(s.c.tip),ylen:s.p.ylen,blunt:s.p.blunt});
+const uniforms=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniformMatrix4fv(q.at('sunvp'),false,o.sunvp||o.vp);gl.uniform3fv(q.at('eye'),o.eye||[0,9,0]);gl.uniform3fv(q.at('sun'),o.sun||[0,1,0]);gl.uniform3fv(q.at('mossc'),o.moss);gl.uniform3fv(q.at('underc'),o.under);gl.uniform3fv(q.at('tipc'),o.tip);gl.uniform1f(q.at('ylen'),o.ylen);gl.uniform1f(q.at('blunt'),o.blunt);gl.uniform1f(q.at('mode'),o.mode);gl.uniform1f(q.at('fat'),o.fat||1);gl.uniform1f(q.at('asCards'),o.asCards||0);gl.uniform1f(q.at('deep'),o.deep||0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,o.mode==2?null:shadeTex);gl.uniform1i(q.at('shade'),0)};
 const things=(g,o)=>{uniforms(progC,o);gl.bindVertexArray(vCone.o);gl.drawElementsInstanced(gl.TRIANGLES,vCone.n,gl.UNSIGNED_SHORT,0,g.nc);uniforms(progB,o);gl.bindVertexArray(vBlade.o);gl.drawElementsInstanced(gl.TRIANGLES,vBlade.n,gl.UNSIGNED_SHORT,0,g.nb)};
 const send=g=>{for(const[v,a,n]of[[vBlade,blades,g.nb*BLADE],[vCone,cones,g.nc*CONE],[vPiece,g.cards,g.cards?.length]])if(a){gl.bindBuffer(gl.ARRAY_BUFFER,v.b);gl.bufferData(gl.ARRAY_BUFFER,a.subarray(0,n),gl.DYNAMIC_DRAW)}};
 const middle=g=>[0,1,2].map(i=>(g.low[i]+g.high[i])/2),radius=g=>Math.hypot(...[0,1,2].map(i=>g.high[i]-g.low[i]))/2;
 const sunDir=()=>{const[a,h]=cam.sun;return unit([Math.sin(a)*Math.cos(h),Math.sin(h),Math.cos(a)*Math.cos(h)])};
 const eyeOf=(m,far)=>add(m,[Math.sin(cam.yaw)*Math.cos(cam.pitch),Math.sin(cam.pitch),Math.cos(cam.yaw)*Math.cos(cam.pitch)],far);
 const sunView=g=>{const s=sunDir(),m=middle(g),r=radius(g)*1.02+.004,x=unit(cross(Math.abs(s[1])>.98?[1,0,0]:[0,1,0],s)),y=cross(s,x);return mul(ortho(r,r,r),look(x,y,s,m))};
-const pieces=(g,o)=>{uniforms(progP,o);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,blockTex);gl.uniform1i(progP.at('pic'),1);gl.uniform1f(progP.at('wide'),blockWide);gl.bindVertexArray(vPiece.o);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0,g.cards.length/16);gl.activeTexture(gl.TEXTURE0)};
+const pieces=(g,o)=>{uniforms(progP,o);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,blockTex);gl.uniform1i(progP.at('pic'),1);gl.uniform2f(progP.at('wide'),...blockWide);gl.bindVertexArray(vPiece.o);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0,g.cards.length/16);gl.activeTexture(gl.TEXTURE0)};
 /// How: 0 with real needles, 1 as building blocks, 2 as one crossed pair.
 function draw(s,g,w,h,eye,at,how){
- const sun=sunDir(),sunvp=sunView(g),o={moss:rgb(s.c.moss),under:rgb(s.c.un),sun,sunvp};
+ const sun=sunDir(),sunvp=sunView(g),o={...looks(s),sun,sunvp};
  gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
  gl.bindFramebuffer(gl.FRAMEBUFFER,shadeFb);gl.viewport(0,0,SH,SH);gl.clear(gl.DEPTH_BUFFER_BIT);const all=o=>{things(g,{...o,asCards:how});if(how==1)pieces(g,o)};all({...o,vp:sunvp,mode:2});
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.clearColor(.075,.129,.106,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -396,7 +408,7 @@ const picSize=g=>Math.max(g.high[0],...[1,2].map(i=>2*Math.max(g.high[i],-g.low[
 /// A picture from above (0) or from the side (1). The twig grows upwards from the
 /// middle of the lower edge. Only colours, and how much of a pixel is covered.
 function picture(s,g,which,size){
- const[wide,z]=size||[picSize(g),picSize(g)],e=[z/2,0,0],o={moss:rgb(s.c.moss),under:rgb(s.c.un),mode:1,fat:size?1:fat,deep:size?s.p.nlen/1000*.6:0};
+ const[wide,z]=size||[picSize(g),picSize(g)],e=[z/2,0,0],o={...looks(s),mode:1,fat:size?1:fat,deep:size?s.p.nlen/1000*.6:0};
  // Right, up and towards the eye.
  const[r,u,b]=which?[[0,1,0],[1,0,0],[0,0,-1]]:[[0,0,1],[1,0,0],[0,1,0]];
  gl.bindFramebuffer(gl.FRAMEBUFFER,picFb);gl.viewport(0,0,big,big);gl.clearColor(0,0,0,0);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -422,14 +434,14 @@ function versions(p){
   const h=side/2,g=new Float32Array(h*h*4);for(let y=0;y<h;y++)for(let x=0;x<h;x++){const k=(y*2*side+x*2)*4,n=side*4;for(let c=0;c<4;c++)g[(y*h+x)*4+c]=(f[k+c]+f[k+4+c]+f[k+n+c]+f[k+n+4+c])/4}f=g;side=h}
 }
 /// All four building blocks, for cards of the same size.
-function blocks(s){const made=[0,1,2,3].map(i=>{const g=block(s,i);return g}),wide=Math.max(...made.map(g=>g.wide))*1.05;return made.map((_,i)=>{const g=block(s,i);send(g);return picture(s,g,0,[wide,g.long])})}
+function blocks(s){const wide=[0,1].map(i=>block(s,i).wide*1.05);return[0,1,2,3].map(i=>{const g=block(s,i);send(g);return picture(s,g,0,[wide[i&1],g.long])})}
 let fat=1.3,pics=null,four=null;
 const paint=(id,pic)=>{const c=$(id);c.width=c.height=SIDE;c.getContext('2d').putImageData(new ImageData(pic.data,SIDE,SIDE),0,0)};
 function pictures(){
- four=blocks(now);blockWide=four[0].wide;four.forEach((p,i)=>paint('blk'+i,p));
+ four=blocks(now);blockWide=[four[0].wide,four[1].wide];four.forEach((p,i)=>paint('blk'+i,p));
  gl.bindTexture(gl.TEXTURE_2D_ARRAY,blockTex);const all=four.map(versions);all[0].forEach((_,l)=>{const n=SIDE>>l,b=new Uint8Array(n*n*16);all.forEach((v,i)=>b.set(v[l],n*n*4*i));gl.texImage3D(gl.TEXTURE_2D_ARRAY,l,gl.RGBA,n,n,4,0,gl.RGBA,gl.UNSIGNED_BYTE,b)});
  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);
- $('blkfact').textContent=`Each card is ${(four[0].wide*100).toFixed(1)} cm wide and ${(four[0].metres*100).toFixed(1)} cm long. Covered: ${four.map(p=>Math.round(p.cover*100)+'%').join(', ')}.`;
+ $('blkfact').textContent=`Cards are ${(four[0].metres*100).toFixed(1)} cm long, plain ones ${(four[0].wide*100).toFixed(1)} cm wide and tips ${(four[1].wide*100).toFixed(1)}. Covered: ${four.map(p=>Math.round(p.cover*100)+'%').join(', ')}.`;
  shown=grow(now);send(shown);pics=[picture(now,shown,0),picture(now,shown,1)];paint('pic0',pics[0]);paint('pic1',pics[1]);
  pics.forEach((p,i)=>{gl.bindTexture(gl.TEXTURE_2D,cardTex[i]);versions(p).forEach((v,l)=>gl.texImage2D(gl.TEXTURE_2D,l,gl.RGBA,SIDE>>l,SIDE>>l,0,gl.RGBA,gl.UNSIGNED_BYTE,v));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)});
  const mm=pics[0].metres*1000/SIDE;$('picfact').textContent=`A card of ${(pics[0].metres*100).toFixed(0)} x ${(pics[0].metres*100).toFixed(0)} cm, ${mm.toFixed(2)} mm per pixel. ${Math.round(pics[0].cover*100)}% of it is covered from above and ${Math.round(pics[1].cover*100)}% from the side.`+warn()}
@@ -447,11 +459,11 @@ const nice=(k,v)=>k=='age'?(+v).toFixed(1)+' years':String(+(+v).toFixed(2));
 const fields=()=>{for(const[k]of P){$('p_'+k).value=now.p[k];$('o_'+k).textContent=nice(k,now.p[k])}for(const[k]of COLORS)$('c_'+k).value=now.c[k];$('seed').value=now.seed};
 const set=s=>{now=clone(s);stale=true;fields()};
 const fmt=n=>Math.round(n).toLocaleString('en');
-const facts=()=>{const g=shown,cm=x=>Math.round(x*100)+' cm';$('fact').textContent=`${cm(g.high[0]-g.low[0])} long, ${cm(g.high[2]-g.low[2])} wide. ${fmt(g.shoots)} yearly pieces, ${fmt(g.needles)} needles${g.mossy?`, ${fmt(g.mossy)} pieces of moss and lichen`:''}. `+[`${fmt(g.nb*12+g.nc*16)} triangles, or ${fmt(g.cards.length/8)} as building blocks, without wood.`,`Now ${fmt(g.cards.length/16)} cards from 4 pictures: ${fmt(g.cards.length/8)} triangles, and ${fmt(g.woody*16)} for wood here.`,'Now 2 crossed cards with their own pictures: 4 triangles.'][how]+(g.full?' This is the most this page grows: some is left out.':'')};
+const facts=()=>{const g=shown,cm=x=>Math.round(x*100)+' cm';$('fact').textContent=`${cm(g.high[0]-g.low[0])} long, ${cm(g.high[2]-g.low[2])} wide. ${fmt(g.shoots)} yearly pieces, ${fmt(g.needles)} needles${g.mossy?`, ${fmt(g.mossy)} pieces of moss and lichen`:''}. `+[`${fmt(g.nb*EACH+g.nc*16)} triangles, or ${fmt(g.cards.length/8)} as building blocks, without wood.`,`Now ${fmt(g.cards.length/16)} cards from 4 pictures: ${fmt(g.cards.length/8)} triangles, and ${fmt(g.woody*16)} for wood here.`,'Now 2 crossed cards with their own pictures: 4 triangles.'][how]+(g.full?' This is the most this page grows: some is left out.':'')};
 const fit=()=>{const g=shown;cam.at=middle(g);const a=view.clientWidth/Math.max(1,view.clientHeight);cam.far=Math.max(.03,radius(g)/Math.sin(FOV/2)/Math.min(1,a)*.7);fresh=true};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // ---------------------------------------------------------------- controls
-$('side').innerHTML=GROUPS.map(([name,about,ps],i)=>`<details ${i!=4?'open':''}><summary>${name}<label><input type="checkbox" data-keep="${name}" id="k_${i}">keep</label></summary><div class="body">${about?`<p>${about}</p>`:''}${ps.filter(d=>d[0]!='age').map(([k,n,lo,hi,st,,hint])=>`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}"></output><input type="range" id="p_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}</div></details>`).join('')
+$('side').innerHTML=GROUPS.map(([name,about,ps],i)=>`<details ${i!=5?'open':''}><summary>${name}<label><input type="checkbox" data-keep="${name}" id="k_${i}">keep</label></summary><div class="body">${about?`<p>${about}</p>`:''}${ps.filter(d=>d[0]!='age').map(([k,n,lo,hi,st,,hint])=>`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}"></output><input type="range" id="p_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}</div></details>`).join('')
 +`<details open><summary>Colours<label><input type="checkbox" data-keep="Colours" id="k_c">keep</label></summary><div class="body"><div class="colors">${COLORS.map(([k,n])=>`<label><input type="color" id="c_${k}">${n}</label>`).join('')}</div></div></details>
 <details open><summary>Luck and light</summary><div class="body"><div class="row"><label for="seed">Number of this twig</label><input type="number" id="seed" min="0" max="99999"><small>Another number is another twig with the same settings</small></div><div class="btns"><button id="another">Another one</button></div><div class="row"><label for="sunx">Sun, around</label><input type="range" id="sunx" min="-3.14" max="3.14" step=".01"></div><div class="row"><label for="suny">Sun, low to high</label><input type="range" id="suny" min="0" max="1.57" step=".01"></div></div></details>
 <details open><summary>Pictures of the blocks</summary><div class="body"><p id="blkfact"></p><div class="pics">${['Plain','Tip','Plain, half sparse','Tip, half sparse'].map((n,i)=>`<figure><canvas id="blk${i}"></canvas><figcaption>${n}</figcaption></figure>`).join('')}</div>
@@ -557,6 +569,10 @@ function check(){const bad=[],info=[],say=(ok,t)=>{if(!ok)bad.push(t)},T0=perfor
   const L=[0,2].map(i=>cov(b[i],left)),W=[0,2].map(i=>cov(b[i],right)),lo=Math.min(L[1]/L[0],W[1]/W[0]),hi=Math.max(L[1]/L[0],W[1]/W[0]);say(lo<.6&&hi>.8,'one half sparse: '+lo+' '+hi);
   const g=(y0,y1)=>{let r=0,n=0;for(let y=y0;y<y1;y++)for(let x=0;x<SIDE;x++){const k=(y*SIDE+x)*4;if(b[1].data[k+3]>=128){r+=b[1].data[k+1];n++}}return r/n};say(g(0,200)>g(330,512)*1.15,'the tip isn\'t lighter');
   const v=versions(b[0]).slice(1,7).map(d=>{let n=0;for(let k=3;k<d.length;k+=4)n+=d[k]>=128;return n/(d.length/4)});say(v.every(c=>Math.abs(c-b[0].cover)<.08),'smaller versions cover more or less: '+v);const t=grow(q);say(t.cards.length/16>50&&t.cards.every(Number.isFinite),'cards');say(new Set([...t.cards].filter((_,i)=>i%16==3)).size==4,'not all blocks are used');info.push('blocks '+b.map(p=>Math.round(p.cover*100)+'%')+', '+t.cards.length/16+' cards')}
+ {const y=(p)=>{const g=at(p);let n=0,c=0,m=0;for(let i=0;i<g.nb;i++){const b=i*BLADE;if(blades[b+15]>=.5)continue;n+=blades[b+15]>.05;c+=blades[b+13];m++}return[n/m,c/m]};
+  say(y({age:1})[0]==0,'yellow tips on new needles');say(y({age:5})[0]>.1&&y({age:5,ytip:0})[0]==0,'yellow tips');const green=(age,dark)=>{const g=grow(make({dark}),{age,long:.08});let c=0,m=0;for(let i=0;i<g.nb;i++)if(blades[i*BLADE+15]<.5){c+=blades[i*BLADE+13];m++}return c/m};
+  say(green(4.5,1)<green(4.5,0)*.75,'old needles don\'t get darker');say(Math.abs(green(.8,1)-green(.8,0))<1e-6,'new needles get darker');say(green(3,1)<green(2,1)&&green(4,1)<green(3,1),'needles don\'t darken gradually');
+  const mean=q=>blocks(q).map(p=>p.mean.map(Math.round).join()+' '+p.cover.toFixed(3)).join(';'),a=mean(make());for(const[n,q]of[['needles',{nlen:15}],['angles',{nang:35}],['wood',{w0:4}],['yellow tips',{ytip:1,yage:0}],['age',{bage:5}],['moss',{moss:1,mage:0}],['parting',{part:1}],['tips',{blunt:0}]])say(mean(make(q))!=a,'blocks don\'t follow '+n);}
  const big=at({age:20,count:14,gens:4,dens:40});say(big.full&&big.nb<=MOST_BLADES,'no limit');say(gl.getError()==0,'graphics error');
  info.push(Math.round(performance.now()-T0)+' ms');root.dataset.check=bad.length?bad.join('; '):'all fine';root.dataset.info=info.join(' | ');stale=true}
 // ---------------------------------------------------------------- start
