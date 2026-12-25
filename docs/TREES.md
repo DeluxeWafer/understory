@@ -48,13 +48,6 @@ Colours can also be tuned while the game runs, with "Leaf colours" in the debug 
 
 **The whole tree to play with:** press "Whole tree" in the same page. It grows a tree from the twig and shows it as small cards, groups, whole branches or one picture. Pick two stages with "Side by side" or "Blink" and a distance, then use "Match the stages" to make their size and light equal. "Recipe" holds the twig and the tree. "Save this tree for the game" makes a file for `assets/experiments`, which "Trees", then "Douglas-firs from the tree lab" plants. Add `#treecheck` to the address to run its tests.
 
-**Twig cards in the game (a test):** Ales's recipe is `tools/twig_lab/recipes/douglas_fir.json`. To see a tree from any recipe:
-
-1. In the lab, load the recipe and press "Save for the game". Put `fir.twigs` into `assets/experiments`.
-2. `cargo run --release -p baker twigs assets/experiments`
-3. Start the game, open "Trees", and press "Douglas-firs from twig cards".
-
-The file has ten twigs of one to five years. `tools/baker/src/twigs.rs` puts those up to four years old on the branches of two 5 m Douglas-firs, turned and scaled. Up to about 1 m from the camera every yearly shoot is two small cards. Further away every group of about five shoots is two large ones (`CardSizes` in `crates/render/src/impostor.rs`, and `twigs.wgsl`). Real needles up to 30 cm are only in the lab. Nothing of this is in the forest yet.
 
 ## Bark of Douglas-fir
 
@@ -118,7 +111,7 @@ Suggested order: a real age in years for every tree, because bark, tufts and rot
 
 Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more volume, above all young ones.
 
-1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir. All four were built and compared. B gave way to the new limbs. A is on in the whole forest now. C and D are still a switch for the test trees: see "Trees" in the debug panels, and `STATUS.md` for what comes next.
+1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir. All four were built and compared. B gave way to the new limbs. A is on in the whole forest now. C and D were removed on 2026-12-25, because the trees from the lab made them unnecessary.
    - A: trees keep their near model to at least 30 m, whatever their size.
    - B: twigs are made of crossed cards, and some grow up and down from the branch.
    - C: every branch is lit like a rounded thing, with a dark underside and a dark inner crown.
@@ -129,7 +122,6 @@ Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more 
    - Asymmetrical trees: done. A weaker side, gaps, crooked trunks.
    - Trees shaped by wind and light: done. Each tree has a "pull" from the wind that usually blows, its neighbours, the slope and the sun: see `pull` in `forest.rs`. The GPU bends the tree, so every species has it.
    - A Douglas-fir with a short crown, where trees stand close: done.
-   - Then light again, C and D.
 2. **The rest of the young conifers**, and far-away pictures made from the middle model instead of the near one.
 3. More trees where it is dense, some of them very close to each other, and **giants**: 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, about as thick as the record. They stand on low, moist, deep soil that hasn't burned for a long time.
 4. **Wind** from the world's seed and the game time: often fully calm, changing over hours, strong on ridges and weak in valleys and under trees. On calm days a light breeze goes up the slopes by day and down at night.

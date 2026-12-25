@@ -17,7 +17,7 @@ pub use branch_file::{BranchChange, BranchedTree};
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
-pub use impostor::{BARK_STEPS, CardSizes, GROWN_BARK, Materials, Pictures, pictures};
+pub use impostor::{BARK_STEPS, BARK_TALL, GROWN_BARK, Materials, Pictures, pictures};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use shadows::{Edges, MAX_MAPS, Shadows};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
@@ -45,19 +45,12 @@ mod tests {
         let shaders = [
             vec![include_str!("upscale.wgsl")],
             vec![shared, shadows, include_str!("terrain.wgsl")],
+            vec![shared, shadows, tree_data, include_str!("trees.wgsl")],
             vec![
                 shared,
                 shadows,
                 tree_data,
                 include_str!("trees.wgsl"),
-                include_str!("twigs.wgsl"),
-            ],
-            vec![
-                shared,
-                shadows,
-                tree_data,
-                include_str!("trees.wgsl"),
-                include_str!("twigs.wgsl"),
                 include_str!("branch_data.wgsl"),
                 include_str!("branches.wgsl"),
             ],

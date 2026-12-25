@@ -1114,3 +1114,18 @@ Measured: From the unzipped folder on the RX 6600 XT, 1920 x 1080, Vulkan. All a
 Known issues: The view of the lab fir is not the closest one from before, so it does not show that Real sun goes over the budget there (4.14 ms). No laptop log yet.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-25: Clean up after the tree experiments (feat/cleanup)
+What changed:
+- Removed, as Ales decided: the light experiment "C + D", and the 5 m fir from twig cards. That includes their baker commands `volume` and `twigs`, their buttons, a shader file, and the "Save for the game" button for single twigs in the lab. "Save this tree for the game" stays.
+- The Douglas-fir from the lab has a trunk of 17 cm instead of 9 and branches of 2.2 m instead of 1.6. It had the numbers of a 5 m tree at a height of 11.5 m.
+- Fixed: the Android version didn't compile since the tree benchmark was added on 2026-12-23. Nothing else checks it, so try `cargo check -p game --lib --target aarch64-linux-android` after changes to how the game starts.
+- Fixed: a ticked "C + D" could block the lab trees. That switch is gone.
+- The debug panels moved out of `lib.rs` (936 lines, now about 300) into `panels.rs` and `tree_panel.rs`.
+- The baker uses the game's random numbers and its length of bark instead of copies.
+Why: Old experiments made the code harder to follow, and two copies of a rule can drift apart.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan, in a stand of lab firs. With the same fir, `main` and this branch take the same time (1.92 and 1.93 ms) and draw the same picture. The new fir with soft shadows, of 4.0 ms for foliage: 2.1 ms from 6 m (before 1.2), 4.0 from 2 m (before 2.0).
+Over budget: 5.9 ms at 1.3 m and 5.2 at 0.6 m. The old fir took 4.6 and 4.3 there, so it was over too. Earlier entries say 2.9 to 3.3, from another camera. Only the test stands have these trees, not the forest.
+Tests: 9 went with the code they tested. The others are the same, and the baked trees of the forest are byte for byte the same.
+Concepts: none
+Unsafe / new dependencies: none

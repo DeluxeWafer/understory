@@ -13,7 +13,7 @@ use wgpu::util::DeviceExt;
 use crate::{
     branch_file::{BranchChange, BranchedTree, CARDS, Image, for_game, undiluted},
     forest_data::Images,
-    impostor::CardSizes,
+    impostor::Cards,
     scene::DEPTH_FORMAT,
     terrain::EYES,
     trees::{DRAW_BYTES, buffers_group},
@@ -295,12 +295,8 @@ fn images(images: &[Image], side: usize, parts: usize, cut_out: bool, pool: &Poo
     // As long as a picture can be halved, and is a block of 4 pixels or about one.
     let part = side / parts;
     let levels = (part.trailing_zeros() + 1).min(part.ilog2());
-    let large = CardSizes {
-        small: 0,
-        large: 0,
-        change: [0.0; 2],
-    };
-    Images::new(&slices, [side; 2], levels, cut_out, Some(large), pool)
+    let cards = Some(Cards::Large);
+    Images::new(&slices, [side; 2], levels, cut_out, cards, pool)
 }
 
 /// What the lists of near trees are made of.
@@ -408,7 +404,6 @@ impl Branches {
                 include_str!("shadows.wgsl"),
                 include_str!("tree_data.wgsl"),
                 include_str!("trees.wgsl"),
-                include_str!("twigs.wgsl"),
                 include_str!("branch_data.wgsl"),
                 include_str!("branches.wgsl")
             ),

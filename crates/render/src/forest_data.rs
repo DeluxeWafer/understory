@@ -10,7 +10,7 @@ use crate::{
     branches::BranchData,
     compress::Blocks,
     impostor::{
-        ALL_SIDES, CardSizes, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
+        ALL_SIDES, Cards, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
     },
     terrain::View,
     trees::{
@@ -29,7 +29,6 @@ pub struct ForestData {
     pub(crate) shapes: Arc<Shapes>,
     trees: Vec<u8>,
     blocks: Vec<u8>,
-    pub(crate) card_sizes: Option<CardSizes>,
     /// Only for trees that share their branches.
     pub(crate) branches: Option<BranchData>,
 }
@@ -75,18 +74,15 @@ impl Images {
         size: [usize; 2],
         levels: u32,
         cut_out: bool,
-        card_sizes: Option<CardSizes>,
+        cards: Option<Cards>,
         pool: &Pool,
     ) -> Self {
         let blocks = if cut_out { Blocks::Bc3 } else { Blocks::Bc1 };
         let mut layers = vec![Vec::new(); images.len()];
         pool.for_each_chunk(&mut layers, 1, |number, layer| {
-            let levels = match card_sizes {
-                Some(cards) if number >= usize::from(cards.small) => {
-                    let is_large = number >= usize::from(cards.large);
-                    card_levels(images[number], size[0], levels, is_large)
-                }
-                _ => mip_levels(images[number], size[0], levels, cut_out),
+            let levels = match cards {
+                Some(cards) => card_levels(images[number], size[0], levels, cards),
+                None => mip_levels(images[number], size[0], levels, cut_out),
             };
             layer[0] = (levels.iter().enumerate())
                 .map(|(level, image)| blocks.compress(image, size[0] >> level))
@@ -160,7 +156,7 @@ impl ForestData {
                 [side; 2],
                 side.ilog2() + 1,
                 true,
-                materials.card_sizes,
+                materials.small_cards.then_some(Cards::Small),
                 pool,
             ),
             colors: pictures(|pictures| &pictures.colors, true),
@@ -182,7 +178,6 @@ impl ForestData {
             shapes: Arc::new(shapes),
             trees: Vec::new(),
             blocks: Vec::new(),
-            card_sizes: materials.card_sizes,
             branches: None,
         }
         .with_trees(trees)
@@ -205,7 +200,6 @@ impl ForestData {
                 .as_flattened()
                 .as_flattened()
                 .to_vec(),
-            card_sizes: self.card_sizes,
             branches: None,
         }
     }
@@ -221,9 +215,9 @@ impl ForestData {
         self
     }
 
-    /// Whether leaves are cards of two sizes.
-    pub fn has_card_sizes(&self) -> bool {
-        self.card_sizes.is_some()
+    /// Whether the trees share their branches.
+    pub fn has_branches(&self) -> bool {
+        self.branches.is_some()
     }
 
     /// Corners, triangles, trees and blocks, and then what branches need.
@@ -307,22 +301,17 @@ impl ForestData {
         });
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
-        // Small cards are never needed far away, however large the tree is.
-        let mut pixels = [
-            self.card_sizes.map_or(NEAR_PIXELS, |_| f32::MAX),
-            // Trees with shared branches are near ones up to a distance, whatever their
-            // size.
-            (self.branches.as_ref()).map_or(MIDDLE_PIXELS, |_| f32::MAX),
-        ];
+        // Trees with shared branches are near ones up to a distance, whatever their size.
+        let mut pixels = if self.has_branches() {
+            [f32::MAX; 2]
+        } else {
+            [NEAR_PIXELS, MIDDLE_PIXELS]
+        };
         let mut metres = forest.near_metres;
         for level in 0..camera.shapes.levels().start {
             pixels[level] = f32::MAX;
             metres[level] = 0.0;
         }
-        let cards = self.card_sizes.map_or([0.0; 4], |cards| {
-            let [from, to] = cards.change;
-            [f32::from(cards.small), f32::from(cards.large), from, to]
-        });
         let sizes = [
             camera.view.pixels_per_metre(camera.height),
             pixels[0],
@@ -340,8 +329,7 @@ impl ForestData {
         let all = (sides.chain(models))
             .chain(leaves)
             .chain([self.count.to_le_bytes()])
-            .chain(sizes.map(f32::to_le_bytes))
-            .chain(cards.map(f32::to_le_bytes));
+            .chain(sizes.map(f32::to_le_bytes));
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
             *place = number;
         }
@@ -464,7 +452,6 @@ mod tests {
             }),
             trees: vec![0; 1],
             blocks: Vec::new(),
-            card_sizes: None,
             branches: None,
         };
         let mut next = [0; 8];

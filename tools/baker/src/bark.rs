@@ -23,7 +23,7 @@ use crate::{
 /// Pixels of a map, across and up. It shows half of the way around a trunk.
 pub const SIZE: [usize; 2] = [1024, 2048];
 /// How many metres of trunk a map shows from bottom to top.
-pub const TALL: f32 = 8.0;
+pub const TALL: f32 = render::BARK_TALL;
 /// How many times a map fits around a trunk.
 pub const AROUND: f32 = 2.0;
 /// Large ridges across a map, and small ones.

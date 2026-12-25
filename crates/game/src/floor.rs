@@ -8,12 +8,13 @@
 
 use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc};
 
+use debug_ui::egui;
 use ecs::WorldPosition;
 use jobs::{Pool, Task};
 use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt};
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
-use crate::{forest, ground, stand_ins::Random, trees::experiment};
+use crate::{forest, ground, random::Random, trees::experiment};
 
 /// Made by the baker, and not in the repository while it is an experiment.
 pub const FILE: &str = "floor.trees";
@@ -609,6 +610,26 @@ impl Floor {
     }
 }
 
+/// Shows stones, logs and plants on the ground, or not.
+pub fn panel(context: &egui::Context, floor: &mut Floor) {
+    egui::Window::new("Forest floor")
+        .default_pos([760.0, 30.0])
+        .default_width(200.0)
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            let changed = (ui.checkbox(&mut floor.is_shown, "Stones, logs and plants")).changed();
+            if changed {
+                // Perhaps the file is there now.
+                floor.error = None;
+            }
+            if let Some(error) = &floor.error {
+                ui.label(format!("Can't read their file: {error}. Run this once:"));
+                ui.monospace(COMMAND);
+            }
+        });
+}
+
 fn load(pool: &Pool) -> Result<ForestData, String> {
     let file = std::fs::read(experiment(FILE)).map_err(|error| error.to_string())?;
     let species = Species::read(&file)?;
@@ -620,7 +641,7 @@ fn load(pool: &Pool) -> Result<ForestData, String> {
         side: species.image_side,
         barks: &species.barks,
         bark_size: species.bark_size,
-        card_sizes: None,
+        small_cards: false,
     };
     let mut models: Vec<_> = (species.shapes.iter()).map(|shape| (shape, None)).collect();
     pool.for_each_chunk(&mut models, 1, |_, both| {

@@ -52,9 +52,6 @@ struct Forest {
     near_metres: vec2f,
     // 0 for things on the ground: see `Forest` in trees.rs.
     are_trees: f32,
-    // For leaves that are cards of two sizes: the first material of each, and between
-    // which distances the small ones change to the large ones. See twigs.wgsl.
-    cards: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
