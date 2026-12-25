@@ -1073,3 +1073,12 @@ Tests: Pictures from below fit the whole tree, and every tree in the list has a 
 Known issues: All six have the bark of Douglas-fir. Colours are a guess, and those of noble and subalpine fir may be too blue. Seen from more than 30 degrees above, far trees use the picture from 30 degrees. Files saved from the lab before today no longer work and have to be saved again; the game says so in its log.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-25: Stones that follow the slope, and a floor that fades out (feat/forest-floor)
+What changed: Stones, boulders and rubble tilt with the ground they lie on, with their long side up or down the slope. Before, they stood level and were sunk into it. Things on the forest floor now fade out between 65 and 77 m from the camera, and are planted up to 88 m. Before, they appeared and vanished at 72 m.
+Why: Both stood out in the pictures for the review.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan. Foliage with the floor in the same six views as before: at most 1.39 ms of 4.0, before 1.38. At most 21,976 things at once, before 15,311. Plants cover 48% of the ground, logs come to 298 cubic metres per hectare.
+Tests: Things are gone before the distance where planting may end. The floor's hash changed on purpose, because its rules did. The world's forest is unchanged.
+Known issues: On slopes all stones point up or down, within about 17 degrees. Moss on stones has strands that are too large up close.
+Concepts: none new
+Unsafe / new dependencies: none

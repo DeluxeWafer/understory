@@ -71,7 +71,8 @@ fn choose(
             let share = shares(tree);
             levels[0] = share.x > 0.0;
             levels[1] = share.x < 1.0 && share.y > 0.0;
-            levels[2] = share.y < 1.0;
+            // Things on the ground fade into nothing.
+            levels[2] = share.y < 1.0 && forest.are_trees > 0.0;
         }
         for (var level = 0u; level < LEVELS; level++) {
             if levels[level] {

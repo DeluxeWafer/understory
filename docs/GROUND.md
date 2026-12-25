@@ -64,8 +64,7 @@ Moss, fresh and old needles, soil and rock, mixed by random patches from 4 m dow
 
 ## Next, without a decision
 
-- Tilt stones with the slope.
-- Let plants fade in at 72 m instead of appearing.
+- A finer picture of moss on stones: its strands are too large up close.
 - A mound of shed bark and needles at the foot of large trunks, which also hides the hard edge there.
 - Logs and rubble by the age of the stand.
 

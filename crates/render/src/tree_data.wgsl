@@ -99,6 +99,10 @@ fn shares(tree: Tree) -> vec2f {
     let away = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + tall), foot.z));
     // Whole up to that distance, and then it fades.
     let by_distance = saturate((forest.near_metres / max(away, 0.1) - 1.0) / forest.fade + 1.0);
+    if forest.are_trees == 0.0 {
+        // Nothing takes over from these, so even large ones have to end there.
+        return min(max(by_size, by_distance), vec2f(by_distance.y));
+    }
     return max(by_size, by_distance);
 }
 

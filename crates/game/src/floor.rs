@@ -23,12 +23,12 @@ pub const FILE: &str = concat!(
 pub const COMMAND: &str = "cargo run --release -p baker floor assets/experiments";
 
 /// Things are planted this far around the camera, in metres.
-const REACH: i32 = 72;
+const REACH: i32 = 88;
 /// Once the camera has moved this far, they are planted anew.
 const MOVED: f32 = 8.0;
-/// Up to which distances things are drawn in full detail and in the simpler one. There
-/// is nothing past the second.
-const NEAR_METRES: [f32; 2] = [13.0, 90.0];
+/// Up to which distances things are drawn in full detail and in the simpler one. Past the
+/// second they fade out, and have to be gone where planting may end: at `REACH - MOVED`.
+const NEAR_METRES: [f32; 2] = [13.0, 65.0];
 
 /// "Completely", as in forest.rs.
 const ALL: i32 = 256;
@@ -261,16 +261,33 @@ impl Planter<'_> {
         });
     }
 
-    /// A stone goes into the slope, so that its lower side isn't in the air. `reach` is
-    /// how far that is away, in metres.
+    /// A stone lies on the slope like a log, and a little in the ground. `reach` is how far
+    /// its sides are away, in metres.
     fn stone(&mut self, kind: u8, at: [f32; 2], reach: f32, random: &mut Random, size: i32) {
-        let around = [[reach, 0.0], [-reach, 0.0], [0.0, reach], [0.0, -reach]];
-        let lowest = around.map(|[x, z]| self.height([at[0] + x, at[1] + z]));
-        let here = self.height(at);
-        let lowest = lowest.into_iter().fold(here, f32::min);
-        let turn = random.below(64);
+        let rise = |x: f32, z: f32| {
+            (self.height([at[0] + x, at[1] + z]) - self.height([at[0] - x, at[1] - z]))
+                / (2.0 * reach)
+        };
+        let [east, south] = [rise(reach, 0.0), rise(0.0, reach)];
+        let along = |turn: i32| {
+            let [x, z] = self.turns[turn as usize];
+            x * east + z * south
+        };
+        // There is one tilt, along its own length. So on a slope that has to point up or
+        // down, and only on level ground can it lie any way.
+        let mut turn = random.below(64);
+        let flip = random.below(2) * 32;
+        if east * east + south * south > 0.02 {
+            let steepest = (0..64).max_by_key(|turn| (along(*turn) * 1000.0) as i32);
+            turn = (steepest.unwrap_or(0) + flip + random.below(7) - 3).rem_euclid(64);
+        }
+        let slope = along(turn);
         let tint = 90 + random.below(80);
-        self.add(kind, at, here * 0.15 + lowest * 0.85, turn, size, tint);
+        let ground = self.height(at) - reach * 0.12;
+        self.add(kind, at, ground, turn, size, tint);
+        if let Some(stone) = self.things.last_mut() {
+            stone.pull = tilt(slope);
+        }
     }
 
     /// Everything in a square of 16 m.
@@ -656,6 +673,13 @@ mod tests {
     }
 
     #[test]
+    fn things_are_gone_where_planting_may_end() {
+        // Must match `shares` in the renderer's tree_data.wgsl.
+        let gone = NEAR_METRES[1] / (1.0 - render::FADE);
+        assert!(gone < REACH as f32 - MOVED, "{gone}");
+    }
+
+    #[test]
     fn the_same_things_every_time_and_from_everywhere() {
         let (map, ground) = land();
         let here = grow(map, ground, [7000, 8400]);
@@ -678,7 +702,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x5DCD_E7A6_0E1F_1F06;
+    const EXPECTED_HASH: u64 = 0x5A72_72CA_77ED_0F42;
 
     /// Spies, Franklin and Thomas 1988: plants cover 43 to 62% of the ground in old
     /// Douglas-fir forests.

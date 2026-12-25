@@ -199,7 +199,7 @@ pub(crate) const LEVELS: usize = 3;
 pub(crate) const NEAR_PIXELS: f32 = 700.0;
 pub(crate) const MIDDLE_PIXELS: f32 = 180.0;
 /// Around those sizes, over this part of them, trees fade to the next level.
-pub(crate) const FADE: f32 = 0.16;
+pub const FADE: f32 = 0.16;
 /// Must match `BLOCK` in choose_trees.wgsl.
 pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
