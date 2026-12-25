@@ -48,6 +48,7 @@ pub fn bake(images: Vec<Image>, barks: Vec<Image>) -> Species {
         images,
         image_side: SIDE,
         bark_size: bark::SIZE,
+        card_sizes: None,
         barks,
     }
 }

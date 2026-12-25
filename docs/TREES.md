@@ -44,7 +44,15 @@ The baker draws the pictures of bark and leaves itself, in `tools/baker/src/tree
 
 Colours can also be tuned while the game runs, with "Leaf colours" in the debug panels. "Save all species" writes them to `assets/leaf_colors.txt`. A colour there is what the average leaf gets, before light and haze, and before every tree's own slight tint.
 
-**Twigs to play with:** open `tools/twig_lab/index.html` in a browser. It grows a twig year by year with real needles, moss and lichen, and shows the same twig as cards. "Pictures of the whole twig" saves a `twig.tga` for the steps above. "Pictures of the blocks" saves four flat cards that any twig can be put together from: a plain piece, a tip, and both with one half sparse. They are photographed from above from a straight piece of the same twig, so its sliders change them too. The game can't use those yet. Add `#check` to the address to run its tests. Shapes and sizes come from general knowledge of the species, not from measurements.
+**Twigs to play with:** open `tools/twig_lab/index.html` in a browser. It grows a twig year by year with real needles, moss and lichen, and shows the same twig as cards. "Pictures of the whole twig" saves a `twig.tga` for the steps above. "Pictures of the blocks" saves four flat cards that any twig can be put together from: a plain piece, a tip, and both with one half sparse. They are photographed from above from a straight piece of the same twig, so its sliders change them too. Add `#check` to the address to run its tests. Shapes and sizes come from general knowledge of the species, not from measurements.
+
+**Twig cards in the game (a test):** Ales's recipe is `tools/twig_lab/recipes/douglas_fir.json`. To see a tree from any recipe:
+
+1. In the lab, load the recipe and press "Save for the game". Put `fir.twigs` into `assets/experiments`.
+2. `cargo run --release -p baker twigs assets/experiments`
+3. Start the game, open "Trees", and press "Douglas-firs from twig cards".
+
+The file has ten twigs of one to five years. `tools/baker/src/twigs.rs` puts those up to four years old on the branches of two 5 m Douglas-firs, turned and scaled. Up to about 1 m from the camera every yearly shoot is two small cards. Further away every group of about five shoots is two large ones (`CardSizes` in `crates/render/src/impostor.rs`, and `twigs.wgsl`). Real needles up to 30 cm are only in the lab. Nothing of this is in the forest yet.
 
 ## Bark of Douglas-fir
 

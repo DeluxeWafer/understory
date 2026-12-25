@@ -5,8 +5,8 @@ use std::{f32::consts::FRAC_1_SQRT_2, time::Instant};
 use ecs::WorldPosition;
 use jobs::Pool;
 use render::{
-    Forest, ForestData, GROWN_BARK, LeafColors, Materials, Species, Tree, TreeModel, Wind,
-    leaf_color, pictures,
+    CardSizes, Forest, ForestData, GROWN_BARK, LeafColors, Materials, Species, Tree, TreeModel,
+    Wind, leaf_color, pictures,
 };
 use sim::{GroundMaps, HeightMap};
 
@@ -54,7 +54,12 @@ pub const SPECIES: [(&str, &[u8]); 8] = [
 const DOUGLAS_FIR: usize = 0;
 
 /// Trees up to this far away keep every twig, whatever their size.
-pub const NEAR_METRES: f32 = 30.0;
+pub const NEAR_METRES: [f32; 2] = [30.0; 2];
+
+/// The same for trees from twig cards. Only one whose branches the camera is almost
+/// touching needs its small cards: those change to large ones at 1.1 m, and branches
+/// are up to 1.8 m long. Large ones are all there is further away.
+const NEAR_TWIG_METRES: [f32; 2] = [3.4, 30.0];
 
 /// How strongly the wind blows on an ordinary day, from 0 to 1.
 pub const BREEZE: f32 = 0.3;
@@ -88,6 +93,8 @@ pub enum Layout {
     /// Many young Douglas-firs around the camera. `shaded` ones come from
     /// [`SHADED_FILE`].
     Grove { shaded: bool },
+    /// Young Douglas-firs from the twig cards of [`TWIGS_FILE`], around the camera.
+    Twigs,
 }
 
 /// Trees with another kind of light, to be judged: see "Better conifers" in
@@ -98,6 +105,13 @@ pub const SHADED_FILE: &str = concat!(
 );
 /// What makes that file.
 pub const SHADED_COMMAND: &str = "cargo run --release -p baker volume assets/experiments";
+
+/// A Douglas-fir whose leaves come from `tools/twig_lab`, to be judged and measured.
+pub const TWIGS_FILE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/experiments/twigs.trees"
+);
+pub const TWIGS_COMMAND: &str = "cargo run --release -p baker twigs assets/experiments";
 
 /// Which Douglas-firs stand in a grove: 5, 18 and 64 m tall. Must match
 /// `volume::TREES` in the baker.
@@ -115,6 +129,8 @@ pub struct Grown {
     /// The average colour of the leaves in the pictures of a species, for those
     /// that are here.
     pub leaf_averages: [Option<Color>; SPECIES.len()],
+    /// See [`Forest`].
+    pub near_metres: [f32; 2],
 }
 
 impl Grown {
@@ -131,7 +147,7 @@ impl Grown {
         let start = Instant::now();
         let numbers = match layout {
             Layout::World => (0..SPECIES.len()).collect(),
-            Layout::Firs(_) | Layout::Grove { .. } => vec![DOUGLAS_FIR],
+            Layout::Firs(_) | Layout::Grove { .. } | Layout::Twigs => vec![DOUGLAS_FIR],
             Layout::Row(species) => vec![species],
         };
         let (models, trees) = match layout {
@@ -146,6 +162,21 @@ impl Grown {
                 let trees = row(map, around, yaw, &models.models);
                 (models, trees)
             }
+            Layout::Twigs => {
+                let mut trees = grove(map, around);
+                match read_twigs() {
+                    Ok(species) => {
+                        for tree in &mut trees {
+                            tree.model %= species.shapes.len() as u8;
+                        }
+                        (load(vec![species], pool), trees)
+                    }
+                    Err(error) => {
+                        log::error!("can't use {TWIGS_FILE}: {error}");
+                        (load(read(&numbers), pool), trees)
+                    }
+                }
+            }
             Layout::Grove { shaded } => {
                 let mut species = read(&numbers);
                 if shaded {
@@ -159,6 +190,7 @@ impl Grown {
             side: models.image_side,
             barks: &models.barks,
             bark_size: models.bark_size,
+            card_sizes: models.card_sizes,
         };
         let data = ForestData::new(&models.models, &materials, &trees, pool);
         let seconds = start.elapsed().as_secs_f32();
@@ -174,12 +206,21 @@ impl Grown {
             model_species: model_species.collect(),
             leaf_colors: vec![LeafColors::default(); models.models.len()],
             leaf_averages,
+            near_metres: if layout == Layout::Twigs {
+                NEAR_TWIG_METRES
+            } else {
+                NEAR_METRES
+            },
         };
         grown.color_leaves(&Palette::saved());
         grown
     }
 
     pub fn color_leaves(&mut self, palette: &Palette) {
+        // The recipe of twig cards has its own colours.
+        if self.data.has_card_sizes() {
+            return;
+        }
         for (colors, species) in self.leaf_colors.iter_mut().zip(&self.model_species) {
             *colors = palette.for_renderer(*species, self.leaf_averages[*species]);
         }
@@ -190,7 +231,7 @@ impl Grown {
             data: &self.data,
             leaves_are_cards: true,
             depth_first,
-            near_metres: NEAR_METRES,
+            near_metres: self.near_metres,
             wind: Wind::default(),
             leaf_colors: &self.leaf_colors,
             version: self.version,
@@ -209,6 +250,7 @@ struct Models {
     image_side: usize,
     barks: Vec<Vec<[u8; 4]>>,
     bark_size: [usize; 2],
+    card_sizes: Option<CardSizes>,
 }
 
 fn read(species: &[usize]) -> Vec<Species> {
@@ -231,6 +273,15 @@ fn shade_firs(firs: &mut Species) {
     }
 }
 
+fn read_twigs() -> Result<Species, String> {
+    let file = std::fs::read(TWIGS_FILE).map_err(|error| error.to_string())?;
+    let species = Species::read(&file)?;
+    if species.shapes.is_empty() {
+        return Err("it has no trees".to_owned());
+    }
+    Ok(species)
+}
+
 /// Combines species, and draws their pictures.
 fn load(species: Vec<Species>, pool: &Pool) -> Models {
     let mut images = Vec::new();
@@ -238,6 +289,7 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
     let mut image_side = 0;
     let mut barks = Vec::new();
     let mut bark_size = [0; 2];
+    let mut card_sizes = None;
     let mut leaf_averages = Vec::new();
     let mut model_species = Vec::new();
     for (number, mut species) in species.into_iter().enumerate() {
@@ -254,6 +306,14 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
                 };
             }
         }
+        if let Some(sizes) = species.card_sizes {
+            // Their images have to be the last ones.
+            assert!(
+                card_sizes.is_none() && first == 0,
+                "other trees have to come later"
+            );
+            card_sizes = Some(sizes);
+        }
         images.append(&mut species.images);
         assert!(image_side == 0 || image_side == species.image_side);
         image_side = species.image_side;
@@ -269,12 +329,19 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
         side: image_side,
         barks: &barks,
         bark_size,
+        card_sizes,
     };
     pool.for_each_chunk(&mut shapes, 1, |_, both| {
         let (shape, model) = &mut both[0];
         let (height, radius) = (shape.height, shape.radius);
         *model = Some(TreeModel {
-            pictures: pictures(&shape.meshes[0], &materials, height, radius),
+            // Pictures are for far away, where there are only large cards.
+            pictures: pictures(
+                &shape.meshes[usize::from(card_sizes.is_some())],
+                &materials,
+                height,
+                radius,
+            ),
             meshes: std::mem::take(&mut shape.meshes),
             height,
             radius,
@@ -288,6 +355,7 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
         image_side,
         barks,
         bark_size,
+        card_sizes,
     }
 }
 

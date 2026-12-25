@@ -150,13 +150,24 @@ fn bob(tree: Tree, out: f32, moment: f32) -> f32 {
 fn mesh_vertex(
     @location(0) entry: u32,
     @location(1) position: vec3f,
-    // The direction, and how much sky reaches this place.
     @location(2) normal: vec4f,
-    // The square root of a colour to multiply with, and which material.
     @location(3) color: vec4f,
     @location(4) uv: vec2f,
-    // How far out along its branch, and at which moment that moves.
     @location(5) branch: vec2f,
+) -> Corner {
+    return mesh_corner(entry, position, normal, color, uv, branch);
+}
+
+fn mesh_corner(
+    entry: u32,
+    position: vec3f,
+    // The direction, and how much sky reaches this place.
+    normal: vec4f,
+    // The square root of a colour to multiply with, and which material.
+    color: vec4f,
+    uv: vec2f,
+    // How far out along its branch, and at which moment that moves.
+    branch: vec2f,
 ) -> Corner {
     let tree = trees[entry & TREE_BITS];
     let all = shares(tree);

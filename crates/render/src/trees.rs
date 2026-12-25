@@ -97,9 +97,9 @@ pub struct Forest<'a> {
     pub leaves_are_cards: bool,
     /// Whether to draw only depths first, and then only the pixels in front.
     pub depth_first: bool,
-    /// Trees at most this many metres away are drawn with every twig, even if
-    /// they are too small in the picture for that.
-    pub near_metres: f32,
+    /// Trees at most this many metres away are drawn with every twig, and as either
+    /// mesh, even if they are too small in the picture for that.
+    pub near_metres: [f32; 2],
     pub wind: Wind,
     /// For every model. Leaves of models without any look like their pictures.
     pub leaf_colors: &'a [LeafColors],
@@ -186,7 +186,7 @@ pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 48;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 64;
 /// Must match `Draw` in choose_trees.wgsl.
 const DRAW_BYTES: usize = 20;
 
@@ -225,9 +225,11 @@ pub(crate) struct Trees {
     /// Finds the blocks in view, and then the trees in those.
     choose_blocks: wgpu::ComputePipeline,
     choose: wgpu::ComputePipeline,
-    /// Leaves that are meshes, leaves that are cards, and pictures.
+    /// Leaves that are meshes, leaves that are cards or cards of two sizes, and
+    /// pictures.
     solid: Pipelines,
     cards: Pipelines,
+    twigs: Pipelines,
     pictures: Pipelines,
     draw_layout: wgpu::BindGroupLayout,
     material_sampler: wgpu::Sampler,
@@ -257,7 +259,8 @@ impl Trees {
             concat!(
                 include_str!("shared.wgsl"),
                 include_str!("tree_data.wgsl"),
-                include_str!("trees.wgsl")
+                include_str!("trees.wgsl"),
+                include_str!("twigs.wgsl")
             ),
         );
         let draw_layout = draw_layout(device);
@@ -350,6 +353,11 @@ impl Trees {
                 "mesh_vertex",
                 ["card_fragment", "card_after_depth"],
                 Some("card_depth"),
+            ),
+            twigs: pipelines(
+                "twig_vertex",
+                ["twig_fragment", "twig_after_depth"],
+                Some("twig_depth"),
             ),
             pictures: pipelines(
                 "picture_vertex",
@@ -535,10 +543,10 @@ impl Trees {
         pass.dispatch_workgroups_indirect(&planted.seen, 0);
         drop(pass);
 
-        let leaves = if forest.leaves_are_cards {
-            &self.cards
-        } else {
-            &self.solid
+        let leaves = match (forest.leaves_are_cards, data.card_sizes) {
+            (true, Some(_)) => &self.twigs,
+            (true, None) => &self.cards,
+            (false, _) => &self.solid,
         };
         if forest.depth_first {
             let pipelines = [&leaves.depth, &self.pictures.depth];

@@ -56,6 +56,7 @@ Terms are added the first time they come up in a change.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.
 - **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
+- **Mipmaps:** smaller and smaller versions of an image, each half as wide as the one before. The GPU reads the one that fits how large something is in the picture, which is faster and doesn't flicker.
 - **Normal:** the direction a surface faces. Comparing it with the direction to the sun says how brightly the surface is lit.
 - **Normal map:** a texture that stores which way a surface faces at every point, so that light can show more detail than the triangles have.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
@@ -80,6 +81,7 @@ Terms are added the first time they come up in a change.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
 - **Texture array:** many images of the same size and format in one GPU object. A shader picks one by number, so trees with different bark can be drawn in one go.
+- **Texture atlas:** one image with many small ones next to each other, so that things with different pictures can be drawn together.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.
 - **Thread pool:** a group of threads that are started once and then wait for work, because starting a thread for every piece of work would be slow.
 - **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.

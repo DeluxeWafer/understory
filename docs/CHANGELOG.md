@@ -989,3 +989,14 @@ Tests: `#check` also tests that every piece is in exactly one group of at most 8
 Known issues: Straight along a thin twig both cards of a group are seen from their edge: "Three years, for cards" keeps only about 55% there, so the test allows more from that direction. The pictures need more memory than the four blocks: 154 of them are about 3.4 MB compressed (calculated: 1 byte per pixel, and a third more for smaller versions). Bare wood is now most of the triangles.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: A test Douglas-fir from twig cards (feat/twig-fir)
+What changed: The debug panel "Trees" can plant 5 m Douglas-firs whose leaves come from Ales's recipe in the twig lab. The lab has a new button "Save for the game", which writes ten twigs of one to five years with their cards and pictures. `baker twigs` puts them on the branches of two trees. The renderer can draw leaves as cards of two sizes: small ones up to about 1 m from the camera, and large ones, each with a picture of about five shoots, further away. Both use the lab's rule for what is cut out, so they don't vanish far away. A tree now has two distances up to which it is a mesh, one for the near mesh and one for either. The forest itself has not changed.
+Why: Ales chose a recipe and wants to know how such trees look and what they cost.
+Measured: Reference PC, 1920 x 1080, GPU foliage, budget 4.0 ms. A thicket of 5 m firs, 4 m apart: 1.5 to 2.7 ms, with today's trees 0.26 to 0.42 ms. One tree alone: 0.05 ms from 10 m, 0.24 from 3 m, 1.4 from 1.3 m and 2.4 from 0.9 m. About 1.0 ms of the thicket stays with a quarter of the pixels, so that part is triangles. Drawing depths first makes it slower (6 m: 2.2 instead of 1.6 ms), and meshes only up to 15 m save 0.4 ms. The whole forest as it is costs the same as before: 1.66 ms. Triangles of a tree: about 36,000 with large cards, and 223,000 to 247,000 with small ones too. The Steam Deck was not estimated, because there is no laptop log of this.
+Memory: calculated, about 12 MB for the pictures and 37 MB for the two trees.
+Tests: reading the lab's file and refusing damaged ones, what is in which mesh, the same tree every time, the smaller versions of pictures, and large meshes in tree files. `#check` in the lab is all fine. The new button in the panel was not clicked in a test.
+Known issues: The simplest mesh has more than twice the 16,000 triangles that the game's own trees may have near the camera. That limit still holds for those: these trees aren't among them. A thicket and the forest behind it together would be close to the budget or over it. Real needles up to 30 cm are not in the game yet. A tree carries all its small cards on its own instead of sharing twigs.
+Also fixed: nothing could be built on `feat/twig-lab`, because Cargo took the folder of the twig lab for a crate.
+Concepts: mipmaps, texture atlas
+Unsafe / new dependencies: none

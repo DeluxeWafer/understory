@@ -573,7 +573,7 @@ function loadGroups(s,g){
  // As many pixels as needles cover, from a few of the pictures. See `cuts`.
  const few=Array.from({length:Math.min(12,all.length*2)},(_,i)=>Math.floor((i+.5)*all.length*2/Math.min(12,all.length*2)));gl.bindFramebuffer(gl.FRAMEBUFFER,gTo);
  for(let l=0;l<8;l++){const n=GSIDE>>l,a=[];let sum=0;for(const i of few){gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,groupTex,l,i);const b=new Uint8Array(n*n*4);gl.readPixels(0,0,n,n,gl.RGBA,gl.UNSIGNED_BYTE,b);for(let k=3;k<b.length;k+=4){a.push(b[k]);sum+=b[k]}}a.sort((x,y)=>y-x);groupCut[l]=clamp(a[Math.min(a.length-1,Math.round(sum/255))]/255,.04,.9)}groupCut[8]=groupCut[9]=groupCut[7];
- gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,vGroup.b);gl.bufferData(gl.ARRAY_BUFFER,large,gl.DYNAMIC_DRAW);
+ g.large=large;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,vGroup.b);gl.bufferData(gl.ARRAY_BUFFER,large,gl.DYNAMIC_DRAW);
 }
 /// Gives the four blocks to the graphics card.
 function loadBlocks(){
@@ -608,6 +608,7 @@ const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 $('side').innerHTML=GROUPS.map(([name,about,ps],i)=>`<details ${i!=5?'open':''}><summary>${name}<label><input type="checkbox" data-keep="${name}" id="k_${i}">keep</label></summary><div class="body">${about?`<p>${about}</p>`:''}${ps.filter(d=>d[0]!='age').map(([k,n,lo,hi,st,,hint])=>`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}"></output><input type="range" id="p_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}</div></details>`).join('')
 +`<details open><summary>Colours<label><input type="checkbox" data-keep="Colours" id="k_c">keep</label></summary><div class="body"><div class="colors">${COLORS.map(([k,n])=>`<label><input type="color" id="c_${k}">${n}</label>`).join('')}</div></div></details>
 <details open><summary>Luck and light</summary><div class="body"><div class="row"><label for="seed">Number of this twig</label><input type="number" id="seed" min="0" max="99999"><small>Another number is another twig with the same settings</small></div><div class="btns"><button id="another">Another one</button></div><div class="row"><label for="sunx">Sun, around</label><input type="range" id="sunx" min="-3.14" max="3.14" step=".01"></div><div class="row"><label for="suny">Sun, low to high</label><input type="range" id="suny" min="0" max="1.57" step=".01"></div></div></details>
+<details open><summary>For the game</summary><div class="body"><div class="btns"><button id="s_game" class="go">Save for the game</button></div><p>All twigs a tree needs, about 35 MB. Put <code>fir.twigs</code> into <code>assets/experiments</code>, run <code>cargo run --release -p baker twigs assets/experiments</code>, and then choose "Douglas-firs from twig cards" in the game.</p><p id="saved3" role="status"></p></div></details>
 <details open><summary>Pictures of the blocks</summary><div class="body"><p id="blkfact"></p><div class="pics">${['Plain','Tip','Plain, half sparse','Tip, half sparse'].map((n,i)=>`<figure><canvas id="blk${i}"></canvas><figcaption>${n}</figcaption></figure>`).join('')}</div>
 <div class="btns"><button id="s_all" class="go">Save all four in one</button></div><div class="btns">${['Plain','Tip','Plain, sparse','Tip, sparse'].map((n,i)=>`<button data-blk="${i}">${n}</button>`).join('')}</div><p>All in one is 1024 x 1024 pixels: plain and tip above, their sparse ones below. The game can't use these yet.</p><p id="saved2" role="status"></p></div></details>
 <details open><summary>Pictures of the whole twig</summary><div class="body"><p id="picfact"></p><div class="pics"><figure><canvas id="pic0"></canvas><figcaption>From above</figcaption></figure><figure><canvas id="pic1"></canvas><figcaption>From the side</figcaption></figure></div>
@@ -650,6 +651,8 @@ $('use').onclick=()=>{try{const s=good(JSON.parse($('text').value));if(!s)throw 
 const tga=(d,side=SIDE)=>{const b=new Uint8Array(18+side*side*4);b[2]=2;b[12]=b[14]=side&255;b[13]=b[15]=side>>8;b[16]=32;b[17]=0x28;for(let i=0;i<d.length;i+=4){b[18+i]=d[i+2];b[19+i]=d[i+1];b[20+i]=d[i];b[21+i]=d[i+3]}return b};
 async function save(name,side,data,said){try{const form=$('form').value,file=name+'.'+form;let blob;
  if(form=='tga')blob=new Blob([tga(data,side)],{type:'image/x-tga'});else{const c=document.createElement('canvas');c.width=c.height=side;c.getContext('2d').putImageData(new ImageData(data,side,side),0,0);blob=await new Promise(r=>c.toBlob(r,'image/png'))}
+ await saveFile(file,blob,said)}catch(e){$(said).textContent='Not saved: '+e.message}}
+async function saveFile(file,blob,said){try{
  // On claude.ai a page has to ask for downloads. As a file on disk it needn't.
  if(window.claude?.use){const d=await window.claude.use('downloads');if(!d)throw Error('This page may not save files here. Open it from your own computer instead.');await d.save({filename:file,data:blob})}
  else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)}
@@ -659,6 +662,26 @@ const BLOCKS=['fir_plain','fir_tip','fir_plain_sparse','fir_tip_sparse'];
 $('s_all').onclick=()=>{pictures();fresh=true;save('fir_blocks',SIDE*2,together(),'saved2')};
 for(const b of document.querySelectorAll('[data-blk]'))b.onclick=()=>{pictures();fresh=true;save(BLOCKS[b.dataset.blk],SIDE,four[b.dataset.blk].data,'saved2')};
 $('s_top').onclick=()=>{pictures();fresh=true;save($('file').value,SIDE,pics[0].data,'saved')};$('s_side').onclick=()=>{pictures();fresh=true;save($('file').value+'_side',SIDE,pics[1].data,'saved')};
+/// Everything the game needs to build trees from this recipe: the blocks, and twigs of
+/// one to five years, each with its cards, wood and pictures of its groups. The baker
+/// reads it: see tools/baker/src/twig_file.rs, which says what is where.
+const LIBRARY=[1,2,3,4,5],COPIES=2;
+function forGame(s){
+ const parts=[],whole=(...n)=>parts.push(new Uint8Array(new Uint32Array(n).buffer)),real=a=>parts.push(new Uint8Array(new Float32Array(a).buffer)),text=new TextEncoder().encode(JSON.stringify(s));
+ four=blocks(s);loadBlocks();const small=four.reach.length/2/2;
+ parts.push(new TextEncoder().encode('TWIGS 01'));whole(text.length,SIDE,GSIDE,small,LIBRARY.length*COPIES);
+ real([Math.max(0,s.p.guntil-s.p.gblend),s.p.guntil,s.p.cgrad*.5]);real(four.reach);for(const p of four)parts.push(versions(p)[0]);
+ for(let i=0;i<COPIES;i++)for(const age of LIBRARY){
+  const t={seed:s.seed+i,c:s.c,p:{...s.p,age}},g=grow(t);send(g);loadGroups(t,g);const groups=g.groups||0;
+  whole(age,g.cards.length/16,g.units.length,groups);real(g.cards);
+  // One straight piece of wood for every yearly shoot.
+  for(const{cones:[a,b]}of g.units){const x=a*CONE,y=(b-1)*CONE;real([...cones.subarray(x,x+4),...cones.subarray(y+4,y+11),cones[x+13]])}
+  if(groups)real(g.large);gl.bindFramebuffer(gl.FRAMEBUFFER,gTo);
+  for(let k=0;k<groups*2;k++){const b=new Uint8Array(GSIDE*GSIDE*4);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,groupTex,0,k);gl.readPixels(0,0,GSIDE,GSIDE,gl.RGBA,gl.UNSIGNED_BYTE,b);parts.push(b)}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
+ parts.push(text);picsOld=stale=fresh=true;return new Blob(parts);
+}
+$('s_game').onclick=()=>saveFile('fir.twigs',forGame(now),'saved3');
 // ---------------------------------------------------------------- moving around
 const zoom=f=>{cam.far=clamp(cam.far*f,.02,30);fresh=true};
 const turn=(x,y)=>{cam.yaw-=x;cam.pitch=clamp(cam.pitch+y,-1.55,1.55);fresh=true};

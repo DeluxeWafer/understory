@@ -13,7 +13,7 @@ mod trees;
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
-pub use impostor::{BARK_STEPS, GROWN_BARK, Materials, Pictures, pictures};
+pub use impostor::{BARK_STEPS, CardSizes, GROWN_BARK, Materials, Pictures, pictures};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
@@ -39,7 +39,12 @@ mod tests {
         let shaders = [
             vec![include_str!("upscale.wgsl")],
             vec![shared, include_str!("terrain.wgsl")],
-            vec![shared, tree_data, include_str!("trees.wgsl")],
+            vec![
+                shared,
+                tree_data,
+                include_str!("trees.wgsl"),
+                include_str!("twigs.wgsl"),
+            ],
             vec![shared, tree_data, include_str!("choose_trees.wgsl")],
         ];
         for shader in shaders {

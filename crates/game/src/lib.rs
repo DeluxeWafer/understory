@@ -113,7 +113,8 @@ struct PlantedTrees {
     /// How long the wind has blown.
     seconds: f64,
     /// Trees closer than this keep every twig. Changed by the debug panel.
-    near_metres: f32,
+    /// Whether near trees have every twig, whatever their size in the picture.
+    near: bool,
     grove: GroveTest,
     leaves: LeafTest,
     version: u32,
@@ -127,7 +128,7 @@ impl Default for PlantedTrees {
             style: STYLES[2].0,
             wind: trees::BREEZE,
             seconds: 0.0,
-            near_metres: trees::NEAR_METRES,
+            near: true,
             grove: GroveTest::default(),
             leaves: LeafTest::default(),
             version: 0,
@@ -162,6 +163,7 @@ struct GroveTest {
     /// kind of trees is then shown in the same place.
     place: Option<(ecs::WorldPosition, f32)>,
     file_is_missing: bool,
+    twigs_are_missing: bool,
 }
 
 enum Planted {
@@ -218,7 +220,12 @@ impl App for Game {
                     Planted::Crude(trees) => trees.for_renderer(self.trees.style),
                 })
                 .map(|forest| Forest {
-                    near_metres: self.trees.near_metres,
+                    // Cards of two sizes only change at the right distance with this.
+                    near_metres: if self.trees.near || forest.data.has_card_sizes() {
+                        forest.near_metres
+                    } else {
+                        [0.0; 2]
+                    },
                     wind: trees::wind(self.trees.wind, self.trees.seconds),
                     ..forest
                 }),
@@ -266,7 +273,9 @@ impl App for Game {
             let here = (self.camera.position(), self.camera.view().yaw);
             let grove = &mut self.trees.grove;
             let (around, yaw) = match choice {
-                Choice::Grown(Layout::Grove { .. }) => *grove.place.get_or_insert(here),
+                Choice::Grown(Layout::Grove { .. } | Layout::Twigs) => {
+                    *grove.place.get_or_insert(here)
+                }
                 _ => {
                     grove.place = None;
                     here
@@ -592,13 +601,7 @@ fn leaf_controls(ui: &mut egui::Ui, chosen: &mut Option<Leaves>, average: Color)
 
 /// Test trees around the camera. Returns what to plant, if anything.
 fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layout> {
-    let mut near = planted.near_metres > 0.0;
-    if ui
-        .checkbox(&mut near, "Every twig up to 30 m away")
-        .changed()
-    {
-        planted.near_metres = if near { trees::NEAR_METRES } else { 0.0 };
-    }
+    ui.checkbox(&mut planted.near, "Every twig up to 30 m away");
     let grove = &mut planted.grove;
     let mut layout = None;
     ui.add_enabled_ui(planted.planting.is_none(), |ui| {
@@ -612,7 +615,18 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
                 shaded: grove.shaded,
             });
         }
+        if ui.button("Douglas-firs from twig cards").clicked() {
+            grove.place = None;
+            grove.twigs_are_missing = !std::path::Path::new(trees::TWIGS_FILE).is_file();
+            if !grove.twigs_are_missing {
+                layout = Some(Layout::Twigs);
+            }
+        }
     });
+    if grove.twigs_are_missing {
+        ui.label("Save them in the twig lab, and then run this once:");
+        ui.monospace(trees::TWIGS_COMMAND);
+    }
     if layout.is_some() {
         grove.file_is_missing = grove.shaded && !std::path::Path::new(trees::SHADED_FILE).is_file();
     }
@@ -735,7 +749,8 @@ mod tests {
 
     #[test]
     fn trees_keep_every_twig_up_to_30_metres_away() {
-        assert_eq!(PlantedTrees::default().near_metres, 30.0);
+        assert!(PlantedTrees::default().near);
+        assert_eq!(trees::NEAR_METRES, [30.0; 2]);
     }
 
     #[test]

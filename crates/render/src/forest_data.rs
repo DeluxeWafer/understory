@@ -7,7 +7,9 @@ use jobs::Pool;
 
 use crate::{
     compress::Blocks,
-    impostor::{ALL_SIDES, HEIGHT, Materials, Pictures, ROWS, WIDTH, mip_levels},
+    impostor::{
+        ALL_SIDES, CardSizes, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
+    },
     terrain::View,
     trees::{
         BLOCK, FADE, FOREST_BYTES, Forest, LEVELS, LeafColors, MAX_MODELS, MAX_TREES,
@@ -30,6 +32,7 @@ pub struct ForestData {
     colors: Images,
     normals: Images,
     barks: Images,
+    pub(crate) card_sizes: Option<CardSizes>,
 }
 
 /// Images of the same size.
@@ -63,12 +66,19 @@ impl Images {
         size: [usize; 2],
         levels: u32,
         cut_out: bool,
+        card_sizes: Option<CardSizes>,
         pool: &Pool,
     ) -> Self {
         let blocks = if cut_out { Blocks::Bc3 } else { Blocks::Bc1 };
         let mut layers = vec![Vec::new(); images.len()];
         pool.for_each_chunk(&mut layers, 1, |number, layer| {
-            let levels = mip_levels(images[number], size[0], levels, cut_out);
+            let levels = match card_sizes {
+                Some(cards) if number >= usize::from(cards.small) => {
+                    let is_large = number >= usize::from(cards.large);
+                    card_levels(images[number], size[0], levels, is_large)
+                }
+                _ => mip_levels(images[number], size[0], levels, cut_out),
+            };
             layer[0] = (levels.iter().enumerate())
                 .map(|(level, image)| blocks.compress(image, size[0] >> level))
                 .collect();
@@ -127,7 +137,7 @@ impl ForestData {
                 .collect();
             // Down to where one side is one pixel wide.
             let levels = WIDTH.ilog2() + 1;
-            Images::new(&rows, [ALL_SIDES, HEIGHT], levels, cut_out, pool)
+            Images::new(&rows, [ALL_SIDES, HEIGHT], levels, cut_out, None, pool)
         };
         let blocks = blocks(trees, models);
         Self {
@@ -143,11 +153,31 @@ impl ForestData {
                 .collect(),
             trees: trees.iter().flat_map(tree_bytes).collect(),
             blocks: blocks.as_flattened().as_flattened().to_vec(),
-            materials: Images::new(&slices, [side; 2], side.ilog2() + 1, true, pool),
+            materials: Images::new(
+                &slices,
+                [side; 2],
+                side.ilog2() + 1,
+                true,
+                materials.card_sizes,
+                pool,
+            ),
             colors: pictures(|pictures| &pictures.colors, true),
             normals: pictures(|pictures| &pictures.normals, false),
-            barks: Images::new(&barks, bark_size, bark_size[0].ilog2() + 1, false, pool),
+            barks: Images::new(
+                &barks,
+                bark_size,
+                bark_size[0].ilog2() + 1,
+                false,
+                None,
+                pool,
+            ),
+            card_sizes: materials.card_sizes,
         }
+    }
+
+    /// Whether leaves are cards of two sizes.
+    pub fn has_card_sizes(&self) -> bool {
+        self.card_sizes.is_some()
     }
 
     /// Corners, triangles, trees and blocks.
@@ -211,20 +241,31 @@ impl ForestData {
         });
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
+        // Small cards are never needed far away, however large the tree is.
+        let near_pixels = self.card_sizes.map_or(NEAR_PIXELS, |_| f32::MAX);
+        let cards = self.card_sizes.map_or([0.0; 4], |cards| {
+            let [from, to] = cards.change;
+            [f32::from(cards.small), f32::from(cards.large), from, to]
+        });
         let sizes = [
             view.pixels_per_metre(height),
-            NEAR_PIXELS,
+            near_pixels,
             MIDDLE_PIXELS,
             fade,
             forest.wind.seconds,
             forest.wind.towards[0],
             forest.wind.towards[1],
-            forest.near_metres,
+            forest.near_metres[0],
+            forest.near_metres[1],
+            // To a multiple of 16 bytes.
+            0.0,
+            0.0,
         ];
         let all = (sides.chain(models))
             .chain(leaves)
             .chain([self.count.to_le_bytes()])
-            .chain(sizes.map(f32::to_le_bytes));
+            .chain(sizes.map(f32::to_le_bytes))
+            .chain(cards.map(f32::to_le_bytes));
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
             *place = number;
         }
@@ -313,11 +354,13 @@ mod tests {
                 [4; 2],
                 3,
                 true,
+                None,
                 jobs::background(),
             ),
-            colors: Images::new(&[], [4; 2], 3, true, jobs::background()),
-            normals: Images::new(&[], [4; 2], 3, true, jobs::background()),
-            barks: Images::new(&[], [4; 2], 3, false, jobs::background()),
+            card_sizes: None,
+            colors: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
+            normals: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
+            barks: Images::new(&[], [4; 2], 3, false, None, jobs::background()),
         };
         let mut next = [0; 4];
         let mut images = 0;

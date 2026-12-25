@@ -46,9 +46,12 @@ struct Forest {
     time: f32,
     // Which way the wind blows, and how strongly: 1 long for a storm.
     wind: vec2f,
-    // Trees at most this many metres away are drawn with every twig, whatever
-    // their size.
-    near_metres: f32,
+    // Trees at most this many metres away are drawn with every twig, or with either
+    // mesh, whatever their size.
+    near_metres: vec2f,
+    // For leaves that are cards of two sizes: the first material of each, and between
+    // which distances the small ones change to the large ones. See twigs.wgsl.
+    cards: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -94,7 +97,7 @@ fn shares(tree: Tree) -> vec2f {
     let away = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + tall), foot.z));
     // Whole up to that distance, and then it fades.
     let by_distance = saturate((forest.near_metres / max(away, 0.1) - 1.0) / forest.fade + 1.0);
-    return max(by_size, vec2f(by_distance));
+    return max(by_size, by_distance);
 }
 
 fn size(tree: Tree) -> f32 {

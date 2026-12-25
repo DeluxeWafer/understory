@@ -50,6 +50,7 @@ pub fn bake(kind: &Kind, images: Vec<Image>, barks: Vec<Image>) -> Species {
         images,
         image_side: SIDE,
         bark_size: if barks.is_empty() { [0; 2] } else { bark::SIZE },
+        card_sizes: None,
         barks,
     }
 }
@@ -101,6 +102,47 @@ pub fn shape(kind: &Kind, tree: &Tree, volume: Volume) -> TreeShape {
         radius: most(|[x, _, z]| x.hypot(z)),
         meshes,
     }
+}
+
+/// A piece of wood along a path, with its radius at every place.
+pub struct Limb {
+    pub path: Vec<(Vector, f32)>,
+    pub sides: u32,
+    /// See [`TreeVertex`].
+    pub moment: f32,
+}
+
+/// Only wood: the trunk of a tree, and limbs from elsewhere.
+pub fn wood(kind: &Kind, tree: &Tree, limbs: &[Limb], detailed: bool) -> TreeMesh {
+    let color = greyed(&kind.look, living_grey(kind));
+    let mut maker = Maker {
+        tree,
+        detailed,
+        volume: kind.volume,
+        random: Random(tree.seed),
+        more_random: Random(tree.seed + 1000),
+        breaks: Random(tree.seed + 3000),
+        stubs: 0,
+        wood: [color; 2],
+        barks: kind.barks,
+        sides: Sides::new(tree),
+        mesh: TreeMesh::default(),
+        hanging: false,
+        branch: None,
+        moment: 0.0,
+    };
+    maker.trunk();
+    for limb in limbs {
+        maker.moment = limb.moment;
+        maker.branch = Some([limb.path[0].0, limb.path[limb.path.len() - 1].0]);
+        if detailed {
+            maker.tube(&limb.path, limb.sides, Material::YoungBark, color, 1.0);
+        } else {
+            let path: Vec<_> = limb.path.iter().copied().step_by(3).collect();
+            maker.tube(&path, 3, Material::YoungBark, color, 1.0);
+        }
+    }
+    maker.mesh
 }
 
 /// Darkens what is below and between leaves. Both meshes get the light of the
@@ -217,12 +259,12 @@ const CARD_LIFT: f32 = 0.66;
 
 /// How thick a conifer's branch is where it leaves the trunk. The trunk can't
 /// carry one that is nearly as thick as itself.
-fn branch_radius(long: f32, age: f32, trunk: f32) -> f32 {
+pub fn branch_radius(long: f32, age: f32, trunk: f32) -> f32 {
     let wanted = (0.008 + long * 0.0105) * mix(1.0, 1.25, age) * 2.0;
     wanted.min(trunk * 0.6)
 }
 
-fn mix(a: f32, b: f32, amount: f32) -> f32 {
+pub fn mix(a: f32, b: f32, amount: f32) -> f32 {
     a + (b - a) * amount
 }
 
@@ -264,7 +306,7 @@ impl Tree {
     }
 
     /// The middle of the trunk at a height. No trunk is perfectly straight.
-    fn trunk_at(&self, height: f32) -> Vector {
+    pub fn trunk_at(&self, height: f32) -> Vector {
         let sway = |turn: f32, wave: f32| {
             let up = height / self.height;
             (up * wave + turn).sin() - turn.sin()
@@ -286,7 +328,7 @@ impl Tree {
         add(aside, [0.0, -1.0, 0.0], nod * 0.5 * over * over)
     }
 
-    fn trunk_radius(&self, height: f32) -> f32 {
+    pub fn trunk_radius(&self, height: f32) -> f32 {
         let left = (1.0 - height / self.height).max(0.0);
         // Wider where it meets the ground.
         let [much, tall] = self.habit.foot;
@@ -295,7 +337,7 @@ impl Tree {
     }
 
     /// How long branches are, with 0 at the start of the crown and 1 at the top.
-    fn branch_length(&self, up: f32) -> f32 {
+    pub fn branch_length(&self, up: f32) -> f32 {
         let down = 1.0 - up;
         // A cone, or a column that is rounded at the top.
         let cone = down.powf(0.85);

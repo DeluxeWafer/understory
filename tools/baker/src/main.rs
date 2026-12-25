@@ -9,6 +9,8 @@ mod species;
 mod terrain;
 mod tree_images;
 mod trees;
+mod twig_file;
+mod twigs;
 mod volume;
 
 use std::{error::Error, fs};
@@ -63,6 +65,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
             return Ok(());
         }
+        ["twigs", folder] => {
+            let twigs = twig_file::Twigs::read(&fs::read(format!("{folder}/fir.twigs"))?)?;
+            let baked = twigs::bake(&twigs)?;
+            for shape in &baked.shapes {
+                let triangles = shape.meshes.each_ref().map(|mesh| mesh.indices.len() / 3);
+                println!("{:.1} m tall: {triangles:?} triangles", shape.height);
+            }
+            fs::write(format!("{folder}/twigs.trees"), baked.write())?;
+            println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
+            return Ok(());
+        }
         ["bark", folder] => {
             bark::export(folder)?;
             println!("Done. Look at all.tga first. White and black are in heights.txt.");
@@ -86,6 +99,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
                  or: baker trees <folder>\n\
                  or: baker volume <folder>\n\
+                 or: baker twigs <folder>\n\
                  or: baker images <folder>\n\
                  or: baker bark <folder>"
                     .into(),

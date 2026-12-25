@@ -77,6 +77,7 @@ impl StandIns {
             side: TWIG_SIDE,
             barks: &[],
             bark_size: [0; 2],
+            card_sizes: None,
         };
         let trees = trees(map, around, STAND);
         let data = |cards: bool| {
@@ -103,7 +104,7 @@ impl StandIns {
             },
             leaves_are_cards: style.cards,
             depth_first: style.depth_first,
-            near_metres: 0.0,
+            near_metres: [0.0; 2],
             wind: Wind::default(),
             leaf_colors: &[],
             version: self.version * 2 + u32::from(style.cards),
@@ -184,6 +185,7 @@ fn conifer(seed: u32, cards: bool, images: &[Vec<[u8; 4]>]) -> TreeModel {
         side: TWIG_SIDE,
         barks: &[],
         bark_size: [0; 2],
+        card_sizes: None,
     };
     TreeModel {
         pictures: pictures(&meshes[0], &materials, HEIGHT, RADIUS),
