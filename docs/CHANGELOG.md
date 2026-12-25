@@ -953,3 +953,12 @@ Tests: `#check` also tests that each new slider changes the pictures, and prints
 Known issues: "Three years, for cards" is the thinnest from above, at 80%. Tips on very short shoots are still fuller and lighter than real ones.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Twig cards that don't vanish far away (feat/twig-lab)
+What changed: In the twig lab, cards keep their volume when the camera moves away. Smaller versions of a picture are plain averages now. Up close the most solid pixels are drawn, as many as in the largest version. From about 1 m on noise takes over step by step: where needles cover a third of a pixel, a third of the pixels is drawn. The noise sticks to the card.
+Why: Ales saw cards shrink and then disappear when zooming out. The solid pixels of small versions were all along the shoot, so cards got thinner. In the smallest versions, 2 x 2 pixels and 1 x 1, no pixel was solid enough, so cards that used them weren't drawn at all.
+Measured: No frame stage of the game is affected. Pixels filled by the 5-year Douglas-fir twig in sun, compared to its real needles: at 5 m 82%, before 60%; at 10 m 81%, before 11%; at 15 m 79%, before 8%. In a picture of 1000 x 800 pixels.
+Tests: `#check` compares the brightness of blocks and real needles for six starting points at 0.5, 1, 3, 5 and 10 m: 81 to 121%, allowed are 70 to 140%. It also tests that all versions cover the same on average. All fine in Chrome.
+Known issues: Far away, cards look grainier than real needles. The game cuts out its leaf cards with the old rule (`mip_levels` in `impostor.rs`), so small cards would vanish there too. Not changed yet.
+Concepts: none new
+Unsafe / new dependencies: none
