@@ -852,3 +852,12 @@ Tests: `#check` has a new part: small cracks must grow between 60 and 120 years,
 Known issues: Layers are thin, so they show up close and fade at a distance or at low detail. The lab makes a height map, so a layer can't hang over the one below. `bark.rs` still has the first version of the rule.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Tapered cracks and cupped ridge tops in the lab (feat/texture-lab)
+What changed: A new slider "Tapered cracks" narrows every crack to a line at the bottom; 0 gives the flat floors from before. Flat floors came from two places: where ridges lean apart, everything beyond a fixed distance became floor, and rough edges of small cracks reached the middle. "Ridge tops: cupped or round" now goes below 0, where edges curl up. Layers on crack walls are uneven in thickness, wavy, and missing in places.
+Why: Ales asked for tapered cracks and couldn't find a setting for concave bark.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has a new part: tapered cracks must have less than half the flat floor of untapered ones, and under 2% of the bark (3.2% before, 1.0% now). The check that small cracks give way to large ones failed at first. It counted worn-off ridge tops as cracks: 28.5 mm at 600 years on bark without any cracks. It now measures without that wear, and without the 5% of large cracks that were left in its "small cracks only" tree. What it demands is the same. All fine in Chrome.
+Known issues: Cupping curls edges up, but a height map can't make them hang over the crack. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
