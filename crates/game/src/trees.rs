@@ -95,8 +95,8 @@ pub enum Layout {
     Grove { shaded: bool },
     /// Young Douglas-firs from the twig cards of [`TWIGS_FILE`], around the camera.
     Twigs,
-    /// Taller ones that share their branches, from [`BRANCHES_FILE`].
-    Branches,
+    /// One of the [`LAB_TREES`] again and again. They share their branches.
+    Branches(usize),
 }
 
 /// Trees with another kind of light, to be judged: see "Better conifers" in
@@ -115,11 +115,22 @@ pub const TWIGS_FILE: &str = concat!(
 );
 pub const TWIGS_COMMAND: &str = "cargo run --release -p baker twigs assets/experiments";
 
-/// A whole Douglas-fir from `tools/twig_lab`, the same way.
-pub const BRANCHES_FILE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../assets/experiments/fir.branches"
-);
+/// Whole trees from `tools/twig_lab`, the same way, and the names of their files.
+pub const LAB_TREES: [(&str, &str); 7] = [
+    ("Douglas-fir", "fir"),
+    ("Western hemlock", "western_hemlock"),
+    ("Pacific silver fir", "pacific_silver_fir"),
+    ("Noble fir", "noble_fir"),
+    ("Mountain hemlock", "mountain_hemlock"),
+    ("Subalpine fir", "subalpine_fir"),
+    ("Pacific yew", "pacific_yew"),
+];
+
+/// Where the file of one of the [`LAB_TREES`] belongs.
+pub fn lab_file(number: usize) -> String {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/experiments");
+    format!("{folder}/{}.branches", LAB_TREES[number].1)
+}
 
 /// Which Douglas-firs stand in a grove: 5, 18 and 64 m tall. Must match
 /// `volume::TREES` in the baker.
@@ -157,7 +168,7 @@ impl Grown {
         let start = Instant::now();
         let numbers = match layout {
             Layout::World => (0..SPECIES.len()).collect(),
-            Layout::Firs(_) | Layout::Grove { .. } | Layout::Twigs | Layout::Branches => {
+            Layout::Firs(_) | Layout::Grove { .. } | Layout::Twigs | Layout::Branches(_) => {
                 vec![DOUGLAS_FIR]
             }
             Layout::Row(species) => vec![species],
@@ -190,9 +201,10 @@ impl Grown {
                     }
                 }
             }
-            Layout::Branches => {
+            Layout::Branches(number) => {
+                let file = lab_file(number);
                 let mut trees = grove(map, around);
-                match read_branches() {
+                match read_branches(&file) {
                     Ok(tree) => {
                         for number in &mut trees {
                             number.model = 0;
@@ -204,7 +216,7 @@ impl Grown {
                         (models, trees)
                     }
                     Err(error) => {
-                        log::error!("can't use {BRANCHES_FILE}: {error}");
+                        log::error!("can't use {file}: {error}");
                         (load(read(&numbers), pool), trees)
                     }
                 }
@@ -321,8 +333,8 @@ fn read_twigs() -> Result<Species, String> {
     Ok(species)
 }
 
-fn read_branches() -> Result<BranchedTree, String> {
-    let file = std::fs::read(BRANCHES_FILE).map_err(|error| error.to_string())?;
+fn read_branches(file: &str) -> Result<BranchedTree, String> {
+    let file = std::fs::read(file).map_err(|error| error.to_string())?;
     Ok(BranchedTree::read(&file)?)
 }
 
@@ -595,6 +607,16 @@ mod tests {
         stand_ins::{LARGE_STAND, STAND},
         world,
     };
+
+    #[test]
+    fn every_lab_tree_has_a_recipe() {
+        for (name, _) in LAB_TREES {
+            let name = name.to_lowercase().replace([' ', '-'], "_");
+            let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/twig_lab/recipes");
+            let file = format!("{folder}/{name}_tree.json");
+            assert!(std::path::Path::new(&file).is_file(), "{file}");
+        }
+    }
 
     #[test]
     fn wind_stays_smooth_after_many_hours() {

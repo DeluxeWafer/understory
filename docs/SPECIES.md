@@ -71,6 +71,20 @@ For comparison, Douglas-fir: 15 to 30 mm (40), 1.2 to 1.5 wide.
 
 In `tools/twig_lab/recipes/`. Open one in the twig lab with "Recipe". Lengths, widths and rows of needles, and the angles of branches, follow the table. Colours, side shoots, growth in a year and trunk thickness are judgement, and are for Ales to turn.
 
+To see one in the game: press "Save this tree for the game" in the lab, put the file into `assets/experiments` under the name below, then "Trees" in the debug panels, and pick it in the list next to "from the tree lab".
+
+| Recipe | File for the game | Height | Cost in a stand: 6 m away, 2 m away, right beside a tree |
+| --- | --- | --- | --- |
+| `douglas_fir_tree` (from Ales) | `fir.branches` | 11.5 m | 0.72, 1.75, 3.05 ms |
+| `western_hemlock_tree` | `western_hemlock.branches` | 11 m | 0.79, 1.40, 1.93 ms |
+| `pacific_silver_fir_tree` | `pacific_silver_fir.branches` | 11 m | 0.34, 0.64, 1.26 ms |
+| `noble_fir_tree` | `noble_fir.branches` | 11.5 m | 0.32, 0.60, 0.98 ms |
+| `mountain_hemlock_tree` | `mountain_hemlock.branches` | 8 m | 0.33, 0.65, 1.27 ms |
+| `subalpine_fir_tree` | `subalpine_fir.branches` | 10 m | 0.26, 0.51, 1.39 ms |
+| `pacific_yew_tree` | `pacific_yew.branches` | 6 m | 0.83, 1.78, 2.35 ms |
+
+On the reference PC at 1920 x 1080, with a budget of 4.0 ms. The firs are cheap because their stiff, flat sprays need few cards. All trunks still have the bark of Douglas-fir.
+
 ## Sources
 
 All read on 2026-12-24 and 25. Their text is not in the game.

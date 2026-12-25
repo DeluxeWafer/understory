@@ -139,7 +139,7 @@ impl Rest<'_> {
 impl BranchedTree {
     pub fn read(bytes: &[u8]) -> Result<Self, &'static str> {
         let mut rest = Rest(bytes);
-        if rest.take(8)? != b"BRANCH01" {
+        if rest.take(8)? != b"BRANCH02" {
             return Err("not a tree from this version of the twig lab");
         }
         let [recipe, small_side, group_side, groups, branch_side] = rest.numbers()?;
@@ -323,7 +323,7 @@ pub(crate) mod tests {
 
     /// A file with one kind of branch in two places.
     pub fn file() -> Vec<u8> {
-        let mut bytes = b"BRANCH01".to_vec();
+        let mut bytes = b"BRANCH02".to_vec();
         let numbers = |bytes: &mut Vec<u8>, all: &[u32]| {
             bytes.extend(all.iter().flat_map(|number| number.to_le_bytes()));
         };

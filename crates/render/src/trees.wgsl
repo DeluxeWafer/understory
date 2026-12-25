@@ -25,8 +25,9 @@ const LEAF_SOFTNESS = 0.4;
 // The other bits say which level it is: see choose_trees.wgsl.
 const TREE_BITS = 0x3FFFFFFFu;
 // From how many heights there are pictures, and the angle between them: 30
-// degrees. Must match impostor.rs.
+// degrees. LEVEL_ROW is level with the tree. Must match impostor.rs.
 const ROWS = 3.0;
+const LEVEL_ROW = 1.0;
 const ROW_ANGLE = 0.52359878;
 
 struct Corner {
@@ -276,8 +277,8 @@ fn picture_vertex(
     let measure = measure(tree);
     let middle = vec3f(0.0, measure.x * 0.5, 0.0);
     let to_camera = normalize(-relative_place(tree) - middle + vec3f(1e-4, 0.0, 0.0));
-    // The angle above the ground, and its sine and cosine.
-    let up = max(to_camera.y, 0.0);
+    // The sine and cosine of the angle that the camera looks down by.
+    let up = to_camera.y;
     let flat = sqrt(1.0 - up * up);
     let around = normalize(to_camera.xz);
     // Turned towards the camera in every direction. As tall as a cylinder
@@ -286,19 +287,20 @@ fn picture_vertex(
     let across = vec3f(around.y, 0.0, -around.x);
     let upwards = vec3f(-up * around.x, flat, -up * around.y);
     let ahead = vec3f(flat * around.x, up, flat * around.y);
-    let tall = measure.x * flat + 2.0 * measure.y * up;
+    let edge = measure.y * abs(up);
+    let tall = measure.x * flat + 2.0 * edge;
     let pull = pull(tree);
     let reaches = vec2f(reach(pull, -across.xz), reach(pull, across.xz));
     let beside = select(reaches.y, -reaches.x, uv.x < 0.5);
     let part = across * beside * measure.y
-        + upwards * ((1.0 - uv.y) * tall - measure.y * up)
+        + upwards * ((1.0 - uv.y) * tall - edge)
         // Through the middle of the tree, not through its foot.
         + ahead * measure.x * 0.5 * up;
     let position = relative_place(tree) + part + lean(pull, part.y, measure.x)
         + bend(tree, part, measure.x);
     let angle = turn(tree) / 256.0 * TURN;
     let side = fract((atan2(around.x, around.y) - angle) / TURN + 1.0) * SIDES;
-    let row = min(asin(up) / ROW_ANGLE, ROWS - 1.0);
+    let row = clamp(asin(up) / ROW_ANGLE + LEVEL_ROW, 0.0, ROWS - 1.0);
     let image = model_number(tree) * u32(ROWS);
     return PictureCorner(to_clip(position, view), position, vec2f(beside, uv.y), image, side, angle, tint(tree),
         // Whole twigs are smaller than a pixel here. Leaves in view are 0.51 to

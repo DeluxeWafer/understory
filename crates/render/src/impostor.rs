@@ -6,8 +6,11 @@ use crate::trees::{TreeMesh, TreeVertex};
 /// From how many sides. Must match `SIDES` in trees.wgsl.
 pub const SIDES: usize = 8;
 /// From how many heights, and how much higher each is than the one before, in
-/// radians. The first is level with the tree. Must match trees.wgsl.
+/// radians. Must match trees.wgsl.
 pub const ROWS: usize = 3;
+/// Which of them is level with the tree. The one before looks up at it, as one does from
+/// the ground.
+pub(crate) const LEVEL_ROW: usize = 1;
 const ROW_ANGLE: f32 = std::f32::consts::PI / 6.0;
 pub(crate) const WIDTH: usize = 128;
 pub(crate) const HEIGHT: usize = 256;
@@ -87,7 +90,7 @@ impl Pictures {
     /// Whether there is any tree, for every pixel of one side seen from the
     /// ground. For tests.
     pub fn outline(&self, side: usize) -> impl Iterator<Item = bool> {
-        let rows = self.colors[0].chunks(ALL_SIDES);
+        let rows = self.colors[LEVEL_ROW].chunks(ALL_SIDES);
         rows.flat_map(move |row| {
             let side = &row[side * WIDTH..][..WIDTH];
             side.iter().map(|pixel| pixel[3] >= 128)
@@ -105,10 +108,11 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
     };
     for (row, side) in (0..ROWS).flat_map(|row| (0..SIDES).map(move |side| (row, side))) {
         let (sin, cos) = (side as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
-        let (above, level) = (row as f32 * ROW_ANGLE).sin_cos();
-        // From here, the lowest part of the cylinder is the near edge of its
-        // foot, and the highest is the far edge of its top.
-        let (low, high) = (-radius * above, height * level + radius * above);
+        let (above, level) = ((row as f32 - LEVEL_ROW as f32) * ROW_ANGLE).sin_cos();
+        // From above, the lowest part of the cylinder is the near edge of its foot, and the
+        // highest is the far edge of its top. From below it is the other way around.
+        let edge = radius * above.abs();
+        let (low, high) = (-edge, height * level + edge);
         // Across the picture, down it, and towards the camera.
         let place = |vertex: &TreeVertex| {
             let [x, y, z] = vertex.position;
@@ -515,7 +519,7 @@ mod tests {
     }
 
     #[test]
-    fn pictures_from_above_fit_the_whole_tree() {
+    fn pictures_from_above_and_below_fit_the_whole_tree() {
         let materials = Materials {
             images: &[vec![[255; 4]]],
             side: 1,
@@ -539,13 +543,20 @@ mod tests {
                 .collect();
             (lines.first().copied(), lines.last().copied())
         });
-        // Edge-on from the ground. From 60 degrees above, it begins where the
+        // Edge-on from the ground. From 30 degrees above, it begins where the
         // tree stands, and ends at the near edge, which is the lowest line.
-        assert_eq!(rows[0], (None, None));
+        assert_eq!(rows[LEVEL_ROW], (None, None));
         assert_eq!(rows[2].1, Some(HEIGHT - 1));
         let tall = 2.0 * 0.5 + 2.0 * 0.75f32.sqrt();
-        let foot = HEIGHT as f32 * (1.0 - 0.75f32.sqrt() / tall);
+        let foot = HEIGHT as f32 * (1.0 - 0.5 / tall);
         assert!((rows[2].0.unwrap() as f32 - foot).abs() < 2.0, "{rows:?}");
+        // From below, the near edge is above the foot.
+        let near = HEIGHT as f32 * (1.0 - 1.0 / tall);
+        let (first, last) = (rows[0].0.unwrap() as f32, rows[0].1.unwrap() as f32);
+        assert!(
+            (first - near).abs() < 2.0 && (last - foot).abs() < 2.0,
+            "{rows:?}"
+        );
     }
 
     #[test]
@@ -574,7 +585,7 @@ mod tests {
             card_sizes: None,
         };
         let pictures = pictures(&wall, &materials, 2.0, 1.0);
-        let red = |y: usize| pictures.colors[0][y * ALL_SIDES + WIDTH * 3 / 4][0];
+        let red = |y: usize| pictures.colors[LEVEL_ROW][y * ALL_SIDES + WIDTH * 3 / 4][0];
         assert!(
             red(2) < 10 && red(HEIGHT - 3) > 150,
             "{} {}",

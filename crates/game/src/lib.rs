@@ -166,7 +166,9 @@ struct GroveTest {
     place: Option<(ecs::WorldPosition, f32)>,
     file_is_missing: bool,
     twigs_are_missing: bool,
-    branches_are_missing: bool,
+    /// One of the `LAB_TREES`.
+    lab_tree: usize,
+    missing_branches: Option<String>,
 }
 
 enum Planted {
@@ -281,7 +283,7 @@ impl App for Game {
             let here = (self.camera.position(), self.camera.view().yaw);
             let grove = &mut self.trees.grove;
             let (around, yaw) = match choice {
-                Choice::Grown(Layout::Grove { .. } | Layout::Twigs | Layout::Branches) => {
+                Choice::Grown(Layout::Grove { .. } | Layout::Twigs | Layout::Branches(_)) => {
                     *grove.place.get_or_insert(here)
                 }
                 _ => {
@@ -650,17 +652,30 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
                 layout = Some(Layout::Twigs);
             }
         }
-        if ui.button("Douglas-firs from the tree lab").clicked() {
-            grove.place = None;
-            grove.branches_are_missing = !std::path::Path::new(trees::BRANCHES_FILE).is_file();
-            if !grove.branches_are_missing {
-                layout = Some(Layout::Branches);
+        ui.horizontal(|ui| {
+            let was = grove.lab_tree;
+            egui::ComboBox::from_id_salt("lab tree")
+                .selected_text(trees::LAB_TREES[was].0)
+                .show_ui(ui, |ui| {
+                    for (number, (name, _)) in trees::LAB_TREES.iter().enumerate() {
+                        ui.selectable_value(&mut grove.lab_tree, number, *name);
+                    }
+                });
+            if ui.button("from the tree lab").clicked() || grove.lab_tree != was {
+                grove.place = None;
+                let file = trees::lab_file(grove.lab_tree);
+                grove.missing_branches = None;
+                if std::path::Path::new(&file).is_file() {
+                    layout = Some(Layout::Branches(grove.lab_tree));
+                } else {
+                    grove.missing_branches = Some(file);
+                }
             }
-        }
+        });
     });
-    if grove.branches_are_missing {
-        ui.label("Save a tree in the twig lab first, and put it here:");
-        ui.monospace(trees::BRANCHES_FILE);
+    if let Some(file) = &grove.missing_branches {
+        ui.label("Save this tree in the twig lab first, and put it here:");
+        ui.monospace(file);
     }
     if grove.twigs_are_missing {
         ui.label("Save them in the twig lab, and then run this once:");
