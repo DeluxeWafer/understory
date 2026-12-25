@@ -45,6 +45,7 @@ Known gaps: young trees show small gaps along the trunk; old trees lean as much 
 ## Waiting for Ales
 
 - **Laptop:** a log from the tree benchmark. It decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. The zip in `understory-builds` is from commit 60743c5, before the new limbs and shapes. Make a new one with `tools/harness/package_benchmark.ps1` first.
+- **Twigs:** the twig lab (`tools/twig_lab/index.html`) is new. Next: Ales picks a recipe, then a 5 m Douglas-fir made of its building blocks for branches within 10 m, to be measured. See "Twigs to play with" in `TREES.md`.
 - **Bark of Douglas-fir:** the recipe of Ales is on the living trunks in the game. It gets younger towards the top, and branches have the same grey. To judge by eye: pale lichen that repeats every 8 m. What is missing: see "Bark of Douglas-fir" in `TREES.md`.
 - **Shapes from Van Pelt's guide:** a table in `TREES.md` with what we lack. Which come first?
 - **Sites:** which vault sites and which power station are the real ones. `cargo run --release -p game -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.

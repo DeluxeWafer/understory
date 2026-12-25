@@ -917,3 +917,12 @@ Tests: Three new ones: branches are as grey as the plates, bark between two is c
 Known issues: Thickness stands for age, so a thin old tree gets bark that is too young. Pale lichen still repeats every 8 m.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: A lab for twigs (feat/twig-lab)
+What changed: `tools/twig_lab/index.html`, a page like the bark lab. It grows a conifer twig from 0 to 20 years, one piece for every year, with sliders for growth, where side shoots are, their angles, needles, wood, moss, lichen and colours. Nine starting points. The same twig can be shown with real needles, put together from four flat building blocks, or as one crossed pair of cards, from 30 cm to 10 m away with the camera angle of the game. Pictures can be saved as TGA for the baker, or as PNG.
+Why: Ales wants to find the look of twigs before near trees get cards for single twigs.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, on the reference PC, while it grows and with 34,000 needles and pieces of moss. The 5-year Douglas-fir twig has 8,648 needles: 146,672 triangles here, or 1,680 as building blocks, without its wood.
+Tests: `#check` grows every starting point twice and compares them, and tests growth, bare wood, density, moss, angles, the edges of pictures, that plain blocks fit onto each other, the sparse halves, the lighter tips, and that smaller versions of a picture cover as much. All fine in Chrome.
+Known issues: The game can't use the building blocks or the picture from the side yet. Moss isn't in the building blocks, it is still drawn on top of them. Sizes come from general knowledge, not from measurements.
+Concepts: none new
+Unsafe / new dependencies: none

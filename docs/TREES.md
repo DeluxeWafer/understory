@@ -44,6 +44,8 @@ The baker draws the pictures of bark and leaves itself, in `tools/baker/src/tree
 
 Colours can also be tuned while the game runs, with "Leaf colours" in the debug panels. "Save all species" writes them to `assets/leaf_colors.txt`. A colour there is what the average leaf gets, before light and haze, and before every tree's own slight tint.
 
+**Twigs to play with:** open `tools/twig_lab/index.html` in a browser. It grows a twig year by year with real needles, moss and lichen, and shows the same twig as cards. "Pictures of the whole twig" saves a `twig.tga` for the steps above. "Pictures of the blocks" saves four flat cards that any twig can be put together from: a plain piece, a tip with a rounded, lighter end, and both with one half sparse. The game can't use those yet. Add `#check` to the address to run its tests. Shapes and sizes come from general knowledge of the species, not from measurements.
+
 ## Bark of Douglas-fir
 
 In the game since 2026-12-24. The best source is Robert Van Pelt, "Identifying Mature and Old Forests in Western Washington" (Washington DNR, free PDF: dnr.wa.gov/publications/lm_hcp_west_oldgrowth_guide_full_lowres.pdf), pages 53 to 66. Bark is on pages 53 to 57.
