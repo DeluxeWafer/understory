@@ -879,3 +879,12 @@ Tests: `#check` has a new part: shades of 1 and 5 years give nearly the same red
 Known issues: On steep crack walls a shade is thinner than a pixel, so it looks smooth there. `bark.rs` still has the first version of the rule.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Young bark turns grey within five years, and Ales's final recipe (feat/texture-lab)
+What changed: "Old Douglas-fir" in the lab is Ales's final recipe, and the other fir presets start from it. The colour of the outermost bark now counts from year 0 of the tree, over "Young bark is grey after" (5) years. Before, it counted from the first cracks, so a trunk stayed red-brown for 19 years and turned grey within two. The first cracks also get their colour slowly, over ten years. Bark that isn't many years thick yet has thinner sheets.
+Why: Ales saw the leap at about 20 years.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has a new part: the colour of a trunk of 1 to 30 years, year by year, without leaps. Redness is 64, 45, 31, 18 and 10 in the first five years, and between 10 and 22 after that. The new recipe also made the check for seams fail, and it was right: chunks at the top and bottom of a tile could get different numbers, because mod() with decimals may give n in place of 0. They use whole numbers now. All fine in Chrome.
+Known issues: `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
