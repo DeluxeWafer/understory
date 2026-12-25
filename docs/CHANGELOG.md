@@ -1178,3 +1178,12 @@ Tests: Outlines hold everything solid and have no useless corners, twigs from th
 Known issues: Flat sprays disappear when they are seen exactly from their edge, so some tips of twigs get grainy between 1.2 and 2 m on Better. Potato is blurry closer than about 1 m. The colours are those of the recipe, so the palette for leaves doesn't change these trees. Twigs that are skipped by distance ignore wind, with 0.3 m to spare. Every file is 85 to 98 MB and not in git.
 Concepts: convex hull, spray
 Unsafe / new dependencies: none
+
+## 2026-12-25: Benchmarks as one program (feat/benchmark-package)
+What changed: `package_benchmark.ps1 branch` makes a single .exe that holds its data files and starts the benchmark by itself with a double-click. It tells what to do, says where the log is, and stays open until Enter is pressed, as the .bat did. `ground`, `tree` and `shadow` work the same way, and no name makes all four. There is also a zip of each, because that is smaller to send. The zips with a .bat and a folder "data" are gone.
+How: Windows ignores what comes after the end of a program. `game --pack` writes a copy of the program with the files, a list of them and the benchmark's option attached (`crates/game/src/package.rs`).
+Why: Ales wants packages with the .bat built in from now on.
+Measured: no change to any stage. The packed branch benchmark waits 3 s and measures 4 s for each of its 40 views, because slow PCs draw few frames in a moment. So it takes about six minutes.
+Tests: A package gives back what was put in, the program at its start is unchanged, and nothing can be packed twice.
+Concepts: none
+Unsafe / new dependencies: none

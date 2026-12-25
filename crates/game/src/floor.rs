@@ -14,7 +14,7 @@ use jobs::{Pool, Task};
 use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt};
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
-use crate::{forest, ground, random::Random, trees::experiment};
+use crate::{forest, ground, random::Random, trees::read_experiment};
 
 /// Made by the baker, and not in the repository while it is an experiment.
 pub const FILE: &str = "floor.trees";
@@ -631,7 +631,7 @@ pub fn panel(context: &egui::Context, floor: &mut Floor) {
 }
 
 fn load(pool: &Pool) -> Result<ForestData, String> {
-    let file = std::fs::read(experiment(FILE)).map_err(|error| error.to_string())?;
+    let file = read_experiment(FILE).map_err(|error| error.to_string())?;
     let species = Species::read(&file)?;
     if species.shapes.len() != kind::COUNT {
         return Err("it is from another version of the baker".to_owned());

@@ -29,6 +29,7 @@ use sim::HeightMap;
 use crate::{
     floor::{self, Floor},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
+    package,
     report::{Machine, Outcome, Report, Section},
     shadows,
     stand_ins::{STAND, STYLES, StandIns, Style},
@@ -67,9 +68,35 @@ pub enum Kind {
 }
 
 impl Kind {
+    const OPTIONS: [(&str, Self); 4] = [
+        ("--benchmark", Self::Ground),
+        ("--tree-benchmark", Self::Trees),
+        ("--shadow-benchmark", Self::Shadows),
+        ("--branch-benchmark", Self::Branches),
+    ];
+
+    /// The benchmark that an option of the program starts.
+    pub fn from_option(option: &str) -> Option<Self> {
+        let mut options = Self::OPTIONS.into_iter();
+        options.find_map(|(own, kind)| (own == option).then_some(kind))
+    }
+
+    /// What it needs that isn't part of the game yet: see `trees::read_experiment`.
+    pub fn files(self) -> Vec<String> {
+        match self {
+            Self::Ground | Self::Trees => Vec::new(),
+            Self::Shadows => vec![floor::FILE.to_owned(), trees::lab_file(0)],
+            Self::Branches => (0..trees::MODELS.len())
+                .flat_map(|model| [trees::model_file(model), trees::lab_twigs_file(model)])
+                .collect(),
+        }
+    }
+
     /// How long to wait before every view, and how long to measure it.
     fn times(self) -> [Duration; 2] {
         match self {
+            // Slow PCs draw few frames in a moment, and take longer to get up to speed.
+            Kind::Branches if package::own().is_some() => [WARM_UP, Duration::from_secs(4)],
             // Many views, to run again after every change.
             Kind::Branches => [Duration::from_millis(1000), Duration::from_millis(1500)],
             _ => [WARM_UP, MEASURE],
@@ -702,10 +729,14 @@ pub fn is_named_for_it(program: &Path) -> Option<Kind> {
 /// Runs the benchmark and leaves its messages up. The text window of a program
 /// started with a double-click disappears as soon as the program ends.
 pub fn run_and_wait(kind: Kind) -> Result<(), Error> {
+    println!("Close other programs. A laptop may run on battery, with more than half left.");
     println!("Leave the computer alone until the picture closes. Escape cancels.");
     let result = run(kind);
-    if let Err(error) = &result {
-        println!("Something went wrong: {error}");
+    match &result {
+        Ok(()) => println!("Please send that file back. It has no names of people in it."),
+        Err(error) => {
+            println!("Something went wrong: {error}\nPlease send the log if there is one.")
+        }
     }
     println!("\nPress Enter to close this window.");
     // If there is no keyboard to read from, just close.
@@ -722,15 +753,8 @@ pub fn run(kind: Kind) -> Result<(), Error> {
         Kind::Shadows => Report::new("shadow-benchmark", "understory shadow benchmark"),
         Kind::Branches => Report::new("branch-benchmark", "understory branch benchmark"),
     }?;
-    let files = match kind {
-        Kind::Ground | Kind::Trees => Vec::new(),
-        Kind::Shadows => vec![trees::experiment(floor::FILE), trees::lab_file(0)],
-        Kind::Branches => (0..trees::MODELS.len())
-            .flat_map(|model| [trees::model_file(model), trees::lab_twigs_file(model)])
-            .collect(),
-    };
-    if files.iter().any(|file| !Path::new(file).is_file()) {
-        return Err("the files in the folder \"data\" are missing: unzip all of it".into());
+    if let Some(name) = (kind.files().iter()).find(|name| !trees::has_experiment(name)) {
+        return Err(format!("the file {name} is missing").into());
     }
     // Before anything that could fail, or crash without a chance to say so.
     if let Err(error) = report.save() {
@@ -746,6 +770,7 @@ pub fn run(kind: Kind) -> Result<(), Error> {
         Kind::Ground => "two",
         Kind::Trees => "five",
         Kind::Shadows => "five",
+        Kind::Branches if package::own().is_some() => "six",
         Kind::Branches => "two",
     };
     println!("Benchmark running. It takes about {minutes} minutes.");

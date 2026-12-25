@@ -353,7 +353,7 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
                     }
                     grove.model = (number, way);
                     let file = file.map(|file| file(number));
-                    let is_missing = |file: &String| !std::path::Path::new(file).is_file();
+                    let is_missing = |file: &String| !trees::has_experiment(file);
                     grove.missing_branches = file.filter(is_missing);
                     if grove.missing_branches.is_none() {
                         layout = Some(plant(number));
@@ -374,7 +374,7 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
                 grove.place = None;
                 let file = trees::lab_file(grove.lab_tree);
                 grove.missing_branches = None;
-                if std::path::Path::new(&file).is_file() {
+                if trees::has_experiment(&file) {
                     layout = Some(Layout::Branches(grove.lab_tree));
                 } else {
                     grove.missing_branches = Some(file);
@@ -384,7 +384,7 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
     });
     if let Some(file) = &grove.missing_branches {
         ui.label("This file is missing:");
-        ui.monospace(file);
+        ui.monospace(trees::experiment(file));
         ui.label(
             "The twig lab saves those from the lab, and \"cargo run --release -p baker \
              branches assets/experiments\" makes those of the forest.",

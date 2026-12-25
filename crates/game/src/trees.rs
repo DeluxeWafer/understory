@@ -13,6 +13,7 @@ use sim::{GroundMaps, HeightMap};
 use crate::{
     forest as natural,
     leaf_colors::{Color, Palette},
+    package,
     random::Random,
     stand_ins::{self, Stand},
 };
@@ -103,14 +104,14 @@ pub enum Layout {
 pub const MODELS: [(&str, &str, u8); 2] =
     [("5 m", "douglas_fir_5m", 0), ("18 m", "douglas_fir_18m", 1)];
 
-/// Where the file of one of the [`MODELS`] belongs.
+/// The file of one of the [`MODELS`]: see `read_experiment`.
 pub fn model_file(number: usize) -> String {
-    experiment(&format!("{}.branches", MODELS[number].1))
+    format!("{}.branches", MODELS[number].1)
 }
 
 /// The same, with twigs from the lab.
 pub fn lab_twigs_file(number: usize) -> String {
-    experiment(&format!("{}_twigs.branches", MODELS[number].1))
+    format!("{}_twigs.branches", MODELS[number].1)
 }
 
 /// Whole trees from `tools/twig_lab`, the same way, and the names of their files.
@@ -124,9 +125,19 @@ pub const LAB_TREES: [(&str, &str); 7] = [
     ("Pacific yew", "pacific_yew"),
 ];
 
-/// Where the file of one of the [`LAB_TREES`] belongs.
+/// The file of one of the [`LAB_TREES`].
 pub fn lab_file(number: usize) -> String {
-    experiment(&format!("{}.branches", LAB_TREES[number].1))
+    format!("{}.branches", LAB_TREES[number].1)
+}
+
+/// Reads a file that isn't part of the game yet: from the program itself if it was packed
+/// with it, or from `experiment`.
+pub fn read_experiment(name: &str) -> std::io::Result<Vec<u8>> {
+    package::read(name).unwrap_or_else(|| std::fs::read(experiment(name)))
+}
+
+pub fn has_experiment(name: &str) -> bool {
+    package::has(name) || std::path::Path::new(&experiment(name)).is_file()
 }
 
 /// Where to look for a file that isn't part of the game yet: in the folder "data" beside
@@ -353,7 +364,7 @@ fn read(species: &[usize]) -> Vec<Species> {
 }
 
 fn read_branches(file: &str) -> Result<BranchedTree, String> {
-    let file = std::fs::read(file).map_err(|error| error.to_string())?;
+    let file = read_experiment(file).map_err(|error| error.to_string())?;
     Ok(BranchedTree::read(&file)?)
 }
 

@@ -6,6 +6,7 @@ mod fly_camera;
 mod forest;
 mod ground;
 mod leaf_colors;
+mod package;
 mod panels;
 mod random;
 mod report;
@@ -233,6 +234,24 @@ fn print_sites() -> Result<(), Error> {
 }
 
 /// Runs the game, or the benchmark if that was asked for.
+/// Makes one program of a benchmark and its files, which starts it when it is opened:
+/// `--pack <benchmark's option> <new program>`.
+fn pack() -> Result<(), Error> {
+    let mut arguments = std::env::args().skip(2);
+    let (Some(option), Some(to)) = (arguments.next(), arguments.next()) else {
+        return Err("--pack needs the option of a benchmark and a name for the new program".into());
+    };
+    let kind = Kind::from_option(&option).ok_or("there is no such benchmark")?;
+    let files: Vec<_> = (kind.files().into_iter())
+        .map(|name| {
+            let path = trees::experiment(&name);
+            (name, path)
+        })
+        .collect();
+    package::write(&std::env::current_exe()?, to.as_ref(), &option, &files)?;
+    Ok(())
+}
+
 pub fn run() -> Result<(), Error> {
     // Our own messages at `info`, everyone else's at `warn`. Set the RUST_LOG
     // environment variable to see more.
@@ -240,18 +259,22 @@ pub fn run() -> Result<(), Error> {
     env_logger::Builder::from_env(filter).init();
 
     if let Some(argument) = std::env::args().nth(1) {
+        if let Some(kind) = Kind::from_option(&argument) {
+            return benchmark::run(kind);
+        }
         match argument.as_str() {
-            "--benchmark" => return benchmark::run(Kind::Ground),
-            "--tree-benchmark" => return benchmark::run(Kind::Trees),
-            "--shadow-benchmark" => return benchmark::run(Kind::Shadows),
-            "--branch-benchmark" => return benchmark::run(Kind::Branches),
             "--sites" => return print_sites(),
+            "--pack" => return pack(),
             _ => {
                 return Err("the options are --benchmark, --tree-benchmark, \
-                            --shadow-benchmark, --branch-benchmark and --sites"
+                            --shadow-benchmark, --branch-benchmark, --sites and --pack"
                     .into());
             }
         }
+    }
+    if let Some(package) = package::own() {
+        let kind = Kind::from_option(&package.option);
+        return benchmark::run_and_wait(kind.ok_or("the program was packed wrongly")?);
     }
     let program = std::env::current_exe().ok();
     if let Some(kind) = program.and_then(|program| benchmark::is_named_for_it(&program)) {
