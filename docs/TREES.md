@@ -76,9 +76,9 @@ The input is only age, thickness, height on the trunk and wear. The numbers to t
 
 **To play with it:** open `tools/texture_lab/index.html` in a browser. It grows the same kind of bark live, with sliders, other noises, and other skins such as mud and lava. "For the game" saves an `old_bark.tga` that the baker accepts, see "Pictures and colours of leaves". "Old Douglas-fir" there and `bark.rs` are the same bark, down to the random numbers. After a change in one, the other has to follow.
 
-**In the game:** five barks, of 30, 85, 190, 360 and 600 years (`FOR_GAME` in `bark.rs`). Every living Douglas-fir model gets the one whose trunk is closest to its own in thickness. An image is 1024 x 2048 pixels, 8 m tall, and goes around the trunk twice. Dead trunks and the other species keep their small images. After a change in `bark.rs`, run `cargo run --release -p baker trees assets`.
+**In the game:** six barks, of 12, 30, 85, 190, 360 and 600 years (`FOR_GAME` in `bark.rs`). Wood is younger higher up, so a living Douglas-fir goes through them from old to young along its trunk, by how thick it is at each height. Between two barks the shader blends: dark cracks change first, grey plates last. An image is 1024 x 2048 pixels, 8 m tall, and goes around the trunk twice. In the game the red-brown is 40% greyer than in the lab (`GREYER`), and branches are as grey as the plates of trunks (`PLATES`). Dead trunks and the other species keep their small images. After a change in `bark.rs`, run `cargo run --release -p baker trees assets`.
 
-**What is still missing:** light that follows the height map (cracks are darkened in the images for now), bark that changes with height on one trunk, a lean that says which side is worn, and moss and charcoal by height.
+**What is still missing:** light that follows the height map (cracks are darkened in the images for now), a lean that says which side is worn, and moss and charcoal by height.
 
 ## What the guide says about shapes
 

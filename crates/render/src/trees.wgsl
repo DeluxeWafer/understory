@@ -20,6 +20,7 @@ const REPEATS = 64.0;
 const LONGEST_BRANCH = 32.0;
 // Materials from this number on are in `barks`. Must match impostor.rs.
 const GROWN_BARK = 128u;
+const BARK_STEPS = 16.0;
 // See `lit` in shared.wgsl.
 const LEAF_SOFTNESS = 0.4;
 // The other bits say which level it is: see choose_trees.wgsl.
@@ -41,6 +42,8 @@ struct Corner {
     // Which part of the tree this level of detail draws, from 0 to 1.
     @location(5) @interpolate(flat) share: vec2f,
     @location(6) leaf_tint: vec3f,
+    // How many barks after the first one a trunk has here.
+    @location(7) bark: f32,
 }
 
 // A number from 0 to 1 for every pixel, without a visible pattern. While a tree
@@ -167,7 +170,7 @@ fn mesh_vertex(
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(normal.xyz, angle), shade, uv * REPEATS,
         u32(color.a * 255.0 + 0.5), share,
-        leaf_tint(tree, uv.y * REPEATS, part.y / measure(tree).x));
+        leaf_tint(tree, uv.y * REPEATS, part.y / measure(tree).x), branch.y * BARK_STEPS);
 }
 
 fn material(corner: Corner) -> vec4f {
@@ -179,8 +182,17 @@ fn material(corner: Corner) -> vec4f {
     if corner.material < GROWN_BARK {
         return small;
     }
-    let bark = corner.material - GROWN_BARK;
-    return textureSampleGrad(barks, material_sampler, corner.uv, bark, x, y);
+    // The wood is younger higher up, so its bark changes from one image to the
+    // next. Must match `older` in impostor.rs.
+    let first = corner.material - GROWN_BARK + u32(corner.bark);
+    let part = fract(corner.bark);
+    let young = textureSampleGrad(barks, material_sampler, corner.uv, first, x, y);
+    if part < 0.001 {
+        return young;
+    }
+    let old = textureSampleGrad(barks, material_sampler, corner.uv, first + 1u, x, y);
+    // Dark cracks come first, and grey plates last.
+    return mix(young, old, smoothstep(0.3, 0.7, part - 0.3 * (old.g - young.g)));
 }
 
 fn is_hole(corner: Corner, alpha: f32) -> bool {

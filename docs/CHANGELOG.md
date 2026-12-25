@@ -907,3 +907,13 @@ Tests: Two new ones: cracks get darker in the game and every trunk finds its bar
 Known issues: Pale lichen from the recipe repeats every 8 m on a trunk, easy to see on the 190-year bark. One bark covers the whole height of a trunk, so tops of old trees have old bark too.
 Concepts: texture array
 Unsafe / new dependencies: none
+
+## 2026-12-24: Younger bark higher up, and one grey for trunk and branches (feat/lab-bark)
+What changed: Along the trunk of a living Douglas-fir, bark changes from old to young, as the wood does. The thickness at each height decides which of the barks it has, and there is a sixth one now, of 12 years, for the tops. Between two barks, dark cracks change first and grey plates last. Trunks are 40% greyer than the recipe in the lab, still a little red-brown. Living branches are as bright as the grey plates of trunks (119 of 255, before 104). For that, the smooth bark image of Douglas-fir is 20% brighter, which also makes thin dead trunks paler. A top that has folded over keeps the bark of its trunk.
+Why: Ales asked for a slightly greyer trunk, branches that match it, and newer bark on higher parts.
+Measured: GPU Foliage, 1920 x 1080 on the reference PC, budget 4.0 ms, one run of 4 s each: Douglas-firs from the inside 1.22 ms before, 1.23 now; from above 1.26 before, 1.24 now; the whole forest 1.65 before, 1.66 now, and 1.58 from above both times. No difference beyond chance. Not run on the laptop, so there is no estimate for the Deck.
+Memory (calculated): 8.4 MB for six images, 1.4 MB more. Vertices are as large as before: trunks don't swing like branches, so the number for that says which bark they have. `douglas_fir.trees` is 13.3 MB.
+Tests: Three new ones: branches are as grey as the plates, bark between two is cracked like the older one first, and bark is never younger further down. One old test changed: "all corners of a triangle have the same moment" no longer holds for trunks with grown bark, because the number means something else there. That those trunks don't swing is still tested.
+Known issues: Thickness stands for age, so a thin old tree gets bark that is too young. Pale lichen still repeats every 8 m.
+Concepts: none new
+Unsafe / new dependencies: none

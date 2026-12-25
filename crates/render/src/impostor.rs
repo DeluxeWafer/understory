@@ -33,6 +33,21 @@ pub struct Materials<'a> {
 /// The number of the first bark in [`Materials::barks`]. Must match trees.wgsl.
 pub const GROWN_BARK: u8 = 128;
 
+/// Barks of one trunk follow each other, from young to old. The `moment` of its
+/// corners, times this, says how many barks after the first one it has there, and
+/// anything between two is a blend. Must match trees.wgsl.
+pub const BARK_STEPS: f32 = 16.0;
+/// Less than this much of a bark isn't there. Must match trees.wgsl.
+pub(crate) const ALMOST_NONE: f32 = 0.001;
+
+/// How much of the older of two barks there is `part` of the way to it, given
+/// how much brighter it is. Dark cracks come first and grey plates last. Must
+/// match trees.wgsl.
+fn older(part: f32, brighter: f32) -> f32 {
+    let place = ((part - 0.3 * brighter - 0.3) / 0.4).clamp(0.0, 1.0);
+    place * place * (3.0 - 2.0 * place)
+}
+
 /// One image for every height, with all sides next to each other.
 pub struct Pictures {
     /// The square root of the colour, and whether there is any tree.
@@ -91,11 +106,11 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
         let look = |triangle: usize, weights: [f32; 3]| {
             let corners = triangles[triangle].map(|index| &mesh.vertices[index as usize]);
             let number = corners[0].material;
-            let (image, size) = if number >= GROWN_BARK {
-                let bark = usize::from(number - GROWN_BARK);
-                (&materials.barks[bark], materials.bark_size)
+            let is_grown = number >= GROWN_BARK;
+            let size = if is_grown {
+                materials.bark_size
             } else {
-                (&materials.images[usize::from(number)], [materials.side; 2])
+                [materials.side; 2]
             };
             let at = |axis: usize| {
                 let place = blend(corners, weights, |vertex| vertex.uv[axis]);
@@ -103,7 +118,24 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
                 let place = place - place.trunc();
                 ((place * size[axis] as f32) as usize).min(size[axis] - 1)
             };
-            (corners, image[at(1) * size[0] + at(0)])
+            let pixel = at(1) * size[0] + at(0);
+            if !is_grown {
+                return (corners, materials.images[usize::from(number)][pixel]);
+            }
+            let step = bark_step(corners, weights);
+            let first = usize::from(number - GROWN_BARK) + step as usize;
+            let young = materials.barks[first][pixel];
+            if step.fract() < ALMOST_NONE {
+                return (corners, young);
+            }
+            let old = materials.barks[first + 1][pixel];
+            let brighter = (f32::from(old[1]) - f32::from(young[1])) / 255.0;
+            let much = older(step.fract(), brighter);
+            let mixed = std::array::from_fn(|part| {
+                let [young, old] = [young[part], old[part]].map(f32::from);
+                (young + (old - young) * much) as u8
+            });
+            (corners, mixed)
         };
         for (number, triangle) in triangles.iter().enumerate() {
             let corners = triangle.map(|index| places[index as usize]);
@@ -156,6 +188,15 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
 /// A part of three corners, in the middle of a triangle.
 fn blend(corners: [&TreeVertex; 3], weights: [f32; 3], part: impl Fn(&TreeVertex) -> f32) -> f32 {
     (0..3).map(|i| part(corners[i]) * weights[i]).sum()
+}
+
+/// Which bark a trunk has there. In a very thin triangle the weights aren't
+/// exact, but there may be no bark beyond that of its corners.
+fn bark_step(corners: [&TreeVertex; 3], weights: [f32; 3]) -> f32 {
+    let moments = corners.map(|corner| corner.moment);
+    let low = moments.into_iter().fold(f32::MAX, f32::min);
+    let high = moments.into_iter().fold(0.0, f32::max);
+    blend(corners, weights, |vertex| vertex.moment).clamp(low, high) * BARK_STEPS
 }
 
 /// A colour and a normal.
@@ -374,6 +415,41 @@ mod tests {
         let tall = 2.0 * 0.5 + 2.0 * 0.75f32.sqrt();
         let foot = HEIGHT as f32 * (1.0 - 0.75f32.sqrt() / tall);
         assert!((rows[2].0.unwrap() as f32 - foot).abs() < 2.0, "{rows:?}");
+    }
+
+    #[test]
+    fn bark_between_two_is_cracked_like_the_older_one_first() {
+        for brighter in [-1.0, 0.0, 1.0] {
+            assert_eq!(older(0.0, brighter), 0.0);
+            assert_eq!(older(1.0, brighter), 1.0);
+        }
+        assert!(older(0.45, -0.3) > 0.5 && older(0.55, 0.3) < 0.5);
+        let corner = TreeVertex {
+            moment: 5.0 / BARK_STEPS,
+            ..wall().vertices[0]
+        };
+        assert_eq!(bark_step([&corner; 3], [0.4, 0.4, 0.3]), 5.0);
+        // Halfway up this wall, and halfway between a black bark and a white one.
+        let mut wall = wall();
+        for vertex in &mut wall.vertices {
+            vertex.material = GROWN_BARK;
+            vertex.moment = (2.0 - vertex.position[1]) / 2.0 / BARK_STEPS;
+        }
+        let materials = Materials {
+            images: &[],
+            side: 1,
+            barks: &[vec![[0, 0, 0, 255]], vec![[200, 200, 200, 255]]],
+            bark_size: [1; 2],
+        };
+        let pictures = pictures(&wall, &materials, 2.0, 1.0);
+        let red = |y: usize| pictures.colors[0][y * ALL_SIDES + WIDTH * 3 / 4][0];
+        assert!(
+            red(2) < 10 && red(HEIGHT - 3) > 150,
+            "{} {}",
+            red(2),
+            red(HEIGHT - 3)
+        );
+        assert!(red(HEIGHT * 5 / 12) < 10, "white comes last");
     }
 
     #[test]

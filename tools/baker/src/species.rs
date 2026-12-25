@@ -694,8 +694,9 @@ pub const KINDS: [Kind; 8] = [
                 weathered: [124.6, 121.0, 116.2],
             },
             young_bark: SmoothBark {
-                patches: [[87.6, 85.0, 81.6], [123.6, 120.0, 115.2]],
-                blisters: [61.8, 60.0, 57.6],
+                // As bright as the plates of large trunks, see `bark::PLATES`.
+                patches: [[105.1, 102.0, 97.9], [148.3, 144.0, 138.2]],
+                blisters: [74.2, 72.0, 69.1],
             },
             foliage: Foliage {
                 leaf: Leaf::Needle {

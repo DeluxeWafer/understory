@@ -141,8 +141,10 @@ const fn place(name: &'static str, age: f32, thick: f32, height: f32, worn: f32)
     }
 }
 
-/// The barks of Douglas-firs in the game. As thick as in the recipe for their age.
-pub const FOR_GAME: [Place; 5] = [
+/// The barks of Douglas-firs in the game, from young to old. As thick as in the
+/// recipe for their age.
+pub const FOR_GAME: [Place; 6] = [
+    place("game_12_years", 12.0, 0.1, 1.5, 0.5),
     place("game_30_years", 30.0, 0.24, 1.5, 0.5),
     place("game_85_years", 85.0, 0.5, 1.5, 0.5),
     place("game_190_years", 190.0, 0.9, 1.5, 0.5),
@@ -150,15 +152,29 @@ pub const FOR_GAME: [Place; 5] = [
     place("game_600_years", 600.0, 2.0, 1.5, 0.5),
 ];
 
-/// Which of these fits a trunk best.
-pub fn nearest(barks: &[Place], thick: f32) -> Option<u8> {
-    let far = |place: &Place| (place.thick / thick).ln().abs();
-    let nearest = (barks.iter().enumerate()).min_by(|a, b| far(a.1).total_cmp(&far(b.1)));
-    nearest.map(|(number, _)| number as u8)
+/// Which of these fits where a trunk is this thick, counted from 0. Thinner wood
+/// is younger, so this gets less towards the top. Anything between two whole
+/// numbers is a blend.
+pub fn which(barks: &[Place], thick: f32) -> f32 {
+    let last = barks.len() - 1;
+    let above = barks.iter().position(|place| place.thick > thick);
+    match above {
+        Some(0) => 0.0,
+        Some(above) => {
+            let [low, high] = [above - 1, above].map(|number| barks[number].thick);
+            (above - 1) as f32 + (thick / low).ln() / (high / low).ln()
+        }
+        None => last as f32,
+    }
 }
 
+/// How much of the red-brown of the recipe is taken away in the game, from 0 to 1.
+const GREYER: f32 = 0.4;
+/// How bright the grey plates between cracks are then. Branches are as grey.
+pub const PLATES: f32 = 119.0;
+
 /// Images of these barks. Light in the game doesn't know how deep cracks are yet,
-/// so they are a little darker here.
+/// so they are a little darker here. All are a little greyer than the recipe.
 pub fn for_game(barks: &[Place]) -> Vec<Vec<[u8; 4]>> {
     std::thread::scope(|scope| {
         let tasks: Vec<_> = (barks.iter())
@@ -193,7 +209,10 @@ fn shaded(place: &Place, spots: &[Spot], size: [usize; 2]) -> Vec<[u8; 4]> {
                 (1.0 - 0.9 * below).clamp(0.45, 1.12)
             });
             let light = light.product::<f32>();
-            let [r, g, b] = (spot.color).map(|part| (part * light).min(255.0) as u8);
+            let [r, g, b] = spot.color;
+            let grey = 0.3 * r + 0.59 * g + 0.11 * b;
+            let [r, g, b] =
+                (spot.color).map(|part| (mix(part, grey, GREYER) * light).min(255.0) as u8);
             [r, g, b, 255]
         })
         .collect()
@@ -1169,7 +1188,7 @@ mod tests {
         let size = [64, 128];
         let flat = average(&[2.0; 64 * 128], size, [3, 5]);
         assert!(flat.iter().all(|value| (value - 2.0).abs() < 1e-3));
-        let place = &FOR_GAME[3];
+        let place = &FOR_GAME[4];
         let spots = grow(place, SMALL);
         let images = shaded(place, &spots, SMALL);
         let light = |keep: &dyn Fn(&Spot) -> bool| {
@@ -1184,9 +1203,37 @@ mod tests {
             light(&|spot| spot.high > half),
         ];
         assert!(low < high * 0.9, "{low} {high}");
-        let found = [0.09, 0.28, 0.5, 0.85, 1.0, 1.5, 2.1].map(|thick| nearest(&FOR_GAME, thick));
-        assert_eq!(found, [0, 0, 1, 2, 2, 3, 4].map(Some));
-        assert_eq!(nearest(&[], 1.0), None);
+        // Never younger further down, and exact for the trunks they are made for.
+        let steps: Vec<_> = (1..250)
+            .map(|cm| which(&FOR_GAME, cm as f32 / 100.0))
+            .collect();
+        assert!(steps.is_sorted() && steps[0] == 0.0 && steps[248] == 5.0);
+        for (number, place) in FOR_GAME.iter().enumerate() {
+            assert!((which(&FOR_GAME, place.thick) - number as f32).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn branches_are_as_grey_as_the_plates_of_trunks() {
+        let kind = &crate::species::KINDS[0];
+        let branch = crate::trees::branch_color(kind);
+        for place in &FOR_GAME[1..4] {
+            let spots = grow(place, SMALL);
+            let images = shaded(place, &spots, SMALL);
+            let top = highest(&spots) * 0.6;
+            let plates = (spots.iter().zip(&images))
+                .filter(|(spot, _)| spot.high > top && spot.fresh < 0.05);
+            let plates: Vec<_> = plates.map(|(_, pixel)| pixel).collect();
+            for (part, branch) in branch.iter().enumerate() {
+                let sum: f32 = plates.iter().map(|pixel| f32::from(pixel[part])).sum();
+                let plate = sum / plates.len() as f32;
+                assert!(
+                    (plate - branch).abs() < 9.0,
+                    "{} {plate} {branch}",
+                    place.name
+                );
+            }
+        }
     }
 
     #[test]

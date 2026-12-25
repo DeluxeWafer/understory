@@ -3,7 +3,7 @@
 
 use crate::{
     compress::Blocks,
-    impostor::{GROWN_BARK, Materials},
+    impostor::{ALMOST_NONE, BARK_STEPS, GROWN_BARK, Materials},
     trees::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
 };
 
@@ -156,14 +156,18 @@ impl<'a> Rest<'a> {
         let indices: Vec<_> = (bytes.as_chunks().0.iter())
             .map(|index| u32::from(u16::from_le_bytes(*index)))
             .collect();
-        let is_there = |material: u8| match material.checked_sub(GROWN_BARK) {
-            Some(bark) => usize::from(bark) < barks,
-            None => usize::from(material) < images,
+        let is_there = |vertex: &TreeVertex| match vertex.material.checked_sub(GROWN_BARK) {
+            // It can be between two. Files round a little.
+            Some(first) => {
+                let last = (vertex.moment * BARK_STEPS - ALMOST_NONE).ceil() as usize;
+                usize::from(first) + last < barks
+            }
+            None => usize::from(vertex.material) < images,
         };
         if indices
             .iter()
             .any(|index| *index as usize >= vertices.len())
-            || vertices.iter().any(|vertex| !is_there(vertex.material))
+            || vertices.iter().any(|vertex| !is_there(vertex))
         {
             return Err("a mesh points to something that isn't there");
         }
@@ -201,7 +205,7 @@ mod tests {
             material: if x > 1.0 { GROWN_BARK } else { 1 },
             uv: [0.0, REPEATS],
             along_branch: LONGEST_BRANCH,
-            moment: 1.0,
+            moment: if x > 1.0 { 0.0 } else { 1.0 },
         };
         let mesh = TreeMesh {
             vertices: vec![vertex(0.0), vertex(1.0), vertex(2.0)],

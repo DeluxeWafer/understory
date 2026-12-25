@@ -36,7 +36,8 @@ pub struct TreeVertex {
     /// only sways as a whole.
     pub along_branch: f32,
     /// At which moment that branch moves, from 0 to 1. The same for all of a
-    /// branch, or its bark would ripple.
+    /// branch, or its bark would ripple. Trunks don't need it, so those with grown
+    /// bark say here which one they have: see [`crate::BARK_STEPS`].
     pub moment: f32,
 }
 
