@@ -971,3 +971,12 @@ Tests: `#check` also tests the change (only needles at 1 m, half way at 4 m, onl
 Known issues: Cards are a little yellower than real needles at 4 m. One 5-year twig with real needles has 265,520 triangles here with its wood, about 17 times the limit of a whole near tree in the game (16,000), so real needles up to 5 m need far simpler needles or a shorter distance.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Another quarter more needles on twig cards (feat/twig-lab)
+What changed: In the twig lab, "Needles on cards" starts at 1.56 instead of 1.25.
+Why: Ales asked for another 25%.
+Measured: No frame stage of the game is affected. The number of cards and their triangles is the same. From above, cards cover 101 to 113% as many pixels as real needles for six starting points. Brightness and size together at 5 m: 101 to 133%, 119% on average.
+Tests: `#check` is all fine in Chrome. Noble fir is at the upper limit of 140% at 10 m.
+Known issues: As in the last entry.
+Concepts: none new
+Unsafe / new dependencies: none
