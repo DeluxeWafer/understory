@@ -722,12 +722,13 @@ const TREE=[
  ['s1b','Length of that change',.1,3,.05,.7],
  ['s2','Groups of cards up to',2,30,.5,6],
  ['s3','Whole branches up to',5,120,1,30,'Then one picture of the tree'],
- ['cards','Cards for a branch',2,3,1,3,'The third one stands across it']]],
+ ['cards','Cards for a branch',2,3,1,3,'The third one stands across it'],
+ ['parts','Parts of the flat card',1,2,1,2,'2 folds it in the middle, to follow the bend of the branch']]],
 ['Match the stages','Compared to small cards. "Match all" finds these numbers.',[
  ['f2','Groups: fullness',.3,3,.01,1],['b2','Groups: light',.5,2,.01,1],
  ['f3','Branches: fullness',.3,3,.01,1],['b3','Branches: light',.5,2,.01,1],
  ['f4','Picture: fullness',.3,3,.01,1],['b4','Picture: light',.5,2,.01,1]]]];
-const TP=TREE.flatMap(g=>g[2]),LOOKS=new Set([...TREE[2][2],...TREE[3][2]].map(d=>d[0]).filter(k=>k!='cards'));
+const TP=TREE.flatMap(g=>g[2]),LOOKS=new Set([...TREE[2][2],...TREE[3][2]].map(d=>d[0]).filter(k=>k!='cards'&&k!='parts'));
 const treeStart=()=>({seed:1,p:Object.fromEntries(TP.map(d=>[d[0],d[5]]))});
 const goodTree=t=>{if(!t||typeof t!='object'||!t.p)return null;const n=treeStart();for(const[k,,lo,hi]of TP)if(typeof t.p[k]=='number'&&Number.isFinite(t.p[k]))n.p[k]=clamp(t.p[k],lo,hi);n.seed=Math.abs(parseInt(t.seed)||0)%100000;return n};
 const STAGE=['By distance','Small cards','Groups','Whole branches','One picture'];
@@ -738,7 +739,7 @@ const TV=`#version 300 es
 precision highp float;uniform mat4 vp;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;layout(location=5)in vec4 e;out vec3 P,N,C;out vec2 T;out float V,K;flat out float L;`;
 const TVS=TV+PIECE.slice(PIECE.indexOf('float dice'),PIECE.indexOf('out float V;'))+`uniform vec2 reach[6];uniform vec3 eye;uniform vec4 near;void main(){L=mod(a.w,4.);vec2 r=reach[int(a.w/4.)*2+int(mod(L,2.))];float m=mix(-r.x,r.y,q.x),x=m/(2.*max(r.x,r.y)),j=floor(a.w/4.);V=mix(dice(a.xyz+j),dice(b.xyz+j),q.y);P=mix(a.xyz,b.xyz,q.y)+g.xyz*m*b.w;N=c.xyz+g.xyz*x*.7;T=vec2(.5+(g.w<0.?-x:x),c.w+q.y*abs(g.w));K=e.x;C=vec3(0);gl_Position=near.z>.5&&distance(a.xyz,eye)>near.y+.3?vec4(2,2,2,1):vp*vec4(P,1.);}`;
 // Cards seen from their edge would only leave thin dashes.
-const TVP=TV+`uniform vec3 eye;uniform float thin;void main(){P=a.xyz+b.xyz*q.y+g.xyz*q.x;N=c.xyz+normalize(g.xyz)*(q.x-.5)*.6;T=q;L=a.w;V=0.;K=mix(e.x,e.y,q.y);C=vec3(0);gl_Position=abs(dot(normalize(cross(b.xyz,g.xyz)),normalize(eye-a.xyz-b.xyz*.5-g.xyz*.5)))<thin?vec4(2,2,2,1):vp*vec4(P,1.);}`;
+const TVP=TV+`uniform vec3 eye;uniform float thin;void main(){P=a.xyz+b.xyz*q.y+g.xyz*q.x;N=c.xyz+normalize(g.xyz)*(q.x-.5)*.6;T=vec2(q.x,mix(e.z,e.w>0.?e.w:1.,q.y));L=a.w;V=0.;K=mix(e.x,e.y,q.y);C=vec3(0);gl_Position=abs(dot(normalize(cross(b.xyz,g.xyz)),normalize(eye-a.xyz-b.xyz*.5-g.xyz*.5)))<thin?vec4(2,2,2,1):vp*vec4(P,1.);}`;
 const TVW=`#version 300 es
 precision highp float;uniform mat4 vp;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec3 c;layout(location=4)in vec3 m;layout(location=5)in float e;out vec3 P,N,C;out vec2 T;out float V,K;flat out float L;void main(){vec3 d=normalize(b.xyz-a.xyz+vec3(1e-7,0,0)),h=abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),r=normalize(cross(d,h)),u=cross(r,d);float t=q.y*6.2831853;N=r*cos(t)+u*sin(t);P=mix(a.xyz,b.xyz,q.x)+N*mix(a.w,b.w,q.x);C=c;T=q;V=0.;L=0.;K=e;gl_Position=vp*vec4(P,1.);}`;
 // The same as `lit` in the game. near: from, to, 1 for small cards, 2 for large ones.
@@ -837,6 +838,13 @@ function growSmall(){const g=wood3,n=Math.min(MOST_CARDS,g.smallCount),out=new F
 const TU=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniform3fv(q.at('eye'),o.eye);gl.uniform1f(q.at('mode'),o.mode||0);gl.uniform1f(q.at('bright'),o.bright??1);gl.uniform1f(q.at('full'),o.full??1);gl.uniform2fv(q.at('share'),o.share||[0,2]);gl.uniform4fv(q.at('near'),o.near||[0,0,0,0])};
 const cardsOf=(q,v,tex,cut,o)=>{if(!v.count)return;TU(q,o);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);gl.uniform1i(q.at('pic'),1);gl.uniform1fv(q.at('cut'),cut);if(q!=pSmall)gl.uniform1f(q.at('thin'),q==pBranch?.07:0);if(q==pSmall){gl.uniform2fv(q.at('reach'),reach);gl.uniform1f(q.at('uneven'),now.p.cgrad*.5)}gl.bindVertexArray(v.o);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0,v.count/TS)};
 const woodOf=(v,o)=>{if(!v.count)return;TU(pWood,{...o,near:0,bright:1});gl.bindVertexArray(v.o);gl.drawElementsInstanced(gl.TRIANGLES,v.n,gl.UNSIGNED_SHORT,0,v.count/WS)};
+/// How high the needles of a branch are at its start, middle and end: the folded line
+/// that fits them best. A weak pull to the average steadies ends with few needles.
+function bendOf(large,from,to,mean){
+ const m=[0,1,2].map(i=>[0,1,2,3].map(k=>i==k?1e-3:k==3?mean*1e-3:0));let all=0;for(const c of large)all+=Math.hypot(c[4],c[5],c[6])*Math.hypot(c[8],c[9],c[10]);
+ for(const c of large){const w=Math.hypot(c[4],c[5],c[6])*Math.hypot(c[8],c[9],c[10])/(all||1)/4;for(const x of[.25,.75])for(const y of[.25,.75]){const q=clamp((c[0]+c[4]*x+c[8]*y-from)/(to-from||1))*2,j=q<1?0:1,v=[0,0,0,c[1]+c[5]*x+c[9]*y];v[j]=1-(q-j);v[j+1]=q-j;for(let i=0;i<3;i++)for(let k=0;k<4;k++)m[i][k]+=w*v[i]*v[k]}}
+ for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(i!=j){const f=m[j][i]/m[i][i];for(let k=i;k<4;k++)m[j][k]-=f*m[i][k]}
+ return m.map((l,i)=>l[3]/l[i])}
 /// Pictures of every branch from its groups, and of the whole tree.
 const BSIDE=256;let branchTex=null,branchLayers=0,branchCut=new Float32Array(10),farTex=[null,null],farCut=new Float32Array(10);
 function treePictures(){
@@ -845,17 +853,19 @@ function treePictures(){
  g.list.forEach((b,i)=>{const lo=[9,9,9],hi=[-9,-9,-9];for(const c of b.large)for(const x of[0,1])for(const y of[0,1])for(let k=0;k<3;k++){const v=c[k]+c[4+k]*x+c[8+k]*y;lo[k]=Math.min(lo[k],v);hi[k]=Math.max(hi[k],v)}
   lo[0]=Math.min(0,lo[0]);const mid=[0,1,2].map(k=>(lo[k]+hi[k])/2),half=[0,1,2].map(k=>Math.max(.01,(hi[k]-lo[k])/2*1.02));
   // The middle of the needles, where the cards go through.
-  let my=0,mz=0,sum=0;for(const c of b.large){const w=Math.hypot(c[4],c[5],c[6]);my+=w*(c[1]+c[5]/2+c[9]/2);mz+=w*(c[2]+c[6]/2+c[10]/2);sum+=w}my/=sum||1;mz/=sum||1;
+  let my=0,mz=0,sum=0;for(const c of b.large){const w=Math.hypot(c[4],c[5],c[6]);my+=w*(c[1]+c[5]/2+c[9]/2);mz+=w*(c[2]+c[6]/2+c[10]/2);sum+=w}my/=sum||1;mz/=sum||1;const knee=p.parts>1?bendOf(b.large,lo[0],hi[0],my):null;
   fill(vT.some,new Float32Array(b.large.flat()));fill(vT.someWood,new Float32Array(b.wood.flat()));b.cards=[];
   for(let k=0;k<each;k++){const[right,up,h]=k==0?[[0,0,1],[1,0,0],[half[2],half[0]]]:k==1?[[0,1,0],[1,0,0],[half[1],half[0]]]:[[0,0,-1],[0,1,0],[half[2],half[1]]],to=cross(right,up),eye=add([...mid],to,3),o={vp:mul(ortho(h[0],h[1],20),look(right,up,to,mid)),eye,mode:3};
    snap(BSIDE,BSIDE,branchTex,i*each+k,()=>{cardsOf(pGroup,vT.some,lib.tex,lib.cut,o);woodOf(vT.someWood,o)});
    const c=k==0?[mid[0],my,mid[2]]:k==1?[mid[0],mid[1],mz]:[mix(lo[0],hi[0],.55),mid[1],mid[2]];
+   // The picture is taken from straight above, so its halves fit onto a folded card.
+   if(k==0&&knee){for(const j of[0,1]){const w=h[1],rise=knee[j+1]-knee[j],from=[mid[0]-h[1]+w*j,knee[j],mid[2]];b.cards.push({at:add(from,right,-h[0]),along:[w,rise,0],across:right.map(v=>v*h[0]*2),up:unit([-rise,w,0]),layer:i*each,k,part:[j/2,(j+1)/2]})}continue}
    b.cards.push({at:add(add(c,right,-h[0]),up,-h[1]),along:up.map(v=>v*h[1]*2),across:right.map(v=>v*h[0]*2),up:k==2?[1,.3,0]:[0,1,0],layer:i*each+k,k})}});
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,branchTex);gl.generateMipmap(gl.TEXTURE_2D_ARRAY);branchCut=cutsOf(branchTex,BSIDE,BSIDE,branchLayers);
  const out=[];let from=0;g.places.forEach(({b,m},k)=>{
   // Light at the inner and the outer half of a branch.
   let s=[0,0],n=[0,0];b.large.forEach((c,i)=>{const h=c[0]>b.L*.5?1:0;s[h]+=g.large[(from+i)*TS+16];n[h]++});from+=b.large.length;const a=n[0]?s[0]/n[0]:s[1]/n[1],e=n[1]?s[1]/n[1]:a,k0=a-(e-a)*.5,k1=e+(e-a)*.5;
-  for(const c of b.cards){const v=turnBy(m,c.along).map(x=>x*m.s),w=turnBy(m,c.across).map(x=>x*m.s),at=put(m,c.at),mid=add(add(at,v,.5),w,.5);out.push(...at,c.layer,...v,0,...w,0,...g.nor(mid,k,turnBy(m,c.up)),0,...(c.k==2?[(a+e)/2,(a+e)/2]:[clamp(k0),clamp(k1)]),0,0)}});
+  for(const c of b.cards){const v=turnBy(m,c.along).map(x=>x*m.s),w=turnBy(m,c.across).map(x=>x*m.s),at=put(m,c.at),mid=add(add(at,v,.5),w,.5);out.push(...at,c.layer,...v,0,...w,0,...g.nor(mid,k,turnBy(m,c.up)),0,...(c.k==2?[(a+e)/2,(a+e)/2]:(c.part||[0,1]).map(v=>clamp(mix(k0,k1,v)))),...(c.part||[0,0]))}});
  fill(vT.branch,new Float32Array(out));
  farTex=farTex.map(t=>layers(t,128,256,24));
  for(let row=0;row<3;row++)for(let side=0;side<8;side++){const a=side/8*2*Math.PI,h=row*Math.PI/6,{right,up,to,low,high}=farView(a,h),mid=add([0,0,0],up,(low+high)/2),o={vp:mul(ortho(g.R,(high-low)/2,g.R*4+g.top*2),look(right,up,to,mid)),eye:add(mid,to,50)};
@@ -885,6 +895,9 @@ const triangles=()=>{const g=wood3,t=g.trunk.length/WS*16,w=g.wood.length/WS*12;
 function measure(stage,away){const g=wood3;let n=0,sum=[0,0,0];gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
  for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;gl.bindFramebuffer(gl.FRAMEBUFFER,mFb);gl.viewport(0,0,MSIDE,MSIDE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);drawTree(stage,MSIDE,MSIDE,[Math.sin(a)*away,1.7,Math.cos(a)*away],[0,g.top/2,0]);const raw=new Uint8Array(MSIDE*MSIDE*4);gl.readPixels(0,0,MSIDE,MSIDE,gl.RGBA,gl.UNSIGNED_BYTE,raw);for(let k=0;k<raw.length;k+=4)if(raw[k+3]){n++;for(let c=0;c<3;c++)sum[c]+=(raw[k+c]/255)**2.2}}
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);const color=sum.map(v=>v/Math.max(1,n));return{n,color,light:color[0]*.21+color[1]*.72+color[2]*.07}}
+/// How much of a stage is in another place than small cards: filled pixels in squares of
+/// 8 x 8, from four sides. 0 is the same everywhere.
+function misplaced(stage,away,high=1.7){const side=MSIDE/8,g=wood3;let off=0,all=0;gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);for(let i=0;i<4;i++){const a=i*Math.PI/2+.4,l=[1,stage].map(st=>{gl.bindFramebuffer(gl.FRAMEBUFFER,mFb);gl.viewport(0,0,MSIDE,MSIDE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);drawTree(st,MSIDE,MSIDE,[Math.sin(a)*away,high,Math.cos(a)*away],[0,g.top/2,0]);const raw=new Uint8Array(MSIDE*MSIDE*4),n=new Float32Array(side*side);gl.readPixels(0,0,MSIDE,MSIDE,gl.RGBA,gl.UNSIGNED_BYTE,raw);for(let y=0;y<MSIDE;y++)for(let x=0;x<MSIDE;x++)if(raw[(y*MSIDE+x)*4+3])n[(y>>3)*side+(x>>3)]++;return n});l[0].forEach((v,k)=>{all+=v;off+=Math.abs(v-l[1][k])})}gl.bindFramebuffer(gl.FRAMEBUFFER,null);return off/all}
 const starts=k=>k==2?tree.p.s1+wood3.R:k==3?tree.p.s2:tree.p.s3;
 const compare=()=>[2,3,4].map(k=>[1,2].map(m=>{const d=starts(k)*m,a=measure(1,d),b=measure(k,d);return{k,d,size:b.n/a.n,light:b.light/a.light,color:b.color.map((c,i)=>c/a.color[i])}})).flat();
 function matchAll(){for(const k of[2,3,4]){const d=starts(k),a=measure(1,d);for(let i=0;i<7;i++){const b=measure(k,d);tree.p['f'+k]=clamp(tree.p['f'+k]*clamp((a.n/Math.max(1,b.n))**1.6,.6,1.6),.3,3);tree.p['b'+k]=clamp(tree.p['b'+k]*a.light/Math.max(1e-6,b.light),.5,2)}for(const c of['f','b'])tree.p[c+k]=+tree.p[c+k].toFixed(2)}}
@@ -925,6 +938,8 @@ function treeCheck(){const bad=[],info=[],say=(ok,t)=>{if(!ok)bad.push(t)},T0=pe
  for(const[k,v]of[['high',8],['reach',3],['ring',8],['more',0],['old',2],['byear',.3],['mid',0],['size',1.4],['ang',80],['hang',1],['cone',.4],['rise0',.6],['low',.4],['bare',0],['kinds',1],['luck',0]])say(sum(with_({[k]:v}).large)!=first,k+' does nothing');say(with_({high:9}).top>8.5,'height');
  g=with_({});treePictures();const show=l=>l.map(r=>`${STAGE[r.k]} ${r.d.toFixed(1)} m ${percent(r.size)} ${percent(r.light)}`).join(', ');info.push('before: '+show(compare()));matchAll();const c=compare();info.push('matched: '+show(c)+' with '+['f2','b2','f3','b3','f4','b4'].map(k=>tree.p[k]));
  c.forEach((r,i)=>{const most=i%2?.25:.06;say(Math.abs(r.size-1)<most&&Math.abs(r.light-1)<most,`not matched: ${STAGE[r.k]} at ${r.d.toFixed(1)} m`)});
+ {const l=bendOf([[0,0,0,0,1,.2,0,0,0,0,.1],[1,.2,0,0,1,.8,0,0,0,0,.1]],0,2,.5);say(Math.abs(l[0])<.02&&Math.abs(l[1]-.2)<.02&&Math.abs(l[2]-1)<.02,'the fold misses the needles: '+l)}
+ {const kept=clone(tree),f=[1,2].map(parts=>{tree.p.parts=parts;treePictures();for(const c of['f3','b3'])tree.p[c]=1;matchAll();return[[6,1.7],[12,1.7],[6,5]].map(([d,h])=>misplaced(3,d,h))});tree=kept;treePictures();info.push('whole branches in another place at 6 m, 12 m, 6 m from above: flat '+f[0].map(percent)+', folded '+f[1].map(percent)+', groups '+percent(misplaced(2,6)));say(f[1].every((v,i)=>v<f[0][i]),'folding does not help: '+f)}
  // By distance the right stage is there, and nothing is missing on the way.
  for(const d of[2,4,6.5,15,33,50]){const a=measure(0,d),b=measure(1,d);info.push(`${d} m ${percent(a.n/b.n)}`);say(a.n/b.n>.8&&a.n/b.n<1.25,'by distance at '+d+' m: '+a.n/b.n)}
  say(goodTree(JSON.parse(JSON.stringify(tree))).p.f3==tree.p.f3&&!goodTree({a:1}),'recipe');const e=gl.getError();say(!e,'graphics error '+e);

@@ -1009,3 +1009,12 @@ Tests: `#treecheck` tests that the same recipe gives the same tree, that shape s
 Known issues: The game does not read the tree's recipe yet: `baker twigs` still has its own shape for the tree. Whole branches are smoother and have more contrast than groups when seen from 6 m side by side. The table compares averages over the tree, so it doesn't see that. There is no ground, no wind and no shadow from one branch on another, only less light inside the crown.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Folded cards for whole branches (feat/tree-lab)
+What changed: In the whole tree of the twig lab, the flat card of every whole branch is two cards that meet in the middle. Their heights at the start, the middle and the end are the ones that fit the needles of that branch best. Both halves use the picture that was there before. "Parts of the flat card" switches back to one.
+Why: Ales suggested it, because branches bend upwards and a flat card can't follow that.
+Measured: No frame stage of the game is affected. Filled pixels in another place than with small cards (squares of 8 x 8 pixels, matched size and light, four sides): 19% instead of 24% at 6 m, 16% instead of 20% at 12 m, and 11% instead of 17% at 6 m seen from 5 m up. Groups of cards have 5% at 6 m. Triangles of the 5 m fir: 912 instead of 740. No more memory for pictures.
+Tests: `#treecheck` also tests the fold on a made-up branch, and that folded cards are closer to small cards than flat ones. All fine, `#check` too.
+Known issues: Whole branches still have more contrast than groups, because each card has almost one direction for light.
+Concepts: none new
+Unsafe / new dependencies: none
