@@ -6,7 +6,7 @@ Written on 2026-12-24, updated on 2026-12-25. Read it after `CLAUDE.md`. Update 
 
 - **P1 (ground):** its exit test is met. `CLAUDE.md` still names P1 as the current phase. Changing that is up to Ales.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. They take about 1.6 ms of the 4.0 ms for foliage at 1080p on the reference PC. Ground cover and shadows exist, but are off by default: see "Waiting for Ales".
-- All tree work up to `feat/shaped-trees` is merged into `main`. `feat/steady-bark` (still bark, grey firs, every twig up to 30 m) waits for Ales, `feat/bark-growth` builds on it, and `feat/texture-lab` on that.
+- Everything except `feat/story-docs` was merged into `main` and pushed on 2026-12-25.
 
 ## Being worked on
 
@@ -32,12 +32,18 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 
 ## Next for the trees, in the agreed order
 
-1. **Far-away pictures** made from the middle model instead of the near one.
-2. **A denser forest.** Now there is one tree at most per 8 x 8 m, about 100 per hectare. Idea: 0 to 4 per square, in clumps, some very close together. Things that depend on one per square: `Around` and `shade` in `forest.rs`, the blocks of 64 trees, `MAX_TREES`, and the test that trunks never touch.
-3. **Giants:** 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, on low, moist, deep soil that hasn't burned for long.
-4. **Wind from the land:** often calm, strong on ridges, weak in valleys. `exposure` in `forest.rs` is a start. The wind that moves trees is the same everywhere now, from the southwest.
+1. **Blended detail levels for the real trees.** The next thing to build. The lab fir was only there to test blending, so its method moves to the trees of the forest, and then it goes:
+   - The baker cuts the real models into shared branches, starting with the 5 m and 18 m Douglas-firs.
+   - Every simpler level is made from that same model, so silhouettes match. `the_simpler_mesh_looks_like_the_near_one` in the baker's `trees.rs` compares two levels from one side: extend it to all levels and several directions.
+   - Groups of twigs are the closest level. Single twigs are an extra for fast PCs.
+   - Delete the lab fir once those trees look right and stay within budget.
+   - Not answered by Ales: do the six other lab conifers go too? Suggested: use their needles and branch angles for the real models, then delete them.
+2. **Far-away pictures** made from the middle model instead of the near one.
+3. **A denser forest.** Now there is one tree at most per 8 x 8 m, about 100 per hectare. Idea: 0 to 4 per square, in clumps, some very close together. Things that depend on one per square: `Around` and `shade` in `forest.rs`, the blocks of 64 trees, `MAX_TREES`, and the test that trunks never touch.
+4. **Giants:** 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, on low, moist, deep soil that hasn't burned for long.
+5. **Wind from the land:** often calm, strong on ridges, weak in valleys. `exposure` in `forest.rs` is a start. The wind that moves trees is the same everywhere now, from the southwest.
 
-Steps 2 and 3 don't depend on Ales's pictures, so they can come first if Ales agrees.
+Steps 3 and 4 don't depend on Ales's pictures, so they can come first if Ales agrees.
 
 Known gaps: young trees show small gaps along the trunk; old trees lean as much as young ones; far-away pictures can't lean towards the viewer; the near models of the largest hemlocks are close to the limit of 16,000 triangles, which must not be raised.
 
@@ -47,8 +53,8 @@ Known gaps: young trees show small gaps along the trunk; old trees lean as much 
 - **Shadows** (merged): four versions in the panel "Shadows", off by default. Which one, how dark may the shade be, and is it steady while walking? A laptop log from the shadow benchmark (`package_benchmark.ps1 -OnlyShadows`) would show which of them a Steam Deck can afford.
 - **Six more conifers** (merged): draft recipes, to be judged in the game with "Trees", "from the tree lab". Which are right, and what to change? `SPECIES.md` has the facts and a suggested order.
 
-- **Laptop:** a log from the tree benchmark. It decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. The zip in `understory-builds` is from commit 60743c5, before the new limbs and shapes. Make a new one with `tools/harness/package_benchmark.ps1` first.
-- **Douglas-fir from the lab:** "Trees", then "from the tree lab". On 2026-12-25 it got a trunk of 17 cm and branches of 2.2 m, because it had those of a 5 m tree. In a dense stand it takes 2.1 ms of 4.0 at 6 m and 4.0 at 2 m, with soft shadows. Right against a trunk it takes up to 5.9, which is over budget. Is it full enough, and do lab trees go into the real forest? Next: make the closest view cheaper.
+- **Laptop:** a log from the shadow benchmark. The zip is `understory-shadow-benchmark-4f46748c7a9c.zip` in `understory-builds`, with a .bat to start it. It gives the Steam Deck estimate for shadows and the forest floor. Its lab fir views no longer matter. The tree benchmark is still needed to decide whether leaves stay cards on weak hardware, and whether far hills need a canopy layer.
+- **The six other lab conifers:** keep them, or only use their settings? See step 1 above.
 - **Bark of Douglas-fir:** the recipe of Ales is on the living trunks in the game. It gets younger towards the top, and branches have the same grey. To judge by eye: pale lichen that repeats every 8 m. What is missing: see "Bark of Douglas-fir" in `TREES.md`.
 - **Shapes from Van Pelt's guide:** a table in `TREES.md` with what we lack. Which come first?
 - **Sites:** which vault sites and which power station are the real ones. `cargo run --release -p game -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.

@@ -142,3 +142,17 @@ Sizes to aim for: ten old stands in the Oregon Coast Range had 47 to 126 trees p
 | 3 m | 1.09 ms |
 | 1.3 m | 2.93 ms |
 | 0.6 m | 3.26 ms |
+
+### What needles cost
+
+Measured on 2026-12-25 on the RX 6600 XT at 1920 x 1080, in a stand of 11.5 m lab firs with soft shadows. Trees and foliage may take 4.0 ms.
+
+| Version | 6 m to the trunk | 1.3 m | 0.6 m |
+| --- | --- | --- | --- |
+| Single twigs up close, as built | 2.1 ms | 5.9 ms | 5.2 ms |
+| Groups of twigs are the closest level | 2.1 ms | 3.0 ms | 3.7 ms |
+| Only pictures of whole branches | 0.6 ms | 0.8 ms | 0.8 ms |
+| Solid cards, only to test the speed | 0.7 ms | 1.1 ms | 1.3 ms |
+| The forest's own firs, of 5, 18 and 64 m | 1.7 ms | 1.4 ms | 1.1 ms |
+
+Groups still look good at 1.3 m and are blurry at 0.6 m. Whole branches look fine from a few metres and smear up close. So groups become the closest level, and single twigs an extra for fast PCs. The plan is step 1 in `STATUS.md`.

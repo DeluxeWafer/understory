@@ -1129,3 +1129,10 @@ Over budget: 5.9 ms at 1.3 m and 5.2 at 0.6 m. The old fir took 4.6 and 4.3 ther
 Tests: 9 went with the code they tested. The others are the same, and the baked trees of the forest are byte for byte the same.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-25: Plan for the detail levels of real trees (feat/tree-plan)
+What changed: Documents only. `STATUS.md` has the next step for the trees: shared, blended branches made from the forest's own models, and then no more lab fir. `TREES.md` has what needles cost.
+Why: Ales only wanted the lab fir to test blending, and wants levels that match the silhouettes of the real models.
+Measured: see "What needles cost" in `TREES.md`.
+Concepts: none
+Unsafe / new dependencies: none
