@@ -57,7 +57,10 @@ pub fn export(kind: &Kind, folder: &str) -> io::Result<()> {
     let folder = Path::new(folder).join(kind.name);
     fs::create_dir_all(&folder)?;
     for (image, name) in drawn(kind).iter().zip(NAMES) {
-        fs::write(folder.join(name).with_extension("tga"), write(image))?;
+        fs::write(
+            folder.join(name).with_extension("tga"),
+            write(image, [SIDE; 2]),
+        )?;
     }
     Ok(())
 }
@@ -67,12 +70,13 @@ const HEADER: usize = 18;
 /// In the header: the first row is the top one.
 const TOP_FIRST: u8 = 0x20;
 
-fn write(image: &Image) -> Vec<u8> {
+/// `size` is its width and height.
+pub fn write(image: &[[u8; 4]], size: [usize; 2]) -> Vec<u8> {
     let mut bytes = vec![0; HEADER];
     // Colours, not compressed.
     bytes[2] = 2;
-    for at in [12, 14] {
-        bytes[at..at + 2].copy_from_slice(&(SIDE as u16).to_le_bytes());
+    for (at, side) in [12, 14].into_iter().zip(size) {
+        bytes[at..at + 2].copy_from_slice(&(side as u16).to_le_bytes());
     }
     // 32 bits for a pixel, and 8 of those say how solid it is.
     bytes[16] = 32;
@@ -170,14 +174,14 @@ mod tests {
         let solid = |image: &Image| -> Vec<_> {
             image.iter().filter(|pixel| pixel[3] > 0).copied().collect()
         };
-        let back = read(&write(image)).unwrap();
+        let back = read(&write(image, [SIDE; 2])).unwrap();
         assert_eq!(solid(image), solid(&back));
         assert!(back.iter().zip(image).all(|(new, old)| new[3] == old[3]));
-        assert!(read(&write(image)[..1000]).is_err());
+        assert!(read(&write(image, [SIDE; 2])[..1000]).is_err());
         assert!(read(b"not a picture").is_err());
 
         // Compressed and with the last row first, as image editors save them.
-        let mut packed = write(image)[..HEADER].to_vec();
+        let mut packed = write(image, [SIDE; 2])[..HEADER].to_vec();
         packed[2] = 10;
         packed[17] = 8;
         for row in image.chunks(SIDE).rev() {
@@ -201,7 +205,7 @@ mod tests {
         fs::create_dir_all(folder.join(kind.name)).unwrap();
         let changed = vec![[200, 30, 30, 255]; SIDE * SIDE];
         let file = folder.join(kind.name).join("twig.tga");
-        fs::write(&file, write(&changed)).unwrap();
+        fs::write(&file, write(&changed, [SIDE; 2])).unwrap();
         let images = images(kind, folder.to_str().unwrap());
         fs::remove_dir_all(&folder).unwrap();
         let (images, drawn) = (images.unwrap(), drawn(kind));

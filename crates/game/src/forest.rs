@@ -254,7 +254,7 @@ struct Site {
 }
 
 /// How good a value is, from 0 to `ALL`.
-fn suits(value: i32, [none, from, to, none_again]: [i32; 4]) -> i32 {
+pub fn suits(value: i32, [none, from, to, none_again]: [i32; 4]) -> i32 {
     if value <= none || value >= none_again {
         0
     } else if value < from {
@@ -328,7 +328,40 @@ impl Luck {
     }
 }
 
+/// A tree before wind and light have shaped it.
+struct Seedling {
+    /// Metres from the corner of its square.
+    within: [f32; 2],
+    turn: u8,
+    tint: u8,
+    species: usize,
+    shape: i32,
+    size: i32,
+}
+
 impl Site {
+    /// The tree in a square, if there is one.
+    fn plant(&self, square: [i32; 2]) -> Option<Seedling> {
+        let number = i64::from(square[1]) * 65_536 + i64::from(square[0]);
+        let mut random = Random((SEED << 48) ^ number as u64);
+        // In steps of 1/16 m, which are exact.
+        let within = [0, 1].map(|_| {
+            let steps = random.below((SQUARE - MARGIN * 2) * 16);
+            MARGIN as f32 + steps as f32 / 16.0
+        });
+        let turn = random.below(256) as u8;
+        let tint = 70 + random.below(110) as u8;
+        let (species, shape, size) = self.tree(&mut random)?;
+        Some(Seedling {
+            within,
+            turn,
+            tint,
+            species,
+            shape,
+            size,
+        })
+    }
+
     /// The species, shape, and size of a tree, if there is one.
     fn tree(&self, random: &mut Random) -> Option<(usize, i32, i32)> {
         if random.below(ALL) >= self.filled {
@@ -555,18 +588,17 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Vec<Tree> {
                 let site = square.map(|at| at / PATCH_SQUARES);
                 let site = &sites[(site[1] * PATCHES + site[0]) as usize];
                 let square = [0, 1].map(|axis| corner[axis] * PATCH_SQUARES + square[axis]);
-                let number = i64::from(square[1]) * 65_536 + i64::from(square[0]);
-                let mut random = Random((SEED << 48) ^ number as u64);
-                // In steps of 1/16 m, which are exact.
-                let within = [0, 1].map(|_| {
-                    let steps = random.below((SQUARE - MARGIN * 2) * 16);
-                    MARGIN as f32 + steps as f32 / 16.0
-                });
-                let turn = random.below(256) as u8;
-                let tint = 70 + random.below(110) as u8;
-                let Some((species, shape, size)) = site.tree(&mut random) else {
+                let Some(planted) = site.plant(square) else {
                     continue;
                 };
+                let Seedling {
+                    within,
+                    turn,
+                    tint,
+                    species,
+                    shape,
+                    size,
+                } = planted;
                 let [x, z] = square.map(|at| at * SQUARE);
                 let place = WorldPosition::from_metres(x, 0.0, z);
                 let place = place.translated([within[0], 0.0, within[1]]);
@@ -586,6 +618,33 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Vec<Tree> {
     let mut trees = rows.concat();
     shape_all(&mut trees, map, side * PATCH_SQUARES, pool);
     trees
+}
+
+/// Where trunks stand in a square area, in sixteenths of a metre: the same places as in
+/// [`grow`]. `from` and `to` are its corners in metres.
+pub fn trunks(map: &HeightMap, ground: &GroundMaps, from: [i32; 2], to: [i32; 2]) -> Vec<[i32; 2]> {
+    let luck = Luck::new();
+    let all = ground.side() as i32 * PATCH;
+    let [first, last] = [from, to].map(|corner| corner.map(|at| at.clamp(0, all - 1) / PATCH));
+    let mut trunks = Vec::new();
+    for z in first[1]..=last[1] {
+        for x in first[0]..=last[0] {
+            let middle = [x, z].map(|at| at * PATCH + PATCH / 2);
+            let place = WorldPosition::from_metres(middle[0], 0.0, middle[1]);
+            let site = luck.site(&ground.at(&place), map.height_at(&place) as i32, middle);
+            for index in 0..(PATCH / SQUARE).pow(2) {
+                let inside = [index % (PATCH / SQUARE), index / (PATCH / SQUARE)];
+                let square = [x, z].map(|at| at * (PATCH / SQUARE));
+                let square = [square[0] + inside[0], square[1] + inside[1]];
+                if let Some(tree) = site.plant(square) {
+                    trunks.push([0, 1].map(|axis| {
+                        square[axis] * SQUARE * 16 + (tree.within[axis] * 16.0) as i32
+                    }));
+                }
+            }
+        }
+    }
+    trunks
 }
 
 /// The same number for the same forest. For the log and tests.
@@ -623,6 +682,23 @@ mod tests {
 
     fn species(tree: &Tree) -> usize {
         species_and_shape(tree).0
+    }
+
+    #[test]
+    fn trunks_are_where_trees_stand() {
+        let (map, ground, trees) = world();
+        let [from, to] = [[6400, 8000], [6799, 8399]];
+        let mut trunks = trunks(map, ground, from, to);
+        let is_inside = |at: &[i32; 2]| {
+            [0, 1]
+                .into_iter()
+                .all(|axis| (from[axis] * 16..(to[axis] + 1) * 16).contains(&at[axis]))
+        };
+        let mut expected: Vec<_> = trees.iter().map(sixteenths).filter(is_inside).collect();
+        trunks.sort();
+        expected.sort();
+        assert!(expected.len() > 1500, "{}", expected.len());
+        assert_eq!(trunks, expected);
     }
 
     /// The share of each species among trees that fit.

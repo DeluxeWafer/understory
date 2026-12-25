@@ -33,16 +33,6 @@ const LISTS = 120u;
 // The level is in the highest two bits of what is chosen. Must match trees.wgsl.
 const LEVEL_BIT = 30u;
 
-fn may_see(center: vec3f, radius: f32) -> bool {
-    for (var side = 0; side < 4; side++) {
-        // The wind can move a treetop a little out of its ball.
-        if dot(forest.planes[side].xyz, center) < -radius - 1.5 {
-            return false;
-        }
-    }
-    return true;
-}
-
 @compute @workgroup_size(64)
 fn choose_blocks(@builtin(global_invocation_id) id: vec3u) {
     if id.x * BLOCK >= forest.count {
@@ -75,11 +65,14 @@ fn choose(
         let size = measure(tree);
         // A ball around the whole tree.
         let center = relative_place(tree) + vec3f(0.0, size.x * 0.5, 0.0);
-        if may_see(center, length(vec2f(size.x * 0.5, size.y))) {
+        // What lies on a slope reaches further.
+        let reach = size.y * select(1.35, 1.0, forest.are_trees > 0.0);
+        if may_see(center, length(vec2f(size.x * 0.5, reach))) {
             let share = shares(tree);
             levels[0] = share.x > 0.0;
             levels[1] = share.x < 1.0 && share.y > 0.0;
-            levels[2] = share.y < 1.0;
+            // Things on the ground fade into nothing.
+            levels[2] = share.y < 1.0 && forest.are_trees > 0.0;
         }
         for (var level = 0u; level < LEVELS; level++) {
             if levels[level] {

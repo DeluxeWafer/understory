@@ -1,0 +1,761 @@
+//! What lies and grows on the forest floor around the camera: stones, logs, ferns and
+//! shrubs, from the baker's floor.rs.
+//!
+//! Every square of the world has its own luck, so the same things are there whenever
+//! the camera comes back. All the maths for where they are uses whole numbers, or steps
+//! that every computer rounds the same way. How much there is of everything comes from
+//! measurements in old forests of the western Cascades: see docs/GROUND.md.
+
+use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc};
+
+use ecs::WorldPosition;
+use jobs::{Pool, Task};
+use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt};
+use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
+
+use crate::{forest, ground, stand_ins::Random, trees::experiment};
+
+/// Made by the baker, and not in the repository while it is an experiment.
+pub const FILE: &str = "floor.trees";
+pub const COMMAND: &str = "cargo run --release -p baker floor assets/experiments";
+
+/// Things are planted this far around the camera, in metres.
+const REACH: i32 = 88;
+/// Once the camera has moved this far, they are planted anew.
+const MOVED: f32 = 8.0;
+/// Up to which distances things are drawn in full detail and in the simpler one. Past the
+/// second they fade out, and have to be gone where planting may end: at `REACH - MOVED`.
+const NEAR_METRES: [f32; 2] = [13.0, 65.0];
+
+/// "Completely", as in forest.rs.
+const ALL: i32 = 256;
+const SEED: u64 = 11;
+
+/// The models, in the order of `shapes` in the baker's floor.rs.
+mod kind {
+    pub const STONE: u8 = 0;
+    pub const MOSSY_STONE: u8 = 1;
+    pub const BOULDER: u8 = 2;
+    pub const MOSSY_BOULDER: u8 = 3;
+    pub const BASALT: u8 = 4;
+    pub const COBBLES: u8 = 5;
+    pub const RUBBLE: u8 = 6;
+    pub const OUTCROPS: u8 = 7;
+    /// Five of these, by decay.
+    pub const LOGS: u8 = 10;
+    /// Three of these: the second to fourth stage of decay.
+    pub const LARGE_LOGS: u8 = 15;
+    pub const STICKS: u8 = 18;
+    pub const LARGE_FERN: u8 = 19;
+    pub const SMALL_FERN: u8 = 20;
+    pub const SALAL: u8 = 21;
+    pub const OREGON_GRAPE: u8 = 22;
+    pub const OXALIS: u8 = 23;
+    pub const RHODODENDRON: u8 = 24;
+    pub const HUCKLEBERRY: u8 = 25;
+    pub const COUNT: usize = 26;
+}
+
+/// A plant, and where it likes to be. Ranges are like those in forest.rs.
+struct Plant {
+    kind: u8,
+    /// How much ground one covers, in hundredths of a square metre.
+    covers: i32,
+    /// How much of the ground it covers where everything is right, in thousandths.
+    cover: i32,
+    height: [i32; 4],
+    wetness: [i32; 4],
+}
+
+const PLANTS: [Plant; 7] = [
+    Plant {
+        kind: kind::LARGE_FERN,
+        covers: 150,
+        cover: 340,
+        height: [-1, 0, 750, 1200],
+        wetness: [70, 125, 225, 255],
+    },
+    Plant {
+        kind: kind::SMALL_FERN,
+        covers: 70,
+        cover: 70,
+        height: [-1, 0, 1000, 1350],
+        wetness: [0, 40, 130, 190],
+    },
+    Plant {
+        kind: kind::SALAL,
+        covers: 150,
+        cover: 210,
+        height: [-1, 0, 700, 1000],
+        wetness: [-1, 0, 80, 130],
+    },
+    Plant {
+        kind: kind::OREGON_GRAPE,
+        covers: 42,
+        cover: 130,
+        height: [-1, 0, 1050, 1400],
+        wetness: [-1, 20, 130, 190],
+    },
+    Plant {
+        kind: kind::OXALIS,
+        covers: 110,
+        cover: 230,
+        height: [-1, 0, 650, 950],
+        wetness: [105, 150, 235, 255],
+    },
+    Plant {
+        kind: kind::RHODODENDRON,
+        covers: 320,
+        cover: 200,
+        height: [300, 550, 1250, 1500],
+        wetness: [-1, 0, 90, 140],
+    },
+    Plant {
+        kind: kind::HUCKLEBERRY,
+        covers: 150,
+        cover: 170,
+        height: [200, 800, 1650, 2000],
+        wetness: [0, 40, 200, 250],
+    },
+];
+
+/// How much wood is in the two sizes of logs, in litres, and how thick they are, in
+/// sixteenths of a metre.
+#[cfg(test)]
+const LOG_LITRES: [i32; 2] = [1700, 10_700];
+const LOG_RADIUS: [i32; 2] = [4, 8];
+/// Half of their length in metres.
+const LOG_HALF: [i32; 2] = [6, 11];
+/// Of 1000 logs, how many are in each stage of decay. Of the second stage it is known:
+/// 16 of 266 cubic metres. The others are a guess, from how long each stage takes.
+const DECAYS: [i32; 5] = [25, 60, 340, 370, 205];
+
+/// Patches in which one kind of plant takes over.
+const PATCHES: Hills = Hills {
+    widest_log2: 4,
+    strength: 512,
+    roughness: 60,
+    octaves: 2,
+};
+
+/// What there is of everything at one place.
+struct Site<'a> {
+    patch: &'a Patch,
+    height: i32,
+    /// Of 45 degrees, in parts of `ALL`.
+    steep: i32,
+}
+
+struct Planter<'a> {
+    map: &'a HeightMap,
+    ground: &'a GroundMaps,
+    patches: [Noise; PLANTS.len()],
+    /// In sixteenths of a metre.
+    trunks: Vec<[i32; 2]>,
+    /// Which way a model points after each of the 64 turns that there are.
+    turns: [[f32; 2]; 64],
+    things: Vec<Tree>,
+}
+
+/// Plants everything around a place. Always the same for the same place.
+pub fn grow(map: &HeightMap, ground: &GroundMaps, around: [i32; 2]) -> Vec<Tree> {
+    let from = around.map(|at| (at - REACH).div_euclid(16) * 16);
+    let to = around.map(|at| (at + REACH).div_euclid(16) * 16 + 15);
+    let mut planter = Planter {
+        map,
+        ground,
+        patches: std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES)),
+        trunks: forest::trunks(map, ground, from, to),
+        turns: turns(),
+        things: Vec::new(),
+    };
+    let last = ground.side() as i32 * sim::PATCH - 1;
+    // Squares of 16 m, so that things that follow each other are close together.
+    for z in (from[1]..=to[1]).step_by(16) {
+        for x in (from[0]..=to[0]).step_by(16) {
+            let is_inside = |at: i32| (32..last - 48).contains(&at);
+            let [dx, dz] = [x + 8 - around[0], z + 8 - around[1]];
+            if is_inside(x) && is_inside(z) && dx * dx + dz * dz < (REACH + 8).pow(2) {
+                planter.square([x, z]);
+            }
+        }
+    }
+    planter.things
+}
+
+/// Sines and cosines from the standard library differ between computers. Turning again
+/// and again by the same angle doesn't.
+fn turns() -> [[f32; 2]; 64] {
+    const COS: f32 = 0.995_184_7;
+    const SIN: f32 = 0.098_017_14;
+    let mut towards = [1.0f32, 0.0];
+    std::array::from_fn(|_| {
+        let now = towards;
+        let [x, z] = now;
+        // The other way around from above: see `turned` in tree_data.wgsl.
+        towards = [x * COS + z * SIN, z * COS - x * SIN];
+        now
+    })
+}
+
+/// How good a value is, from 0 to `ALL`.
+fn suits(value: i32, range: [i32; 4]) -> i32 {
+    forest::suits(value, range)
+}
+
+/// Another number for every square and use.
+fn luck(use_for: u64, [x, z]: [i32; 2]) -> Random {
+    let mut random = Random((SEED << 56) ^ (use_for << 48) ^ ((z as u64) << 24) ^ x as u64);
+    random.below(2);
+    random
+}
+
+impl Planter<'_> {
+    fn height(&self, [x, z]: [f32; 2]) -> f32 {
+        let whole = [x, z].map(|at| at.floor());
+        let place = WorldPosition::from_metres(whole[0] as i32, 0.0, whole[1] as i32);
+        let place = place.translated([x - whole[0], 0.0, z - whole[1]]);
+        self.map.height_at(&place)
+    }
+
+    fn site(&self, at: [f32; 2]) -> Site<'_> {
+        let [x, z] = at;
+        let [east, south] = [
+            self.height([x + 2.0, z]) - self.height([x - 2.0, z]),
+            self.height([x, z + 2.0]) - self.height([x, z - 2.0]),
+        ];
+        // In centimetres, on 4 m.
+        let [east, south] = [east, south].map(|rise| (rise * 100.0) as i32);
+        let steep = (east * east + south * south).isqrt() * ALL / 400;
+        let place = WorldPosition::from_metres(x as i32, 0.0, z as i32);
+        let [px, pz] = [x as usize, z as usize].map(|at| at / sim::PATCH as usize);
+        Site {
+            patch: &self.ground.patches()[pz * self.ground.side() + px],
+            height: self.map.height_at(&place) as i32,
+            steep,
+        }
+    }
+
+    /// Whether a trunk is closer than this, in sixteenths of a metre.
+    fn is_at_trunk(&self, at: [f32; 2], closer: i32) -> bool {
+        let at = at.map(|at| (at * 16.0) as i32);
+        self.trunks.iter().any(|trunk| {
+            let away = [0, 1].map(|axis| trunk[axis] - at[axis]);
+            away[0] * away[0] + away[1] * away[1] < closer * closer
+        })
+    }
+
+    /// A `size` of 128 is that of the model: see [`Tree::size`].
+    fn add(&mut self, kind: u8, at: [f32; 2], ground: f32, turn: i32, size: i32, tint: i32) {
+        self.things.push(Tree {
+            at,
+            ground,
+            turn: (turn * 4) as u8,
+            size: size.clamp(0, 255) as u8,
+            tint: tint.clamp(0, 255) as u8,
+            model: kind,
+            pull: [0; 2],
+        });
+    }
+
+    /// A stone lies on the slope like a log, and a little in the ground. `reach` is how far
+    /// its sides are away, in metres.
+    fn stone(&mut self, kind: u8, at: [f32; 2], reach: f32, random: &mut Random, size: i32) {
+        let rise = |x: f32, z: f32| {
+            (self.height([at[0] + x, at[1] + z]) - self.height([at[0] - x, at[1] - z]))
+                / (2.0 * reach)
+        };
+        let [east, south] = [rise(reach, 0.0), rise(0.0, reach)];
+        let along = |turn: i32| {
+            let [x, z] = self.turns[turn as usize];
+            x * east + z * south
+        };
+        // There is one tilt, along its own length. So on a slope that has to point up or
+        // down, and only on level ground can it lie any way.
+        let mut turn = random.below(64);
+        let flip = random.below(2) * 32;
+        if east * east + south * south > 0.02 {
+            let steepest = (0..64).max_by_key(|turn| (along(*turn) * 1000.0) as i32);
+            turn = (steepest.unwrap_or(0) + flip + random.below(7) - 3).rem_euclid(64);
+        }
+        let slope = along(turn);
+        let tint = 90 + random.below(80);
+        let ground = self.height(at) - reach * 0.12;
+        self.add(kind, at, ground, turn, size, tint);
+        if let Some(stone) = self.things.last_mut() {
+            stone.pull = tilt(slope);
+        }
+    }
+
+    /// Everything in a square of 16 m.
+    fn square(&mut self, corner: [i32; 2]) {
+        let inside = |random: &mut Random, corner: [i32; 2], side: i32| {
+            corner.map(|at| at as f32 + random.below(side * 16) as f32 / 16.0)
+        };
+        let mut random = luck(1, corner);
+        self.outcrop(corner, &mut random);
+        // 39 of these squares per hectare, and 156 of the smaller ones.
+        for (large, side, chance) in [(true, 16, 104), (false, 8, 123)] {
+            for index in 0..(16 / side) * (16 / side) {
+                let corner = [
+                    corner[0] + index % (16 / side) * side,
+                    corner[1] + index / (16 / side) * side,
+                ];
+                let mut random = luck(2 + u64::from(large), corner);
+                if random.below(ALL) < chance {
+                    // Not every place has room for one.
+                    for _ in 0..8 {
+                        let at = inside(&mut random, corner, side);
+                        if self.log(large, at, &mut random) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        for index in 0..16 {
+            let corner = [corner[0] + index % 4 * 4, corner[1] + index / 4 * 4];
+            let mut random = luck(4, corner);
+            let at = inside(&mut random, corner, 4);
+            self.boulder(at, &mut random);
+        }
+        for index in 0..256 {
+            let corner = [corner[0] + index % 16, corner[1] + index / 16];
+            let mut random = luck(5, corner);
+            let at = inside(&mut random, corner, 1);
+            self.small_thing(at, &mut random);
+        }
+    }
+
+    /// Solid rock shows where the ground is steep and has little soil.
+    fn outcrop(&mut self, corner: [i32; 2], random: &mut Random) {
+        let middle = corner.map(|at| at as f32 + 4.0 + random.below(128) as f32 / 16.0);
+        let site = self.site(middle);
+        if ground::is_loose(site.patch.rock) || site.patch.wetness == OPEN_WATER {
+            return;
+        }
+        let hard = i32::from(ground::hardness(site.patch.rock));
+        let bare = i32::from(site.patch.rockiness);
+        let likely = bare * hard / 200 * (site.steep - 100).clamp(0, ALL) / ALL;
+        if random.below(ALL) >= likely || self.is_at_trunk(middle, 16) {
+            return;
+        }
+        let shape = random.below(3);
+        // Its long side follows the slope, like the edge of a lava flow.
+        let turn = self.level_turn(middle) + random.below(2) * 32;
+        let size = 100 + random.below(130);
+        let kind = kind::OUTCROPS + shape as u8;
+        let ground = self.height(middle);
+        self.add(kind, middle, ground, turn, size, 90 + random.below(70));
+        // What has broken off lies below it.
+        for number in 0..3 + likely / 40 {
+            let towards = [0, 1].map(|_| (random.below(192) - 96) as f32 / 16.0);
+            let at = [middle[0] + towards[0], middle[1] + towards[1]];
+            if self.height(at) < ground - 0.5 {
+                let kind = if number % 3 == 0 {
+                    kind::BOULDER
+                } else {
+                    kind::RUBBLE
+                };
+                let size = 90 + random.below(150);
+                self.stone(kind, at, 0.8, random, size);
+            }
+        }
+    }
+
+    /// Up to one for every 16 square metres.
+    fn boulder(&mut self, at: [f32; 2], random: &mut Random) {
+        let site = self.site(at);
+        let rock = site.patch.rock;
+        let is_stream = site.patch.wetness == OPEN_WATER;
+        let likely = if is_stream {
+            110
+        } else {
+            i32::from(site.patch.rockiness) * 3 / 4 + if ground::is_loose(rock) { 14 } else { 5 }
+        };
+        if random.below(ALL) >= likely || self.is_at_trunk(at, 14) {
+            return;
+        }
+        let steep = site.steep;
+        let kind = match random.below(10) {
+            0..=3 if is_stream => kind::COBBLES,
+            0..=2 if steep > 170 && !is_stream => kind::RUBBLE,
+            0..=5 => kind::MOSSY_BOULDER,
+            _ if ground::is_basalt(rock) => kind::BASALT,
+            _ => kind::BOULDER,
+        };
+        // Many small ones, and few large ones.
+        let size = 78 + random.below(110) * random.below(ALL) / ALL + random.below(60);
+        self.stone(kind, at, 0.5, random, size);
+    }
+
+    /// Up to one for every square metre.
+    fn small_thing(&mut self, at: [f32; 2], random: &mut Random) {
+        let site = self.site(at);
+        let bare = i32::from(site.patch.rockiness);
+        let is_stream = site.patch.wetness == OPEN_WATER;
+        let turn = random.below(64);
+        let tint = 80 + random.below(100);
+        let size = 90 + random.below(85);
+        let mut left = random.below(1000);
+        let stones = if is_stream { 260 } else { 12 + bare * 2 };
+        left -= stones;
+        if left < 0 {
+            let kind = match random.below(4) {
+                0 if is_stream => kind::COBBLES,
+                0 | 1 => kind::STONE,
+                _ => kind::MOSSY_STONE,
+            };
+            let size = 70 + random.below(170);
+            self.stone(kind, at, 0.2, random, size);
+            return;
+        }
+        if is_stream || self.is_at_trunk(at, 9) {
+            return;
+        }
+        let ground = self.height(at);
+        left -= 45;
+        if left < 0 {
+            self.add(kind::STICKS, at, ground, turn, size, tint);
+            return;
+        }
+        let whole = at.map(|at| at as i32);
+        for (number, plant) in PLANTS.iter().enumerate() {
+            left -= self.share(number, plant, &site, whole);
+            if left < 0 {
+                self.add(plant.kind, at, ground, turn, size, tint);
+                return;
+            }
+        }
+    }
+
+    /// How many of 1000 square metres have one of a plant.
+    fn share(&self, number: usize, plant: &Plant, site: &Site, [x, z]: [i32; 2]) -> i32 {
+        // From about -256 to 256, and mostly much closer to 0.
+        let noise = self.patches[number].height(x, z) / STEPS_PER_METRE;
+        let factors = [
+            suits(site.height, plant.height),
+            suits(i32::from(site.patch.wetness), plant.wetness),
+            (ALL + noise * 4).clamp(0, ALL * 2),
+            ALL - i32::from(site.patch.rockiness) * 3 / 4,
+        ];
+        let all = plant.cover * 100 / plant.covers;
+        (factors.iter()).fold(all * 16, |all, factor| all * factor / ALL) / 16
+    }
+
+    /// Which way something long can lie, and how steeply, in metres for each metre. It
+    /// has to touch the ground along most of it: `None` if there is no such turn.
+    fn lie(&self, at: [f32; 2], half: i32, random: &mut Random) -> Option<(i32, f32)> {
+        let here = self.height(at);
+        let first = random.below(64);
+        (0..8).map(|step| (first + step * 9) % 64).find_map(|turn| {
+            let [x, z] = self.turns[turn as usize];
+            let above = [-2, -1, 1, 2].map(|part| {
+                let far = (half * part) as f32 * 0.5;
+                self.height([at[0] + x * far, at[1] + z * far]) - here
+            });
+            let slope = (above[3] - above[0]) / (half * 2) as f32;
+            let off = [-2, -1, 1, 2].iter().zip(above).map(|(part, above)| {
+                let far = (half * part) as f32 * 0.5;
+                (above - slope * far).abs()
+            });
+            let is_even = off.fold(0.0, f32::max) < 0.08 * half as f32;
+            (is_even && slope.abs() < 0.9).then_some((turn, slope))
+        })
+    }
+
+    /// The turn at which something lies most level across a slope.
+    fn level_turn(&self, at: [f32; 2]) -> i32 {
+        let rise = |turn: &i32| {
+            let [x, z] = self.turns[*turn as usize].map(|part| part * 2.0);
+            let rise = self.height([at[0] + x, at[1] + z]) - self.height([at[0] - x, at[1] - z]);
+            // In millimetres.
+            (rise.abs() * 1000.0) as i32
+        };
+        (0..32).min_by_key(rise).unwrap_or(0)
+    }
+
+    /// Returns whether there was room for it.
+    fn log(&mut self, large: bool, at: [f32; 2], random: &mut Random) -> bool {
+        let half = LOG_HALF[usize::from(large)];
+        let radius = LOG_RADIUS[usize::from(large)];
+        let Some((turn, slope)) = self.lie(at, half, random) else {
+            return false;
+        };
+        let towards = self.turns[turn as usize];
+        let is_free = (-half..=half).all(|far| {
+            let there = [0, 1].map(|axis| at[axis] + towards[axis] * far as f32);
+            !self.is_at_trunk(there, radius + 10)
+        });
+        let patch = self.site(at).patch;
+        // Wood in streams gets washed away in most places.
+        if !is_free || patch.wetness == OPEN_WATER && random.below(3) > 0 {
+            return false;
+        }
+        let mut left = random.below(1000);
+        let decay = DECAYS.iter().position(|share| {
+            left -= share;
+            left < 0
+        });
+        let decay = decay.unwrap_or(2) as u8;
+        let kind = if large {
+            kind::LARGE_LOGS + decay.clamp(1, 3) - 1
+        } else {
+            kind::LOGS + decay
+        };
+        let ground = self.height(at);
+        let [size, tint] = [104 + random.below(48), 90 + random.below(70)];
+        self.add(kind, at, ground, turn, size, tint);
+        if let Some(log) = self.things.last_mut() {
+            log.pull = tilt(slope);
+        }
+        true
+    }
+}
+
+/// The floor around the camera, which follows it.
+#[derive(Default)]
+pub struct Floor {
+    /// The models, without any things. `None` until the file has been read.
+    models: Option<Arc<ForestData>>,
+    data: Option<ForestData>,
+    /// Where the camera was when `data` was planted.
+    around: [i32; 2],
+    task: Option<Task<Result<Planted, String>>>,
+    version: u32,
+    /// Changed by the debug panel.
+    pub is_shown: bool,
+    /// Why there is none.
+    pub error: Option<String>,
+}
+
+struct Planted {
+    models: Arc<ForestData>,
+    data: ForestData,
+    around: [i32; 2],
+}
+
+impl Floor {
+    /// Whether what is there now belongs to where `update` was last called.
+    pub fn is_ready(&self) -> bool {
+        !self.is_shown || (self.data.is_some() && self.task.is_none())
+    }
+
+    /// Plants a new one if the camera has moved. Call every frame.
+    pub fn update(
+        &mut self,
+        map: &Arc<HeightMap>,
+        ground: &Arc<GroundMaps>,
+        camera: &WorldPosition,
+        pool: &'static Pool,
+    ) {
+        if let Some(planted) = self.task.as_mut().and_then(Task::take) {
+            self.task = None;
+            match planted {
+                Ok(planted) => {
+                    self.models = Some(planted.models);
+                    self.data = Some(planted.data);
+                    self.around = planted.around;
+                    self.version += 1;
+                }
+                Err(error) => {
+                    log::error!("can't use {FILE}: {error}");
+                    self.error = Some(error);
+                }
+            }
+        }
+        if !self.is_shown || self.task.is_some() || self.error.is_some() {
+            return;
+        }
+        let [x, _, z] = camera.metres();
+        let here = [x, z].map(|at| at as i32);
+        let away = [0, 1].map(|axis| (here[axis] - self.around[axis]) as f32);
+        if self.data.is_some() && away[0].hypot(away[1]) < MOVED {
+            return;
+        }
+        let (map, ground, models) = (map.clone(), ground.clone(), self.models.clone());
+        self.task = Some(pool.start(move || {
+            let models = match models {
+                Some(models) => models,
+                None => Arc::new(load(pool)?),
+            };
+            let things = grow(&map, &ground, here);
+            let data = models.with_trees(&things);
+            Ok(Planted {
+                models,
+                data,
+                around: here,
+            })
+        }));
+    }
+
+    pub fn for_renderer(&self, wind: Wind) -> Option<Forest<'_>> {
+        let data = self.data.as_ref().filter(|_| self.is_shown)?;
+        Some(Forest {
+            data,
+            leaves_are_cards: true,
+            depth_first: false,
+            near_metres: NEAR_METRES,
+            branch_change: None,
+            // It is much weaker between the trees.
+            wind: Wind {
+                towards: wind.towards.map(|part| part * FRAC_1_SQRT_2),
+                ..wind
+            },
+            are_trees: false,
+            leaf_colors: &[],
+            version: self.version,
+        })
+    }
+}
+
+fn load(pool: &Pool) -> Result<ForestData, String> {
+    let file = std::fs::read(experiment(FILE)).map_err(|error| error.to_string())?;
+    let species = Species::read(&file)?;
+    if species.shapes.len() != kind::COUNT {
+        return Err("it is from another version of the baker".to_owned());
+    }
+    let materials = Materials {
+        images: &species.images,
+        side: species.image_side,
+        barks: &species.barks,
+        bark_size: species.bark_size,
+        card_sizes: None,
+    };
+    let mut models: Vec<_> = (species.shapes.iter()).map(|shape| (shape, None)).collect();
+    pool.for_each_chunk(&mut models, 1, |_, both| {
+        let (shape, model) = &mut both[0];
+        let (height, radius) = (shape.height, shape.radius);
+        *model = Some(TreeModel {
+            pictures: pictures(&shape.meshes[1], &materials, height, radius),
+            meshes: shape.meshes.clone(),
+            height,
+            radius,
+        });
+    });
+    let models: Vec<_> = models.into_iter().filter_map(|(_, model)| model).collect();
+    Ok(ForestData::new(&models, &materials, &[], pool))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::OnceLock;
+
+    use super::*;
+    use crate::world;
+
+    fn land() -> &'static (HeightMap, GroundMaps) {
+        static LAND: OnceLock<(HeightMap, GroundMaps)> = OnceLock::new();
+        LAND.get_or_init(|| {
+            let map = world::make(jobs::background());
+            let ground = ground::make(&map, jobs::background());
+            (map, ground)
+        })
+    }
+
+    /// Places all over the map, 1.5 km apart.
+    fn places() -> impl Iterator<Item = [i32; 2]> {
+        (0..100).map(|index| [index % 10, index / 10].map(|at| 800 + at * 1500))
+    }
+
+    fn on(share: impl Fn(&[Tree]) -> f64 + Sync) -> f64 {
+        let (map, ground) = land();
+        let mut all: Vec<_> = places().map(|place| (place, 0.0)).collect();
+        jobs::background().for_each_chunk(&mut all, 1, |_, place| {
+            place[0].1 = share(&grow(map, ground, place[0].0));
+        });
+        all.iter().map(|place| place.1).sum::<f64>() / all.len() as f64
+    }
+
+    /// Of the area that `grow` fills, in square metres.
+    fn area() -> f64 {
+        let squares = (-8..8).flat_map(|z| (-8..8).map(move |x| [x * 16 + 8, z * 16 + 8]));
+        let inside = squares.filter(|[x, z]| x * x + z * z < (REACH + 8).pow(2));
+        inside.count() as f64 * 256.0
+    }
+
+    #[test]
+    fn things_are_gone_where_planting_may_end() {
+        // Must match `shares` in the renderer's tree_data.wgsl.
+        let gone = NEAR_METRES[1] / (1.0 - render::FADE);
+        assert!(gone < REACH as f32 - MOVED, "{gone}");
+    }
+
+    #[test]
+    fn the_same_things_every_time_and_from_everywhere() {
+        let (map, ground) = land();
+        let here = grow(map, ground, [7000, 8400]);
+        assert!(here == grow(map, ground, [7000, 8400]));
+        // From 30 m away, everything in between is still the same.
+        let there = grow(map, ground, [7030, 8400]);
+        let between = |things: &[Tree]| {
+            let near = |tree: &&Tree| (tree.at[0] - 7015.0).hypot(tree.at[1] - 8400.0) < 35.0;
+            let mut near: Vec<_> = things.iter().filter(near).copied().collect();
+            near.sort_by(|a, b| a.at.partial_cmp(&b.at).expect("no NaN"));
+            near
+        };
+        assert!(between(&here).len() > 300);
+        assert!(between(&here) == between(&there));
+    }
+
+    #[test]
+    fn the_hash_of_the_floor_stays_the_same() {
+        let (map, ground) = land();
+        let hash = forest::hash(&grow(map, ground, [7000, 8400]));
+        assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
+    }
+    const EXPECTED_HASH: u64 = 0x5A72_72CA_77ED_0F42;
+
+    /// Spies, Franklin and Thomas 1988: plants cover 43 to 62% of the ground in old
+    /// Douglas-fir forests.
+    #[test]
+    fn plants_cover_as_much_as_in_real_forests() {
+        let covered = on(|things| {
+            let covers = things.iter().map(|thing| {
+                let plant = PLANTS.iter().find(|plant| plant.kind == thing.model);
+                let size = 0.5 + f64::from(thing.size) / 255.0;
+                plant.map_or(0.0, |plant| f64::from(plant.covers) * size * size)
+            });
+            covers.sum::<f64>() / 100.0
+        });
+        let share = covered / area();
+        println!("plants cover {share:.3} of the ground");
+        assert!((0.43..0.62).contains(&share), "{share}");
+    }
+
+    /// The same study: 219 to 324 cubic metres of logs per hectare.
+    #[test]
+    fn there_is_as_much_fallen_wood_as_in_real_forests() {
+        let litres = on(|things| {
+            let logs = things.iter().map(|thing| {
+                let size = (0.5 + f64::from(thing.size) / 255.0).powi(3);
+                size * match thing.model {
+                    kind::LARGE_LOGS..kind::STICKS => f64::from(LOG_LITRES[1]),
+                    kind::LOGS..kind::LARGE_LOGS => f64::from(LOG_LITRES[0]),
+                    _ => 0.0,
+                }
+            });
+            logs.sum()
+        });
+        let cubic_metres = litres / 1000.0 / area() * 10_000.0;
+        println!("{cubic_metres:.0} cubic metres of logs per hectare");
+        assert!((219.0..324.0).contains(&cubic_metres), "{cubic_metres}");
+    }
+
+    #[test]
+    fn there_is_room_for_everything() {
+        let (map, ground) = land();
+        let most = places().map(|place| grow(map, ground, place).len()).max();
+        println!("{most:?} at most");
+        assert!(most.is_some_and(|most| most < 40_000), "{most:?}");
+    }
+
+    #[test]
+    fn turns_go_all_the_way_around() {
+        let turns = turns();
+        for (number, [x, z]) in turns.iter().enumerate() {
+            let angle = number as f32 / 64.0 * std::f32::consts::TAU;
+            assert!((x - angle.cos()).abs() < 1e-4 && (z + angle.sin()).abs() < 1e-4);
+        }
+    }
+}

@@ -101,6 +101,10 @@ pub fn is_loose(rock: u8) -> bool {
     ROCKS[usize::from(rock)].loose
 }
 
+pub fn is_basalt(rock: u8) -> bool {
+    rock == BASALT
+}
+
 /// Which geological unit is where, from the Oregon Geologic Data Compilation
 /// (OGDC-8) of the Oregon Department of Geology and Mineral Industries. Made by
 /// `tools/baker/fetch_geology.py`, and described in the baker's `geology.rs`.

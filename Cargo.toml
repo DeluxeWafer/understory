@@ -3,6 +3,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "tools/*"]
+# Web pages, not crates.
+exclude = ["tools/texture_lab", "tools/twig_lab"]
 
 # Settings every crate inherits with `<setting>.workspace = true`.
 [workspace.package]

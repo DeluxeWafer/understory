@@ -44,11 +44,81 @@ The baker draws the pictures of bark and leaves itself, in `tools/baker/src/tree
 
 Colours can also be tuned while the game runs, with "Leaf colours" in the debug panels. "Save all species" writes them to `assets/leaf_colors.txt`. A colour there is what the average leaf gets, before light and haze, and before every tree's own slight tint.
 
+**Twigs to play with:** open `tools/twig_lab/index.html` in a browser. It grows a twig year by year with real needles, moss and lichen, and shows the same twig as cards. "Pictures of the whole twig" saves a `twig.tga` for the steps above. "Pictures of the blocks" saves four flat cards that any twig can be put together from: a plain piece, a tip, and both with one half sparse. They are photographed from above from a straight piece of the same twig, so its sliders change them too. Add `#check` to the address to run its tests. Shapes and sizes come from general knowledge of the species, not from measurements.
+
+**The whole tree to play with:** press "Whole tree" in the same page. It grows a tree from the twig and shows it as small cards, groups, whole branches or one picture. Pick two stages with "Side by side" or "Blink" and a distance, then use "Match the stages" to make their size and light equal. "Recipe" holds the twig and the tree. "Save this tree for the game" makes a file for `assets/experiments`, which "Trees", then "Douglas-firs from the tree lab" plants. Add `#treecheck` to the address to run its tests.
+
+**Twig cards in the game (a test):** Ales's recipe is `tools/twig_lab/recipes/douglas_fir.json`. To see a tree from any recipe:
+
+1. In the lab, load the recipe and press "Save for the game". Put `fir.twigs` into `assets/experiments`.
+2. `cargo run --release -p baker twigs assets/experiments`
+3. Start the game, open "Trees", and press "Douglas-firs from twig cards".
+
+The file has ten twigs of one to five years. `tools/baker/src/twigs.rs` puts those up to four years old on the branches of two 5 m Douglas-firs, turned and scaled. Up to about 1 m from the camera every yearly shoot is two small cards. Further away every group of about five shoots is two large ones (`CardSizes` in `crates/render/src/impostor.rs`, and `twigs.wgsl`). Real needles up to 30 cm are only in the lab. Nothing of this is in the forest yet.
+
+## Bark of Douglas-fir
+
+In the game since 2026-12-24. The best source is Robert Van Pelt, "Identifying Mature and Old Forests in Western Washington" (Washington DNR, free PDF: dnr.wa.gov/publications/lm_hcp_west_oldgrowth_guide_full_lowres.pdf), pages 53 to 66. Bark is on pages 53 to 57.
+
+**Basic patterns.** The guide's rating on page 66 has three of these for the lowest 6 m of a trunk. The first and last come from its text; blisters are general knowledge.
+
+| Pattern | When | Looks |
+| --- | --- | --- |
+| Smooth | young trees, and high up | thin, grey, with resin blisters |
+| Hard, small cracks | first 100 to 200 years | "hard and boney", brown to grey, shallow upright cracks |
+| Hard, deep cracks | later in that time | the same hard ridges, further apart |
+| Flaky, deep cracks | old trees | soft, papery and colourful, up to 35 cm thick |
+| Worn smooth | upper side of an old tree that leans | falling twigs have rubbed the ridges off; the sheltered side stays thick |
+
+**Several on one trunk.** Flaky bark begins at the foot and climbs over centuries. A tree of 280 years still has hard bark along most of its height.
+
+**On top of any pattern:** charcoal from old fires, pale lichen crusts or moss, small scars in rings where branches were, and a skirt of shed bark around the foot of old trees. Moss is a matter of wetness, shade and height: strongest near the ground.
+
+**Maps exist.** `cargo run --release -p baker bark assets/experiments/bark_from_lab` grows seven, each with a height map, colours, and all of them in one picture, `all.tga`. The code is `tools/baker/src/bark.rs`.
+
+**One rule decides crack width and colour**, instead of a drawing for each pattern:
+
+- New bark forms beneath the old. A layer keeps the size that the trunk had when it was made, so later it covers only a part of the way around, and the rest is crack.
+- Small cracks come first. From year 245 on, only the 12 large ones around the trunk grow.
+- Each year adds 0.27 mm to an upright trunk that is 2 m thick at 600 years, and more to one that grows faster. A sheltered side keeps 0.46 mm. So a giant has 35 cm there, the most the guide names, and 15 cm on its worn side.
+- Bark made after year 200 is soft. High up that begins later: 5 years for every metre. From then on, tops of ridges fall off in chunks.
+- Colour is age: red-brown when new, grey when old. The outermost bark of a young tree is grey after 5 years, a fallen spot after 10, and the walls of cracks from the bottom up.
+
+The input is only age, thickness, height on the trunk and wear. The numbers to turn are at the top of the file. They are those of the recipe that Ales tuned by eye, except for the sheltered side and what comes with height.
+
+**To play with it:** open `tools/texture_lab/index.html` in a browser. It grows the same kind of bark live, with sliders, other noises, and other skins such as mud and lava. "For the game" saves an `old_bark.tga` that the baker accepts, see "Pictures and colours of leaves". "Old Douglas-fir" there and `bark.rs` are the same bark, down to the random numbers. After a change in one, the other has to follow.
+
+**In the game:** six barks, of 12, 30, 85, 190, 360 and 600 years (`FOR_GAME` in `bark.rs`). Wood is younger higher up, so a living Douglas-fir goes through them from old to young along its trunk, by how thick it is at each height. Between two barks the shader blends: dark cracks change first, grey plates last. An image is 1024 x 2048 pixels, 8 m tall, and goes around the trunk twice. In the game the red-brown is 40% greyer than in the lab (`GREYER`), and branches are as grey as the plates of trunks (`PLATES`). Dead trunks and the other species keep their small images. After a change in `bark.rs`, run `cargo run --release -p baker trees assets`.
+
+**What is still missing:** light that follows the height map (cracks are darkened in the images for now), a lean that says which side is worn, and moss and charcoal by height.
+
+## What the guide says about shapes
+
+Same guide, compared with our models on 2026-12-24. Nothing here is built or decided yet. Numbers read off its drawings are rough. It is about western Washington, and our map is in the Oregon Cascades, so ages and heights may differ. The PDF's own page numbers are 2 higher than the printed ones used here.
+
+| Finding | Pages | Ours now | Use |
+| --- | --- | --- | --- |
+| Douglas-fir at 4 ages, from most to least vigorous (A to D): 40, 54, 70 and 81 m for A | 60 to 63 | Close to B. The guide's A trees are 10 to 30% wider, and we have no thin D trees | Make vigour a number of its own, beside `age` |
+| Epicormic branches: tufts from the bare trunk after about 150 years, in any direction, even along the trunk | 40 to 42, 58 to 60 | None, only dead branches there | The largest gap. Needs a new kind of branch |
+| Oldest trees: lopsided crowns, broken tops, side trunks on huge branches | 59 to 63 | Weak side, gaps, folded and broken tops, one new top | Add side trunks |
+| How much sky a crown hides: 77% when healthy, 16% when dying | 64, 65 | Not measured | A test for every model |
+| Stubs along the trunk, later rings of scars, later nothing | 57, 58, 66 | Stubs, no scars | Scars on bark |
+| Velvet top fungus rots the heart of trees over 250 to 300 years. They look healthy, then snap near the foot, or tip over with a small root plate | 67, 68 | Hollow, jagged stumps already fit | Fallen trunks beside the stumps, and small root plates |
+| Skirt of shed bark around old trunks, with young hemlocks on it | 85 to 88 | None | Mound at the foot, and hemlocks close to old firs |
+| Redcedar: simple up to about 300 years, then many dead tops that stay (candelabra) | 97, 98 | Simple tops only | One or two ancient models |
+| Hemlock and silver fir in deep shade: umbrellas under 2 m, up to 200 years old | 89, 99, 100 | None | Small models under the canopy |
+| Hemlock: branches over 10 cm thick only on old trees; brooms from mistletoe | 90 to 93 | Thickness grows with length and age | Check the thickness, add brooms |
+| Noble fir: even crown into its second century, hardly any new branches after damage, rare after 400 years | 82 | Same rules as the others | Less uneven when young, no tufts |
+| Silver fir: smooth bark with white lichen, flaky and purplish when very old | 100, 101 | Plain bark | Colours |
+| Stages of a stand from fire to old forest, with sizes and gaps | 29 to 47 | Age of stands since the last fire | Check the placement in `forest.rs` against it |
+
+Suggested order: a real age in years for every tree, because bark, tufts and rot all depend on it. Then epicormic tufts, then vigour, then the ancient redcedar.
+
 ## Better conifers
 
 Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more volume, above all young ones.
 
-1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir. All four were built and compared. B gave way to the new limbs. A, C and D are still switches for the test trees: see "Trees" in the debug panels, and `STATUS.md` for what comes next.
+1. **Volume.** Four ways, each to be judged on its own, on a 5 m and an 18 m Douglas-fir. All four were built and compared. B gave way to the new limbs. A is on in the whole forest now. C and D are still a switch for the test trees: see "Trees" in the debug panels, and `STATUS.md` for what comes next.
    - A: trees keep their near model to at least 30 m, whatever their size.
    - B: twigs are made of crossed cards, and some grow up and down from the branch.
    - C: every branch is lit like a rounded thing, with a dark underside and a dark inner crown.
@@ -65,3 +135,18 @@ Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more 
 4. **Wind** from the world's seed and the game time: often fully calm, changing over hours, strong on ridges and weak in valleys and under trees. On calm days a light breeze goes up the slopes by day and down at night.
 
 Sizes to aim for: ten old stands in the Oregon Coast Range had 47 to 126 trees per hectare over 50 cm thick, and the thickest tree in each was 1.3 to 2.25 m. Young stands that nobody thinned had 223 to 600 trees per hectare (Tappeiner and others, 1997, Canadian Journal of Forest Research 27). The thickest known Douglas-fir is 4.85 m (conifers.org).
+
+### The tree from the lab in the game
+
+"Save this tree for the game" in the lab writes `fir.branches`. The game reads it itself, without the baker (`crates/render/src/branch_file.rs` says what is in it).
+
+- **Shared branches:** a tree is a list of 207 places, and at each is one of 18 branches. All trees use the same 18, so a hundred trees need no more memory than one.
+- **Choosing:** `choose_branches.wgsl` runs for every branch of every near tree. It works out how many pixels would appear if the branch changed now, and compares that with the number from the slider.
+- **Drawing:** `branches.wgsl` has one small program for each stage. During a change two stages are drawn, and noise decides pixel by pixel which one shows.
+
+| Distance to the trunk | Trees and foliage, RX 6600 XT, 600 pixels |
+| --- | --- |
+| 10 m | 0.43 ms |
+| 3 m | 1.09 ms |
+| 1.3 m | 2.93 ms |
+| 0.6 m | 3.26 ms |

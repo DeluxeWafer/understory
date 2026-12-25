@@ -2,6 +2,7 @@
 //! general knowledge of these species, not from measurements.
 
 use crate::{
+    bark,
     tree_images::{Bark, Foliage, Leaf, Look, SmoothBark},
     volume::{BROADLEAF, CONIFER, Volume},
 };
@@ -14,6 +15,8 @@ pub struct Kind {
     /// How its branches are made.
     pub volume: Volume,
     pub look: Look,
+    /// Bark that grows by the rule in `bark.rs`, for trunks of different ages.
+    pub barks: &'static [bark::Place],
 }
 
 /// How a species grows.
@@ -678,19 +681,22 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "douglas_fir",
         trees: DOUGLAS_FIRS,
+        barks: &bark::FOR_GAME,
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
                 ridges: 11.0,
                 plates: 4.0,
                 cracks: 1.0,
-                furrow: [36.0, 26.0, 20.0],
-                ridge: [116.0, 97.0, 82.0],
-                weathered: [128.0, 120.0, 108.0],
+                // As grey as the branches, as Ales asked: see `greyed` in trees.rs.
+                furrow: [28.8, 28.0, 26.9],
+                ridge: [103.0, 100.0, 96.0],
+                weathered: [124.6, 121.0, 116.2],
             },
             young_bark: SmoothBark {
-                patches: [[92.0, 84.0, 74.0], [126.0, 120.0, 110.0]],
-                blisters: [70.0, 58.0, 48.0],
+                // As bright as the plates of large trunks, see `bark::PLATES`.
+                patches: [[105.1, 102.0, 97.9], [148.3, 144.0, 138.2]],
+                blisters: [74.2, 72.0, 69.1],
             },
             foliage: Foliage {
                 leaf: Leaf::Needle {
@@ -709,6 +715,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "western_hemlock",
         trees: WESTERN_HEMLOCKS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -740,6 +747,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "pacific_silver_fir",
         trees: SILVER_FIRS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -771,6 +779,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "western_redcedar",
         trees: RED_CEDARS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -802,6 +811,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "noble_fir",
         trees: NOBLE_FIRS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -833,6 +843,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "mountain_hemlock",
         trees: MOUNTAIN_HEMLOCKS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -864,6 +875,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "red_alder",
         trees: RED_ALDERS,
+        barks: &[],
         volume: BROADLEAF,
         look: Look {
             old_bark: Bark {
@@ -891,6 +903,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "vine_maple",
         trees: VINE_MAPLES,
+        barks: &[],
         volume: BROADLEAF,
         look: Look {
             old_bark: Bark {

@@ -751,3 +751,366 @@ Tests: Twigs are flat and turned by at most 5 degrees; crowns have a weak side a
 Known issues: A far-away picture can stretch to both sides but not lean out of its plane towards the viewer. The lean of an old tree is as strong as that of a young one. The wind is a rule of thumb, not a simulation.
 Concepts: bit packing, flagging
 Unsafe / new dependencies: none
+
+## 2026-12-24: Bark that keeps still, greyer firs, every twig up to 30 m (feat/steady-bark)
+What changed:
+- Bark no longer creeps over trunks and branches in the wind. A trunk only sways as a whole, and a branch turns up and down around the place where it leaves the trunk, as one stiff piece. Dead branches only move with their trunk.
+- Trees keep every twig up to 30 m away, in the whole forest. That was switch "A" for the test trees. It is on from the start now, and stays in the "Trees" panel to compare. The fading to the simpler tree begins at 30 m; with "A", 30 m was the middle of it.
+- The trunks of Douglas-firs, old and young, are as grey as their branches. They are as bright as before. Other species keep their colours.
+- docs/TREES.md has a plan for bark, "Bark of Douglas-fir", with sources.
+Why: Ales asked for them.
+How: The wind moved every corner of a tree up and down at a moment that came from its height and direction, so two sides of one trunk moved differently. Now every corner knows how far out on its branch it is, and the moment of that branch. That takes 4 more bytes per corner, 28 instead of 24, and the tree files grew from 29 to 31 MB. Old tree files can't be read any more.
+Measured: Reference PC, release build, Vulkan, 1920 x 1080, 5 s per view, on average, before and after in a row.
+- The whole forest: GPU foliage 1.64 ms inside it and 1.58 over the treetops vs 4.0 ms (before: 1.65 and 1.58), GPU culling 0.12 vs 0.5 ms (before: 0.12), CPU render prep 0.34 vs 1.0 ms (before: 0.34).
+- Not measured: the middle of a dense stand of young trees, where 30 m costs most. The laptop.
+Tests: No trunk moves up or down, and the corners of every triangle move at the same moment; bark of Douglas-fir is as grey as its branches; 30 m is on from the start.
+Known issues: Every tree still has its own slight tint, from bluish to yellowish, so some trunks look a little warmer.
+Concepts: vertex attribute
+Unsafe / new dependencies: none
+
+## 2026-12-24: Bark that grows, as rough height maps (feat/bark-growth)
+What changed:
+- `baker bark <folder>` grows Douglas-fir bark for seven places: trunks of 20, 80, 180 and 330 years, the last one also 30 m up, and both sides of a leaning tree of 600 years. Each gets a height map and colours of 1024 x 1024 pixels for 1.6 m. `all.tga` shows them side by side: heights, colours, and lit.
+- Nobody draws the cracks. They follow from how much the trunk has grown since each layer was made. Colour shows where flakes came off and soft, late bark lies beneath.
+- docs/CREDITS.md is new. It lists the sources so far, and Van Pelt's guide.
+- docs/TREES.md compares that guide with our tree models.
+Why: Ales asked for a reference height map, and for a procedural way to decide crack width and colour.
+Measured: Nothing in the game changed, so no stage did. Making all maps takes about 9 s in a release build with compiling, on the reference PC.
+Tests: Cracks get deeper and wider with age, 600 years give 30 to 38 cm; no colour on young trees or 30 m up, some at the foot at 330 years, most on the worn side; worn bark is less than half as rough and still over 5 cm thick on average; maps have no seam, and the same row comes out the same twice.
+Known issues: Rough on purpose. Breaks across ridges are too straight, and flakes all have a similar size. Many numbers are guesses. The maps aren't in the game.
+Concepts: epicormic branch
+Unsafe / new dependencies: none
+
+## 2026-12-24: A lab to play with bark and noise (feat/texture-lab)
+What changed: `tools/texture_lab/index.html` is a page that grows textures live on the graphics card. It has ten starting points, about 40 sliders, five kinds of noise, "Grow" from 1 to 700 years, and "Breed", which shows eight children of a texture to pick from. It saves seamless pictures of height, colour and normals, and an `old_bark.tga` for the baker. Open it with a double click. Nothing has to be installed.
+Why: Ales wants to play with noise and growth to make textures like the bark.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, while everything moves, at 1920 x 1080 with a texture of 2048 pixels, on the reference PC. Not measured on the laptop or the Chromebook.
+Tests: Opening the page with `#check` at the end of its address tests that all ten textures have no seam, come out the same twice and aren't flat, that cracks open with age, that saved recipes load again, and the header of the TGA file. All fine in Chrome. The baker reads a saved `old_bark.tga`.
+Known issues: Not a part of `cargo test`. The rule for cracks now exists twice, in `bark.rs` and in the page. A saved bark was baked into a Douglas-fir as a test, but not looked at in the game. The font comes from Google when online, and a usual one is used otherwise.
+Also: the workspace in `Cargo.toml` leaves the page's folder out, because it took every folder in `tools` for a crate.
+Concepts: seamless texture
+Unsafe / new dependencies: none
+
+## 2026-12-24: Finer ridges and calmer flakes in the lab (feat/texture-lab)
+What changed: Large cracks go 60% as deep. A second, finer set of ridges deepens between 60 and 520 years. Flakes bend with the ridges, stop at cracks, and come off the crowns first; the separate noise for weathering is gone. A flake takes off 3 cm at most, unless a side is worn, and colour begins 0.5 cm deep. New sliders: "Depth of large cracks", "Small ridges", "Small ridges per large one", "Flaking" and "Colour starts this deep". Old recipes still load, but look calmer.
+Why: Ales judged the first version.
+Measured: No frame stage of the game is affected. The page at 1920 x 1080 on the reference PC, with everything moving: 60 fps with a texture of 1024 pixels (the usual one), 47 with 2048, which was 60 before.
+Tests: `#check` also tests that small ridges grow with age. All fine in Chrome.
+Known issues: `bark.rs` still has the first version of the rule.
+Concepts: octave (already in the glossary)
+Unsafe / new dependencies: none
+
+## 2026-12-24: Bark as a net that keeps its area (feat/texture-lab)
+What changed: The lab now counts in metres. All growth goes into cracks: first mostly into small ones, later into large ones, half to each at year 180. A layer keeps the size it was made with, and old layers fall off, so ridge tops keep 42% of the surface. Ridges swing against their neighbours and join where they meet, which leaves cracks like lenses. Tiles get wider as a trunk grows, but not taller. Bark is brown, lichen turns it grey and then adds white splotches. More roughness. New sliders: pattern, criss-cross, ridge tops, "Large cracks take over", and the height of a tile. "Separate plates" keeps the older pattern for mud, scales, pine and lava.
+Why: Ales judged the second version.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, at 1920 x 1080 with a texture of 1024 pixels on the reference PC.
+Tests: `#check` also tests that ridge tops never lose area between 60 and 700 years, for three amounts of criss-cross (1.1 to 6.3 square metres on 1.6 m of trunk), and that small cracks give way to large ones (86% of the relief at 60 years, 27% at 600). This replaces the test that small ridges grow with age, because Ales turned that rule around. All fine in Chrome.
+Known issues: `bark.rs` still has the first version of the rule. Recipes from before today load, but look different.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Layers of a fixed size, and 12 major ridges (feat/texture-lab)
+What changed: In the lab, a layer made when the trunk was d thick covers pi x d of the way around for ever. Before, ridge tops kept a share of the surface. A ridge top breaks off when it gets too high for its width (1.3 times, give or take a third for each ridge). There are 12 large ridges around a trunk instead of 32. Small cracks are as deep as large ones at first, and stop at about 90 years. The sides of ridges break into plates, 20 years thick. The camera no longer moves back while a trunk grows, which had made ridges look shorter. New sliders: "Tiles around the trunk" and "Ridge tops break at", instead of "Ridge tops".
+Why: Ales judged the third version.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, at 1920 x 1080 with a texture of 1024 pixels on the reference PC.
+Tests: `#check` tests that the first layer keeps its size from 150 to 700 years, within -7% and +15%, for three amounts of criss-cross. This is stricter than the test it replaces, that ridge tops never lose area. It found a seam in "Worn side", from a rounding mistake in numbering ridges, which is fixed. All fine in Chrome.
+Known issues: `bark.rs` still has the first version of the rule. "Make a tile 1.6 m wide" fits whole tiles around the trunk, as the game does, so tiles are only about 1.6 m wide. It also rounds to whole ridges in a tile, which can change how many there are around the trunk. Recipes from before load, but look different.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Less repetition in the lab, and bark that grows with the trunk (feat/texture-lab)
+What changed: Every ridge swings in its own uneven rhythm ("Uneven rhythm"; 0 is like a clock). Tiles of bark are 5 m tall instead of 2.5 m, so the pattern repeats half as often. Tiles that are taller than wide get more rows of pixels, also in saved pictures, so they stay as sharp. "Small ridges down per large one" is a slider of its own now. The thickness slider is now the trunk under its bark, and the floor of the deepest cracks sits on it. Bark gets thicker with that trunk: before, a thin and a thick tree of the same age had cracks of nearly the same depth, and rougher bark pushed the floor of the cracks inwards.
+Why: Ales saw the large ridges repeat vertically, asked for the slider, and noticed that the depth of ridges did not follow the size of the tree.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, at 1920 x 1080 with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` also compares the bark with itself, moved up by one swing. With an even rhythm it is a copy (1.00), and usually there is no likeness (-0.08). Ridges are 13 to 14% as high as the trunk is thick for trunks of three sizes, and the floor of the cracks stays within 3 cm of the trunk with 4 cm of roughness. It also checks a tall TGA file. All fine in Chrome.
+Known issues: The picture for the game is still 1.6 m tall, because the game repeats bark every 1.6 m. There, large ridges will repeat until the game can use taller pictures. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Bark no longer seems to cut into the trunk (feat/texture-lab)
+What changed: The camera of the lab keeps its distance to the middle of the trunk. It used to keep it to the front of the bark, so when bark grew, the bark seemed to stay and the cracks to sink in just as far. "Fit trunk" moves the camera to show the whole trunk.
+Why: Ales saw bark grow inwards as much as outwards. The shape itself was right.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, on the reference PC.
+Tests: Looked at pictures with six amounts of bark, and six ages. `#check` is still all fine in Chrome, but doesn't cover the camera.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Straight ridges that cross now and then (feat/texture-lab)
+What changed: Ridges in the lab no longer swing all the time. They run straight, and each pair of neighbours leans over to meet at places of its own: a large ridge about every 20 widths, a small one every 6.5. A width is a ridge and its crack at 300 years. In some places all ridges lean gently together. New sliders: "Large ridges cross after", "Small ridges cross after", "Length of a crossing" and "Gentle diagonals". "Plates down" and "Small plates down per large one" now only matter for separate plates. Tiles of fir bark are 6.4 m tall.
+Why: Ales judged the version before.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, at 1920 x 1080 with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` found that layers lost 8 to 15% of their size where ridges meet. Fixed: the first layer now stays within -6% and +10%. The check for an even rhythm uses shorter crossings, because long ones left no room for an uneven rhythm. Likeness is 1.00 with an even rhythm and 0.09 without. All fine in Chrome.
+Known issues: "Make a tile 1.6 m wide and tall" leaves room for few large crossings. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Layers, rounded tops and pulled-apart ridges in the lab (feat/texture-lab)
+What changed: "Old Douglas-fir" in the lab is now the recipe Ales tuned by eye, and the other fir presets start from it. New sliders in a group "Layers": layers like tree rings on the walls of cracks, rounded ridge tops, breaks across ridges that open with age, and colour by the age of the layer (silver-grey where it weathered longest, red-brown where it is new). Small ridges now sit on the large ridge they belong to, so a large crack moves them apart where it used to cut through them. Small cracks stop growing more sharply at the takeover age.
+Why: Ales compared the lab with live trees.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has a new part: small cracks must grow between 60 and 120 years, and grow less than 15% between 300 and 600. Bark missing because of them, per metre of trunk: 7.4, 21.4, 26.0 and 25.6 cubic decimetres at 60, 120, 300 and 600 years (with a takeover at 90 years). The older parts of the check run with the four new effects off. All fine in Chrome.
+Known issues: Layers are thin, so they show up close and fade at a distance or at low detail. The lab makes a height map, so a layer can't hang over the one below. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Tapered cracks and cupped ridge tops in the lab (feat/texture-lab)
+What changed: A new slider "Tapered cracks" narrows every crack to a line at the bottom; 0 gives the flat floors from before. Flat floors came from two places: where ridges lean apart, everything beyond a fixed distance became floor, and rough edges of small cracks reached the middle. "Ridge tops: cupped or round" now goes below 0, where edges curl up. Layers on crack walls are uneven in thickness, wavy, and missing in places.
+Why: Ales asked for tapered cracks and couldn't find a setting for concave bark.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has a new part: tapered cracks must have less than half the flat floor of untapered ones, and under 2% of the bark (3.2% before, 1.0% now). The check that small cracks give way to large ones failed at first. It counted worn-off ridge tops as cracks: 28.5 mm at 600 years on bark without any cracks. It now measures without that wear, and without the 5% of large cracks that were left in its "small cracks only" tree. What it demands is the same. All fine in Chrome.
+Known issues: Cupping curls edges up, but a height map can't make them hang over the crack. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Bark falls in chunks and turns grey again (feat/texture-lab)
+What changed: Two new sliders under "Flakes". "Fall in chunks": a chunk is the top of a ridge from one break to the next, now and then of a whole large ridge. At 0 only small flakes fall, as before. "Years to turn grey again" (5): each fallen spot has a date, starts in the colour of new bark and ends in that of the oldest. Every spot falls again after 12 to 60 years, sooner with more weathering. The walls of cracks keep their colour.
+Why: Ales asked for erosion that follows the ridges, and for exposed bark that ages.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has three new parts: bark gets redder with a longer fading time, crack walls don't change with it, and chunks have less than 80% of the edge that small flakes have for their size (0.313 against 0.450). All fine in Chrome.
+Known issues: When a spot falls again, its colour starts anew but its depth stays the same. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: One colour scale from new to old bark (feat/texture-lab)
+What changed: Fallen spots and crack walls in the lab share one scale from "Newest bark" to "Weathered longest", with a new shade every 5 years (new slider "Years per shade"). Fallen spots also grade from their rim to their middle. "Years to turn grey again" is now 20, because at 5 there is room for only one shade.
+Why: Ales asked for a gradient between the two colours, in steps of about 5 years.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has a new part: shades of 1 and 5 years give nearly the same redness, and one shade of 20 years gives more. The check for fading colour now uses shades of one year, because 1 and 5 years are the same shade otherwise. What it demands is the same. All fine in Chrome.
+Known issues: On steep crack walls a shade is thinner than a pixel, so it looks smooth there. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Young bark turns grey within five years, and Ales's final recipe (feat/texture-lab)
+What changed: "Old Douglas-fir" in the lab is Ales's final recipe, and the other fir presets start from it. The colour of the outermost bark now counts from year 0 of the tree, over "Young bark is grey after" (5) years. Before, it counted from the first cracks, so a trunk stayed red-brown for 19 years and turned grey within two. The first cracks also get their colour slowly, over ten years. Bark that isn't many years thick yet has thinner sheets.
+Why: Ales saw the leap at about 20 years.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has a new part: the colour of a trunk of 1 to 30 years, year by year, without leaps. Redness is 64, 45, 31, 18 and 10 in the first five years, and between 10 and 22 after that. The new recipe also made the check for seams fail, and it was right: chunks at the top and bottom of a tile could get different numbers, because mod() with decimals may give n in place of 0. They use whole numbers now. All fine in Chrome.
+Known issues: `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: The baker grows the bark of the lab (feat/texture-lab)
+What changed: `tools/baker/src/bark.rs` is rewritten. `baker bark` now grows the bark of the lab with Ales's final recipe. Maps are 8 m tall and reach half of the way around the trunk, in 1024 x 2048 pixels. A sheltered side keeps more bark than the recipe says, because the guide of Van Pelt names up to 35 cm and the recipe alone gives about 20. The game doesn't use these maps yet.
+Why: Ales finished the recipe.
+Measured: No frame stage is affected. Growing all seven maps took 29 s on the reference PC, with the build. Compared with the lab, pixel by pixel, for trunks of 80, 330 and 600 years: heights differ by 0.03 to 0.06 cm on average (correlation 0.9999), colours by less than 1 step of 255.
+Tests: One new test: a young trunk turns grey slowly and stays grey. Limits of the old tests are the same. What the test for colours counts has changed with the rule: it counted fresh spots only where the bark beneath was made after year 200. Now chunks fall once the trunk is that old, whatever lies beneath, so it counts all fresh spots. Tests use maps of 128 x 256 pixels.
+For the decision on image size (calculated, not measured): bark images in the game are 512 x 512 for 1.6 m, so 3 mm per pixel and 1.4 MB each. For 8 m that is 16 mm per pixel, too blurry close by. 1024 x 2048 gives 2 to 4 mm on trunks up to 330 years, for 11 MB each, or 2.8 MB with BC7 compression. Five ages would be 56 MB or 14 MB, of 384 MB for all vegetation on the Deck.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: The bark of the lab in the game (feat/lab-bark)
+What changed: Living Douglas-firs have the bark of Ales's recipe. The baker grows five, of 30, 85, 190, 360 and 600 years, and each model gets the one that fits its thickness best. Images are 1024 x 2048 pixels for 8 m of trunk, compressed as BC1. Tree files can hold such large images beside the small square ones (`TREES 04`), and the renderer has a second set of images for them, without knowing about species. The far-away pictures of trees show the same bark. Light doesn't know the depth of cracks yet, so they are darkened in the image. Fallen spots now turn grey in 10 years in place of 65, in the lab and in the baker (in the commit before, on feat/texture-lab).
+Why: Ales chose the compressed 1024 x 2048 images, and 10 years for now.
+Measured: GPU Foliage, 1920 x 1080 on the reference PC, budget 4.0 ms, two runs each of 4 s: Douglas-firs from the inside 1.17 ms before, 1.22 now; from above 1.22 before, 1.26 now; the whole forest 1.64 before, 1.66 now, and 1.58 from above both times. Culling is the same, 0.12 of 0.5 ms. Not run on the laptop, so there is no estimate for the Deck.
+Memory (calculated): 1.4 MB for each image with its smaller versions, 7 MB for five, of 384 MB for all vegetation on the Deck. The entry before this one said 14 MB with BC7: the game already had BC1, which is half of that and needs no new crate. GPUs without BC1, such as the one of the Pixel 7a, need 56 MB. `douglas_fir.trees` grew from 7.0 to 12.2 MB.
+Tests: Two new ones: cracks get darker in the game and every trunk finds its bark, and a mesh whose bark is missing is refused. The test for reading and writing tree files covers large images too. No old test was loosened. But the one that Douglas-fir bark is as grey as the branches looks at the small images, which only dead trunks and thin wood still use. The new bark is redder than the branches, as in the recipe.
+Known issues: Pale lichen from the recipe repeats every 8 m on a trunk, easy to see on the 190-year bark. One bark covers the whole height of a trunk, so tops of old trees have old bark too.
+Concepts: texture array
+Unsafe / new dependencies: none
+
+## 2026-12-24: Younger bark higher up, and one grey for trunk and branches (feat/lab-bark)
+What changed: Along the trunk of a living Douglas-fir, bark changes from old to young, as the wood does. The thickness at each height decides which of the barks it has, and there is a sixth one now, of 12 years, for the tops. Between two barks, dark cracks change first and grey plates last. Trunks are 40% greyer than the recipe in the lab, still a little red-brown. Living branches are as bright as the grey plates of trunks (119 of 255, before 104). For that, the smooth bark image of Douglas-fir is 20% brighter, which also makes thin dead trunks paler. A top that has folded over keeps the bark of its trunk.
+Why: Ales asked for a slightly greyer trunk, branches that match it, and newer bark on higher parts.
+Measured: GPU Foliage, 1920 x 1080 on the reference PC, budget 4.0 ms, one run of 4 s each: Douglas-firs from the inside 1.22 ms before, 1.23 now; from above 1.26 before, 1.24 now; the whole forest 1.65 before, 1.66 now, and 1.58 from above both times. No difference beyond chance. Not run on the laptop, so there is no estimate for the Deck.
+Memory (calculated): 8.4 MB for six images, 1.4 MB more. Vertices are as large as before: trunks don't swing like branches, so the number for that says which bark they have. `douglas_fir.trees` is 13.3 MB.
+Tests: Three new ones: branches are as grey as the plates, bark between two is cracked like the older one first, and bark is never younger further down. One old test changed: "all corners of a triangle have the same moment" no longer holds for trunks with grown bark, because the number means something else there. That those trunks don't swing is still tested.
+Known issues: Thickness stands for age, so a thin old tree gets bark that is too young. Pale lichen still repeats every 8 m.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: A lab for twigs (feat/twig-lab)
+What changed: `tools/twig_lab/index.html`, a page like the bark lab. It grows a conifer twig from 0 to 20 years, one piece for every year, with sliders for growth, where side shoots are, their angles, needles, wood, moss, lichen and colours. Nine starting points. The same twig can be shown with real needles, put together from four flat building blocks, or as one crossed pair of cards, from 30 cm to 10 m away with the camera angle of the game. Pictures can be saved as TGA for the baker, or as PNG.
+Why: Ales wants to find the look of twigs before near trees get cards for single twigs.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, on the reference PC, while it grows and with 34,000 needles and pieces of moss. The 5-year Douglas-fir twig has 8,648 needles: 146,672 triangles here, or 1,680 as building blocks, without its wood.
+Tests: `#check` grows every starting point twice and compares them, and tests growth, bare wood, density, moss, angles, the edges of pictures, that plain blocks fit onto each other, the sparse halves, the lighter tips, and that smaller versions of a picture cover as much. All fine in Chrome.
+Known issues: The game can't use the building blocks or the picture from the side yet. Moss isn't in the building blocks, it is still drawn on top of them. Sizes come from general knowledge, not from measurements.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Blocks from the real twig, and needles that age (feat/twig-lab)
+What changed: The four building blocks of the twig lab are now pictures from above of a straight piece of the twig itself, with its needles, wood, bud, moss and colours, instead of a simpler copy. A tip is photographed at one year, a plain piece at an age with its own slider. Needles have blunt tips. Every needle is darker at its foot, gets darker with the years, and gets a yellow tip after a while. A new group "Needle colours" and sliders for blunt needle tips and full round shoot tips.
+Why: Ales asked for blocks that follow the settings of the branch, bullet-shaped tips, and colours that change with age.
+Measured: No frame stage of the game is affected. The page still runs at 60 fps, the limit of the screen, on the reference PC. A needle has 20 triangles instead of 12 for its round tip: 228,416 for the 5-year Douglas-fir twig. As building blocks it stays at 1,680, without its wood.
+Tests: `#check` also tests that blocks change with needles, angles, wood, yellow tips, age, moss, parting and blunt tips, that new needles have no yellow, and that old ones darken year by year while new ones don't. All fine in Chrome.
+Known issues: All plain cards share one picture, so on cards the colours of the years between a tip and the oldest wood don't differ. Recipes from before get the new settings at their starting values and look a little different.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Cards as large as the real twig (feat/twig-lab)
+What changed: In the twig lab, pictures on building blocks keep their real size. A tip card goes on past the bud as far as needles reach, a short piece shows a part of a picture instead of all of it squeezed together, and every card is as wide as needles get in its own direction.
+Why: Ales saw that cards were smaller than the outline of the real needles. A tip card ended at the bud, about 2.5 cm too early, and short pieces had narrower cards.
+Measured: No frame stage of the game is affected. From above, cards fill 95 to 99% of the outline of the real needles, before 66 to 85%, and 2 to 5% outside of it. From the side 87 to 98%, before 53 to 90%, and 6 to 23% outside. Ends are at most 2 mm apart, before up to 28 mm. In cells of 4 mm, for six starting points. The 5-year Douglas-fir twig has 1,684 triangles, before 1,680, without its wood.
+Tests: `#check` compares these outlines for six starting points, from above and from the side. All fine in Chrome.
+Known issues: Upright cards show the picture from above as well, so from the side they are less exact, most for Douglas-fir in shade. Cut needles can be seen from close up at the lower end of a twig, where the card starts.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Looser needles on twig cards (feat/twig-lab)
+What changed: In the twig lab, needles on the pictures of building blocks have narrow bases, uneven widths and less even places and directions, are 20% narrower on average, and go from dark at the shoot to light outside. Five new sliders under "Building blocks" set how much. The real needles stay as they were.
+Why: Ales asked for it, so that cards look more like single needles. Flat cards don't get the shade that real needles give each other.
+Measured: No frame stage of the game is affected. From above, cards now cover 80 to 105% as many pixels as the real needles for six starting points, 95% on average. From the side 92 to 131%. The outline stays within the limits of the last entry. Numbers of cards and their triangles are the same.
+Tests: `#check` also tests that each new slider changes the pictures, and prints how much is covered. All fine in Chrome.
+Known issues: "Three years, for cards" is the thinnest from above, at 80%. Tips on very short shoots are still fuller and lighter than real ones.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Twig cards that don't vanish far away (feat/twig-lab)
+What changed: In the twig lab, cards keep their volume when the camera moves away. Smaller versions of a picture are plain averages now. Up close the most solid pixels are drawn, as many as in the largest version. From about 1 m on noise takes over step by step: where needles cover a third of a pixel, a third of the pixels is drawn. The noise sticks to the card.
+Why: Ales saw cards shrink and then disappear when zooming out. The solid pixels of small versions were all along the shoot, so cards got thinner. In the smallest versions, 2 x 2 pixels and 1 x 1, no pixel was solid enough, so cards that used them weren't drawn at all.
+Measured: No frame stage of the game is affected. Pixels filled by the 5-year Douglas-fir twig in sun, compared to its real needles: at 5 m 82%, before 60%; at 10 m 81%, before 11%; at 15 m 79%, before 8%. In a picture of 1000 x 800 pixels.
+Tests: `#check` compares the brightness of blocks and real needles for six starting points at 0.5, 1, 3, 5 and 10 m: 81 to 121%, allowed are 70 to 140%. It also tests that all versions cover the same on average. All fine in Chrome.
+Known issues: Far away, cards look grainier than real needles. The game cuts out its leaf cards with the old rule (`mip_levels` in `impostor.rs`), so small cards would vanish there too. Not changed yet.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Fuller, lighter twig cards, and needles that change to cards (feat/twig-lab)
+What changed: In the twig lab, cards have 25% more needles, their widths and places are more even, fewer pieces are sparse (15% instead of 25%), and the gradient is lighter. New sliders for needles on cards and brightness of cards. A new view "Needles, then cards" shows real needles up close and cards further away. Two sliders set where the change ends (5 m) and how long it is (2 m). Each pixel shows one of both, by the same noise the game uses between two levels of a tree. New buttons for 4 m and 5 m away.
+Why: Ales asked for denser, more even and lighter cards, and thinks single needles are only needed up to about 5 m if the change is smooth.
+Measured: No frame stage of the game is affected. Brightness and size together, compared to real needles at 5 m, for six starting points: 99 to 127%, 114% on average. With "Brightness of cards" at 0.9 it is 87 to 114%, 100% on average. In the middle of the change the picture is as bright as the average of needles and cards.
+Tests: `#check` also tests the change (only needles at 1 m, half way at 4 m, only cards at 7 m) and the new sliders. The test that plain pieces fit onto each other now allows as much difference as between neighbouring rows inside the pictures (9 and 10 pixels) where that is more than the old limit of 3, because more needles cross the edge. Measured 6 and 0. All fine in Chrome.
+Known issues: Cards are a little yellower than real needles at 4 m. One 5-year twig with real needles has 265,520 triangles here with its wood, about 17 times the limit of a whole near tree in the game (16,000), so real needles up to 5 m need far simpler needles or a shorter distance.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Another quarter more needles on twig cards (feat/twig-lab)
+What changed: In the twig lab, "Needles on cards" starts at 1.56 instead of 1.25.
+Why: Ales asked for another 25%.
+Measured: No frame stage of the game is affected. The number of cards and their triangles is the same. From above, cards cover 101 to 113% as many pixels as real needles for six starting points. Brightness and size together at 5 m: 101 to 133%, 119% on average.
+Tests: `#check` is all fine in Chrome. Noble fir is at the upper limit of 140% at 10 m.
+Known issues: As in the last entry.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Groups of twig cards, and an uneven gradient (feat/twig-lab)
+What changed: The twig lab has a third step for cards. Up to 8 pieces that grow from each other are one group, and become two larger cards: one in the plane the shoots lie in, one upright through the spine. Each group has its own two pictures of 128 x 128 pixels, taken of its small cards. New view "Groups of cards". "Changing by distance" goes from real needles (up to 0.3 m) over small cards (up to 2 m) to groups, with sliders. The dark middle of small cards is now stronger in some places than in others, and changes smoothly along a shoot (slider "Uneven gradient").
+Why: Ales asked for a cheaper step that might hold up to about 5 m, and saw lines where the same gradient repeats from card to card.
+Measured: No frame stage of the game is affected. 5-year Douglas-fir twig: 154 cards instead of 842, 308 triangles instead of 1,684. With wood 1,540 instead of 3,444. Brightness and size together, compared to small cards, for seven starting points at 1 to 10 m from above: 87 to 110%. From the side and below at 2 and 5 m: 83 to 105%. Making the pictures of that twig takes about 85 ms in the browser.
+Tests: `#check` also tests that every piece is in exactly one group of at most 8, how groups compare to small cards from above, from the side, from below and along the twig, and that the uneven gradient changes the picture but hardly its brightness. All fine in Chrome.
+Known issues: Straight along a thin twig both cards of a group are seen from their edge: "Three years, for cards" keeps only about 55% there, so the test allows more from that direction. The pictures need more memory than the four blocks: 154 of them are about 3.4 MB compressed (calculated: 1 byte per pixel, and a third more for smaller versions). Bare wood is now most of the triangles.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: A test Douglas-fir from twig cards (feat/twig-fir)
+What changed: The debug panel "Trees" can plant 5 m Douglas-firs whose leaves come from Ales's recipe in the twig lab. The lab has a new button "Save for the game", which writes ten twigs of one to five years with their cards and pictures. `baker twigs` puts them on the branches of two trees. The renderer can draw leaves as cards of two sizes: small ones up to about 1 m from the camera, and large ones, each with a picture of about five shoots, further away. Both use the lab's rule for what is cut out, so they don't vanish far away. A tree now has two distances up to which it is a mesh, one for the near mesh and one for either. The forest itself has not changed.
+Why: Ales chose a recipe and wants to know how such trees look and what they cost.
+Measured: Reference PC, 1920 x 1080, GPU foliage, budget 4.0 ms. A thicket of 5 m firs, 4 m apart: 1.5 to 2.7 ms, with today's trees 0.26 to 0.42 ms. One tree alone: 0.05 ms from 10 m, 0.24 from 3 m, 1.4 from 1.3 m and 2.4 from 0.9 m. About 1.0 ms of the thicket stays with a quarter of the pixels, so that part is triangles. Drawing depths first makes it slower (6 m: 2.2 instead of 1.6 ms), and meshes only up to 15 m save 0.4 ms. The whole forest as it is costs the same as before: 1.66 ms. Triangles of a tree: about 36,000 with large cards, and 223,000 to 247,000 with small ones too. The Steam Deck was not estimated, because there is no laptop log of this.
+Memory: calculated, about 12 MB for the pictures and 37 MB for the two trees.
+Tests: reading the lab's file and refusing damaged ones, what is in which mesh, the same tree every time, the smaller versions of pictures, and large meshes in tree files. `#check` in the lab is all fine. The new button in the panel was not clicked in a test.
+Known issues: The simplest mesh has more than twice the 16,000 triangles that the game's own trees may have near the camera. That limit still holds for those: these trees aren't among them. A thicket and the forest behind it together would be close to the budget or over it. Real needles up to 30 cm are not in the game yet. A tree carries all its small cards on its own instead of sharing twigs.
+Also fixed: nothing could be built on `feat/twig-lab`, because Cargo took the folder of the twig lab for a crate.
+Concepts: mipmaps, texture atlas
+Unsafe / new dependencies: none
+
+## 2026-12-24: The whole tree in the twig lab (feat/tree-lab)
+What changed: The twig lab has a second view, "Whole tree". It grows a young conifer from the twig in the page, with sliders for its shape and for how twigs sit on branches. The tree can be seen in four stages: small cards, groups of cards, whole branches (two or three cards each) and one picture of the whole tree. Two stages can be shown side by side or in turn, at any distance, and "By distance" changes between them as you zoom. A table compares size (pixels filled), light and colour of every stage with small cards. "Match all" finds the fullness and light that make them equal. The light is the game's. Recipes hold the twig and the tree, and Ales's Douglas-fir is a new starting point.
+Why: Ales asked for a tool like the twig lab for the whole tree, to match the models at every distance before cheaper stages go into the game.
+Measured: No frame stage of the game is affected. The 5 m Douglas-fir has 207,624 triangles as small cards, 41,332 as groups, 740 as whole branches and 2 as one picture. Compared to small cards, before matching: groups 98% size and 105% light at 2.6 m, whole branches 104% and 93% at 6 m, one picture 86% and 105% at 30 m. After matching all three are 100% there, and at twice the distance 100 to 106% in size and 100 to 103% in light.
+Tests: `#treecheck` tests that the same recipe gives the same tree, that shape sliders do something, that stages get simpler, the matching, and that nothing is missing at six distances. `#check` is all fine too. The buttons, undo, recipes and matching were also clicked through in Chrome.
+Known issues: The game does not read the tree's recipe yet: `baker twigs` still has its own shape for the tree. Whole branches are smoother and have more contrast than groups when seen from 6 m side by side. The table compares averages over the tree, so it doesn't see that. There is no ground, no wind and no shadow from one branch on another, only less light inside the crown.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Folded cards for whole branches (feat/tree-lab)
+What changed: In the whole tree of the twig lab, the flat card of every whole branch is two cards that meet in the middle. Their heights at the start, the middle and the end are the ones that fit the needles of that branch best. Both halves use the picture that was there before. "Parts of the flat card" switches back to one.
+Why: Ales suggested it, because branches bend upwards and a flat card can't follow that.
+Measured: No frame stage of the game is affected. Filled pixels in another place than with small cards (squares of 8 x 8 pixels, matched size and light, four sides): 19% instead of 24% at 6 m, 16% instead of 20% at 12 m, and 11% instead of 17% at 6 m seen from 5 m up. Groups of cards have 5% at 6 m. Triangles of the 5 m fir: 912 instead of 740. No more memory for pictures.
+Tests: `#treecheck` also tests the fold on a made-up branch, and that folded cards are closer to small cards than flat ones. All fine, `#check` too.
+Known issues: Whole branches still have more contrast than groups, because each card has almost one direction for light.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Directions for whole branches, and changes branch by branch (feat/tree-lab)
+What changed: In the whole tree of the twig lab, every whole branch has a second picture that says where its needles face, so light and dark mix within a card. Pictures are 384 pixels wide instead of 256 (slider, up to 512), those of directions half as wide. Every branch changes from groups to a whole branch at its own distance, measured to a point just past its middle; "Change branch by branch" switches back to the whole tree at once. The change starts at 4.5 m instead of 6. The third card, across the branch, is gone. The table also compares contrast: how much squares of 8 x 8 pixels differ in light. The line below the tree shows the memory of the branch pictures and, with "By distance", the triangles at this distance.
+Why: Ales wanted the direction pictures, sharper pictures and changes per branch, and saw that the card across the branch adds more errors than it hides: it stood out as upright spikes.
+Measured: No frame stage of the game is affected. Contrast compared to small cards at 6 m: 97%, before 106%. The average hides the main gain, which is that single branches are no longer almost black. Triangles in a thicket of 5 m firs 4 m apart, within 12 m (calculated for groups and whole branches): 429,000 when whole trees change at 6 m, 354,000 branch by branch at 5.5 m, where the closest whole branch is as far away as before, and 241,000 at 4.5 m. Without the third card, filled pixels in another place: 19.2% instead of 18.8% at 6 m, 12.6% instead of 11.5% from 5 m up, 10.1% instead of 6.1% from 9 m up. Triangles of a tree 740 instead of 912. Pictures of branches 8.8 MB instead of 13.3 (calculated, compressed). 256, 384 and 512 pixels give the same numbers from 4 to 12 m.
+Tests: `#treecheck` also tests the contrast of whole branches and that branches change one by one. `#check` is all fine, and the buttons were clicked through in Chrome.
+Known issues: Without the third card, whole branches fill 89% of the pixels before matching, and "Match all" sets their fullness to about 1.8. That makes them too full from above. Branches that point at the camera become thin lines. Their contrast can't be matched by a slider, nor can that of the one picture (111% at 30 m).
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Mixed heights far away, and groups for branches that point at the camera (feat/tree-lab)
+What changed: Two things in the whole tree of the twig lab. The farthest stage has pictures from three heights and showed the nearest one. Now every pixel picks one of the two nearest by noise, so one fades into the other. And branches that point at the camera, within about 18 degrees, stay groups of cards up to 10 m (new slider) instead of 4.5 m. Up to about 37 degrees the distance gets shorter step by step. Branches on the far side that point away don't count.
+Why: Whole branches are flat cards, and from their tip they were thin lines. Ales also asked for a soft change between the far pictures. Blending two of them for every pixel cost up to 0.7 ms in the game, picking one reads no more pictures than before.
+Measured: No frame stage of the game is affected, and the noise was not measured in the game. Most change of the farthest stage while the camera rises by one degree at 30 m: 8%, before 62%. Triangles in a thicket of 5 m firs 4 m apart, within 20 m (calculated): 372,000, before 273,000; with the new slider at 8 m 326,000. If branches that point away counted too it would be 504,000. Pixels in another place than with small cards at 7 m: 16.7%, before 18.3%.
+Tests: `#treecheck` also tests that heights no longer jump, and that the groups on branches that point at the camera bring the tree closer to small cards. `#check` is all fine, and the buttons were clicked through in Chrome.
+Known issues: While two heights mix, the far tree looks a little grainy.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-24: Branches change by what would appear (feat/tree-lab)
+What changed: In the whole tree of the twig lab, a new rule decides when a branch turns from one flat pair of cards into groups. The lab measures for every kind of branch how much of it whole branches lack, from 49 directions. Each branch then changes where that would be 600 pixels of a picture 1080 pixels high. Sliders: "Pixels that may appear at once", the least and the most distance, and how long the change takes. The rule for branches that point at the camera is gone: the new one covers them. Trees saved before get the new starting values.
+Why: Ales saw a few branches shimmer into existence when coming closer. Averages over the tree hardly show those, so rules are now compared by their worst spot (most pixels missing in a square of 48 x 48) and by spots where most is missing.
+Measured: No frame stage of the game is affected. At 5 to 15 m from eight sides, both rules with 373,000 triangles in a thicket of 5 m firs within 20 m: worst spot 405 to 409 pixels, before 571; vanished spots per view 2.9, before 5.8. Compared to one distance for all branches (5.2 m) at the same cost, from 20 views at 5 to 11 m, the gain is smaller: worst spot 390 instead of 436, vanished spots 57 instead of 70. One number scales the rule: 200 pixels take 1,014,000 triangles (worst spot 289), 300 take 696,000 (351), 700 take 328,000 (472).
+Tried and dropped, at the same triangles: the angle of the flat card, less weight for hidden branches, more weight for branches that vanish almost completely, and pixels per triangle. None beat the plain rule on the worst spot. A fade over 35% instead of 16% of the distance takes 59% more triangles.
+Tests: `#treecheck` tests that branches lack more seen from their tip than from above, that fewer pixels take more triangles, and that the rule has a better worst spot and fewer vanished spots than one distance for all branches with the same triangles. `#check` is all fine, and the buttons were clicked through in Chrome.
+Known issues: A few thin branches are left in some views. How much a branch lacks is measured on its own, so what hides behind other branches counts too. "Match all" compares whole branches at twice the least distance now.
+Concepts: screen-space error
+Unsafe / new dependencies: none
+
+## 2026-12-24: The tree from the lab in the game (feat/lab-tree)
+What changed: The game can draw a whole tree from the twig lab, with all four stages. The lab has a new button, "Save this tree for the game"; its file goes to `assets/experiments/fir.branches`. In the game: "Trees", then "Douglas-firs from the tree lab". That plants 11.5 m firs from Ales's recipe (`tools/twig_lab/recipes/douglas_fir_tree.json`) around the camera. A slider, "pixels may appear", sets how soon branches turn into groups of twigs. A tree has 207 branches, but only 18 different ones are in memory. Every frame the GPU goes through the branches of all trees within 18 m, leaves out those out of view, and picks a stage for each. Trunks have the bark of the game's own firs. Pictures of all far trees, also in the real forest, now change from one height to the next pixel by pixel instead of at once, as in the lab.
+Why: Ales wants to know what these settings cost. The single number for quality is also meant for faster computers later.
+Measured: Trees and foliage, RX 6600 XT, 1920 x 1080, Vulkan, budget 4.0 ms. In a stand of these firs 4 m apart, at 600 pixels as in the recipe: 0.43 ms in a gap 10 m from the nearest tree in front, 0.73 at 6 m, 1.09 at 3 m, 1.74 at 2 m, 2.93 at 1.3 m, and 3.26 ms among the branches, 0.6 m from the trunk (99th percentile 3.54). At other settings, 10 m and 1.3 m away: 1500 pixels 0.37 and 2.64 ms, 200 pixels 0.93 and 3.55 ms. 100 pixels take 3.89 ms at 1.3 m, with a 99th percentile of 4.16: over budget. Today's young firs in the same places: 0.22 to 0.43 ms. Choosing trees and branches: 0.03 ms, budget 0.5. Among the branches small cards take 2.0 of the 3.26 ms, groups 0.9, and whole branches almost nothing. Mixing heights in the real forest: no difference in three views (0.422 and 0.423 ms). Memory, calculated: 21 MB for pictures and 4 MB for the rest, however many trees there are. No Steam Deck estimate: that needs a log from the laptop.
+Tests: Reading the lab's file and refusing broken ones, draw calls and lists, the ball around a branch, the quality number, and the layout of the new shader data. The lab's own checks are all fine. The button and slider in the game were not clicked, only the same trees through the benchmark.
+Known issues: Trees beyond 18 m, one picture each, look thinner and more layered than nearer ones. In the lab they fill 21 to 24% fewer pixels, and "Match all" evens that out there (fullness 1.56), but in the game it hardly shows. The likely reason is that the pictures are taken from level or above, and in the game one looks up at these trees. Pieces of wood in a branch don't join smoothly. Light inside a branch goes evenly from its start to its tip, where the lab has it for every card. Only one such tree can be planted at a time, not mixed with other trees, and its branches don't follow wind and shade in their growth.
+Concepts: vertex pulling
+Unsafe / new dependencies: none
+
+## 2026-12-25: A forest floor (feat/forest-floor)
+What changed: Two things. First, the ground has a look of its own everywhere: patches of moss, needle litter, soil and rock, with single needles close to the camera. It is worked out in the shader, without pictures. Second, a test that is off by default: "Forest floor" in the debug panels puts stones, outcrops, fallen logs in five stages of decay, sticks and six kinds of plants within 72 m of the camera. The baker makes their 26 shapes and 10 pictures: `cargo run --release -p baker floor assets/experiments`. Where things lie follows the map: outcrops where the rock map says so, cobbles along streams, plants by height and wetness, and no log through a trunk. The same place always gets the same things, whichever way one comes from.
+Why: Ales asked for rubble, ground cover, debris and exposed rock, as far as they don't depend on open decisions. Numbers for how much there is come from surveys of old forests in the Cascades, see `docs/GROUND.md`.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan. Seven views, each with and without the things on the floor. Trees and foliage: 0.11 to 0.33 ms more, 1.38 ms at most, budget 4.0. Terrain with the new ground: 0.25 to 0.46 ms, before 0.07 to 0.10, budget 1.0. Plants cover 47% of the ground (surveys: 43 to 62%), logs come to 292 cubic metres per hectare (219 to 324), and there are at most 15,311 things at once. No Steam Deck estimate: that needs a log from the laptop.
+Tests: The same things every time and from everywhere, a fixed hash (also the same on Linux), cover, volume of logs, room in the buffers, tilt, shapes and pictures. The world's forest is unchanged. The switch in the game was not clicked, only the same floor through the benchmark.
+Known issues: Plants appear and vanish at 72 m. Stones aren't tilted to the slope. Nothing throws a shadow, so things look as if they float a little. Trunks meet the ground in a hard edge. How many logs are in each stage of decay is a guess, except for stage 2. Shaders for the floor are compiled a second time, although they are the same as for trees.
+Concepts: value noise
+Unsafe / new dependencies: none
+
+## 2026-12-25: Six more conifers as drafts, and far trees seen from below (feat/forest-floor)
+What changed: Three things. Six draft recipes for the twig lab, from the sizes in `docs/SPECIES.md`: western hemlock, Pacific silver fir, noble fir, mountain hemlock, subalpine fir and Pacific yew. In the game, "Trees" has a list to plant any of them around the camera. Pictures of far trees, also in the real forest, are now taken from 30 degrees below, level, and 30 degrees above. Before it was level, 30 and 60 degrees above. And the lab no longer stops with an error when a tree has too many cards.
+Why: Ales asked for the other species. The first pictures showed that far silver and noble firs turned into bare skeletons: their sprays are flat, and from the side one sees almost nothing of them. People on the ground look up at trees, not down.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan, foliage budget 4.0 ms. A stand of one species, 4 m apart, at 600 pixels; 6 m and 2 m from the nearest tree in front, and right beside a tree. Western hemlock 0.79, 1.40 and 1.93 ms. Silver fir 0.34, 0.64, 1.26. Noble fir 0.32, 0.60, 0.98. Mountain hemlock 0.33, 0.65, 1.27. Subalpine fir 0.26, 0.51, 1.39. Yew 0.83, 1.78, 2.35. Douglas-fir 0.72, 1.75, 3.05. The real forest costs the same as before (seven views, at most 0.02 ms apart), and memory is the same. The far picture of the 5 m fir in the lab fills 87% of the pixels it should, before 76 to 79%. The noble fir's needed 2.68 times its fullness to match before, and needs 1.13 now.
+Tests: Pictures from below fit the whole tree, and every tree in the list has a recipe. Two tests looked for the level picture in the first place and now ask for it by name. The lab's own checks are all fine. The new list in the game was not clicked: the same trees were seen through the benchmark.
+Known issues: All six have the bark of Douglas-fir. Colours are a guess, and those of noble and subalpine fir may be too blue. Seen from more than 30 degrees above, far trees use the picture from 30 degrees. Files saved from the lab before today no longer work and have to be saved again; the game says so in its log.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-25: Stones that follow the slope, and a floor that fades out (feat/forest-floor)
+What changed: Stones, boulders and rubble tilt with the ground they lie on, with their long side up or down the slope. Before, they stood level and were sunk into it. Things on the forest floor now fade out between 65 and 77 m from the camera, and are planted up to 88 m. Before, they appeared and vanished at 72 m.
+Why: Both stood out in the pictures for the review.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan. Foliage with the floor in the same six views as before: at most 1.39 ms of 4.0, before 1.38. At most 21,976 things at once, before 15,311. Plants cover 48% of the ground, logs come to 298 cubic metres per hectare.
+Tests: Things are gone before the distance where planting may end. The floor's hash changed on purpose, because its rules did. The world's forest is unchanged.
+Known issues: On slopes all stones point up or down, within about 17 degrees. Moss on stones has strands that are too large up close.
+Concepts: none new
+Unsafe / new dependencies: none
+
+## 2026-12-25: Shadows of the sun, in four versions (feat/shadows)
+What changed: The sun throws shadows. A new panel "Shadows" switches between five settings while the game runs. "Off" is the default until one is chosen.
+- Fast: three maps of 1024 pixels up to 300 m away, simpler shapes.
+- Sharp: four maps of 2048 pixels up to 420 m away, with every twig close to the camera.
+- Soft: the same maps, and each pixel of ground, wood and stone blends nine looks. The blur is a few pixels of the map wide.
+- Real sun: the same maps, but the blur follows from the size of the sun and the distance to what throws the shadow.
+In all of them only the nearest map and one other are drawn each frame. Maps from the third on only contain the ground and the pictures of trees. The panel also has the number of pixels, the size of the sun and how much light there is in the shade. The tree benchmark measures all four in the whole forest.
+How: The world is drawn from the sun's side with the shaders it already has. A view can now be parallel, as if from infinitely far away. The lists of chosen trees are used in turns by the camera and all maps, so 2.3 million trees need no second set of them.
+Why: Things on the ground seemed to float, and the forest was as bright inside as outside.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan, with the forest floor. Shadows have 2.5 ms, foliage 4.0 and terrain 1.0. The highest average of six views, and in brackets the slowest frames:
+- Off: foliage 1.50 ms, terrain 0.41.
+- Fast: shadows 0.85 ms (1.42), foliage 1.80, terrain 0.44.
+- Sharp: shadows 1.82 ms (2.40), foliage 1.88, terrain 0.45. Two views only.
+- Soft: shadows 1.83 ms (2.46), foliage 2.08, terrain 0.52.
+- Real sun: shadows 1.83 ms (2.50), foliage 3.44, terrain 0.86.
+Right beside the 11.5 m firs from the lab, foliage goes from 3.29 ms to 3.63 with Fast, 3.65 with Soft, and 4.14 with Real sun, which is over its budget. The first version of the detailed maps took 6.1 ms, before far maps used pictures and took turns.
+Over budget: CPU render preparation averages 0.8 ms, but single frames reach 1.0 to 1.35 of 1.0 ms with shadows on. Every map records its own draw calls.
+Memory: 13 MB for Fast and 67 MB for the others, of 128 MB on a Steam Deck and 512 MB on the reference PC.
+Tests: Everything in view is on its map, maps move by whole pixels, older maps still show the same places, the axes are right, the sun is the same in Rust and in the shader, and maps fit into memory.
+Known issues: Past 420 m (300 with Fast) there are no shadows, and they fade out before that. Plants and stones throw none beyond about 30 m. Large leaves close to the camera show a fine grain with Real sun. Not measured on the laptop yet, so there is no estimate for the Steam Deck.
+Concepts: shadow map, penumbra
+Unsafe / new dependencies: none
+
+## 2026-12-25: A benchmark for shadows, to take to the laptop (feat/shadow-benchmark)
+What changed: `--shadow-benchmark` measures no shadows and all four versions in low forest and beside a stream, both with everything on the forest floor, and 2 m from a fir from the lab. `package_benchmark.ps1 -OnlyShadows` puts it into a zip with "Run shadow benchmark.bat". Without that option the script makes it as a fourth zip.
+How: The forest floor and the lab trees are not in the repository or in the program. The program now looks for them in a folder "data" beside itself first, and then in the repository. A view is only measured once its forest floor has been planted.
+Why: The tree benchmark measures shadows without the forest floor, where they cost 0.2 to 0.3 ms instead of up to 1.8. That would have given an estimate for the Steam Deck that is far too good.
+Measured: From the unzipped folder on the RX 6600 XT, 1920 x 1080, Vulkan. All averages are within budget. The most expensive view is low forest: shadows 0.85 ms with Fast and 1.84 with the others, of 2.5; foliage 1.46 without shadows, 1.77 Fast, 1.87 Sharp, 2.10 Soft and 3.47 Real sun, of 4.0. It takes about four minutes.
+Known issues: The view of the lab fir is not the closest one from before, so it does not show that Real sun goes over the budget there (4.14 ms). No laptop log yet.
+Concepts: none
+Unsafe / new dependencies: none

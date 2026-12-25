@@ -1,0 +1,1159 @@
+//! Makes what lies and grows on the forest floor: stones, outcrops, fallen logs in
+//! five stages of decay, ferns and shrubs. Sizes come from measurements: see
+//! docs/GROUND.md. The order of `shapes` must match `KINDS` in the game's floor.rs.
+
+use std::f32::consts::{PI, TAU};
+
+use render::{Species, TreeMesh, TreeShape, TreeVertex};
+
+use crate::{
+    floor_images::{self, Picture},
+    tree_images::{Random, SIDE},
+    trees::{Vector, add, cross, length, mix, unit},
+};
+
+pub fn bake() -> Species {
+    Species {
+        shapes: shapes(),
+        images: floor_images::all(),
+        image_side: SIDE,
+        barks: Vec::new(),
+        bark_size: [0; 2],
+        card_sizes: None,
+    }
+}
+
+/// How large one picture of rock, moss and wood is, in metres.
+const PICTURE_SIZE: f32 = 1.3;
+
+fn shapes() -> Vec<TreeShape> {
+    let slab = Stone {
+        // The middle sizes of andesite blocks below cliffs, a to b to c: Verdian and
+        // others 2021. The longest side is 1 here.
+        half: [0.5, 0.13, 0.3],
+        ..Stone::ANDESITE
+    };
+    let mossy = |stone: Stone| Stone { moss: 0.8, ..stone };
+    let worn = Stone {
+        half: [0.5, 0.33, 0.42],
+        sharp: 7.0,
+        chips: 5,
+        ..Stone::ANDESITE
+    };
+    let mut shapes = vec![
+        one_stone(&slab, 11, 0.32),
+        one_stone(&mossy(worn), 12, 0.36),
+        one_stone(
+            &Stone {
+                half: [0.5, 0.2, 0.34],
+                ..slab
+            },
+            13,
+            1.25,
+        ),
+        one_stone(
+            &mossy(Stone {
+                sharp: 11.0,
+                ..worn
+            }),
+            14,
+            1.4,
+        ),
+        one_stone(&Stone::BASALT, 15, 1.1),
+        // Rounded by a river.
+        many_stones(
+            &Stone {
+                sharp: 4.0,
+                chips: 3,
+                moss: 0.1,
+                ..worn
+            },
+            16,
+            26,
+            0.95,
+            0.26,
+        ),
+        many_stones(&Stone { moss: 0.25, ..slab }, 17, 34, 1.35, 0.34),
+        outcrop(21, [5.0, 2.2, 2.4], [1.5, 0.55, 1.1]),
+        outcrop(22, [2.8, 4.2, 2.6], [1.3, 0.8, 1.2]),
+        outcrop(23, [9.0, 1.7, 2.6], [1.9, 0.42, 1.3]),
+    ];
+    for decay in 1..=5 {
+        let log = Log {
+            decay,
+            long: 13.0,
+            wide: [0.55, 0.25],
+            roots: false,
+        };
+        shapes.push(log.shape(30 + u64::from(decay)));
+    }
+    for decay in 2..=4 {
+        let log = Log {
+            decay,
+            long: 22.0,
+            wide: [1.0, 0.55],
+            roots: decay == 2,
+        };
+        shapes.push(log.shape(40 + u64::from(decay)));
+    }
+    shapes.push(sticks(50));
+    shapes.extend([
+        // Fronds: 23 of 87 cm on moist ground, and 14 of 60 cm on dry ground.
+        plant(60, &fern(23, 0.87)),
+        plant(61, &fern(14, 0.6)),
+        plant(62, &SALAL),
+        plant(63, &OREGON_GRAPE),
+        oxalis(64),
+        rhododendron(65),
+        plant(66, &HUCKLEBERRY),
+    ]);
+    shapes
+}
+
+/// Both meshes of something, from the same rule.
+fn both(make: impl Fn(&mut TreeMesh, bool)) -> TreeShape {
+    let meshes = [true, false].map(|detailed| {
+        let mut mesh = TreeMesh::default();
+        make(&mut mesh, detailed);
+        mesh
+    });
+    let corners = || meshes.iter().flat_map(|mesh| &mesh.vertices);
+    let most = |size: fn(Vector) -> f32| {
+        let sizes = corners().map(|vertex| size(vertex.position));
+        sizes.fold(0.05, f32::max)
+    };
+    TreeShape {
+        height: most(|[_, y, _]| y),
+        radius: most(|[x, _, z]| x.hypot(z)),
+        meshes,
+    }
+}
+
+/// Smooth random bumps in space, from 0 to 1, about 1 m apart.
+fn bumps([x, y, z]: Vector, seed: u64) -> f32 {
+    let at = [x, y, z];
+    let square = at.map(|at| at.floor() as i64);
+    let part = at.map(|at| {
+        let part = at - at.floor();
+        part * part * (3.0 - 2.0 * part)
+    });
+    let mut sum = 0.0;
+    for corner in 0..8 {
+        let side = [corner & 1, corner >> 1 & 1, corner >> 2];
+        let mut weight = 1.0;
+        let mut number = seed;
+        for axis in 0..3 {
+            let there = square[axis] + side[axis];
+            weight *= if side[axis] == 1 {
+                part[axis]
+            } else {
+                1.0 - part[axis]
+            };
+            number = number.wrapping_mul(0x0100_0000_01B3) ^ there as u64;
+        }
+        sum += weight * Random(number).between(0.0, 1.0);
+    }
+    sum
+}
+
+fn scaled(v: Vector, by: f32) -> Vector {
+    v.map(|part| part * by)
+}
+
+fn dot(a: Vector, b: Vector) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn step(low: f32, high: f32, x: f32) -> f32 {
+    let part = ((x - low) / (high - low)).clamp(0.0, 1.0);
+    part * part * (3.0 - 2.0 * part)
+}
+
+/// A ball of triangles that are all about as large: 20 times 4 for each step.
+fn ball(steps: u32) -> (Vec<Vector>, Vec<[usize; 3]>) {
+    let long = (1.0 + 5.0f32.sqrt()) / 2.0;
+    let mut places = Vec::new();
+    for [a, b] in [[1.0, long], [-1.0, long], [1.0, -long], [-1.0, -long]] {
+        places.extend([[a, b, 0.0], [0.0, a, b], [b, 0.0, a]].map(unit));
+    }
+    // Neighbours are the pairs that are closest together.
+    let near = |a: usize, b: usize| dot(places[a], places[b]) > 0.4;
+    let mut triangles = Vec::new();
+    for a in 0..12 {
+        for b in a + 1..12 {
+            for c in b + 1..12 {
+                if near(a, b) && near(b, c) && near(a, c) {
+                    let outwards = dot(cross(places[a], places[b]), places[c]) > 0.0;
+                    triangles.push(if outwards { [a, b, c] } else { [a, c, b] });
+                }
+            }
+        }
+    }
+    for _ in 0..steps {
+        let mut middles = std::collections::BTreeMap::new();
+        let mut smaller = Vec::new();
+        for [a, b, c] in triangles {
+            let [ab, bc, ca] = [[a, b], [b, c], [c, a]].map(|[a, b]| {
+                *middles.entry([a.min(b), a.max(b)]).or_insert_with(|| {
+                    places.push(unit(add(places[a], places[b], 1.0)));
+                    places.len() - 1
+                })
+            });
+            smaller.extend([[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]);
+        }
+        triangles = smaller;
+    }
+    (places, triangles)
+}
+
+/// A piece of rock: what is left between planes along which it broke.
+#[derive(Clone, Copy)]
+struct Stone {
+    /// Half of its size along x, y and z. For the kinds, the longest side is 1.
+    half: Vector,
+    /// 40 for one that has just broken off, 4 for one that a river has rolled.
+    sharp: f32,
+    /// How many corners have broken off.
+    chips: u32,
+    color: Vector,
+    /// How much of its upper side is covered, from 0 to 1.
+    moss: f32,
+}
+
+impl Stone {
+    const ANDESITE: Self = Self {
+        half: [0.5, 0.13, 0.3],
+        sharp: 26.0,
+        chips: 9,
+        color: [226.0, 226.0, 228.0],
+        moss: 0.0,
+    };
+    /// Darker, and less like a slab: 0.36 of its length thick and not 0.26.
+    const BASALT: Self = Self {
+        half: [0.5, 0.18, 0.32],
+        sharp: 30.0,
+        chips: 6,
+        color: [178.0, 180.0, 188.0],
+        moss: 0.15,
+    };
+
+    /// Adds one with its middle at a place, turned around the vertical and tipped.
+    fn add(&self, mesh: &mut TreeMesh, at: Vector, turn: f32, tip: f32, seed: u64, steps: u32) {
+        let mut random = Random(seed);
+        let mut planes = Vec::new();
+        for axis in 0..3 {
+            for side in [-1.0, 1.0] {
+                let mut towards = [0, 1, 2].map(|_| random.between(-0.13, 0.13));
+                towards[axis] = side;
+                planes.push((unit(towards), random.between(0.88, 1.06)));
+            }
+        }
+        for _ in 0..self.chips {
+            let towards = unit([0, 1, 2].map(|_| random.between(-1.0, 1.0)));
+            // Of a box, this is a corner and not a side.
+            let far = towards.iter().map(|part| part.abs()).sum::<f32>();
+            planes.push((towards, far * random.between(0.66, 0.9)));
+        }
+        let (directions, triangles) = ball(steps);
+        let size = self.half[0].max(self.half[2]);
+        let places: Vec<Vector> = (directions.iter())
+            .map(|direction| {
+                // The nearest plane decides. With a small power, others count too, and
+                // that rounds the edges.
+                let sum: f32 = (planes.iter())
+                    .map(|(towards, far)| (dot(*direction, *towards) / far).max(0.0))
+                    .map(|part| part.powf(self.sharp))
+                    .sum();
+                let far = 1.0 / sum.powf(1.0 / self.sharp);
+                let place = scaled(*direction, far);
+                let rough = bumps(scaled(place, 2.3), seed) + 0.5 * bumps(scaled(place, 5.0), seed);
+                let far = 1.0 + 0.09 * (rough - 0.75);
+                [0, 1, 2].map(|axis| place[axis] * self.half[axis] * far)
+            })
+            .collect();
+        let (sin, cos) = turn.sin_cos();
+        let (down, level) = tip.sin_cos();
+        let places: Vec<Vector> = (places.into_iter())
+            .map(|[x, y, z]| {
+                let [x, y] = [x * level - y * down, x * down + y * level];
+                add(at, [x * cos + z * sin, y, z * cos - x * sin], 1.0)
+            })
+            .collect();
+        self.cover(mesh, &places, &triangles, seed, size);
+    }
+
+    /// Gives a surface its colours and pictures.
+    fn cover(
+        &self,
+        mesh: &mut TreeMesh,
+        places: &[Vector],
+        triangles: &[[usize; 3]],
+        seed: u64,
+        size: f32,
+    ) {
+        let normals = normals(places, triangles);
+        let shade = Random(seed + 9).between(0.9, 1.08);
+        let look = |index: usize, on_moss: bool| {
+            let (place, normal) = (places[index], normals[index]);
+            let patchy = bumps(scaled(place, 2.1), 77) + 0.5 * bumps(scaled(place, 6.0), 78);
+            let moss = step(
+                1.25,
+                1.5,
+                normal[1] * 0.65 + patchy * 0.75 + self.moss * 0.9 - 0.1,
+            );
+            let moss = if self.moss > 0.0 { moss } else { 0.0 };
+            // Moss on its own picture has its own colour. At its edge, where triangles
+            // show rock, only a tint is left of it.
+            let (rock, green) = if on_moss {
+                ([200.0, 190.0, 165.0], [245.0, 250.0, 235.0])
+            } else {
+                (scaled(self.color, shade), [160.0, 184.0, 84.0])
+            };
+            let color = [0, 1, 2].map(|part| mix(rock[part], green[part], moss));
+            // Little light gets between a stone and the ground.
+            let sky = mix(0.4, 1.0, step(-0.05, 0.25 + size * 0.5, place[1]));
+            let below = mix(0.75, 1.0, step(-0.6, 0.4, normal[1]));
+            let color = color.map(|part| part.clamp(0.0, 255.0) as u8);
+            (moss, color, sky * below)
+        };
+        wrap(mesh, places, &normals, triangles, look);
+    }
+}
+
+fn normals(places: &[Vector], triangles: &[[usize; 3]]) -> Vec<Vector> {
+    let mut normals = vec![[0.0; 3]; places.len()];
+    for [a, b, c] in triangles {
+        let [to_b, to_c] = [b, c].map(|other| add(places[*other], places[*a], -1.0));
+        let normal = cross(to_b, to_c);
+        for corner in [a, b, c] {
+            normals[*corner] = add(normals[*corner], normal, 1.0);
+        }
+    }
+    normals.into_iter().map(unit).collect()
+}
+
+/// Puts pictures on a surface from the front, the side or above, whichever each
+/// triangle faces most. `look` gives a corner's moss, colour and light, and gets told
+/// whether the triangle shows moss.
+fn wrap(
+    mesh: &mut TreeMesh,
+    places: &[Vector],
+    normals: &[Vector],
+    triangles: &[[usize; 3]],
+    look: impl Fn(usize, bool) -> (f32, [u8; 3], f32),
+) {
+    let mut made = std::collections::BTreeMap::new();
+    for triangle in triangles {
+        let facing = triangle
+            .iter()
+            .fold([0.0; 3], |sum, corner| add(sum, normals[*corner], 1.0));
+        let axis = (0..3)
+            .max_by(|a, b| facing[*a].abs().total_cmp(&facing[*b].abs()))
+            .unwrap_or(1);
+        let moss: f32 = triangle.iter().map(|corner| look(*corner, false).0).sum();
+        let is_moss = moss > 2.85;
+        let picture = if is_moss {
+            Picture::Moss
+        } else {
+            Picture::Rock
+        };
+        for corner in triangle {
+            let index = *made
+                .entry((*corner, axis, picture as u8))
+                .or_insert_with(|| {
+                    let place = places[*corner];
+                    let (_, color, open_sky) = look(*corner, is_moss);
+                    // Never below 0, because the file can't hold that.
+                    let flat = [place[(axis + 1) % 3], place[(axis + 2) % 3]];
+                    mesh.vertices.push(TreeVertex {
+                        position: place,
+                        normal: normals[*corner],
+                        open_sky,
+                        color,
+                        material: picture as u8,
+                        uv: flat.map(|at| at / PICTURE_SIZE + 20.0),
+                        along_branch: 0.0,
+                        moment: 0.0,
+                    });
+                    mesh.vertices.len() as u32 - 1
+                });
+            mesh.indices.push(index);
+        }
+    }
+}
+
+/// A single stone, partly in the ground. `long` is its longest side in metres.
+fn one_stone(stone: &Stone, seed: u64, long: f32) -> TreeShape {
+    let stone = Stone {
+        half: scaled(stone.half, long),
+        ..*stone
+    };
+    both(|mesh, detailed| {
+        let at = [0.0, stone.half[1] * 0.45, 0.0];
+        stone.add(mesh, at, 0.0, 0.12, seed, if detailed { 3 } else { 2 });
+    })
+}
+
+/// Stones of many sizes, close together in a circle. Half of them are smaller than
+/// `long`, and sizes vary like those below real cliffs: by a factor of 2 for most.
+fn many_stones(stone: &Stone, seed: u64, count: u32, radius: f32, long: f32) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        for number in 0..count {
+            // Golden angles spread them evenly.
+            let far = radius * ((number as f32 + 0.5) / count as f32).sqrt();
+            let around = number as f32 * 2.399_963;
+            // The sum of a few random numbers is close to a bell curve.
+            let luck: f32 = (0..4).map(|_| random.between(-1.0, 1.0)).sum::<f32>() / 1.15;
+            let long = (long * (luck * 0.6).exp()).min(radius * 0.7);
+            let stone = Stone {
+                half: scaled(stone.half, long),
+                moss: stone.moss * random.between(0.0, 2.0),
+                ..*stone
+            };
+            let at = [
+                around.cos() * far,
+                stone.half[1] * random.between(0.1, 0.8),
+                around.sin() * far,
+            ];
+            let [turn, tip] = [random.between(0.0, TAU), random.between(-0.4, 0.4)];
+            let steps = 1 + u32::from(detailed && long > 0.18);
+            stone.add(mesh, at, turn, tip, seed * 100 + u64::from(number), steps);
+        }
+    })
+}
+
+/// Rock in its place: blocks in layers between three sets of cracks. The upper and
+/// outer ones have weathered most. The whole thing goes on below the ground.
+fn outcrop(seed: u64, size: Vector, block: Vector) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        // As if the ground were this much higher at the back.
+        let deep = 1.2 + size[2] * 0.5;
+        let layers = ((size[1] + deep) / block[1]).ceil() as i32;
+        for layer in 0..layers {
+            let bottom = layer as f32 * block[1] - deep;
+            let up = ((bottom + block[1]) / size[1]).clamp(0.0, 1.0);
+            // It gets narrower towards the top.
+            let shrink = 1.0 - 0.55 * up * up;
+            let [across, back] =
+                [0, 2].map(|axis| ((size[axis] * shrink / block[axis]).round() as i32).max(1));
+            let shift = random.between(-0.5, 0.5) * block[0];
+            for x in 0..across {
+                for z in 0..back {
+                    let luck = random.between(0.0, 1.0);
+                    let push = [0, 1, 2].map(|_| random.between(-1.0, 1.0));
+                    let turn = random.between(-0.09, 0.09);
+                    // Some have fallen out near the top. Those inside can't be seen.
+                    let is_inside = x > 0 && x < across - 1 && z > 0 && z < back - 1;
+                    if luck < 0.3 * up || is_inside && up < 0.95 {
+                        continue;
+                    }
+                    let place = [
+                        (x as f32 - (across - 1) as f32 * 0.5) * block[0] + shift + push[0] * 0.07,
+                        bottom + block[1] * 0.5 + push[1] * 0.02,
+                        (z as f32 - (back - 1) as f32 * 0.5) * block[2] + push[2] * 0.12,
+                    ];
+                    let stone = Stone {
+                        half: [0, 1, 2].map(|axis| block[axis] * (0.52 + 0.05 * push[axis])),
+                        sharp: mix(24.0, 13.0, up),
+                        chips: 5,
+                        moss: 0.55,
+                        ..Stone::ANDESITE
+                    };
+                    let number = (layer * 256 + x * 16 + z) as u64;
+                    // Only a steep slope shows anything of the lower ones.
+                    let is_buried = bottom + block[1] < -0.2;
+                    let steps = 1 + u32::from(detailed && !is_buried) + u32::from(!is_buried);
+                    stone.add(
+                        mesh,
+                        place,
+                        turn,
+                        0.05 * push[2],
+                        seed * 4096 + number,
+                        steps,
+                    );
+                }
+            }
+        }
+    })
+}
+
+/// A fallen trunk along x, with its foot at the left.
+struct Log {
+    /// From 1, freshly fallen, to 5, a soft mound: the classes that foresters use.
+    decay: u8,
+    long: f32,
+    /// How thick it is at both ends.
+    wide: [f32; 2],
+    /// Whether the plate of roots came out of the ground with it.
+    roots: bool,
+}
+
+impl Log {
+    fn shape(&self, seed: u64) -> TreeShape {
+        both(|mesh, detailed| self.add(mesh, detailed, seed))
+    }
+
+    fn radius(&self, along: f32) -> f32 {
+        mix(self.wide[0], self.wide[1], along) * 0.5
+    }
+
+    /// Its middle at a place along it, from 0 to 1.
+    fn middle(&self, along: f32) -> Vector {
+        // Branches hold a new one up. Later it lies on the ground, and sinks in.
+        let up = [0.95, 0.85, 0.62, 0.22, -0.02][usize::from(self.decay) - 1];
+        let bent = 0.12 * (along * 5.0).sin() * f32::from(self.decay >= 3);
+        [(along - 0.5) * self.long, self.radius(along) * up, bent]
+    }
+
+    fn add(&self, mesh: &mut TreeMesh, detailed: bool, seed: u64) {
+        let decay = usize::from(self.decay) - 1;
+        let mut random = Random(seed);
+        // It loses its round shape once it can't carry itself.
+        let flat = [1.0, 0.99, 0.94, 0.78, 0.6][decay];
+        let spread = [1.0, 1.0, 1.03, 1.15, 1.35][decay];
+        let rough = [0.04, 0.05, 0.1, 0.2, 0.4][decay];
+        let moss = [0.0, 0.12, 0.5, 0.95, 1.1][decay];
+        let bark = [1.0, 0.85, 0.35, 0.05, 0.0][decay];
+        let [rings, sides] = if detailed {
+            [(self.long * 3.2) as usize, 18]
+        } else {
+            [(self.long * 0.8) as usize, 9]
+        };
+        let wide = sides + 1;
+        let mut places = Vec::new();
+        for ring in 0..=rings {
+            let along = ring as f32 / rings as f32;
+            let middle = self.middle(along);
+            // Ragged where it broke, and thin at the end of a mound.
+            let end = along.min(1.0 - along) * self.long;
+            let closing = if decay == 4 {
+                step(-0.1, 1.6, end)
+            } else {
+                1.0
+            };
+            for side in 0..=sides {
+                let (sin, cos) = ((side % sides) as f32 / sides as f32 * TAU).sin_cos();
+                let far = self.radius(along) * closing;
+                let place = add(middle, [0.0, sin * far * flat, cos * far * spread], 1.0);
+                let lumps = bumps(scaled(place, 1.7), seed) + 0.5 * bumps(scaled(place, 5.0), seed);
+                let far = (lumps - 0.75) * 2.0 * rough * far;
+                places.push(add(place, [0.0, sin * far, cos * far], 1.0));
+            }
+        }
+        let mut triangles = Vec::new();
+        for ring in 0..rings {
+            for side in 0..sides {
+                let here = ring * wide + side;
+                let [next, after] = [here + 1, here + wide];
+                triangles.extend([[here, next, after], [next, after + 1, after]]);
+            }
+        }
+        let mut normals = normals(&places, &triangles);
+        // The seam is one line, but there are two corners on it.
+        for ring in 0..=rings {
+            let [first, last] = [ring * wide, ring * wide + sides];
+            let both = unit(add(normals[first], normals[last], 1.0));
+            [normals[first], normals[last]] = [both; 2];
+        }
+        let mossy = |corner: usize| {
+            let (place, normal) = (places[corner], normals[corner]);
+            let lumps = bumps(scaled(place, 2.4), 80) + 0.5 * bumps(scaled(place, 7.0), 81);
+            let all = normal[1] * 0.6 + lumps * 0.6 + moss * 0.7 - 0.15;
+            if moss > 0.0 { step(1.0, 1.3, all) } else { 0.0 }
+        };
+        for triangle in &triangles {
+            let middle = places[triangle[0]];
+            let patch = bumps(scaled(middle, 1.4), seed + 1) * 0.7
+                + bumps(scaled(middle, 4.0), seed + 2) * 0.3;
+            let has_bark = patch < bark;
+            let is_moss = triangle.iter().map(|corner| mossy(*corner)).sum::<f32>() > 2.85;
+            let picture = match (is_moss, has_bark) {
+                (true, _) => Picture::Moss,
+                (false, true) => Picture::Bark,
+                (false, false) => Picture::RottenWood,
+            };
+            for corner in triangle {
+                let (place, normal) = (places[*corner], normals[*corner]);
+                let green = mossy(*corner);
+                // Wood that has just lost its bark is pale and grey, and gets browner.
+                let wood = match (has_bark, decay) {
+                    (true, _) => [255.0, 240.0, 222.0],
+                    (false, 0..=2) => [232.0, 230.0, 226.0],
+                    _ => [226.0, 206.0, 190.0],
+                };
+                // Moss on its own picture has its own colour.
+                let (wood, leaves) = if is_moss {
+                    ([200.0, 190.0, 165.0], [245.0, 250.0, 235.0])
+                } else {
+                    (wood, [170.0, 206.0, 96.0])
+                };
+                let color = [0, 1, 2].map(|part| mix(wood[part], leaves[part], green) as u8);
+                let sky = mix(0.35, 1.0, step(-0.05, self.radius(0.5) * 1.2, place[1]));
+                let (ring, side) = (corner / wide, corner % wide);
+                mesh.indices.push(mesh.vertices.len() as u32);
+                mesh.vertices.push(TreeVertex {
+                    position: place,
+                    normal,
+                    open_sky: sky,
+                    color,
+                    material: picture as u8,
+                    uv: [
+                        side as f32 / sides as f32 * (self.wide[0] * PI / 1.6).ceil(),
+                        ring as f32 / rings as f32 * self.long / 1.6,
+                    ],
+                    along_branch: 0.0,
+                    moment: 0.0,
+                });
+            }
+        }
+        if decay < 4 {
+            for (ring, facing) in [(0, -1.0), (rings, 1.0)] {
+                self.end(mesh, &places[ring * wide..(ring + 1) * wide], facing);
+            }
+        }
+        if decay <= 2 {
+            self.stubs(mesh, detailed, &mut random);
+        }
+        if self.roots {
+            self.root_plate(mesh, detailed, seed);
+        }
+        if decay >= 3 {
+            // Red huckleberry and young hemlocks like to start on rotten wood.
+            for _ in 0..(self.long * 0.9) as u32 {
+                let along = random.between(0.08, 0.92);
+                let foot = add(
+                    self.middle(along),
+                    [0.0, self.radius(along) * flat * 0.8, 0.0],
+                    1.0,
+                );
+                let ribbon = Ribbon {
+                    from: foot,
+                    heading: random.between(0.0, TAU),
+                    rise: random.between(0.9, 1.45),
+                    bend: 0.5,
+                    long: random.between(0.25, 0.6),
+                    wide: 0.3,
+                    picture: Picture::Huckleberry,
+                    color: [235, 240, 235],
+                    sky: 0.95,
+                };
+                ribbon.add(mesh, if detailed { 3 } else { 1 });
+            }
+        }
+    }
+
+    /// Where it broke or was cut off by time.
+    fn end(&self, mesh: &mut TreeMesh, ring: &[Vector], facing: f32) {
+        let sum = ring[1..]
+            .iter()
+            .fold([0.0; 3], |sum, place| add(sum, *place, 1.0));
+        let middle = scaled(sum, 1.0 / (ring.len() - 1) as f32);
+        let color = if self.decay <= 2 {
+            [250, 232, 205]
+        } else {
+            [190, 165, 145]
+        };
+        let first = mesh.vertices.len() as u32;
+        for place in std::iter::once(&middle).chain(ring) {
+            let flat = [place[1], place[2]];
+            mesh.vertices.push(TreeVertex {
+                position: *place,
+                normal: [facing, 0.0, 0.0],
+                open_sky: 0.7,
+                color,
+                material: Picture::RottenWood as u8,
+                uv: flat.map(|at| at / PICTURE_SIZE + 20.0),
+                along_branch: 0.0,
+                moment: 0.0,
+            });
+        }
+        for side in 0..ring.len() as u32 - 1 {
+            mesh.indices
+                .extend([first, first + side + 1, first + side + 2]);
+        }
+    }
+
+    /// What is left of its branches.
+    fn stubs(&self, mesh: &mut TreeMesh, detailed: bool, random: &mut Random) {
+        let most = [1.5, 0.7, 0.25][usize::from(self.decay) - 1];
+        for _ in 0..(self.long * 2.2) as u32 {
+            let along = random.between(0.25, 1.0);
+            let around = random.between(0.1, PI - 0.1);
+            let long = most * random.between(0.2, 1.0);
+            let from = self.middle(along);
+            // Leaning towards the top.
+            let towards = unit([0.45, around.sin(), around.cos()]);
+            let thick = self.radius(along) * random.between(0.1, 0.17);
+            let start = self.radius(along) * 0.8;
+            let bent = [random.between(-0.15, 0.15), random.between(-0.3, 0.05), 0.0];
+            let path = [
+                (add(from, towards, start), thick),
+                (add(from, towards, start + long * 0.5), thick * 0.75),
+                (
+                    add(add(from, towards, start + long), bent, long),
+                    thick * 0.3,
+                ),
+            ];
+            tube(mesh, &path, if detailed { 6 } else { 3 }, [235, 222, 208]);
+        }
+    }
+
+    /// The roots of a tree that the wind has blown over, with soil and stones.
+    fn root_plate(&self, mesh: &mut TreeMesh, detailed: bool, seed: u64) {
+        let radius = self.wide[0] * 1.35;
+        let foot = add(self.middle(0.0), [-0.1, 0.0, 0.0], 1.0);
+        let soil = Stone {
+            half: [0.24, radius, radius * 1.15],
+            sharp: 5.0,
+            chips: 14,
+            color: [168.0, 132.0, 104.0],
+            moss: 0.0,
+        };
+        soil.add(mesh, foot, 0.0, 0.1, seed, if detailed { 3 } else { 2 });
+        let mut random = Random(seed + 5);
+        for number in 0..18 {
+            let around = number as f32 / 18.0 * TAU + random.between(-0.15, 0.15);
+            let long = radius * random.between(0.35, 0.95);
+            let thick = random.between(0.025, 0.075);
+            let out = |far: f32, back: f32, droop: f32| {
+                let place = [back, around.sin() * far - droop, around.cos() * far * 1.1];
+                add(foot, place, 1.0)
+            };
+            let back = random.between(-0.5, 0.15);
+            let path = [
+                (out(radius * 0.55, 0.0, 0.0), thick),
+                (out(radius * 0.9, back * 0.3, 0.0), thick * 0.8),
+                (
+                    out(radius * 0.9 + long * 0.5, back, long * 0.1),
+                    thick * 0.5,
+                ),
+                (
+                    out(radius * 0.9 + long, back * 1.5, long * 0.35),
+                    thick * 0.15,
+                ),
+            ];
+            tube(mesh, &path, if detailed { 6 } else { 3 }, [176, 150, 130]);
+        }
+    }
+}
+
+/// Wood along a path, with its radius at every place.
+fn tube(mesh: &mut TreeMesh, path: &[(Vector, f32)], sides: u32, color: [u8; 3]) {
+    let first = mesh.vertices.len() as u32;
+    let ahead = unit(add(path[path.len() - 1].0, path[0].0, -1.0));
+    let other = if ahead[1].abs() < 0.8 {
+        [0.0, 1.0, 0.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let right = unit(cross(ahead, other));
+    let up = cross(right, ahead);
+    let mut far = 0.0;
+    for (index, (place, radius)) in path.iter().enumerate() {
+        if index > 0 {
+            far += length(add(*place, path[index - 1].0, -1.0));
+        }
+        for side in 0..=sides {
+            let part = side as f32 / sides as f32;
+            let (sin, cos) = (part * TAU).sin_cos();
+            let normal = add(scaled(right, cos), up, sin);
+            let place = add(*place, normal, *radius);
+            mesh.vertices.push(TreeVertex {
+                position: place,
+                normal,
+                open_sky: mix(0.5, 0.95, step(-0.05, 0.35, place[1])),
+                color,
+                material: Picture::Bark as u8,
+                uv: [part * 0.25, far / 1.6],
+                along_branch: 0.0,
+                moment: 0.0,
+            });
+        }
+    }
+    for ring in 0..path.len() as u32 - 1 {
+        for side in 0..sides {
+            let here = first + ring * (sides + 1) + side;
+            let above = here + sides + 1;
+            mesh.indices
+                .extend([here, here + 1, above + 1, here, above + 1, above]);
+        }
+    }
+}
+
+/// Branches that storms have brought down.
+fn sticks(seed: u64) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        for _ in 0..11 {
+            let from = [0, 1].map(|_| random.between(-0.9, 0.9));
+            let turn = random.between(0.0, TAU);
+            let long = random.between(0.3, 1.5);
+            let thick = random.between(0.006, 0.02);
+            let mut path = Vec::new();
+            let mut place = [from[0], thick, from[1]];
+            let mut heading = turn;
+            for piece in 0..4 {
+                path.push((place, thick * (1.0 - piece as f32 * 0.27)));
+                heading += random.between(-0.3, 0.3);
+                let up = random.between(-0.02, 0.09);
+                place = add(place, [heading.cos(), up, heading.sin()], long / 3.0);
+            }
+            tube(mesh, &path, if detailed { 5 } else { 3 }, [190, 180, 170]);
+        }
+    })
+}
+
+/// A card that bends over like a frond.
+struct Ribbon {
+    from: Vector,
+    heading: f32,
+    /// How steeply it starts, and how much less it rises at the end, in radians.
+    rise: f32,
+    bend: f32,
+    long: f32,
+    wide: f32,
+    picture: Picture,
+    color: [u8; 3],
+    /// How much light its tip gets.
+    sky: f32,
+}
+
+impl Ribbon {
+    fn add(&self, mesh: &mut TreeMesh, pieces: u32) {
+        let first = mesh.vertices.len() as u32;
+        let (sin, cos) = self.heading.sin_cos();
+        let across = [-sin, 0.0, cos];
+        let mut place = self.from;
+        for piece in 0..=pieces {
+            let along = piece as f32 / pieces as f32;
+            // More and more towards the tip.
+            let angle = |along: f32| self.rise - self.bend * along.powf(1.3);
+            if piece > 0 {
+                let (up, out) = angle(along - 0.5 / pieces as f32).sin_cos();
+                let ahead = [out * cos, up, out * sin];
+                place = add(place, ahead, self.long / pieces as f32);
+            }
+            let (up, out) = angle(along).sin_cos();
+            let normal = [-up * cos, out, -up * sin];
+            for side in [-1.0f32, 0.0, 1.0] {
+                // Both halves lean up a little, like an open book.
+                let lift = side.abs() * self.wide * 0.09;
+                let corner = add(place, across, side * self.wide * 0.5);
+                mesh.vertices.push(TreeVertex {
+                    position: add(corner, normal, lift),
+                    // Mostly upwards, or cards show that they are flat.
+                    normal: unit(add(add(normal, across, -side * 0.3), [0.0, 1.0, 0.0], 0.6)),
+                    open_sky: mix(0.4, self.sky, along.sqrt()),
+                    color: self.color,
+                    material: self.picture as u8,
+                    uv: [0.5 + side * 0.5, along * 0.998],
+                    along_branch: along * self.long * 2.0,
+                    moment: (self.heading / TAU).rem_euclid(1.0),
+                });
+            }
+        }
+        for piece in 0..pieces {
+            for half in 0..2 {
+                let here = first + piece * 3 + half;
+                let next = here + 3;
+                mesh.indices
+                    .extend([here, here + 1, next + 1, here, next + 1, next]);
+            }
+        }
+    }
+}
+
+/// Many ribbons from one place in the ground.
+struct Plant {
+    picture: Picture,
+    count: u32,
+    long: [f32; 2],
+    /// Of the length.
+    wide: f32,
+    rise: [f32; 2],
+    bend: [f32; 2],
+    /// How far from the middle they come out of the ground.
+    foot: f32,
+    /// Brown ones that lie on the ground.
+    dead: u32,
+    color: Vector,
+}
+
+fn fern(count: u32, long: f32) -> Plant {
+    Plant {
+        picture: Picture::SwordFern,
+        count,
+        long: [long * 0.75, long * 1.25],
+        wide: 0.2,
+        rise: [0.75, 1.35],
+        bend: [0.8, 1.5],
+        foot: 0.05,
+        dead: count / 4,
+        color: [235.0, 240.0, 235.0],
+    }
+}
+
+const SALAL: Plant = Plant {
+    picture: Picture::Salal,
+    count: 22,
+    long: [0.4, 0.85],
+    wide: 0.72,
+    rise: [0.7, 1.4],
+    bend: [0.3, 1.1],
+    foot: 0.5,
+    dead: 0,
+    color: [235.0, 240.0, 235.0],
+};
+
+const OREGON_GRAPE: Plant = Plant {
+    picture: Picture::OregonGrape,
+    count: 9,
+    long: [0.28, 0.46],
+    wide: 0.62,
+    rise: [0.45, 1.2],
+    bend: [0.4, 0.9],
+    foot: 0.1,
+    dead: 0,
+    color: [235.0, 240.0, 235.0],
+};
+
+const HUCKLEBERRY: Plant = Plant {
+    picture: Picture::Huckleberry,
+    count: 20,
+    long: [0.6, 1.25],
+    wide: 0.62,
+    rise: [0.8, 1.45],
+    bend: [0.2, 0.9],
+    foot: 0.22,
+    dead: 0,
+    color: [235.0, 240.0, 230.0],
+};
+
+fn plant(seed: u64, plant: &Plant) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        for number in 0..plant.count + plant.dead {
+            let is_dead = number >= plant.count;
+            let part = number as f32 / plant.count as f32;
+            let heading = number as f32 * 2.399_963 + random.between(-0.3, 0.3);
+            let mut between = |range: [f32; 2]| random.between(range[0], range[1]);
+            let long = between(plant.long);
+            // The inner ones are steeper.
+            let rise = mix(plant.rise[1], plant.rise[0], part) + between([-0.1, 0.1]);
+            let bend = between(plant.bend);
+            let foot = plant.foot * part.sqrt();
+            let shade = between([0.9, 1.06]);
+            let color = if is_dead {
+                [255.0, 190.0, 150.0]
+            } else {
+                scaled(plant.color, shade)
+            };
+            // Without small ones, the others are a little wider, to cover as much.
+            if !detailed && number % 2 == 1 {
+                continue;
+            }
+            let ribbon = Ribbon {
+                from: [heading.cos() * foot, 0.0, heading.sin() * foot],
+                heading,
+                rise: if is_dead { 0.35 } else { rise },
+                bend: if is_dead { 0.65 } else { bend },
+                long,
+                wide: long * plant.wide * if detailed { 1.0 } else { 1.5 },
+                picture: plant.picture,
+                color: color.map(|part| part.min(255.0) as u8),
+                sky: if is_dead { 0.5 } else { 1.0 },
+            };
+            ribbon.add(mesh, if detailed { 5 } else { 2 });
+        }
+    })
+}
+
+/// A flat card. `size` is half of its side, and `lean` moves its corners up and down.
+fn card(mesh: &mut TreeMesh, at: Vector, size: f32, turn: f32, lean: Vector, look: (Picture, f32)) {
+    let first = mesh.vertices.len() as u32;
+    let (sin, cos) = turn.sin_cos();
+    for corner in 0..4 {
+        let [x, z] = [corner & 1, corner >> 1].map(|side| side as f32 * 2.0 - 1.0);
+        let up = x * lean[0] + z * lean[2];
+        let place = [
+            (x * cos - z * sin) * size,
+            up * size,
+            (x * sin + z * cos) * size,
+        ];
+        mesh.vertices.push(TreeVertex {
+            position: add(at, place, 1.0),
+            normal: unit([-lean[0] * 0.5, 1.0, -lean[2] * 0.5]),
+            open_sky: look.1,
+            color: [240, 245, 235],
+            material: look.0 as u8,
+            uv: [x * 0.5 + 0.5, (z * 0.5 + 0.5) * 0.998],
+            along_branch: 0.1,
+            moment: turn.fract().abs(),
+        });
+    }
+    mesh.indices
+        .extend([first, first + 1, first + 3, first, first + 3, first + 2]);
+}
+
+/// Redwood sorrel: a carpet about 10 cm above the ground.
+fn oxalis(seed: u64) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        for number in 0..if detailed { 9 } else { 5 } {
+            let around = number as f32 * 2.399_963;
+            let far = 0.62 * (number as f32 / 9.0).sqrt();
+            let at = [
+                around.cos() * far,
+                random.between(0.05, 0.13),
+                around.sin() * far,
+            ];
+            let lean = [
+                random.between(-0.12, 0.12),
+                0.0,
+                random.between(-0.12, 0.12),
+            ];
+            let sky = random.between(0.75, 1.0);
+            card(mesh, at, 0.36, around, lean, (Picture::Oxalis, sky));
+        }
+    })
+}
+
+/// Pacific rhododendron in the shade: a few crooked stems with leaves only at the ends.
+fn rhododendron(seed: u64) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        for stem in 0..7 {
+            let heading = stem as f32 * 2.399_963;
+            let tall = random.between(1.3, 2.7);
+            let lean = random.between(0.25, 0.7);
+            let place = |up: f32, side: f32| {
+                let far = 0.12 + tall * lean * up * up;
+                let heading = heading + side;
+                [heading.cos() * far, tall * up, heading.sin() * far]
+            };
+            let path = [
+                (place(0.0, 0.0), 0.028),
+                (place(0.4, 0.2), 0.022),
+                (place(0.75, -0.1), 0.014),
+            ];
+            let sides = if detailed { 6 } else { 3 };
+            tube(mesh, &path, sides, [214, 196, 180]);
+            for number in 0..8 {
+                let around = number as f32 * 2.399_963 + heading;
+                let out = 0.42 * (number as f32 / 8.0).sqrt();
+                let end = add(
+                    path[2].0,
+                    [
+                        around.cos() * out,
+                        random.between(0.05, 0.3) * tall * 0.6,
+                        around.sin() * out,
+                    ],
+                    1.0,
+                );
+                tube(mesh, &[path[2], (end, 0.006)], 3, [190, 200, 140]);
+                // The leaves droop around the end of each twig.
+                for (turn, low) in [(0.0, 0.0), (0.4, -0.05)] {
+                    if !detailed && low < 0.0 {
+                        continue;
+                    }
+                    let lean = [random.between(-0.4, 0.4), 0.0, random.between(-0.4, 0.4)];
+                    let at = add(end, [0.0, low, 0.0], 1.0);
+                    card(
+                        mesh,
+                        at,
+                        0.2,
+                        around + turn,
+                        lean,
+                        (Picture::Rhododendron, 0.95 + low * 5.0),
+                    );
+                }
+            }
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ball_is_closed_and_faces_outwards() {
+        let (places, triangles) = ball(2);
+        assert_eq!((places.len(), triangles.len()), (162, 320));
+        for [a, b, c] in triangles {
+            let [a, b, c] = [a, b, c].map(|corner| places[corner]);
+            assert!(dot(cross(add(b, a, -1.0), add(c, a, -1.0)), a) > 0.0);
+        }
+    }
+
+    /// Verdian and others 2021: andesite blocks below cliffs are 0.26 of their length
+    /// thick on average, and basalt ones 0.36.
+    #[test]
+    fn stones_have_the_proportions_of_real_ones() {
+        for (kind, thick) in [(Stone::ANDESITE, 0.26), (Stone::BASALT, 0.36)] {
+            let mut sum = 0.0;
+            for seed in 0..40 {
+                let mut mesh = TreeMesh::default();
+                kind.add(&mut mesh, [0.0; 3], 0.0, 0.0, seed, 3);
+                let far = |axis: usize| {
+                    let all = mesh.vertices.iter().map(|vertex| vertex.position[axis]);
+                    all.clone().fold(f32::MIN, f32::max) - all.fold(f32::MAX, f32::min)
+                };
+                sum += far(1) / far(0) / 40.0;
+            }
+            assert!((sum - thick).abs() < 0.03, "{sum} and not {thick}");
+        }
+    }
+
+    #[test]
+    fn logs_sink_and_flatten_as_they_rot() {
+        let tops: Vec<f32> = (1..=5)
+            .map(|decay| {
+                let log = Log {
+                    decay,
+                    long: 13.0,
+                    wide: [0.55, 0.25],
+                    roots: false,
+                };
+                // Half of the thickest part, without branches and seedlings.
+                log.middle(0.0)[1]
+            })
+            .collect();
+        assert!(tops.is_sorted_by(|a, b| a > b), "{tops:?}");
+    }
+
+    #[test]
+    fn the_same_floor_every_time() {
+        assert!(shapes() == shapes());
+    }
+
+    #[test]
+    fn every_shape_can_be_stored() {
+        let shapes = shapes();
+        assert_eq!(shapes.len(), 26);
+        for (number, shape) in shapes.iter().enumerate() {
+            for mesh in &shape.meshes {
+                assert!(!mesh.indices.is_empty());
+                assert!(
+                    mesh.indices
+                        .iter()
+                        .all(|index| (*index as usize) < mesh.vertices.len())
+                );
+                for vertex in &mesh.vertices {
+                    let all = vertex.position.iter().chain(&vertex.normal);
+                    assert!(all.clone().all(|part| part.is_finite()), "shape {number}");
+                    assert!(
+                        vertex
+                            .uv
+                            .iter()
+                            .all(|at| (0.0..=render::REPEATS).contains(at))
+                    );
+                }
+            }
+            let [near, far] = [0, 1].map(|mesh| shape.meshes[mesh].indices.len());
+            assert!(far < near, "shape {number}");
+        }
+    }
+}

@@ -6,9 +6,10 @@
 
 use std::f32::consts::TAU;
 
-use render::{Species, TreeMesh, TreeShape, TreeVertex};
+use render::{BARK_STEPS, GROWN_BARK, Species, TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
+    bark,
     species::{Kind, Tree},
     tree_images::{Image, Look, Random, SIDE},
     volume::{Leaves, Volume, round_normal},
@@ -28,6 +29,9 @@ enum Material {
     /// Uneven ones. Only in files that have `images::rough`.
     RoughTwig,
     RoughBranch,
+    /// The bark that grew for this trunk, see `bark.rs`. It isn't one of the
+    /// images, and its number in the file is another one.
+    GrownBark,
 }
 
 /// How steeply the two cards of a simple branch lean, to the left and right.
@@ -36,21 +40,26 @@ const CROSSED: f32 = 0.35;
 /// Metres of trunk that one image of bark covers.
 const BARK_SIZE: f32 = 1.6;
 
-/// A whole species, as the game reads it. `images` are in the order of `Material`.
-pub fn bake(kind: &Kind, images: Vec<Image>) -> Species {
+/// A whole species, as the game reads it. `images` are in the order of `Material`,
+/// and `barks` in that of `kind.barks`.
+pub fn bake(kind: &Kind, images: Vec<Image>, barks: Vec<Image>) -> Species {
     Species {
         shapes: (kind.trees.iter())
             .map(|tree| shape(kind, tree, kind.volume))
             .collect(),
         images,
         image_side: SIDE,
+        bark_size: if barks.is_empty() { [0; 2] } else { bark::SIZE },
+        card_sizes: None,
+        barks,
     }
 }
 
 pub fn shape(kind: &Kind, tree: &Tree, volume: Volume) -> TreeShape {
     let [living, dead] = if volume.limbs {
         // Dead wood bleaches.
-        [104.0, 116.0].map(|bright| greyed(&kind.look, bright))
+        let bright = living_grey(kind);
+        [bright, bright + 12.0].map(|bright| greyed(&kind.look, bright))
     } else {
         [[215, 205, 195], [190, 185, 180]]
     };
@@ -65,10 +74,13 @@ pub fn shape(kind: &Kind, tree: &Tree, volume: Volume) -> TreeShape {
             breaks: Random(tree.seed + 3000),
             stubs: 0,
             wood: [living, dead],
+            // Dead trunks have lost most of theirs.
+            barks: if tree.alive { kind.barks } else { &[] },
             sides: Sides::new(tree),
             mesh: TreeMesh::default(),
             hanging: false,
             branch: None,
+            moment: 0.0,
         };
         maker.grow();
         maker.mesh
@@ -92,6 +104,47 @@ pub fn shape(kind: &Kind, tree: &Tree, volume: Volume) -> TreeShape {
     }
 }
 
+/// A piece of wood along a path, with its radius at every place.
+pub struct Limb {
+    pub path: Vec<(Vector, f32)>,
+    pub sides: u32,
+    /// See [`TreeVertex`].
+    pub moment: f32,
+}
+
+/// Only wood: the trunk of a tree, and limbs from elsewhere.
+pub fn wood(kind: &Kind, tree: &Tree, limbs: &[Limb], detailed: bool) -> TreeMesh {
+    let color = greyed(&kind.look, living_grey(kind));
+    let mut maker = Maker {
+        tree,
+        detailed,
+        volume: kind.volume,
+        random: Random(tree.seed),
+        more_random: Random(tree.seed + 1000),
+        breaks: Random(tree.seed + 3000),
+        stubs: 0,
+        wood: [color; 2],
+        barks: kind.barks,
+        sides: Sides::new(tree),
+        mesh: TreeMesh::default(),
+        hanging: false,
+        branch: None,
+        moment: 0.0,
+    };
+    maker.trunk();
+    for limb in limbs {
+        maker.moment = limb.moment;
+        maker.branch = Some([limb.path[0].0, limb.path[limb.path.len() - 1].0]);
+        if detailed {
+            maker.tube(&limb.path, limb.sides, Material::YoungBark, color, 1.0);
+        } else {
+            let path: Vec<_> = limb.path.iter().copied().step_by(3).collect();
+            maker.tube(&path, 3, Material::YoungBark, color, 1.0);
+        }
+    }
+    maker.mesh
+}
+
 /// Darkens what is below and between leaves. Both meshes get the light of the
 /// near one, so that a tree doesn't change when it goes from one to the other.
 fn shade(meshes: &mut [TreeMesh; 2]) {
@@ -105,7 +158,7 @@ fn shade(meshes: &mut [TreeMesh; 2]) {
     });
     for vertex in meshes.iter_mut().flat_map(|mesh| &mut mesh.vertices) {
         // Bark would get black next to leaves that are only dark.
-        let is_wood = vertex.material <= Material::YoungBark as u8;
+        let is_wood = vertex.material <= Material::YoungBark as u8 || vertex.material >= GROWN_BARK;
         let least = if is_wood { 0.3 } else { 0.12 };
         let light = least + (1.0 - least) * leaves.open_sky(vertex.position);
         // The other trees aren't counted, so trunks would get too bright.
@@ -148,6 +201,8 @@ fn core(tree: &Tree, mesh: &mut TreeMesh, detailed: bool) {
                     color: [215; 3],
                     material: Material::Twig as u8,
                     uv: [u, v],
+                    along_branch: 0.0,
+                    moment: 0.0,
                 });
             }
             mesh.indices.extend(fan(first));
@@ -204,12 +259,12 @@ const CARD_LIFT: f32 = 0.66;
 
 /// How thick a conifer's branch is where it leaves the trunk. The trunk can't
 /// carry one that is nearly as thick as itself.
-fn branch_radius(long: f32, age: f32, trunk: f32) -> f32 {
+pub fn branch_radius(long: f32, age: f32, trunk: f32) -> f32 {
     let wanted = (0.008 + long * 0.0105) * mix(1.0, 1.25, age) * 2.0;
     wanted.min(trunk * 0.6)
 }
 
-fn mix(a: f32, b: f32, amount: f32) -> f32 {
+pub fn mix(a: f32, b: f32, amount: f32) -> f32 {
     a + (b - a) * amount
 }
 
@@ -251,7 +306,7 @@ impl Tree {
     }
 
     /// The middle of the trunk at a height. No trunk is perfectly straight.
-    fn trunk_at(&self, height: f32) -> Vector {
+    pub fn trunk_at(&self, height: f32) -> Vector {
         let sway = |turn: f32, wave: f32| {
             let up = height / self.height;
             (up * wave + turn).sin() - turn.sin()
@@ -273,7 +328,7 @@ impl Tree {
         add(aside, [0.0, -1.0, 0.0], nod * 0.5 * over * over)
     }
 
-    fn trunk_radius(&self, height: f32) -> f32 {
+    pub fn trunk_radius(&self, height: f32) -> f32 {
         let left = (1.0 - height / self.height).max(0.0);
         // Wider where it meets the ground.
         let [much, tall] = self.habit.foot;
@@ -282,7 +337,7 @@ impl Tree {
     }
 
     /// How long branches are, with 0 at the start of the crown and 1 at the top.
-    fn branch_length(&self, up: f32) -> f32 {
+    pub fn branch_length(&self, up: f32) -> f32 {
         let down = 1.0 - up;
         // A cone, or a column that is rounded at the top.
         let cone = down.powf(0.85);
@@ -328,12 +383,36 @@ struct Maker<'a> {
     stubs: u64,
     /// What the bark of living and dead branches is multiplied with.
     wood: [[u8; 3]; 2],
+    /// The barks that have grown for this trunk, from young to old, if any.
+    barks: &'static [bark::Place],
     sides: Sides,
     mesh: TreeMesh,
     /// Whether everything that is added now belongs to a top that hangs down.
     hanging: bool,
     /// Where the branch that is being made begins and ends.
     branch: Option<[Vector; 2]>,
+    /// Its `moment`: see [`TreeVertex`].
+    moment: f32,
+}
+
+/// How bright the living branches of a species are.
+fn living_grey(kind: &Kind) -> f32 {
+    if kind.barks.is_empty() {
+        104.0
+    } else {
+        bark::PLATES
+    }
+}
+
+/// The average colour of living branches as they are seen in full light.
+#[cfg(test)]
+pub fn branch_color(kind: &Kind) -> Vector {
+    let [dark, light] = kind.look.young_bark.patches;
+    let color = greyed(&kind.look, living_grey(kind));
+    // The last is the average of the grain in the picture.
+    std::array::from_fn(|part| {
+        (dark[part] + light[part]) / 2.0 * f32::from(color[part]) / 255.0 * 0.975
+    })
 }
 
 /// What to multiply young bark with for a nearly grey branch this `bright`. Bark
@@ -505,7 +584,11 @@ impl Maker<'_> {
         let tree = self.tree;
         let (sides, rings) = if self.detailed { (12, 22) } else { (6, 8) };
         let old = tree.trunk > tree.habit.old_bark;
-        let around = (TAU * tree.trunk / 2.0 / BARK_SIZE).round().max(1.0);
+        let around = if !self.barks.is_empty() {
+            bark::AROUND
+        } else {
+            (TAU * tree.trunk / 2.0 / BARK_SIZE).round().max(1.0)
+        };
         let path: Vec<_> = (0..=rings)
             .map(|ring| {
                 // Closer together near the ground, where the trunk gets wide.
@@ -515,7 +598,9 @@ impl Maker<'_> {
                 (tree.trunk_at(height), tree.trunk_radius(height))
             })
             .collect();
-        let material = if old {
+        let material = if !self.barks.is_empty() {
+            Material::GrownBark
+        } else if old {
             Material::OldBark
         } else {
             Material::YoungBark
@@ -538,8 +623,14 @@ impl Maker<'_> {
                 .collect();
             // Bleached, if it has been dead for long.
             let color = if bare { [255, 255, 255] } else { color };
+            // It has lost its bark then.
+            let (material, around) = if bare || self.barks.is_empty() {
+                (Material::YoungBark, 1.0)
+            } else {
+                (Material::GrownBark, bark::AROUND)
+            };
             self.hanging = true;
-            self.tube(&path, sides / 2, Material::YoungBark, color, 1.0);
+            self.tube(&path, sides / 2, material, color, around);
             self.hanging = false;
         }
         if tree.broken.is_some() || tree.folded.is_some() {
@@ -642,7 +733,7 @@ impl Maker<'_> {
             .map(|part| (place(part), thick(part)))
             .collect();
         let sides = if self.detailed { 6 } else { 4 };
-        self.tube(&path, sides, Material::YoungBark, [235, 230, 220], 1.0);
+        self.tube(&path, sides, Material::YoungBark, self.wood[0], 1.0);
         let count = (long * 6.0) as u32;
         for number in 0..count {
             let part = mix(0.15, 0.98, number as f32 / count as f32);
@@ -779,6 +870,8 @@ impl Maker<'_> {
             })
             .collect();
         self.branch = Some([place(0.0), place(1.0)]);
+        // Any will do, if both meshes have the same and neighbours don't.
+        self.moment = (turn * 1.7 + from[1] * 0.37).rem_euclid(1.0);
         // Leaves grow from the upper side of the wood.
         let lift = if limbs { CARD_LIFT } else { 0.0 };
         let place = |part: f32| {
@@ -869,6 +962,7 @@ impl Maker<'_> {
         material: Material,
         uv: [f32; 2],
     ) {
+        let along_branch = self.along_branch(position);
         if self.hanging {
             position = self.tree.folded_place(position);
         }
@@ -887,6 +981,8 @@ impl Maker<'_> {
             color: [shade; 3],
             material: material as u8,
             uv,
+            along_branch,
+            moment: self.moment,
         });
     }
 
@@ -1079,6 +1175,14 @@ impl Maker<'_> {
         (0.25 + 0.6 * away * away + 0.3 * up).min(1.0)
     }
 
+    /// How far a place is from where its branch begins. Trunks and dead wood are
+    /// stiff, so 0 for those. Before a top is folded over, but that changes no
+    /// distance.
+    fn along_branch(&self, place: Vector) -> f32 {
+        self.branch
+            .map_or(0.0, |[start, _]| length(add(place, start, -1.0)))
+    }
+
     /// Wood along a path of places with a radius. `around` is how often the bark
     /// repeats on the way around.
     fn tube(
@@ -1090,6 +1194,12 @@ impl Maker<'_> {
         around: f32,
     ) {
         let whole = unit(add(path[path.len() - 1].0, path[0].0, -1.0));
+        let is_grown = matches!(material, Material::GrownBark);
+        let (material, bark_size) = if is_grown {
+            (GROWN_BARK, bark::TALL)
+        } else {
+            (material as u8, BARK_SIZE)
+        };
         // Any direction across will do.
         let helper = if whole[1].abs() > 0.9 {
             [1.0, 0.0, 0.0]
@@ -1105,6 +1215,15 @@ impl Maker<'_> {
                 let step = add(*middle, path[number - 1].0, -1.0);
                 far += step.iter().map(|part| part * part).sum::<f32>().sqrt();
             }
+            // The same all the way around, so that the wind can't twist the bark.
+            let along_branch = self.along_branch(*middle);
+            let moment = if is_grown {
+                // Not older where the foot of the trunk gets wide.
+                let thick = (radius * 2.0).min(self.tree.trunk);
+                bark::which(self.barks, thick) / BARK_STEPS
+            } else {
+                self.moment
+            };
             // The first corner comes again at the end, with the bark's other
             // edge.
             for side in 0..=sides {
@@ -1122,8 +1241,10 @@ impl Maker<'_> {
                     normal,
                     open_sky: self.open_sky(position).max(0.45),
                     color,
-                    material: material as u8,
-                    uv: [part * around, far / BARK_SIZE],
+                    material,
+                    uv: [part * around, far / bark_size],
+                    along_branch,
+                    moment,
                 });
             }
         }
@@ -1164,6 +1285,7 @@ impl Maker<'_> {
         for [u, v] in OUTLINE {
             let mut position = add(add(from, along, v * long), across, (u - 0.5) * wide);
             position[1] -= sag * long * v * v;
+            let along_branch = self.along_branch(position);
             if self.hanging {
                 position = self.tree.folded_place(position);
             }
@@ -1184,6 +1306,8 @@ impl Maker<'_> {
                 color: [shade; 3],
                 material: material as u8,
                 uv: [u, v],
+                along_branch,
+                moment: self.moment,
             });
         }
         self.mesh.indices.extend(fan(first));
@@ -1234,6 +1358,46 @@ mod tests {
             println!("{} m: {near} and {middle} triangles", tree.height);
             assert!(near < 16_000, "{near}");
             assert!(middle < 2_600 && middle * 2 < near, "{middle}");
+        }
+    }
+
+    /// Bark must never move against the wood it is on.
+    #[test]
+    fn wind_moves_no_trunk_and_every_branch_in_one_piece() {
+        for (kind, tree) in all().filter(|(_, tree)| tree.stems == 0) {
+            for mesh in shape(kind, tree, kind.volume).meshes {
+                let mut swinging = 0;
+                for corners in mesh.indices.as_chunks::<3>().0 {
+                    let corners = corners.map(|index| &mesh.vertices[index as usize]);
+                    let [first, ..] = corners;
+                    // On trunks with grown bark this isn't a moment, and they don't
+                    // move: see below.
+                    let one_moment = corners.iter().all(|corner| corner.moment == first.moment);
+                    assert!(one_moment || first.material >= GROWN_BARK);
+                    // Old and grown bark are only on trunks.
+                    let is_trunk =
+                        first.material == Material::OldBark as u8 || first.material >= GROWN_BARK;
+                    assert!(!is_trunk || corners.iter().all(|corner| corner.along_branch == 0.0));
+                    swinging += u32::from(corners.iter().any(|corner| corner.along_branch > 0.0));
+                }
+                assert_eq!(swinging > 0, tree.alive, "{tree:?}");
+                // The trunk comes first, whatever its bark.
+                assert_eq!(mesh.vertices[0].along_branch, 0.0);
+                let most = mesh.vertices.iter().map(|corner| corner.along_branch);
+                assert!(most.fold(0.0, f32::max) < render::LONGEST_BRANCH);
+            }
+        }
+    }
+
+    #[test]
+    fn a_douglas_fir_has_bark_as_grey_as_its_branches() {
+        let look = &KINDS[0].look;
+        let [dark, light] = look.young_bark.patches;
+        let old = &look.old_bark;
+        for [red, green, blue] in [dark, light, old.ridge, old.furrow, old.weathered] {
+            // What `greyed` aims for.
+            assert!((red / green - 1.03).abs() < 0.02, "{red} {green}");
+            assert!((blue / green - 0.96).abs() < 0.02, "{blue} {green}");
         }
     }
 
@@ -1315,7 +1479,7 @@ mod tests {
     }
 
     fn looks_alike(kind: &Kind) {
-        let species = bake(kind, images(kind, FOLDER).unwrap());
+        let species = bake(kind, images(kind, FOLDER).unwrap(), bark::blank(kind.barks));
         for (tree, shape) in kind.trees.iter().zip(&species.shapes) {
             // How much of every 8 x 8 pixels is covered, seen from one side.
             let covers = shape.meshes.each_ref().map(|mesh| {

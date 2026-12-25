@@ -1,11 +1,13 @@
 //! Everything specific to this game.
 
 mod benchmark;
+mod floor;
 mod fly_camera;
 mod forest;
 mod ground;
 mod leaf_colors;
 mod report;
+mod shadows;
 mod sites;
 mod stand_ins;
 mod trees;
@@ -32,9 +34,6 @@ use world::{PLACES, Place, World};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
-
-/// How close trees keep every twig, with "A" in the debug panel.
-const NEAR_METRES: f32 = 30.0;
 
 /// The sky, and what distant hills fade to: red, green and blue from 0 to 255, as
 /// in a colour picker. Here a light blue.
@@ -63,6 +62,8 @@ struct Game {
     grid_lines: bool,
     overlay: MapOverlay,
     trees: PlantedTrees,
+    floor: floor::Floor,
+    shadows: shadows::ShadowTest,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -116,7 +117,8 @@ struct PlantedTrees {
     /// How long the wind has blown.
     seconds: f64,
     /// Trees closer than this keep every twig. Changed by the debug panel.
-    near_metres: f32,
+    /// Whether near trees have every twig, whatever their size in the picture.
+    near: bool,
     grove: GroveTest,
     leaves: LeafTest,
     version: u32,
@@ -130,7 +132,7 @@ impl Default for PlantedTrees {
             style: STYLES[2].0,
             wind: trees::BREEZE,
             seconds: 0.0,
-            near_metres: 0.0,
+            near: true,
             grove: GroveTest::default(),
             leaves: LeafTest::default(),
             version: 0,
@@ -165,6 +167,10 @@ struct GroveTest {
     /// kind of trees is then shown in the same place.
     place: Option<(ecs::WorldPosition, f32)>,
     file_is_missing: bool,
+    twigs_are_missing: bool,
+    /// One of the `LAB_TREES`.
+    lab_tree: usize,
+    missing_branches: Option<String>,
 }
 
 enum Planted {
@@ -193,6 +199,9 @@ impl App for Game {
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
             self.overlay.update(&land.patches);
+            let camera = self.camera.position();
+            let pool = jobs::background();
+            (self.floor).update(&land.map, &land.patches, &camera, pool);
         }
         if let Some(planted) = self.trees.planting.as_mut().and_then(Task::take) {
             let mut planted = planted;
@@ -221,10 +230,17 @@ impl App for Game {
                     Planted::Crude(trees) => trees.for_renderer(self.trees.style),
                 })
                 .map(|forest| Forest {
-                    near_metres: self.trees.near_metres,
+                    // Cards of two sizes only change at the right distance with this.
+                    near_metres: if self.trees.near || forest.data.has_card_sizes() {
+                        forest.near_metres
+                    } else {
+                        [0.0; 2]
+                    },
                     wind: trees::wind(self.trees.wind, self.trees.seconds),
                     ..forest
                 }),
+            floor: (self.floor).for_renderer(trees::wind(self.trees.wind, self.trees.seconds)),
+            shadows: self.shadows.for_renderer(),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -251,6 +267,8 @@ impl App for Game {
             if let Some(land) = land {
                 sites_panel(context, &land.sites, &mut jump_to);
                 plant = trees_panel(context, &mut self.trees);
+                floor_panel(context, &mut self.floor);
+                shadows::panel(context, &mut self.shadows);
                 if let Some(Planted::Grown(trees)) = &mut self.trees.planted {
                     leaves_panel(context, &mut self.trees.leaves, trees);
                 }
@@ -269,7 +287,9 @@ impl App for Game {
             let here = (self.camera.position(), self.camera.view().yaw);
             let grove = &mut self.trees.grove;
             let (around, yaw) = match choice {
-                Choice::Grown(Layout::Grove { .. }) => *grove.place.get_or_insert(here),
+                Choice::Grown(Layout::Grove { .. } | Layout::Twigs | Layout::Branches(_)) => {
+                    *grove.place.get_or_insert(here)
+                }
                 _ => {
                     grove.place = None;
                     here
@@ -445,6 +465,26 @@ fn sites_panel(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Plac
         });
 }
 
+/// Shows stones, logs and plants on the ground, or not.
+fn floor_panel(context: &egui::Context, floor: &mut floor::Floor) {
+    egui::Window::new("Forest floor")
+        .default_pos([760.0, 30.0])
+        .default_width(200.0)
+        .default_open(false)
+        .resizable(false)
+        .show(context, |ui| {
+            let changed = (ui.checkbox(&mut floor.is_shown, "Stones, logs and plants")).changed();
+            if changed {
+                // Perhaps the file is there now.
+                floor.error = None;
+            }
+            if let Some(error) = &floor.error {
+                ui.label(format!("Can't read their file: {error}. Run this once:"));
+                ui.monospace(floor::COMMAND);
+            }
+        });
+}
+
 /// Tells the panel for trees apart from others.
 const TREES_PANEL: &str = "trees panel";
 
@@ -595,13 +635,7 @@ fn leaf_controls(ui: &mut egui::Ui, chosen: &mut Option<Leaves>, average: Color)
 
 /// Test trees around the camera. Returns what to plant, if anything.
 fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layout> {
-    let mut near = planted.near_metres > 0.0;
-    if ui
-        .checkbox(&mut near, "A: every twig up to 30 m away")
-        .changed()
-    {
-        planted.near_metres = if near { NEAR_METRES } else { 0.0 };
-    }
+    ui.checkbox(&mut planted.near, "Every twig up to 30 m away");
     let grove = &mut planted.grove;
     let mut layout = None;
     ui.add_enabled_ui(planted.planting.is_none(), |ui| {
@@ -615,7 +649,52 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
                 shaded: grove.shaded,
             });
         }
+        if ui.button("Douglas-firs from twig cards").clicked() {
+            grove.place = None;
+            grove.twigs_are_missing = !std::path::Path::new(trees::TWIGS_FILE).is_file();
+            if !grove.twigs_are_missing {
+                layout = Some(Layout::Twigs);
+            }
+        }
+        ui.horizontal(|ui| {
+            let was = grove.lab_tree;
+            egui::ComboBox::from_id_salt("lab tree")
+                .selected_text(trees::LAB_TREES[was].0)
+                .show_ui(ui, |ui| {
+                    for (number, (name, _)) in trees::LAB_TREES.iter().enumerate() {
+                        ui.selectable_value(&mut grove.lab_tree, number, *name);
+                    }
+                });
+            if ui.button("from the tree lab").clicked() || grove.lab_tree != was {
+                grove.place = None;
+                let file = trees::lab_file(grove.lab_tree);
+                grove.missing_branches = None;
+                if std::path::Path::new(&file).is_file() {
+                    layout = Some(Layout::Branches(grove.lab_tree));
+                } else {
+                    grove.missing_branches = Some(file);
+                }
+            }
+        });
     });
+    if let Some(file) = &grove.missing_branches {
+        ui.label("Save this tree in the twig lab first, and put it here:");
+        ui.monospace(file);
+    }
+    if grove.twigs_are_missing {
+        ui.label("Save them in the twig lab, and then run this once:");
+        ui.monospace(trees::TWIGS_COMMAND);
+    }
+    if let Some(Planted::Grown(trees)) = &mut planted.planted
+        && let Some(change) = &mut trees.branch_change
+    {
+        ui.add(
+            egui::Slider::new(&mut change.pixels, 50.0..=2000.0)
+                .logarithmic(true)
+                .text("pixels may appear"),
+        );
+        ui.label("Less is clearer, and takes longer.");
+    }
     if layout.is_some() {
         grove.file_is_missing = grove.shaded && !std::path::Path::new(trees::SHADED_FILE).is_file();
     }
@@ -693,8 +772,13 @@ pub fn run() -> Result<(), Error> {
         match argument.as_str() {
             "--benchmark" => return benchmark::run(Kind::Ground),
             "--tree-benchmark" => return benchmark::run(Kind::Trees),
+            "--shadow-benchmark" => return benchmark::run(Kind::Shadows),
             "--sites" => return print_sites(),
-            _ => return Err("the options are --benchmark, --tree-benchmark and --sites".into()),
+            _ => {
+                return Err("the options are --benchmark, --tree-benchmark, \
+                            --shadow-benchmark and --sites"
+                    .into());
+            }
         }
     }
     let program = std::env::current_exe().ok();
@@ -720,6 +804,8 @@ pub fn run() -> Result<(), Error> {
             grid_lines: false,
             overlay: MapOverlay::default(),
             trees: PlantedTrees::default(),
+            floor: floor::Floor::default(),
+            shadows: shadows::ShadowTest::default(),
             scene: None,
         },
     )?;
@@ -734,6 +820,12 @@ mod tests {
     #[test]
     fn crate_is_wired_into_the_workspace() {
         assert_eq!(CRATE_NAME, "game");
+    }
+
+    #[test]
+    fn trees_keep_every_twig_up_to_30_metres_away() {
+        assert!(PlantedTrees::default().near);
+        assert_eq!(trees::NEAR_METRES, [30.0; 2]);
     }
 
     #[test]

@@ -27,6 +27,7 @@ Terms are added the first time they come up in a change.
 - **Dithering:** choosing for each pixel separately, with a pattern that looks random, which of two things to show. From a distance it looks like a blend, but costs much less.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
+- **Epicormic branch:** a branch that grows from a sleeping bud in the bark of an old trunk, and not from the tip of a young one. Many old Douglas-firs have tufts of them below the crown.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
@@ -38,7 +39,7 @@ Terms are added the first time they come up in a change.
 - **Frame capture:** a recording of everything sent to the GPU for one frame, which RenderDoc can replay step by step.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
-- **Height map:** a grid of numbers that says how high the ground is at each point.
+- **Height map:** a grid of numbers that says how high the ground is at each point. Also a grey picture of a small surface such as bark: bright is high, dark is low.
 - **Hexadecimal:** a way to write numbers with 16 digits, 0 to 9 and then A to F. In Rust they begin with `0x`: `0x35` is 3 x 16 + 5 = 53. Two digits go from 0 to 255, so colours are often written that way. Ordinary numbers work just as well.
 - **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
 - **Immediate-mode UI:** a style of user interface, used by egui, where the code describes every panel again each frame. Nothing has to be kept in step with the game's data, because each slider works on it directly.
@@ -55,6 +56,7 @@ Terms are added the first time they come up in a change.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.
 - **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
+- **Mipmaps:** smaller and smaller versions of an image, each half as wide as the one before. The GPU reads the one that fits how large something is in the picture, which is faster and doesn't flicker.
 - **Normal:** the direction a surface faces. Comparing it with the direction to the sun says how brightly the surface is lit.
 - **Normal map:** a texture that stores which way a surface faces at every point, so that light can show more detail than the triangles have.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
@@ -62,6 +64,7 @@ Terms are added the first time they come up in a change.
 - **`Option`:** a Rust type for a value that may be missing: `Some(value)` or `None`. The compiler makes the code deal with both.
 - **Overdraw:** drawing the same pixel several times, because things overlap. Leaves have a lot of it.
 - **Package:** a folder with a `Cargo.toml` that describes one or more crates. Here each package holds exactly one crate, so the two words are used interchangeably.
+- **Penumbra:** the blurred edge of a shadow, where only a part of the sun is hidden. The sun is about 0.5 degrees wide, so the edge gets about 1 cm wider for each metre between a thing and its shadow.
 - **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
@@ -70,13 +73,18 @@ Terms are added the first time they come up in a change.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.
 - **Scanline fill:** colouring in an outline row by row. Go along a row and note where it crosses the outline: after the first crossing you are inside, after the second outside again.
+- **Screen-space error:** how many pixels of the picture are wrong when a simpler model stands in for a detailed one. The same mistake counts less the further away it is, so it says when a simpler model is good enough.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.
+- **Seamless texture:** a picture whose left edge continues at its right edge, and its top at its bottom, so copies side by side show no line.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
+- **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
+- **Texture array:** many images of the same size and format in one GPU object. A shader picks one by number, so trees with different bark can be drawn in one go.
+- **Texture atlas:** one image with many small ones next to each other, so that things with different pictures can be drawn together.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.
 - **Thread pool:** a group of threads that are started once and then wait for work, because starting a thread for every piece of work would be slow.
 - **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.
@@ -89,7 +97,10 @@ Terms are added the first time they come up in a change.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
 - **Uplift:** the slow rise of land, pushed up from below. Where it is as fast as erosion, mountains keep their height while their rock is replaced.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.
+- **Value noise:** random numbers at the corners of a grid, blended smoothly in between. Several grids, each finer than the last, give patches with ragged edges. The moss and litter on the ground are made this way, so they need no picture and never repeat visibly.
 - **Vertex animation:** moving the corners of a mesh in the shader that places them, for example with sine waves. The mesh in memory never changes, so a million swaying trees need no more memory than still ones.
+- **Vertex attribute:** a number that every corner of a mesh carries for the shader, such as its position, its colour, or how far out on its branch it is. Work that is done once in the baker and stored this way is free of guesses in the shader.
+- **Vertex pulling:** the shader that places corners looks them up in GPU memory itself, instead of being handed each one. A flat card then needs one entry for all four corners, and one draw call can mix things of different kinds.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
 - **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.
 - **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year.

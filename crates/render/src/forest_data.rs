@@ -1,16 +1,20 @@
 //! Everything about a forest as the GPU wants it. Making it takes a while, so
 //! games do that on another thread.
 
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use jobs::Pool;
 
 use crate::{
+    branch_file::BranchedTree,
+    branches::BranchData,
     compress::Blocks,
-    impostor::{ALL_SIDES, HEIGHT, Materials, Pictures, ROWS, WIDTH, mip_levels},
+    impostor::{
+        ALL_SIDES, CardSizes, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
+    },
     terrain::View,
     trees::{
-        BLOCK, FADE, FOREST_BYTES, Forest, LEVELS, LeafColors, MAX_MODELS, MAX_TREES,
+        BLOCK, DRAW_BYTES, FADE, FOREST_BYTES, Forest, LEVELS, LeafColors, MAX_MODELS, MAX_TREES,
         MIDDLE_PIXELS, NEAR_PIXELS, Tree, TreeModel, tree_bytes, vertex_bytes,
     },
 };
@@ -22,13 +26,22 @@ pub struct ForestData {
     pub(crate) lists: [Lists; MAX_MODELS],
     /// The draw calls before any tree has been counted.
     pub(crate) empty_draws: Vec<u8>,
-    vertices: Vec<u8>,
-    indices: Vec<u8>,
+    pub(crate) shapes: Arc<Shapes>,
     trees: Vec<u8>,
     blocks: Vec<u8>,
+    pub(crate) card_sizes: Option<CardSizes>,
+    /// Only for trees that share their branches.
+    pub(crate) branches: Option<BranchData>,
+}
+
+/// What models look like. By far the most bytes, so forests can share it.
+pub(crate) struct Shapes {
+    vertices: Vec<u8>,
+    indices: Vec<u8>,
     materials: Images,
     colors: Images,
     normals: Images,
+    barks: Images,
 }
 
 /// Images of the same size.
@@ -57,17 +70,24 @@ const PART_BYTES: usize = 1 << 20;
 impl Images {
     /// If `cut_out`, the last byte of a pixel says what is a hole. If not, it is
     /// left out.
-    fn new(
+    pub fn new(
         images: &[&[[u8; 4]]],
         size: [usize; 2],
         levels: u32,
         cut_out: bool,
+        card_sizes: Option<CardSizes>,
         pool: &Pool,
     ) -> Self {
         let blocks = if cut_out { Blocks::Bc3 } else { Blocks::Bc1 };
         let mut layers = vec![Vec::new(); images.len()];
         pool.for_each_chunk(&mut layers, 1, |number, layer| {
-            let levels = mip_levels(images[number], size[0], levels, cut_out);
+            let levels = match card_sizes {
+                Some(cards) if number >= usize::from(cards.small) => {
+                    let is_large = number >= usize::from(cards.large);
+                    card_levels(images[number], size[0], levels, is_large)
+                }
+                _ => mip_levels(images[number], size[0], levels, cut_out),
+            };
             layer[0] = (levels.iter().enumerate())
                 .map(|(level, image)| blocks.compress(image, size[0] >> level))
                 .collect();
@@ -111,6 +131,14 @@ impl ForestData {
         let meshes = || models.iter().flat_map(|model| &model.meshes);
         let slices: Vec<_> = materials.images.iter().map(Vec::as_slice).collect();
         let side = materials.side;
+        // The shader needs something to read, even if no tree has such bark.
+        let no_bark = [[255; 4]; 16];
+        let (barks, bark_size) = if materials.barks.is_empty() {
+            (vec![no_bark.as_slice()], [4; 2])
+        } else {
+            let barks = materials.barks.iter().map(Vec::as_slice);
+            (barks.collect(), materials.bark_size)
+        };
         let pictures = |choose: fn(&Pictures) -> &[Vec<[u8; 4]>; ROWS], cut_out| {
             let rows: Vec<_> = (models.iter())
                 .flat_map(|model| choose(&model.pictures))
@@ -118,35 +146,112 @@ impl ForestData {
                 .collect();
             // Down to where one side is one pixel wide.
             let levels = WIDTH.ilog2() + 1;
-            Images::new(&rows, [ALL_SIDES, HEIGHT], levels, cut_out, pool)
+            Images::new(&rows, [ALL_SIDES, HEIGHT], levels, cut_out, None, pool)
         };
-        let blocks = blocks(trees, models);
-        Self {
-            count: trees.len() as u32,
-            measures,
-            lists: Lists::new(trees),
-            empty_draws,
+        let shapes = Shapes {
             vertices: meshes()
                 .flat_map(|mesh| mesh.vertices.iter().flat_map(vertex_bytes))
                 .collect(),
             indices: meshes()
                 .flat_map(|mesh| mesh.indices.iter().flat_map(|index| index.to_le_bytes()))
                 .collect(),
-            trees: trees.iter().flat_map(tree_bytes).collect(),
-            blocks: blocks.as_flattened().as_flattened().to_vec(),
-            materials: Images::new(&slices, [side; 2], side.ilog2() + 1, true, pool),
+            materials: Images::new(
+                &slices,
+                [side; 2],
+                side.ilog2() + 1,
+                true,
+                materials.card_sizes,
+                pool,
+            ),
             colors: pictures(|pictures| &pictures.colors, true),
             normals: pictures(|pictures| &pictures.normals, false),
+            barks: Images::new(
+                &barks,
+                bark_size,
+                bark_size[0].ilog2() + 1,
+                false,
+                None,
+                pool,
+            ),
+        };
+        Self {
+            count: 0,
+            measures,
+            lists: Lists::new(&[]),
+            empty_draws,
+            shapes: Arc::new(shapes),
+            trees: Vec::new(),
+            blocks: Vec::new(),
+            card_sizes: materials.card_sizes,
+            branches: None,
+        }
+        .with_trees(trees)
+    }
+
+    /// Other trees of the same models. This is quick, and the renderer only sends the
+    /// new places to the GPU, so there is no moment without any trees.
+    ///
+    /// Not for trees that share their branches: those have to be made anew.
+    pub fn with_trees(&self, trees: &[Tree]) -> Self {
+        assert!(trees.len() <= MAX_TREES, "too many trees");
+        Self {
+            count: trees.len() as u32,
+            measures: self.measures,
+            lists: Lists::new(trees),
+            empty_draws: self.empty_draws.clone(),
+            shapes: self.shapes.clone(),
+            trees: trees.iter().flat_map(tree_bytes).collect(),
+            blocks: blocks(trees, &self.measures)
+                .as_flattened()
+                .as_flattened()
+                .to_vec(),
+            card_sizes: self.card_sizes,
+            branches: None,
         }
     }
 
-    /// Corners, triangles, trees and blocks.
-    pub(crate) fn buffers(&self) -> [&[u8]; 4] {
-        [&self.vertices, &self.indices, &self.trees, &self.blocks]
+    /// Adds branches to trees that have none in their meshes, only a trunk. They all
+    /// have to be of the same model: this one.
+    pub fn with_branches(mut self, tree: &BranchedTree, pool: &Pool) -> Self {
+        assert!(
+            self.empty_draws.len() == LEVELS * DRAW_BYTES,
+            "more than one model"
+        );
+        self.branches = Some(BranchData::new(tree, self.count, pool));
+        self
     }
 
-    pub(crate) fn images(&self) -> [&Images; 3] {
-        [&self.materials, &self.colors, &self.normals]
+    /// Whether leaves are cards of two sizes.
+    pub fn has_card_sizes(&self) -> bool {
+        self.card_sizes.is_some()
+    }
+
+    /// Corners, triangles, trees and blocks, and then what branches need.
+    pub(crate) fn buffers(&self) -> [&[u8]; 8] {
+        let [a, b, c, d] = (self.branches.as_ref()).map_or([&[][..]; 4], BranchData::buffers);
+        let [vertices, indices] = [&self.shapes.vertices, &self.shapes.indices];
+        [vertices, indices, &self.trees, &self.blocks, a, b, c, d]
+    }
+
+    pub(crate) fn images(&self) -> impl Iterator<Item = &Images> {
+        let branches = self.branches.iter().flat_map(BranchData::images);
+        let Shapes {
+            materials,
+            colors,
+            normals,
+            barks,
+            ..
+        } = &*self.shapes;
+        [materials, colors, normals, barks]
+            .into_iter()
+            .chain(branches)
+    }
+
+    /// The buffers with the trees' places in small pieces.
+    pub(crate) fn places(&self) -> Vec<Part> {
+        let mut parts = self.parts();
+        parts.retain(|part| matches!(part, Part::Buffer { number: 2 | 3, .. }));
+        parts
     }
 
     /// All of the buffers and images in small pieces.
@@ -158,7 +263,7 @@ impl ForestData {
                 bytes: start..(start + PART_BYTES).min(contents.len()),
             })
         });
-        let images = (self.images().into_iter().enumerate()).flat_map(|(number, images)| {
+        let images = self.images().enumerate().flat_map(|(number, images)| {
             (0..images.layers.len()).flat_map(move |layer| {
                 (0..images.layers[layer].len()).map(move |level| Part::Image {
                     number,
@@ -170,15 +275,16 @@ impl ForestData {
         buffers.chain(images).collect()
     }
 
-    /// The contents of `Forest` in tree_data.wgsl.
+    /// The contents of `Forest` in tree_data.wgsl. `eye` decides what is in view, and
+    /// `camera` how detailed it is.
     pub(crate) fn forest_bytes(
         &self,
-        view: &View,
-        height: u32,
+        eye: &View,
+        camera: Seen,
         forest: &Forest,
     ) -> [u8; FOREST_BYTES] {
         let mut bytes = [0; FOREST_BYTES];
-        let sides = view.sides().map(|[x, y, z]| [x, y, z, 0.0]);
+        let sides = eye.sides();
         let sides = sides.iter().flatten().map(|number| number.to_le_bytes());
         let models = (self.measures.iter().zip(&self.lists)).flat_map(|(measure, lists)| {
             let [height, radius] = measure.map(f32::to_le_bytes);
@@ -201,24 +307,71 @@ impl ForestData {
         });
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
+        // Small cards are never needed far away, however large the tree is.
+        let mut pixels = [
+            self.card_sizes.map_or(NEAR_PIXELS, |_| f32::MAX),
+            // Trees with shared branches are near ones up to a distance, whatever their
+            // size.
+            (self.branches.as_ref()).map_or(MIDDLE_PIXELS, |_| f32::MAX),
+        ];
+        let mut metres = forest.near_metres;
+        for level in 0..camera.shapes.levels().start {
+            pixels[level] = f32::MAX;
+            metres[level] = 0.0;
+        }
+        let cards = self.card_sizes.map_or([0.0; 4], |cards| {
+            let [from, to] = cards.change;
+            [f32::from(cards.small), f32::from(cards.large), from, to]
+        });
         let sizes = [
-            view.pixels_per_metre(height),
-            NEAR_PIXELS,
-            MIDDLE_PIXELS,
+            camera.view.pixels_per_metre(camera.height),
+            pixels[0],
+            pixels[1],
             fade,
             forest.wind.seconds,
             forest.wind.towards[0],
             forest.wind.towards[1],
-            forest.near_metres,
+            metres[0],
+            metres[1],
+            f32::from(u8::from(forest.are_trees)),
+            // To a multiple of 16 bytes.
+            0.0,
         ];
         let all = (sides.chain(models))
             .chain(leaves)
             .chain([self.count.to_le_bytes()])
-            .chain(sizes.map(f32::to_le_bytes));
+            .chain(sizes.map(f32::to_le_bytes))
+            .chain(cards.map(f32::to_le_bytes));
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
             *place = number;
         }
         bytes
+    }
+}
+
+/// How the camera sees things. Their shadows have the same level of detail.
+#[derive(Clone, Copy)]
+pub(crate) struct Seen<'a> {
+    pub view: &'a View,
+    /// How many pixels tall the picture is.
+    pub height: u32,
+    pub shapes: Detail,
+}
+
+/// How detailed things may be at most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Detail {
+    EveryTwig,
+    /// The simpler mesh.
+    Simple,
+    /// Only trees, and those as pictures.
+    Pictures,
+}
+
+impl Detail {
+    /// Which levels of detail there can be.
+    pub fn levels(self) -> std::ops::Range<usize> {
+        self as usize..LEVELS
     }
 }
 
@@ -252,21 +405,21 @@ impl Lists {
 const LEAN: f32 = 0.045;
 
 /// A ball around every 64 trees: its middle and its radius.
-fn blocks(trees: &[Tree], models: &[TreeModel]) -> Vec<[[u8; 4]; 4]> {
+fn blocks(trees: &[Tree], measures: &[[f32; 2]]) -> Vec<[[u8; 4]; 4]> {
     (trees.chunks(BLOCK))
         .map(|trees| {
             // Around the lowest and highest corner of all of them.
             let mut low = [f32::MAX; 3];
             let mut high = [f32::MIN; 3];
             for tree in trees {
-                let model = &models[usize::from(tree.model)];
+                let [height, radius] = measures[usize::from(tree.model)];
                 // See `size` in tree_data.wgsl.
                 let size = 0.5 + f32::from(tree.size) / 255.0;
-                let tall = model.height * size;
+                let tall = height * size;
                 let [x, z] = tree.pull.map(f32::from);
                 let pull = x.hypot(z) / 7.0;
                 // See `reach` in trees.wgsl.
-                let radius = model.radius * size * (1.0 + 0.3 * pull) + tall * LEAN * pull;
+                let radius = radius * size * (1.0 + 0.3 * pull) + tall * LEAN * pull;
                 let [x, z] = tree.at;
                 for (axis, middle) in [(0, x), (2, z)] {
                     low[axis] = low[axis].min(middle - radius);
@@ -294,21 +447,27 @@ mod tests {
             measures: [[0.0; 2]; MAX_MODELS],
             lists: Lists::new(&[]),
             empty_draws: Vec::new(),
-            vertices: vec![0; PART_BYTES * 2 + 5],
-            indices: vec![0; PART_BYTES],
+            shapes: Arc::new(Shapes {
+                vertices: vec![0; PART_BYTES * 2 + 5],
+                indices: vec![0; PART_BYTES],
+                materials: Images::new(
+                    &[[[0; 4]; 16].as_slice(); 3],
+                    [4; 2],
+                    3,
+                    true,
+                    None,
+                    jobs::background(),
+                ),
+                colors: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
+                normals: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
+                barks: Images::new(&[], [4; 2], 3, false, None, jobs::background()),
+            }),
             trees: vec![0; 1],
             blocks: Vec::new(),
-            materials: Images::new(
-                &[[[0; 4]; 16].as_slice(); 3],
-                [4; 2],
-                3,
-                true,
-                jobs::background(),
-            ),
-            colors: Images::new(&[], [4; 2], 3, true, jobs::background()),
-            normals: Images::new(&[], [4; 2], 3, true, jobs::background()),
+            card_sizes: None,
+            branches: None,
         };
-        let mut next = [0; 4];
+        let mut next = [0; 8];
         let mut images = 0;
         for part in data.parts() {
             match part {
@@ -324,21 +483,15 @@ mod tests {
         }
         assert_eq!(next, data.buffers().map(<[u8]>::len));
         assert_eq!(images, 3 * 3);
-        data.materials.layers.clear();
+        // Other trees need nothing else.
+        assert_eq!(data.places().len(), 1);
+        let shapes = Arc::get_mut(&mut data.shapes).expect("nobody else has them");
+        shapes.materials.layers.clear();
         assert_eq!(data.parts().len(), 5);
     }
 
     #[test]
     fn blocks_hold_all_of_their_trees() {
-        let model = TreeModel {
-            meshes: Default::default(),
-            pictures: Pictures {
-                colors: Default::default(),
-                normals: Default::default(),
-            },
-            height: 50.0,
-            radius: 5.0,
-        };
         let trees: Vec<_> = (0..100)
             .map(|index| Tree {
                 at: [index as f32 * 7.0, (index % 9) as f32],
@@ -350,7 +503,7 @@ mod tests {
                 pull: [(index % 15) as i8 - 7, 0],
             })
             .collect();
-        let blocks = blocks(&trees, &[model]);
+        let blocks = blocks(&trees, &[[50.0, 5.0]]);
         assert_eq!(blocks.len(), 2);
         for (index, tree) in trees.iter().enumerate() {
             let [x, y, z, radius] = blocks[index / BLOCK].map(f32::from_le_bytes);

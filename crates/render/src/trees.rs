@@ -5,13 +5,18 @@
 //! twig, a simpler mesh, or a picture. One draw call then draws a whole list.
 //! The CPU never knows which trees were drawn, so it has almost nothing to do.
 
+use std::sync::Arc;
+
 use profiler::{Profiler, Stage};
+use wgpu::util::DeviceExt;
 
 use crate::{
-    forest_data::{ForestData, Images, Lists, Part},
+    branch_file::BranchChange,
+    branches::{Branches, NearTrees, PlantedBranches},
+    forest_data::{Detail, ForestData, Images, Lists, Part, Seen, Shapes},
     impostor::Pictures,
     scene::{DEPTH_FORMAT, Target},
-    terrain::View,
+    terrain::{EYES, View},
 };
 
 /// A corner of a triangle. Metres, for a tree of size 1 that stands at 0.
@@ -26,13 +31,25 @@ pub struct TreeVertex {
     /// The square root of the colour, which is close to what a colour picker
     /// shows.
     pub color: [u8; 3],
-    /// Its number in [`crate::Materials::images`]. The colour is multiplied with that.
+    /// Its number in [`crate::Materials::images`], or from [`crate::GROWN_BARK`] on
+    /// in [`crate::Materials::barks`]. The colour is multiplied with that.
     pub material: u8,
     /// The place in that image, which repeats after 1. From 0 to [`REPEATS`].
     pub uv: [f32; 2],
+    /// How many metres out along its branch this is, at most [`LONGEST_BRANCH`].
+    /// The wind moves it up and down by a part of that. 0 for a trunk, which
+    /// only sways as a whole.
+    pub along_branch: f32,
+    /// At which moment that branch moves, from 0 to 1. The same for all of a
+    /// branch, or its bark would ripple. Trunks don't need it, so those with grown
+    /// bark say here which one they have: see [`crate::BARK_STEPS`].
+    pub moment: f32,
 }
 
-pub(crate) const VERTEX_BYTES: usize = 24;
+pub(crate) const VERTEX_BYTES: usize = 28;
+
+/// Metres. Must match trees.wgsl.
+pub const LONGEST_BRANCH: f32 = 32.0;
 
 /// How often a material can repeat along one mesh. Must match trees.wgsl.
 pub const REPEATS: f32 = 64.0;
@@ -75,6 +92,15 @@ pub struct Tree {
     pub pull: [i8; 2],
 }
 
+/// What to use as [`Tree::pull`] for things on the ground that lie on a slope: metres
+/// up for each metre along the x axis of the model, from -1.2 to 1.2.
+pub fn tilt(slope: f32) -> [i8; 2] {
+    // Eight bits, of which each half goes where a pull has a number. Must match `tilt`
+    // in trees.wgsl.
+    let steps = (slope.clamp(-1.2, 1.2) * 100.0).round() as i8;
+    [(steps << 4) >> 4, steps >> 4]
+}
+
 const TREE_BYTES: usize = 16;
 
 /// All the trees, and how to draw them.
@@ -85,10 +111,16 @@ pub struct Forest<'a> {
     pub leaves_are_cards: bool,
     /// Whether to draw only depths first, and then only the pixels in front.
     pub depth_first: bool,
-    /// Trees at most this many metres away are drawn with every twig, even if
-    /// they are too small in the picture for that.
-    pub near_metres: f32,
+    /// Trees at most this many metres away are drawn with every twig, and as either
+    /// mesh, even if they are too small in the picture for that.
+    pub near_metres: [f32; 2],
+    /// For trees that share their branches: when those change. `None` for the way their
+    /// file says.
+    pub branch_change: Option<BranchChange>,
     pub wind: Wind,
+    /// If not, they are things on the ground: only their leaves move in the wind, and
+    /// [`Tree::pull`] comes from [`tilt`].
+    pub are_trees: bool,
     /// For every model. Leaves of models without any look like their pictures.
     pub leaf_colors: &'a [LeafColors],
     /// Another number for other data, which then gets sent to the GPU over the
@@ -120,7 +152,7 @@ impl Default for LeafColors {
 }
 
 /// How much a colour belongs to a leaf and not to wood: leaves are green. Must
-/// match `with_leaf_tint` in trees.wgsl.
+/// match `leaf_share` in trees.wgsl.
 fn leaf_share([red, green, _]: [f32; 3]) -> f32 {
     ((green / red.max(1e-4) - 1.1) * 5.0).clamp(0.0, 1.0)
 }
@@ -168,29 +200,41 @@ pub(crate) const LEVELS: usize = 3;
 pub(crate) const NEAR_PIXELS: f32 = 700.0;
 pub(crate) const MIDDLE_PIXELS: f32 = 180.0;
 /// Around those sizes, over this part of them, trees fade to the next level.
-pub(crate) const FADE: f32 = 0.16;
+pub const FADE: f32 = 0.16;
 /// Must match `BLOCK` in choose_trees.wgsl.
 pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 48;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 64;
 /// Must match `Draw` in choose_trees.wgsl.
-const DRAW_BYTES: usize = 20;
+pub(crate) const DRAW_BYTES: usize = 20;
 
 /// A forest on the GPU.
 struct Planted {
     version: u32,
+    /// What its models look like. Another forest with the same needs only new places.
+    shapes: Arc<Shapes>,
     /// What still has to be sent, last part first.
     parts: Vec<Part>,
-    /// In the order of `ForestData::buffers`.
-    buffers: [wgpu::Buffer; 4],
+    /// In the order of `ForestData::buffers`, without those that are empty at the end.
+    buffers: Vec<wgpu::Buffer>,
     /// In the order of `ForestData::images`.
-    textures: [wgpu::Texture; 3],
+    textures: Vec<wgpu::Texture>,
+    branches: Option<PlantedBranches>,
     draws: wgpu::Buffer,
     chosen: wgpu::Buffer,
     /// How many blocks are in view: a dispatch reads it.
     seen: wgpu::Buffer,
+    /// What `seen` and `draws` are before trees are counted, one after the other.
+    empty: wgpu::Buffer,
+    /// For the camera, and for every map of shadows. They take turns with the buffers
+    /// above, so shadows need no memory for their own.
+    eyes: [Eye; EYES],
+}
+
+/// What it takes to choose and draw trees for one view.
+struct Eye {
     blocks_group: wgpu::BindGroup,
     choose_group: wgpu::BindGroup,
     draw_group: wgpu::BindGroup,
@@ -213,19 +257,28 @@ pub(crate) struct Trees {
     /// Finds the blocks in view, and then the trees in those.
     choose_blocks: wgpu::ComputePipeline,
     choose: wgpu::ComputePipeline,
-    /// Leaves that are meshes, leaves that are cards, and pictures.
+    /// Leaves that are meshes, leaves that are cards or cards of two sizes, and
+    /// pictures.
     solid: Pipelines,
     cards: Pipelines,
+    twigs: Pipelines,
     pictures: Pipelines,
+    branches: Branches,
     draw_layout: wgpu::BindGroupLayout,
     material_sampler: wgpu::Sampler,
     picture_sampler: wgpu::Sampler,
-    forest: wgpu::Buffer,
+    /// For the camera, and for every map of shadows.
+    forests: [wgpu::Buffer; EYES],
     planted: Option<Planted>,
 }
 
 impl Trees {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    /// `shadows` is the layout of what looking at shadows needs.
+    pub fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        shadows: &wgpu::BindGroupLayout,
+    ) -> Self {
         let module = |label, code: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
@@ -244,23 +297,31 @@ impl Trees {
             "trees",
             concat!(
                 include_str!("shared.wgsl"),
+                include_str!("shadows.wgsl"),
                 include_str!("tree_data.wgsl"),
-                include_str!("trees.wgsl")
+                include_str!("trees.wgsl"),
+                include_str!("twigs.wgsl")
             ),
         );
         let draw_layout = draw_layout(device);
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("trees"),
-            bind_group_layouts: &[Some(&draw_layout)],
-            immediate_size: 0,
-        });
+        let with_shadows = [Some(&draw_layout), None, Some(shadows)];
+        let layout = |bind_group_layouts| {
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("trees"),
+                bind_group_layouts,
+                immediate_size: 0,
+            })
+        };
+        // While shadows are drawn, they can't be looked at.
+        let [color_layout, depth_layout] = [layout(&with_shadows), layout(&with_shadows[..1])];
         let pipeline = |vertex, fragment: Option<&'static str>, depth_done: bool| {
             let is_picture = vertex == "picture_vertex";
             let mesh_vertices = wgpu::VertexBufferLayout {
                 array_stride: VERTEX_BYTES as u64,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &wgpu::vertex_attr_array![
-                    1 => Float32x3, 2 => Snorm8x4, 3 => Unorm8x4, 4 => Unorm16x2
+                    1 => Float32x3, 2 => Snorm8x4, 3 => Unorm8x4, 4 => Unorm16x2,
+                    5 => Unorm16x2
                 ],
             };
             let chosen = wgpu::VertexBufferLayout {
@@ -274,7 +335,11 @@ impl Trees {
             let targets = [Some(format.into())];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment.unwrap_or("tree depths")),
-                layout: Some(&layout),
+                layout: Some(if has_color {
+                    &color_layout
+                } else {
+                    &depth_layout
+                }),
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some(vertex),
@@ -338,22 +403,30 @@ impl Trees {
                 ["card_fragment", "card_after_depth"],
                 Some("card_depth"),
             ),
+            twigs: pipelines(
+                "twig_vertex",
+                ["twig_fragment", "twig_after_depth"],
+                Some("twig_depth"),
+            ),
             pictures: pipelines(
                 "picture_vertex",
                 ["picture_fragment", "picture_after_depth"],
                 Some("picture_depth"),
             ),
+            branches: Branches::new(device, format, &draw_layout, shadows),
             draw_layout,
             // Sharper where bark and twigs are seen at a slant.
             material_sampler: sampler(device, wgpu::AddressMode::Repeat, 2),
             // Pictures always face the camera, so that would be wasted on them:
             // it takes 0.3 ms.
             picture_sampler: sampler(device, wgpu::AddressMode::ClampToEdge, 1),
-            forest: device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("forest"),
-                size: FOREST_BYTES as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
+            forests: std::array::from_fn(|_| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("forest"),
+                    size: FOREST_BYTES as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
             }),
             planted: None,
         }
@@ -364,15 +437,25 @@ impl Trees {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        view: &wgpu::Buffer,
+        views: &[wgpu::Buffer; EYES],
         forest: Option<&Forest>,
     ) {
         let forest = forest.filter(|forest| forest.data.count > 0);
         let version = forest.map(|forest| forest.version);
         if version != self.planted.as_ref().map(|planted| planted.version) {
-            // The old one goes first, so that there is never memory for two.
-            self.planted = None;
-            self.planted = forest.map(|forest| self.make(device, view, forest));
+            // The old one goes first, so that there is never memory for two. Only what
+            // both have in common stays.
+            let old = self.planted.take().zip(forest).filter(|(old, forest)| {
+                let same = Arc::ptr_eq(&old.shapes, &forest.data.shapes);
+                same && old.parts.is_empty() && forest.data.branches.is_none()
+            });
+            let models = old.map(|(old, _)| {
+                let [vertices, indices, ..] = &old.buffers[..] else {
+                    unreachable!("every forest has these buffers")
+                };
+                ([vertices.clone(), indices.clone()], old.textures)
+            });
+            self.planted = forest.map(|forest| self.make(device, views, forest, models));
         }
         if let (Some(planted), Some(forest)) = (&mut self.planted, forest)
             && !planted.parts.is_empty()
@@ -382,8 +465,15 @@ impl Trees {
         }
     }
 
-    /// Makes room for the forest.
-    fn make(&self, device: &wgpu::Device, view: &wgpu::Buffer, forest: &Forest) -> Planted {
+    /// Makes room for the forest. `models` are the buffers and textures of its models if
+    /// they are on the GPU already.
+    fn make(
+        &self,
+        device: &wgpu::Device,
+        views: &[wgpu::Buffer; EYES],
+        forest: &Forest,
+        models: Option<([wgpu::Buffer; 2], Vec<wgpu::Texture>)>,
+    ) -> Planted {
         let data = forest.data;
         let buffer = |label, bytes: usize, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -396,16 +486,20 @@ impl Trees {
         let storage = wgpu::BufferUsages::STORAGE;
         let indirect = storage | wgpu::BufferUsages::INDIRECT;
         let contents = data.buffers();
-        let vertices = buffer(
-            "tree corners",
-            contents[0].len(),
-            wgpu::BufferUsages::VERTEX,
-        );
-        let indices = buffer(
-            "tree triangles",
-            contents[1].len(),
-            wgpu::BufferUsages::INDEX,
-        );
+        let parts = if models.is_some() {
+            data.places()
+        } else {
+            data.parts()
+        };
+        let ([vertices, indices], textures) = models.unwrap_or_else(|| {
+            let [vertices, indices] = [contents[0].len(), contents[1].len()];
+            let buffers = [
+                buffer("tree corners", vertices, wgpu::BufferUsages::VERTEX),
+                buffer("tree triangles", indices, wgpu::BufferUsages::INDEX),
+            ];
+            let textures = data.images().map(|images| texture(device, images));
+            (buffers, textures.collect())
+        });
         let trees = buffer("trees", contents[2].len(), storage);
         let blocks = buffer("tree blocks", contents[3].len(), storage);
         let seen_blocks = buffer("tree blocks in view", contents[3].len() / 4, storage);
@@ -420,120 +514,208 @@ impl Trees {
             data.count as usize * LEVELS * 4,
             storage | wgpu::BufferUsages::VERTEX,
         );
-        let textures = data.images().map(|images| texture(device, images));
-        let views = textures.each_ref().map(|texture| {
-            texture.create_view(&wgpu::TextureViewDescriptor {
-                dimension: Some(wgpu::TextureViewDimension::D2Array),
-                ..Default::default()
-            })
+        let empty = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("no trees"),
+            contents: &[&NO_BLOCKS[..], &data.empty_draws].concat(),
+            usage: wgpu::BufferUsages::COPY_SRC,
         });
-        let resources = [
-            view.as_entire_binding(),
-            self.forest.as_entire_binding(),
-            trees.as_entire_binding(),
-            wgpu::BindingResource::Sampler(&self.material_sampler),
-            wgpu::BindingResource::TextureView(&views[0]),
-            wgpu::BindingResource::TextureView(&views[1]),
-            wgpu::BindingResource::TextureView(&views[2]),
-            wgpu::BindingResource::Sampler(&self.picture_sampler),
-        ];
-        let entries: Vec<_> = (resources.into_iter().enumerate())
-            .map(|(binding, resource)| wgpu::BindGroupEntry {
-                binding: binding as u32,
-                resource,
+        let images: Vec<_> = (textures.iter())
+            .map(|texture| {
+                texture.create_view(&wgpu::TextureViewDescriptor {
+                    dimension: Some(wgpu::TextureViewDimension::D2Array),
+                    ..Default::default()
+                })
             })
             .collect();
+        let branches = data.branches.as_ref().map(|branches| {
+            let near = NearTrees {
+                views,
+                forests: &self.forests,
+                trees: &trees,
+                draws: &draws,
+                chosen: &chosen,
+            };
+            (self.branches).plant(device, branches, near, &images[4..])
+        });
+        let eyes = std::array::from_fn(|eye| {
+            let (view, forest) = (&views[eye], &self.forests[eye]);
+            let resources = [
+                view.as_entire_binding(),
+                forest.as_entire_binding(),
+                trees.as_entire_binding(),
+                wgpu::BindingResource::Sampler(&self.material_sampler),
+                wgpu::BindingResource::TextureView(&images[0]),
+                wgpu::BindingResource::TextureView(&images[1]),
+                wgpu::BindingResource::TextureView(&images[2]),
+                wgpu::BindingResource::Sampler(&self.picture_sampler),
+                wgpu::BindingResource::TextureView(&images[3]),
+            ];
+            let entries: Vec<_> = (resources.into_iter().enumerate())
+                .map(|(binding, resource)| wgpu::BindGroupEntry {
+                    binding: binding as u32,
+                    resource,
+                })
+                .collect();
+            Eye {
+                blocks_group: buffers_group(
+                    device,
+                    &self.choose_blocks,
+                    &[
+                        (0, view),
+                        (1, forest),
+                        (5, &blocks),
+                        (6, &seen_blocks),
+                        (7, &seen),
+                    ],
+                ),
+                choose_group: buffers_group(
+                    device,
+                    &self.choose,
+                    &[
+                        (0, view),
+                        (1, forest),
+                        (2, &trees),
+                        (3, &draws),
+                        (4, &chosen),
+                        (6, &seen_blocks),
+                    ],
+                ),
+                draw_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("trees"),
+                    layout: &self.draw_layout,
+                    entries: &entries,
+                }),
+            }
+        });
         Planted {
             version: forest.version,
-            parts: data.parts(),
-            blocks_group: buffers_group(
-                device,
-                &self.choose_blocks,
-                &[
-                    (0, view),
-                    (1, &self.forest),
-                    (5, &blocks),
-                    (6, &seen_blocks),
-                    (7, &seen),
-                ],
-            ),
-            choose_group: buffers_group(
-                device,
-                &self.choose,
-                &[
-                    (0, view),
-                    (1, &self.forest),
-                    (2, &trees),
-                    (3, &draws),
-                    (4, &chosen),
-                    (6, &seen_blocks),
-                ],
-            ),
-            draw_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("trees"),
-                layout: &self.draw_layout,
-                entries: &entries,
-            }),
-            buffers: [vertices, indices, trees, blocks],
+            shapes: data.shapes.clone(),
+            parts,
+            eyes,
+            empty,
+            buffers: ([vertices, indices, trees, blocks].into_iter())
+                .chain(branches.iter().flat_map(PlantedBranches::buffers))
+                .collect(),
             textures,
+            branches,
             seen,
             draws,
             chosen,
         }
     }
 
-    /// Call after the ground has been drawn, with the same `view`: its buffer
-    /// is used here too. `height` is how many pixels tall the picture is.
+    /// The trees, once all of them are on the GPU.
+    fn ready(&self) -> Option<&Planted> {
+        (self.planted.as_ref()).filter(|planted| planted.parts.is_empty())
+    }
+
+    /// Finds the trees that an eye sees. `number` is 0 for the camera, and more for
+    /// maps of shadows. Draw them before choosing for another eye.
     #[expect(
         clippy::too_many_arguments,
         reason = "all of them are different things"
     )]
-    pub fn draw(
+    pub fn choose(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         queue: &wgpu::Queue,
-        target: &Target,
+        number: usize,
         view: &View,
-        height: u32,
+        camera: Seen,
         forest: &Forest,
         profiler: &mut Profiler,
     ) {
-        let Some(planted) = &self.planted else { return };
-        if !planted.parts.is_empty() {
-            return;
-        }
+        let Some(planted) = self.ready() else { return };
         let data = forest.data;
-        let _zone = profiler::zone!("trees");
-        queue.write_buffer(&self.forest, 0, &data.forest_bytes(view, height, forest));
-        queue.write_buffer(&planted.draws, 0, &data.empty_draws);
-        queue.write_buffer(&planted.seen, 0, &NO_BLOCKS);
+        let eye = &planted.eyes[number];
+        let _zone = profiler::zone!("choose trees");
+        let bytes = data.forest_bytes(view, camera, forest);
+        queue.write_buffer(&self.forests[number], 0, &bytes);
+        let (none, no_blocks) = (&planted.empty, NO_BLOCKS.len() as u64);
+        encoder.copy_buffer_to_buffer(none, 0, &planted.seen, 0, no_blocks);
+        let no_draws = none.size() - no_blocks;
+        encoder.copy_buffer_to_buffer(none, no_blocks, &planted.draws, 0, no_draws);
+        if let (Some(branches), Some(data)) = (&planted.branches, &data.branches) {
+            let change = forest.branch_change.unwrap_or(data.change);
+            branches.start(queue, data, change, camera.view.pixels_per_metre(1080));
+            branches.reset(encoder);
+        }
+        let stage = if number == 0 {
+            Stage::Culling
+        } else {
+            Stage::Shadows
+        };
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("choose trees"),
-            timestamp_writes: profiler.time_compute_pass(Stage::Culling),
+            timestamp_writes: profiler.time_compute_pass(stage),
         });
         pass.set_pipeline(&self.choose_blocks);
-        pass.set_bind_group(0, &planted.blocks_group, &[]);
+        pass.set_bind_group(0, &eye.blocks_group, &[]);
         // 64 blocks at a time: see `workgroup_size`.
         let blocks = data.count.div_ceil(BLOCK as u32);
         pass.dispatch_workgroups(blocks.div_ceil(64), 1, 1);
         pass.set_pipeline(&self.choose);
-        pass.set_bind_group(0, &planted.choose_group, &[]);
+        pass.set_bind_group(0, &eye.choose_group, &[]);
         pass.dispatch_workgroups_indirect(&planted.seen, 0);
-        drop(pass);
+        if let Some(branches) = &planted.branches {
+            self.branches.choose(&mut pass, branches, number);
+        }
+    }
 
-        let leaves = if forest.leaves_are_cards {
-            &self.cards
-        } else {
-            &self.solid
-        };
-        if forest.depth_first {
+    fn leaves(&self, forest: &Forest) -> &Pipelines {
+        match (forest.leaves_are_cards, forest.data.card_sizes) {
+            (true, Some(_)) => &self.twigs,
+            (true, None) => &self.cards,
+            (false, _) => &self.solid,
+        }
+    }
+
+    /// Draws only the depths of what was chosen last, for shadows.
+    pub fn draw_depths(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        number: usize,
+        shapes: Detail,
+        forest: &Forest,
+    ) {
+        let Some(planted) = self.ready() else { return };
+        let pipelines = [&self.leaves(forest).depth, &self.pictures.depth];
+        if let Some(branches) = &planted.branches
+            && shapes != Detail::Pictures
+        {
+            pass.set_bind_group(0, &planted.eyes[number].draw_group, &[]);
+            self.branches.draw_depths(pass, branches);
+        }
+        planted.draw(pass, number, shapes, forest.data, pipelines);
+    }
+
+    /// Draws what was chosen last. Call after the ground has been drawn.
+    pub fn draw(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &Target,
+        forest: &Forest,
+        profiler: &mut Profiler,
+    ) {
+        let Some(planted) = self.ready() else { return };
+        let data = forest.data;
+        let _zone = profiler::zone!("trees");
+        let leaves = self.leaves(forest);
+        // Branches are never drawn in two passes: that took longer for small cards.
+        if forest.depth_first && planted.branches.is_none() {
             let pipelines = [&leaves.depth, &self.pictures.depth];
             planted.pass(encoder, target, data, pipelines, false, profiler);
             let pipelines = [&leaves.after_depth, &self.pictures.after_depth];
             planted.pass(encoder, target, data, pipelines, true, profiler);
         } else {
             let pipelines = [&leaves.alone, &self.pictures.alone];
-            planted.pass(encoder, target, data, pipelines, true, profiler);
+            let mut pass = planted.start(encoder, target, true, profiler);
+            // The nearest things first: they hide others.
+            if let Some(branches) = &planted.branches {
+                pass.set_bind_group(0, &planted.eyes[0].draw_group, &[]);
+                self.branches.draw(&mut pass, branches);
+            }
+            planted.draw(&mut pass, 0, Detail::EveryTwig, data, pipelines);
         }
     }
 }
@@ -557,7 +739,9 @@ impl Planted {
                     layer,
                     level,
                 } => {
-                    let images = data.images()[number];
+                    let Some(images) = data.images().nth(number) else {
+                        continue;
+                    };
                     let image = &images.layers[layer][level];
                     sent += image.len();
                     let texture = &self.textures[number];
@@ -606,10 +790,21 @@ impl Planted {
         encoder: &mut wgpu::CommandEncoder,
         target: &Target,
         data: &ForestData,
-        [meshes, pictures]: [&wgpu::RenderPipeline; 2],
+        pipelines: [&wgpu::RenderPipeline; 2],
         has_color: bool,
         profiler: &mut Profiler,
     ) {
+        let mut pass = self.start(encoder, target, has_color, profiler);
+        self.draw(&mut pass, 0, Detail::EveryTwig, data, pipelines);
+    }
+
+    fn start<'a>(
+        &self,
+        encoder: &'a mut wgpu::CommandEncoder,
+        target: &Target,
+        has_color: bool,
+        profiler: &mut Profiler,
+    ) -> wgpu::RenderPass<'a> {
         let color = [Some(wgpu::RenderPassColorAttachment {
             view: target.color,
             depth_slice: None,
@@ -634,13 +829,27 @@ impl Planted {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_bind_group(0, &self.draw_group, &[]);
+        if has_color {
+            pass.set_bind_group(2, target.shadows, &[]);
+        }
+        pass
+    }
+
+    fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        eye: usize,
+        shapes: Detail,
+        data: &ForestData,
+        [meshes, pictures]: [&wgpu::RenderPipeline; 2],
+    ) {
+        pass.set_bind_group(0, &self.eyes[eye].draw_group, &[]);
         pass.set_vertex_buffer(1, self.buffers[0].slice(..));
         pass.set_index_buffer(self.buffers[1].slice(..), wgpu::IndexFormat::Uint32);
         let models = data.empty_draws.len() / DRAW_BYTES / LEVELS;
         // The nearest level first: near trees hide the ones behind them, and
         // hidden pixels cost less.
-        for level in 0..LEVELS {
+        for level in shapes.levels() {
             let is_picture = level == LEVELS - 1;
             pass.set_pipeline(if is_picture { pictures } else { meshes });
             for (model, Lists { first, room }) in data.lists[..models].iter().enumerate() {
@@ -662,7 +871,7 @@ impl Planted {
 }
 
 /// The buffers that a compute shader uses, with their binding numbers.
-fn buffers_group(
+pub(crate) fn buffers_group(
     device: &wgpu::Device,
     pipeline: &wgpu::ComputePipeline,
     buffers: &[(u32, &wgpu::Buffer)],
@@ -712,6 +921,11 @@ pub(crate) fn vertex_bytes(vertex: &TreeVertex) -> [u8; VERTEX_BYTES] {
     for (axis, part) in vertex.uv.iter().enumerate() {
         let part = (part / REPEATS * 65535.0).round() as u16;
         bytes[20 + axis * 2..][..2].copy_from_slice(&part.to_le_bytes());
+    }
+    let swing = [vertex.along_branch / LONGEST_BRANCH, vertex.moment];
+    for (index, part) in swing.into_iter().enumerate() {
+        let part = (part * 65535.0).round() as u16;
+        bytes[24 + index * 2..][..2].copy_from_slice(&part.to_le_bytes());
     }
     bytes
 }
@@ -778,6 +992,7 @@ fn draw_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         images,
         images,
         wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        images,
     ];
     let entries: Vec<_> = (types.into_iter().enumerate())
         .map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
@@ -809,6 +1024,25 @@ mod tests {
     }
 
     #[test]
+    fn a_tilt_survives_the_way_to_the_gpu() {
+        for steps in -120..=120 {
+            let tree = Tree {
+                at: [0.0; 2],
+                ground: 0.0,
+                turn: 255,
+                size: 255,
+                tint: 255,
+                model: 63,
+                pull: tilt(steps as f32 / 100.0),
+            };
+            let bytes = tree_bytes(&tree);
+            let look = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
+            // As in trees.wgsl.
+            assert_eq!((look << 6) as i32 >> 24, steps);
+        }
+    }
+
+    #[test]
     fn trees_and_corners_are_laid_out_as_the_shaders_expect() {
         let tree = Tree {
             at: [1.0, 3.0],
@@ -836,12 +1070,16 @@ mod tests {
             color: [10, 20, 30],
             material: 3,
             uv: [0.0, REPEATS],
+            along_branch: LONGEST_BRANCH,
+            moment: 0.0,
         };
         let bytes = vertex_bytes(&vertex);
         assert_eq!(bytes[8..12], 3.0f32.to_le_bytes());
         assert_eq!(
             bytes[12..],
-            [0, 129, 127, 127, 10, 20, 30, 3, 0, 0, 255, 255]
+            [
+                0, 129, 127, 127, 10, 20, 30, 3, 0, 0, 255, 255, 255, 255, 0, 0
+            ]
         );
     }
 }

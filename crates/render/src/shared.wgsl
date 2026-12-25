@@ -5,8 +5,8 @@ struct View {
     right: vec3f,
     camera_height: f32,
     up: vec3f,
-    // The distance that has depth 1.
-    near: f32,
+    // 1 if everything is seen from the direction of the sun, 0 if from the camera.
+    parallel: f32,
     forward: vec3f,
     // Metres between neighbouring heights in the map.
     spacing: f32,
@@ -24,6 +24,10 @@ struct View {
     haze: vec3f,
     // The coarsest level of detail.
     last_level: u32,
+    // What depth measures along, and what to add to all four: see `to_clip`.
+    deep: vec3f,
+    unused: f32,
+    shift: vec4f,
 }
 
 // Towards the sun, 1 long. Low enough for hills to have a shaded side.
@@ -44,9 +48,13 @@ fn lit(
     soft: f32,
     position: vec3f,
     haze: vec3f,
+    // How much of the sun nothing else hides: see shadows.wgsl.
+    sun_share: f32,
+    // How bright the sky is, compared to normal.
+    sky_share: f32,
 ) -> vec3f {
-    let sun = SUNLIGHT * saturate((dot(normal, TO_SUN) + soft) / (1.0 + soft));
-    let sky = SKYLIGHT * mix(0.5 + 0.5 * normal.y, 1.0, soft);
+    let sun = sun_share * SUNLIGHT * saturate((dot(normal, TO_SUN) + soft) / (1.0 + soft));
+    let sky = sky_share * SKYLIGHT * mix(0.5 + 0.5 * normal.y, 1.0, soft);
     let clear = exp(-length(position) / HAZE_DISTANCE);
     return mix(haze, color * (sun + sky) * open_sky, clear);
 }
@@ -56,7 +64,12 @@ fn to_clip(position: vec3f, view: View) -> vec4f {
     return vec4f(
         dot(position, view.right),
         dot(position, view.up),
-        view.near,
+        dot(position, view.deep),
         dot(position, view.forward),
-    );
+    ) + view.shift;
+}
+
+// Which way it is to whoever looks, 1 long.
+fn to_eye(position: vec3f, view: View) -> vec3f {
+    return normalize(select(-position, TO_SUN, view.parallel > 0.0));
 }

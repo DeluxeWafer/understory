@@ -1,12 +1,12 @@
 # Where things stand
 
-Written on 2026-12-24, at the end of a long session. Read it after `CLAUDE.md`. Update or delete lines as they get done. Details are in `TREES.md`, `CHANGELOG.md` and `DESIGN.md`.
+Written on 2026-12-24, updated on 2026-12-25. Read it after `CLAUDE.md`. Update or delete lines as they get done. Details are in `TREES.md`, `CHANGELOG.md` and `DESIGN.md`.
 
 ## In short
 
 - **P1 (ground):** its exit test is met. `CLAUDE.md` still names P1 as the current phase. Changing that is up to Ales.
-- **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. They take about 1.6 ms of the 4.0 ms for foliage at 1080p on the reference PC. There are no shadows, undergrowth or ground textures yet.
-- All tree work up to `feat/shaped-trees` is merged into `main`.
+- **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. They take about 1.6 ms of the 4.0 ms for foliage at 1080p on the reference PC. Ground cover and shadows exist on branches: see "Waiting for Ales".
+- All tree work up to `feat/shaped-trees` is merged into `main`. `feat/steady-bark` (still bark, grey firs, every twig up to 30 m) waits for Ales, `feat/bark-growth` builds on it, and `feat/texture-lab` on that.
 
 ## Being worked on
 
@@ -44,15 +44,21 @@ Known gaps: young trees show small gaps along the trunk; old trees lean as much 
 
 ## Waiting for Ales
 
+- **Forest floor** (`feat/forest-floor`, which builds on `feat/lab-tree`): ground with moss and litter, always on, and stones, logs and plants as a test, off by default ("Forest floor" in the debug panels). Six questions are at the end of `GROUND.md`.
+- **Shadows** (`feat/shadows`, which builds on `feat/forest-floor`): four versions in the panel "Shadows", off by default. Which one, how dark may the shade be, and is it steady while walking? A laptop log from the shadow benchmark (`feat/shadow-benchmark`, `package_benchmark.ps1 -OnlyShadows`) would show which of them a Steam Deck can afford.
+- **Six more conifers** (same branch): draft recipes, to be judged in the game with "Trees", "from the tree lab". Which are right, and what to change? `SPECIES.md` has the facts and a suggested order.
+
 - **Laptop:** a log from the tree benchmark. It decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. The zip in `understory-builds` is from commit 60743c5, before the new limbs and shapes. Make a new one with `tools/harness/package_benchmark.ps1` first.
-- **A in the forest?** "A" keeps the near model of a tree up to 30 m away. It is a switch for the test trees only.
+- **Twigs:** a 5 m Douglas-fir from Ales's recipe is in the game as a test (`feat/twig-fir`, which builds on `feat/twig-lab`): "Trees", then "Douglas-firs from twig cards". It costs five to seven times as much as today's 5 m firs. Ales likes its look much better than today's. The twig lab has a view "Whole tree" (`feat/tree-lab`), and the game can draw the tree from there with all four stages (`feat/lab-tree`): "Trees", then "Douglas-firs from the tree lab". An 11.5 m fir costs 0.4 to 3.3 ms of 4.0, depending on how close the camera is. Pictures from below are done. Next: a laptop log for the Steam Deck estimate, and then the forest. See "Twig cards in the game" in `TREES.md`.
+- **Bark of Douglas-fir:** the recipe of Ales is on the living trunks in the game. It gets younger towards the top, and branches have the same grey. To judge by eye: pale lichen that repeats every 8 m. What is missing: see "Bark of Douglas-fir" in `TREES.md`.
+- **Shapes from Van Pelt's guide:** a table in `TREES.md` with what we lack. Which come first?
 - **Sites:** which vault sites and which power station are the real ones. `cargo run --release -p game -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.
 - **`feat/story-docs`:** the only branch that isn't merged. It adds `docs/STORY.md` and changes `DESIGN.md` and `CLAUDE.md`. It is older than the tree work, so expect small conflicts in the changelog.
 - **Story:** yes or no to the 33 proposed species. The premise and the dates of the scout waves are to be discussed once the technical work is done down to shrubs.
 
 ## After the big trees
 
-More tree species (list in `TREES.md`), then shrubs and ground plants, shadows, water that can be seen, and ground textures. Ideas without a place in the plan: snowfall and game trails.
+More tree species (list in `TREES.md`), then shrubs and ground plants, water that can be seen, and ground textures. Ideas without a place in the plan: snowfall and game trails.
 
 ## Good to know
 

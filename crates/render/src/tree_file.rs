@@ -3,8 +3,8 @@
 
 use crate::{
     compress::Blocks,
-    impostor::Materials,
-    trees::{REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
+    impostor::{ALMOST_NONE, BARK_STEPS, CardSizes, GROWN_BARK, Materials},
+    trees::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
 };
 
 /// The shapes of one species, and what they are made of.
@@ -14,6 +14,9 @@ pub struct Species {
     /// See [`Materials`].
     pub images: Vec<Vec<[u8; 4]>>,
     pub image_side: usize,
+    pub barks: Vec<Vec<[u8; 4]>>,
+    pub bark_size: [usize; 2],
+    pub card_sizes: Option<CardSizes>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -26,22 +29,30 @@ pub struct TreeShape {
     pub radius: f32,
 }
 
+/// Two bytes for each number are enough for meshes with this many corners.
+const SHORT_INDICES: usize = 1 << 16;
+
 /// The first bytes, with a version at the end.
-const START: &[u8; 8] = b"TREES 02";
+const START: &[u8; 8] = b"TREES 04";
 
 impl Species {
     pub fn materials(&self) -> Materials<'_> {
         Materials {
             images: &self.images,
             side: self.image_side,
+            barks: &self.barks,
+            bark_size: self.bark_size,
+            card_sizes: self.card_sizes,
         }
     }
 
-    /// Whole numbers and sizes first, then the images, then every mesh. Images
-    /// lose a little by being compressed.
+    /// Whole numbers and sizes first, then the images, then every mesh, and last the
+    /// sizes of cards if there are two. Images lose a little by being compressed.
     pub fn write(&self) -> Vec<u8> {
         let mut bytes = START.to_vec();
-        for number in [self.shapes.len(), self.images.len(), self.image_side] {
+        let [wide, tall] = self.bark_size;
+        let counts = [self.shapes.len(), self.images.len(), self.barks.len()];
+        for number in counts.into_iter().chain([self.image_side, wide, tall]) {
             bytes.extend((number as u32).to_le_bytes());
         }
         for image in &self.images {
@@ -49,6 +60,9 @@ impl Species {
             let cut_out = image.iter().any(|pixel| pixel[3] < 255);
             bytes.push(u8::from(cut_out));
             bytes.extend(blocks(cut_out).compress(image, self.image_side));
+        }
+        for bark in &self.barks {
+            bytes.extend(Blocks::Bc1.compress(bark, wide));
         }
         for shape in &self.shapes {
             bytes.extend(shape.height.to_le_bytes());
@@ -58,14 +72,23 @@ impl Species {
                     bytes.extend((number as u32).to_le_bytes());
                 }
                 bytes.extend(mesh.vertices.iter().flat_map(vertex_bytes));
-                // Two bytes are enough for 65,536 corners.
-                assert!(
-                    mesh.vertices.len() <= 1 << 16,
-                    "a tree has too many corners"
-                );
-                let indices = mesh.indices.iter().map(|index| *index as u16);
-                bytes.extend(indices.flat_map(u16::to_le_bytes));
+                if mesh.vertices.len() <= SHORT_INDICES {
+                    let indices = mesh.indices.iter().map(|index| *index as u16);
+                    bytes.extend(indices.flat_map(u16::to_le_bytes));
+                } else {
+                    let indices = mesh.indices.iter().copied();
+                    bytes.extend(indices.flat_map(u32::to_le_bytes));
+                }
             }
+        }
+        if let Some(CardSizes {
+            small,
+            large,
+            change,
+        }) = self.card_sizes
+        {
+            bytes.extend([small, large]);
+            bytes.extend(change.map(f32::to_le_bytes).as_flattened());
         }
         bytes
     }
@@ -75,13 +98,15 @@ impl Species {
         if rest.take(START.len())? != START {
             return Err("not a tree file of this version");
         }
-        let [shapes, images, side] = [rest.number()?, rest.number()?, rest.number()?];
+        let [shapes, images, barks] = [rest.number()?, rest.number()?, rest.number()?];
+        let [side, wide, tall] = [rest.number()?, rest.number()?, rest.number()?];
         // So that nothing below gets too large.
-        if side > 1 << 14 {
+        if side.max(wide).max(tall) > 1 << 14 {
             return Err("the images are too large");
         }
         let mut species = Self {
             image_side: side,
+            bark_size: [wide, tall],
             ..Self::default()
         };
         for _ in 0..images {
@@ -90,11 +115,25 @@ impl Species {
             let image = rest.take(side.div_ceil(4).pow(2) * blocks.bytes())?;
             species.images.push(blocks.restore(image, [side; 2]));
         }
+        for _ in 0..barks {
+            let blocks = wide.div_ceil(4) * tall.div_ceil(4);
+            let image = rest.take(blocks * Blocks::Bc1.bytes())?;
+            species.barks.push(Blocks::Bc1.restore(image, [wide, tall]));
+        }
         for _ in 0..shapes {
             species.shapes.push(TreeShape {
                 height: f32::from_le_bytes(rest.array()?),
                 radius: f32::from_le_bytes(rest.array()?),
-                meshes: [rest.mesh(images)?, rest.mesh(images)?],
+                meshes: [rest.mesh([images, barks])?, rest.mesh([images, barks])?],
+            });
+        }
+        if !rest.0.is_empty() {
+            let [small, large] = rest.array()?;
+            let mut metres = || Ok(f32::from_le_bytes(rest.array()?));
+            species.card_sizes = Some(CardSizes {
+                small,
+                large,
+                change: [metres()?, metres()?],
             });
         }
         if rest.0.is_empty() {
@@ -131,21 +170,34 @@ impl<'a> Rest<'a> {
         Ok(u32::from_le_bytes(self.array()?) as usize)
     }
 
-    fn mesh(&mut self, images: usize) -> Result<TreeMesh, &'static str> {
+    fn mesh(&mut self, [images, barks]: [usize; 2]) -> Result<TreeMesh, &'static str> {
         let [vertices, indices] = [self.number()?, self.number()?];
         let too_large = "a mesh is too large";
         let bytes = self.take(vertices.checked_mul(VERTEX_BYTES).ok_or(too_large)?)?;
         let vertices: Vec<_> = (bytes.as_chunks().0.iter()).map(vertex_from).collect();
-        let bytes = self.take(indices.checked_mul(2).ok_or(too_large)?)?;
-        let indices: Vec<_> = (bytes.as_chunks().0.iter())
-            .map(|index| u32::from(u16::from_le_bytes(*index)))
-            .collect();
+        let indices: Vec<_> = if vertices.len() <= SHORT_INDICES {
+            let bytes = self.take(indices.checked_mul(2).ok_or(too_large)?)?;
+            let numbers = bytes.as_chunks().0.iter();
+            numbers
+                .map(|index| u32::from(u16::from_le_bytes(*index)))
+                .collect()
+        } else {
+            let bytes = self.take(indices.checked_mul(4).ok_or(too_large)?)?;
+            let numbers = bytes.as_chunks().0.iter();
+            numbers.map(|index| u32::from_le_bytes(*index)).collect()
+        };
+        let is_there = |vertex: &TreeVertex| match vertex.material.checked_sub(GROWN_BARK) {
+            // It can be between two. Files round a little.
+            Some(first) => {
+                let last = (vertex.moment * BARK_STEPS - ALMOST_NONE).ceil() as usize;
+                usize::from(first) + last < barks
+            }
+            None => usize::from(vertex.material) < images,
+        };
         if indices
             .iter()
             .any(|index| *index as usize >= vertices.len())
-            || vertices
-                .iter()
-                .any(|vertex| usize::from(vertex.material) >= images)
+            || vertices.iter().any(|vertex| !is_there(vertex))
         {
             return Err("a mesh points to something that isn't there");
         }
@@ -157,15 +209,16 @@ impl<'a> Rest<'a> {
 fn vertex_from(bytes: &[u8; VERTEX_BYTES]) -> TreeVertex {
     let float = |at: usize| f32::from_le_bytes(std::array::from_fn(|i| bytes[at + i]));
     let part = |at: usize| f32::from(i8::from_le_bytes([bytes[at]])) / 127.0;
-    let place =
-        |at: usize| f32::from(u16::from_le_bytes([bytes[at], bytes[at + 1]])) / 65535.0 * REPEATS;
+    let share = |at: usize| f32::from(u16::from_le_bytes([bytes[at], bytes[at + 1]])) / 65535.0;
     TreeVertex {
         position: [float(0), float(4), float(8)],
         normal: [part(12), part(13), part(14)],
         open_sky: part(15),
         color: [bytes[16], bytes[17], bytes[18]],
         material: bytes[19],
-        uv: [place(20), place(22)],
+        uv: [share(20) * REPEATS, share(22) * REPEATS],
+        along_branch: share(24) * LONGEST_BRANCH,
+        moment: share(26),
     }
 }
 
@@ -179,8 +232,10 @@ mod tests {
             normal: [0.0, 1.0, 0.0],
             open_sky: 1.0,
             color: [1, 2, 3],
-            material: 1,
+            material: if x > 1.0 { GROWN_BARK } else { 1 },
             uv: [0.0, REPEATS],
+            along_branch: LONGEST_BRANCH,
+            moment: if x > 1.0 { 0.0 } else { 1.0 },
         };
         let mesh = TreeMesh {
             vertices: vec![vertex(0.0), vertex(1.0), vertex(2.0)],
@@ -194,12 +249,37 @@ mod tests {
             }],
             images: vec![vec![[255, 0, 255, 255]; 4], vec![[0, 255, 0, 9]; 4]],
             image_side: 2,
+            barks: vec![vec![[255, 0, 0, 255]; 8]],
+            bark_size: [2, 4],
+            card_sizes: None,
         }
+    }
+
+    #[test]
+    fn a_mesh_with_bark_that_is_missing_is_refused() {
+        let mut species = species();
+        species.barks.clear();
+        assert!(Species::read(&species.write()).is_err());
     }
 
     #[test]
     fn a_species_survives_being_written_and_read() {
         assert_eq!(Species::read(&species().write()), Ok(species()));
+    }
+
+    #[test]
+    fn large_meshes_and_cards_of_two_sizes_survive_too() {
+        let mut species = species();
+        species.card_sizes = Some(CardSizes {
+            small: 1,
+            large: 2,
+            change: [0.5, 1.25],
+        });
+        // More corners than two bytes can count.
+        let mesh = &mut species.shapes[0].meshes[0];
+        mesh.vertices.resize(70_000, mesh.vertices[1]);
+        mesh.indices.push(69_999);
+        assert_eq!(Species::read(&species.write()), Ok(species));
     }
 
     #[test]

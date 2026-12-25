@@ -105,7 +105,7 @@ impl Random {
 
 /// Smooth random bumps from 0 to 1. `place` goes from 0 to 1 across the image,
 /// which has this many bumps each way and repeats without a seam.
-fn bumps(place: Point, count: [usize; 2], seed: u64) -> f32 {
+pub fn bumps(place: Point, count: [usize; 2], seed: u64) -> f32 {
     let at = [0, 1].map(|axis| place[axis].rem_euclid(1.0) * count[axis] as f32);
     let value = |right: usize, down: usize| {
         let x = (at[0] as usize + right) % count[0];
@@ -121,11 +121,11 @@ fn bumps(place: Point, count: [usize; 2], seed: u64) -> f32 {
     top + (bottom - top) * down
 }
 
-fn mix(a: f32, b: f32, amount: f32) -> f32 {
+pub fn mix(a: f32, b: f32, amount: f32) -> f32 {
     a + (b - a) * amount
 }
 
-fn blend(a: [f32; 3], b: [f32; 3], amount: f32) -> [f32; 3] {
+pub fn blend(a: [f32; 3], b: [f32; 3], amount: f32) -> [f32; 3] {
     std::array::from_fn(|part| a[part] + (b[part] - a[part]) * amount.clamp(0.0, 1.0))
 }
 

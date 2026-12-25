@@ -27,7 +27,8 @@ struct LeafColors {
 }
 
 struct Forest {
-    // Pointing into the view: left, right, bottom and top edge.
+    // Pointing into the view: left, right, bottom and top edge, and how far it is from
+    // there to the camera.
     planes: array<vec4f, 4>,
     models: array<Model, 40>,
     // For every model.
@@ -46,9 +47,14 @@ struct Forest {
     time: f32,
     // Which way the wind blows, and how strongly: 1 long for a storm.
     wind: vec2f,
-    // Trees at most this many metres away are drawn with every twig, whatever
-    // their size.
-    near_metres: f32,
+    // Trees at most this many metres away are drawn with every twig, or with either
+    // mesh, whatever their size.
+    near_metres: vec2f,
+    // 0 for things on the ground: see `Forest` in trees.rs.
+    are_trees: f32,
+    // For leaves that are cards of two sizes: the first material of each, and between
+    // which distances the small ones change to the large ones. See twigs.wgsl.
+    cards: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -92,10 +98,33 @@ fn shares(tree: Tree) -> vec2f {
     // To the closest part of the trunk, so that tall trees aren't further away.
     let foot = relative_place(tree);
     let away = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + tall), foot.z));
-    let by_distance = saturate((forest.near_metres / max(away, 0.1) - 1.0) / forest.fade + 0.5);
-    return max(by_size, vec2f(by_distance));
+    // Whole up to that distance, and then it fades.
+    let by_distance = saturate((forest.near_metres / max(away, 0.1) - 1.0) / forest.fade + 1.0);
+    if forest.are_trees == 0.0 {
+        // Nothing takes over from these, so even large ones have to end there.
+        return min(max(by_size, by_distance), vec2f(by_distance.y));
+    }
+    return max(by_size, by_distance);
 }
 
 fn size(tree: Tree) -> f32 {
     return 0.5 + f32((tree.look >> 6) & 255) / 255.0;
+}
+
+const TURN = 6.2831853;
+
+fn turned(v: vec3f, angle: f32) -> vec3f {
+    let s = sin(angle);
+    let c = cos(angle);
+    return vec3f(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+}
+
+fn may_see(center: vec3f, radius: f32) -> bool {
+    for (var side = 0; side < 4; side++) {
+        // The wind can move a treetop a little out of its ball.
+        if dot(forest.planes[side], vec4f(center, 1.0)) < -radius - 1.5 {
+            return false;
+        }
+    }
+    return true;
 }

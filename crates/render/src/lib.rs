@@ -1,25 +1,30 @@
 //! Culling, passes, terrain, foliage, lighting and post-processing.
 
+mod branch_file;
+mod branches;
 mod camera;
 mod clear;
 mod compress;
 mod forest_data;
 mod impostor;
 mod scene;
+mod shadows;
 mod terrain;
 mod tree_file;
 mod trees;
 
+pub use branch_file::{BranchChange, BranchedTree};
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
-pub use impostor::{Materials, Pictures, pictures};
+pub use impostor::{BARK_STEPS, CardSizes, GROWN_BARK, Materials, Pictures, pictures};
 pub use scene::{Resolution, Scene, SceneRenderer};
+pub use shadows::{Edges, MAX_MAPS, Shadows};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{
-    Forest, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree, TreeMesh, TreeModel, TreeVertex,
-    Wind, leaf_color,
+    FADE, Forest, LONGEST_BRANCH, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree, TreeMesh,
+    TreeModel, TreeVertex, Wind, leaf_color, tilt,
 };
 
 /// This crate's name, filled in by Cargo at compile time.
@@ -36,11 +41,33 @@ mod tests {
     fn shaders_are_correct() {
         let shared = include_str!("shared.wgsl");
         let tree_data = include_str!("tree_data.wgsl");
+        let shadows = include_str!("shadows.wgsl");
         let shaders = [
             vec![include_str!("upscale.wgsl")],
-            vec![shared, include_str!("terrain.wgsl")],
-            vec![shared, tree_data, include_str!("trees.wgsl")],
+            vec![shared, shadows, include_str!("terrain.wgsl")],
+            vec![
+                shared,
+                shadows,
+                tree_data,
+                include_str!("trees.wgsl"),
+                include_str!("twigs.wgsl"),
+            ],
+            vec![
+                shared,
+                shadows,
+                tree_data,
+                include_str!("trees.wgsl"),
+                include_str!("twigs.wgsl"),
+                include_str!("branch_data.wgsl"),
+                include_str!("branches.wgsl"),
+            ],
             vec![shared, tree_data, include_str!("choose_trees.wgsl")],
+            vec![
+                shared,
+                tree_data,
+                include_str!("branch_data.wgsl"),
+                include_str!("choose_branches.wgsl"),
+            ],
         ];
         for shader in shaders {
             let source = shader.concat();
@@ -51,15 +78,24 @@ mod tests {
             let checked = validator.validate(&module);
             checked.unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
             // Both sides have to agree on how large this is.
-            let forest = module.types.iter().find_map(|(_, ty)| match ty.inner {
-                wgpu::naga::TypeInner::Struct { span, .. }
-                    if ty.name.as_deref() == Some("Forest") =>
-                {
-                    Some(span as usize)
-                }
-                _ => None,
-            });
-            assert!(forest.is_none_or(|size| size == trees::FOREST_BYTES));
+            let sizes = [
+                ("Forest", trees::FOREST_BYTES),
+                ("Shadows", shadows::SHADOWS_BYTES),
+                ("View", terrain::VIEW_BYTES),
+                ("BranchSettings", branches::SETTINGS_BYTES),
+                ("Kind", branches::KIND_BYTES),
+            ];
+            for (name, bytes) in sizes {
+                let size = module.types.iter().find_map(|(_, ty)| match ty.inner {
+                    wgpu::naga::TypeInner::Struct { span, .. }
+                        if ty.name.as_deref() == Some(name) =>
+                    {
+                        Some(span as usize)
+                    }
+                    _ => None,
+                });
+                assert!(size.is_none_or(|size| size == bytes), "{name}: {size:?}");
+            }
         }
     }
 

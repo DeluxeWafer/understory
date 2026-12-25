@@ -1,13 +1,18 @@
 //! Turns source data into the files the game uses: the shape of the land, see
 //! `terrain.rs`, its rock, see `geology.rs`, and its trees, see `species.rs` and `trees.rs`.
 
+mod bark;
 mod evolve;
+mod floor;
+mod floor_images;
 mod geology;
 mod leaf_files;
 mod species;
 mod terrain;
 mod tree_images;
 mod trees;
+mod twig_file;
+mod twigs;
 mod volume;
 
 use std::{error::Error, fs};
@@ -43,7 +48,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         let file = format!("{folder}/{}.trees", kind.name);
                         let images = leaf_files::images(kind, leaf_files::FOLDER);
                         let images = images.map_err(std::io::Error::other)?;
-                        let baked = trees::bake(kind, images).write();
+                        let baked = trees::bake(kind, images, bark::for_game(kind.barks)).write();
                         println!("{file}: {} bytes", baked.len());
                         fs::write(file, baked)
                     })
@@ -57,9 +62,37 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["volume", folder] => {
             fs::create_dir_all(folder)?;
             let images = leaf_files::images(&species::KINDS[0], leaf_files::FOLDER)?;
-            let baked = volume::bake(images).write();
+            let baked = volume::bake(images, bark::for_game(species::KINDS[0].barks)).write();
             fs::write(format!("{folder}/volume.trees"), baked)?;
             println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
+            return Ok(());
+        }
+        ["twigs", folder] => {
+            let twigs = twig_file::Twigs::read(&fs::read(format!("{folder}/fir.twigs"))?)?;
+            let baked = twigs::bake(&twigs)?;
+            for shape in &baked.shapes {
+                let triangles = shape.meshes.each_ref().map(|mesh| mesh.indices.len() / 3);
+                println!("{:.1} m tall: {triangles:?} triangles", shape.height);
+            }
+            fs::write(format!("{folder}/twigs.trees"), baked.write())?;
+            println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
+            return Ok(());
+        }
+        ["floor", folder] => {
+            fs::create_dir_all(folder)?;
+            let baked = floor::bake();
+            for shape in &baked.shapes {
+                let triangles = shape.meshes.each_ref().map(|mesh| mesh.indices.len() / 3);
+                let (height, radius) = (shape.height, shape.radius);
+                println!("{height:.2} m tall, radius {radius:.2} m: {triangles:?} triangles");
+            }
+            fs::write(format!("{folder}/floor.trees"), baked.write())?;
+            println!("Done. Now start the game, and open \"Forest floor\" in the debug panels.");
+            return Ok(());
+        }
+        ["bark", folder] => {
+            bark::export(folder)?;
+            println!("Done. Look at all.tga first. White and black are in heights.txt.");
             return Ok(());
         }
         ["images", folder] => {
@@ -80,7 +113,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
                  or: baker trees <folder>\n\
                  or: baker volume <folder>\n\
-                 or: baker images <folder>"
+                 or: baker twigs <folder>\n\
+                 or: baker images <folder>\n\
+                 or: baker bark <folder>\n\
+                 or: baker floor <folder>"
                     .into(),
             );
         }

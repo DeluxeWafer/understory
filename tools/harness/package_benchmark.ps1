@@ -1,5 +1,5 @@
 <#
-Makes three zips with the benchmark, for a Windows PC without Rust or anything
+Makes four zips with the benchmark, for a Windows PC without Rust or anything
 else installed.
 
     powershell -ExecutionPolicy Bypass -File tools/harness/package_benchmark.ps1
@@ -9,13 +9,17 @@ The zips go to ../understory-builds, outside the repository. One holds the game,
 no .bat, for PCs where Windows blocks those: its program starts the benchmark by
 itself, because it has "benchmark" in its name. The one with "tree" in its name
 is like that too, and measures ways to draw a forest instead of the ground.
+The one with "shadow" in its name has "Run shadow benchmark.bat" and a folder
+"data" with the forest floor and a tree from the lab, which are not in the
+repository: the baker has to make them first. -OnlyShadows makes just that zip.
 Commit first: the log names the commit, and with uncommitted changes that would
 point to the wrong code. To try things out anyway, add -AllowUncommitted. The
 first build takes about a minute.
 #>
 param(
     [string]$Output = "$PSScriptRoot/../../../understory-builds",
-    [switch]$AllowUncommitted
+    [switch]$AllowUncommitted,
+    [switch]$OnlyShadows
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -23,6 +27,11 @@ $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $changes = git -C $root status --porcelain
 if ($LASTEXITCODE) { throw "git doesn't work here" }
 if ($changes -and !$AllowUncommitted) { throw "There are uncommitted changes. Commit them first." }
+# Not in the repository, so a missing one should show before the long build.
+$data = "floor.trees", "fir.branches" | ForEach-Object { "$root\assets\experiments\$_" }
+foreach ($file in $data) {
+    if (!(Test-Path $file)) { throw "$file is missing: see docs/GROUND.md and docs/TREES.md" }
+}
 $commit = git -C $root rev-parse --short=12 HEAD
 $name = "understory-benchmark-$commit"
 if ($changes) { $name += "-uncommitted" }
@@ -56,7 +65,7 @@ $bat = @'
 @echo off
 cd /d "%~dp0"
 echo Leave the computer alone until the window closes. Escape cancels.
-"%~dp0understory.exe" --benchmark
+"%~dp0understory.exe" OPTION
 if errorlevel 1 echo Something went wrong. Please send the benchmark log if there is one.
 echo.
 pause
@@ -73,7 +82,7 @@ There is nothing to install.
 3. Double-click "START". Windows may warn about an unknown
    publisher, because the program isn't signed: choose "More info", then
    "Run anyway".
-4. Leave the computer alone for two to four minutes. Don't cover or
+4. Leave the computer alone for up to five minutes. Don't cover or
    minimise the picture. It closes by itself. Escape cancels.
 5. Send back the new text file in this folder. Its name starts with
    "KIND" and has the date and time in it. If it isn't there, the text
@@ -107,10 +116,21 @@ function Get-Readme($Start, $Kind, $What) {
 }
 $hills = "a forest world that is still only bare hills"
 
+$folder = "$target\$name-shadow"
+[void](New-Item -ItemType Directory -Force "$folder\data")
+Copy-Item $exe "$folder\understory.exe" -Force
+Copy-Item $data "$folder\data" -Force
+Write-Text "$folder\Run shadow benchmark.bat" ($bat -creplace "OPTION", "--shadow-benchmark")
+$what = "a forest with four kinds of shadows"
+Write-Text "$folder\README.txt" (Get-Readme "Run shadow benchmark.bat" "shadow-benchmark" $what)
+$names = "understory.exe", "Run shadow benchmark.bat", "README.txt", "data"
+New-Zip $folder "understory-shadow-benchmark-$version" $names
+if ($OnlyShadows) { return }
+
 $folder = "$target\$name"
 [void](New-Item -ItemType Directory -Force $folder)
 Copy-Item $exe "$folder\understory.exe" -Force
-Write-Text "$folder\Run benchmark.bat" $bat
+Write-Text "$folder\Run benchmark.bat" ($bat -creplace "OPTION", "--benchmark")
 Write-Text "$folder\README.txt" (Get-Readme "Run benchmark.bat" "benchmark" $hills)
 New-Zip $folder $name @("understory.exe", "Run benchmark.bat", "README.txt")
 

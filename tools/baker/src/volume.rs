@@ -4,6 +4,7 @@
 use render::{Species, TreeMesh};
 
 use crate::{
+    bark,
     species::{DOUGLAS_FIRS, KINDS},
     tree_images::{Image, SIDE},
     trees::{self, Vector, add, unit},
@@ -39,13 +40,16 @@ const SHADED: Volume = Volume {
 
 /// Those trees, shaded. `images` are those of Douglas-fir. The game puts them in
 /// the place of its own: see `trees::shaded_firs` there.
-pub fn bake(images: Vec<Image>) -> Species {
+pub fn bake(images: Vec<Image>, barks: Vec<Image>) -> Species {
     Species {
         shapes: TREES
             .map(|number| trees::shape(&KINDS[0], &DOUGLAS_FIRS[number], SHADED))
             .into(),
         images,
         image_side: SIDE,
+        bark_size: bark::SIZE,
+        card_sizes: None,
+        barks,
     }
 }
 
@@ -157,10 +161,12 @@ mod tests {
 
     #[test]
     fn leaves_above_take_light_away() {
-        let trees = bake(drawn(&KINDS[0]));
+        let trees = bake(drawn(&KINDS[0]), bark::blank(KINDS[0].barks));
         let mesh = &trees.shapes[0].meshes[0];
         let (height, radius) = (trees.shapes[0].height, trees.shapes[0].radius);
-        let leaves = Leaves::new(mesh, height, radius, |material| material > 1);
+        let leaves = Leaves::new(mesh, height, radius, |material| {
+            (2..render::GROWN_BARK).contains(&material)
+        });
         // Above the tree, in the lowest branches, and further out down there.
         let above = leaves.open_sky([0.0, height + 0.5, 0.0]);
         let inside = leaves.open_sky([0.1, 0.5, 0.0]);
@@ -171,7 +177,7 @@ mod tests {
 
     #[test]
     fn shaded_trees_have_the_same_shape() {
-        let trees = bake(drawn(&KINDS[0]));
+        let trees = bake(drawn(&KINDS[0]), bark::blank(KINDS[0].barks));
         assert_eq!(Species::read(&trees.write()).unwrap().shapes.len(), 3);
         for (shaded, number) in trees.shapes.iter().zip(TREES) {
             let own = trees::shape(&KINDS[0], &DOUGLAS_FIRS[number], CONIFER);
@@ -188,7 +194,7 @@ mod tests {
     /// Seen from the side, both meshes of a tree cover about as much.
     #[test]
     fn simpler_meshes_are_as_dense() {
-        let trees = bake(drawn(&KINDS[0]));
+        let trees = bake(drawn(&KINDS[0]), bark::blank(KINDS[0].barks));
         let materials = trees.materials();
         // At the same time, because every one takes a while.
         let shares = std::thread::scope(|scope| {
