@@ -9,7 +9,7 @@ use render::{Forest, Wind};
 use crate::{
     leaf_colors::{Color, Leaves, Palette},
     stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style},
-    trees::{self, Grown, Layout},
+    trees::{self, Grown, Layout, Quality},
     world::Land,
 };
 
@@ -74,8 +74,8 @@ struct GroveTest {
     place: Option<(WorldPosition, f32)>,
     /// One of the `LAB_TREES`.
     lab_tree: usize,
-    /// One of the `MODELS`, and whether it shares its branches.
-    model: (usize, bool),
+    /// One of the `MODELS`, and which of the `WAYS`.
+    model: (usize, usize),
     missing_branches: Option<String>,
 }
 
@@ -122,7 +122,11 @@ impl PlantedTrees {
         let grove = &mut self.grove;
         let (around, yaw) = match choice {
             Choice::Grown(
-                Layout::Grove | Layout::Branches(_) | Layout::Shared(_) | Layout::Unshared(_),
+                Layout::Grove
+                | Layout::Branches(_)
+                | Layout::Shared(_)
+                | Layout::LabTwigs(_)
+                | Layout::Unshared(_),
             ) => *grove.place.get_or_insert(here),
             _ => {
                 grove.place = None;
@@ -312,6 +316,18 @@ fn leaf_controls(ui: &mut egui::Ui, chosen: &mut Option<Leaves>, average: Color)
     *chosen != before
 }
 
+/// Ways to draw one of the `MODELS`, and the file each needs, if any.
+type Way = (
+    &'static str,
+    fn(usize) -> Layout,
+    Option<fn(usize) -> String>,
+);
+const WAYS: [Way; 3] = [
+    ("Lab twigs", Layout::LabTwigs, Some(trees::lab_twigs_file)),
+    ("Shared", Layout::Shared, Some(trees::model_file)),
+    ("Now", Layout::Unshared, None),
+];
+
 /// Test trees around the camera. Returns what to plant, if anything.
 fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layout> {
     ui.checkbox(&mut planted.near, "Every twig up to 30 m away");
@@ -324,27 +340,23 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
             layout = Some(Layout::Grove);
         }
         ui.label("One of them, with shared branches or as it is in the forest now:");
-        for shared in [true, false] {
+        for (way, (way_name, plant, file)) in WAYS.into_iter().enumerate() {
             ui.horizontal(|ui| {
-                ui.label(if shared { "Shared" } else { "Now" });
+                ui.label(way_name);
                 for (number, (name, _, _)) in trees::MODELS.iter().enumerate() {
                     if !ui.button(*name).clicked() {
                         continue;
                     }
-                    // The other kind takes the same places, to compare them.
-                    if grove.model != (number, !shared) {
+                    // The others take the same places, to compare them.
+                    if grove.model.0 != number || grove.model.1 == way {
                         grove.place = None;
                     }
-                    grove.model = (number, shared);
-                    let file = trees::model_file(number);
-                    let is_there = !shared || std::path::Path::new(&file).is_file();
-                    grove.missing_branches = (!is_there).then_some(file);
-                    if is_there {
-                        layout = Some(if shared {
-                            Layout::Shared(number)
-                        } else {
-                            Layout::Unshared(number)
-                        });
+                    grove.model = (number, way);
+                    let file = file.map(|file| file(number));
+                    let is_missing = |file: &String| !std::path::Path::new(file).is_file();
+                    grove.missing_branches = file.filter(is_missing);
+                    if grove.missing_branches.is_none() {
+                        layout = Some(plant(number));
                     }
                 }
             });
@@ -381,6 +393,18 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
     if let Some(Planted::Grown(trees)) = &mut planted.planted
         && let Some(change) = &mut trees.branch_change
     {
+        // Only trees with twigs from the lab have all levels.
+        if change.sprays != [0.0; 2] {
+            ui.horizontal(|ui| {
+                ui.label("Detail");
+                for (quality, name) in Quality::ALL {
+                    let new = quality.change(*change);
+                    if ui.selectable_label(*change == new, name).clicked() {
+                        *change = new;
+                    }
+                }
+            });
+        }
         ui.add(
             egui::Slider::new(&mut change.pixels, 50.0..=2000.0)
                 .logarithmic(true)

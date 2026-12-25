@@ -161,14 +161,50 @@ Outlines, from below, level and above, from eight sides each. "Same place" is ho
 | Closest level, compared to the model | 98 to 103% | 95 to 97% |
 | Whole branches, compared to the closest level | 89 to 101% | 80 to 96% |
 
-`cargo run --release -p game -- --branch-benchmark` compares both ways in a stand with a tree every 4 m, with soft shadows. RX 6600 XT, 1920 x 1080, foliage and shadows in ms, of 4.0 and 2.5:
+### Twigs from the lab on the forest's trees
 
-| | 5 m now | 5 m shared | 18 m now | 18 m shared |
+The same command also makes `douglas_fir_5m_twigs.branches` and `douglas_fir_18m_twigs.branches`, if `lab_twigs.branches` is in the same folder. That is a tree from the twig lab: load `tools/twig_lab/recipes/douglas_fir_twigs.json` there, save the tree for the game, and give the file that name. The recipe is Ales's. "Trees", then "Lab twigs" plants them.
+
+- **Limbs stay:** trunk, places, lengths and the steep ^ are those of the forest's tree. Where a limb has a twig card, a whole branch from the lab lies now, as long as that card. The lab has them from 0.2 to 1.5 m, so needles hardly change their size.
+- **Leaf colours** are those of the recipe, not of the palette.
+- **Levels:** single twigs, groups of about 10 cm, sprays, whole branches, whole trees. A spray is new: one flat picture of a whole branch from the lab. Without it, groups had to reach until 10 m, and the 18 m tree has 370,000 of them. That took 11 ms.
+- **Skipping:** a limb is sorted as a whole, so one that is close brings thousands of twigs that are too far away to show. The vertex shader looks at the distance first and does nothing more for those.
+
+| Setting | Single twigs up to | Groups up to | Whole branches from | For |
 | --- | --- | --- | --- | --- |
-| 6 m from the trunk ahead | 0.39 + 0.35 | 0.38 + 0.31 | 2.11 + 1.98 | 2.26 + 1.49 |
-| 1.3 m | 0.54 + 0.37 | 0.60 + 0.33 | 1.87 + 2.06 | 2.13 + 1.48 |
-| 0.6 m | 0.57 + 0.38 | 0.73 + 0.33 | 1.75 + 2.05 | 1.99 + 1.48 |
-| 20 m outside the stand | 0.16 + 0.11 | 0.10 + 0.13 | 1.03 + 0.41 | 0.78 + 0.39 |
+| Best | 0.4 to 1.1 m | 2.5 to 4 m | at most 15 m | faster PCs than the reference |
+| Better | 0.3 to 0.5 m | 1.2 to 2 m | at most 10 m | the reference PC |
+| Potato | never | never | at most 8 m | the Deck, if the laptop agrees |
+
+`cargo run --release -p game -- --branch-benchmark` compares all of them in a stand with a tree every 4 m, with soft shadows. RX 6600 XT, 1920 x 1080, foliage in ms, of 4.0:
+
+| | 6 m from the trunk ahead | 1.3 m | 0.6 m | 20 m outside the stand |
+| --- | --- | --- | --- | --- |
+| 5 m now | 0.39 | 0.54 | 0.57 | 0.15 |
+| 5 m shared | 0.33 | 0.47 | 0.55 | 0.10 |
+| 5 m lab twigs, Best | 0.36 | 1.47 | 2.49 | 0.10 |
+| 5 m lab twigs, Better | 0.33 | 1.17 | 1.77 | 0.10 |
+| 5 m lab twigs, Potato | 0.33 | 0.39 | 0.43 | 0.10 |
+| 18 m now | 2.08 | 1.81 | 1.77 | 1.01 |
+| 18 m shared | 1.74 | 1.60 | 1.48 | 0.73 |
+| 18 m lab twigs, Best | 2.03 | **5.46** | **4.60** | 0.78 |
+| 18 m lab twigs, Better | 1.34 | 3.60 | 3.58 | 0.76 |
+| 18 m lab twigs, Potato | 1.30 | 0.89 | 0.93 | 0.78 |
+
+Shadows take 1.5 ms with shared branches of any kind, and 2.0 to 2.1 now, of 2.5.
+
+**Trimmed cards** (`crates/render/src/outline.rs`): every picture of a group or spray gets a polygon with 3 to 8 corners around what is in it. Empty pixels cost time, but corners do too. So a corner has to cut off at least 3% of the picture. That was measured on the 18 m trees, foliage in ms:
+
+| A corner has to cut off | Shared, 6 m | Better, 1.3 m | Potato, 1.3 m |
+| --- | --- | --- | --- |
+| Plain rectangles | 2.21 | 5.23 | 1.01 |
+| Nothing, as many as allowed | 1.78 | 4.96 | 0.89 |
+| 1% | 1.78 | 4.85 | 0.89 |
+| **3%** | 1.73 | 4.80 | 0.89 |
+| 6% | 1.76 | 4.90 | 0.90 |
+| 12% | 1.83 | 4.88 | 0.94 |
+
+Those of Better are from before far twigs were skipped.
 
 ### What needles cost
 

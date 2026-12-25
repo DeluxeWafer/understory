@@ -21,7 +21,7 @@ pub(crate) const MOST_REACHES: usize = 6;
 
 /// The first bytes, with a version at the end: from the lab, and from the baker.
 const FROM_LAB: &[u8; 8] = b"BRANCH02";
-const FROM_BAKER: &[u8; 8] = b"BRANCH03";
+const FROM_BAKER: &[u8; 8] = b"BRANCH04";
 
 /// One tree. A branch grows along x from the origin, with y up. Images are like those in
 /// [`crate::Materials`]: the square root of the colour, and how solid it is.
@@ -48,6 +48,8 @@ pub struct BranchedTree {
     /// Of groups of twigs.
     pub groups: Vec<Image>,
     pub group_side: usize,
+    pub sprays: Vec<Image>,
+    pub spray_side: usize,
     /// Of whole branches: two for every kind.
     pub branches: Vec<Image>,
     pub branch_side: usize,
@@ -62,6 +64,8 @@ pub struct BranchedTree {
 pub struct BranchChange {
     /// Between these distances from the camera, in metres, small cards change to groups.
     pub small: [f32; 2],
+    /// Between these, groups change to sprays. Only for trees that have those.
+    pub sprays: [f32; 2],
     /// Closer than the first number a branch is always groups, and further away than the
     /// second never.
     pub groups: [f32; 2],
@@ -99,8 +103,13 @@ pub struct Kind {
     /// The corner where it begins and its picture, then along it, across it, and up from
     /// it. The last number is what its colour is multiplied with.
     pub groups: Vec<[f32; 16]>,
+    /// The same, for flat pictures of about 1 m with everything on a twig. Trees from the
+    /// lab have none, and neither have trees whose groups are that large.
+    pub sprays: Vec<[f32; 16]>,
     /// Both ends of a piece, with their radius.
     pub wood: Vec<[f32; 8]>,
+    /// So many of those are the branch itself. The rest is also in the pictures of sprays.
+    pub limb: usize,
     /// The corner where it begins and its picture, along it, and across it. The last
     /// numbers of those say from where to where in the picture it goes.
     pub cards: Vec<[f32; 12]>,
@@ -141,6 +150,8 @@ impl BranchedTree {
             self.trunk.len(),
         ];
         numbers(&mut bytes, &counts);
+        numbers(&mut bytes, &[self.sprays.len(), self.spray_side]);
+        floats(&mut bytes, &change.sprays);
         floats(&mut bytes, &[self.height, self.radius]);
         floats(&mut bytes, &change.small);
         floats(&mut bytes, &[looks.uneven]);
@@ -156,10 +167,12 @@ impl BranchedTree {
             let parts = [&kind.small, &kind.groups].map(Vec::len);
             numbers(&mut bytes, &parts);
             numbers(&mut bytes, &[kind.wood.len(), kind.cards.len()]);
+            numbers(&mut bytes, &[kind.sprays.len(), kind.limb]);
             floats(&mut bytes, &kind.tip);
             floats(&mut bytes, &kind.lacks);
             floats(&mut bytes, kind.small.as_flattened());
             floats(&mut bytes, kind.groups.as_flattened());
+            floats(&mut bytes, kind.sprays.as_flattened());
             floats(&mut bytes, kind.wood.as_flattened());
             floats(&mut bytes, kind.cards.as_flattened());
         }
@@ -170,7 +183,7 @@ impl BranchedTree {
             }
         }
         let far = self.far.colors.iter().chain(&self.far.normals);
-        let images = (self.small.iter().chain(&self.groups))
+        let images = (self.small.iter().chain(&self.groups).chain(&self.sprays))
             .chain(&self.branches)
             .chain(&self.facing)
             .chain(far);
@@ -193,7 +206,12 @@ impl BranchedTree {
         }
         let [recipe, small_side, group_side, groups, branch_side] = rest.numbers()?;
         let [branches, planes, kinds, places, trunk] = rest.numbers()?;
-        let sides = [small_side, group_side, branch_side];
+        let ([sprays, spray_side], spray_change) = if is_from_lab {
+            ([0, 8], [0.0; 2])
+        } else {
+            (rest.numbers()?, rest.floats()?)
+        };
+        let sides = [small_side, group_side, branch_side, spray_side];
         // Smaller versions of images are made by halving them, in blocks of 4 pixels.
         if sides
             .iter()
@@ -213,12 +231,19 @@ impl BranchedTree {
         let mut kinds: Vec<_> = (0..kinds)
             .map(|_| {
                 let [small, groups, wood, cards] = rest.numbers()?;
+                let [sprays, limb] = if is_from_lab {
+                    [0, wood]
+                } else {
+                    rest.numbers()?
+                };
                 Ok(Kind {
                     tip: rest.floats()?,
                     lacks: rest.floats::<DIRECTIONS>()?.to_vec(),
                     small: rest.rows(small)?,
                     groups: rest.rows(groups)?,
+                    sprays: rest.rows(sprays)?,
                     wood: rest.rows(wood)?,
+                    limb,
                     cards: rest.rows(cards)?,
                 })
             })
@@ -237,6 +262,7 @@ impl BranchedTree {
         let square = |side: usize| side * side;
         let small = rest.images(4, square(small_side))?;
         let mut groups = rest.images(groups, square(group_side))?;
+        let sprays = rest.images(sprays, square(spray_side))?;
         let mut branches_seen = rest.images(branches, square(branch_side))?;
         let mut facing = rest.images(branches, square(branch_side / 2))?;
         let far_pictures = if is_from_lab {
@@ -277,6 +303,7 @@ impl BranchedTree {
             model,
             change: BranchChange {
                 small: [near, far],
+                sprays: spray_change,
                 groups: [least, most],
                 pixels,
                 fade,
@@ -298,6 +325,8 @@ impl BranchedTree {
             small_side,
             groups,
             group_side,
+            sprays,
+            spray_side,
             branches: branches_seen,
             branch_side,
             facing,
@@ -323,6 +352,8 @@ impl BranchedTree {
             small
                 && (1..=CARDS).contains(&kind.cards.len())
                 && (kind.groups.iter()).all(|card| layer(card[3], self.groups.len()))
+                && (kind.sprays.iter()).all(|card| layer(card[3], self.sprays.len()))
+                && kind.limb <= kind.wood.len()
                 && (kind.cards.iter()).all(|card| layer(card[3], self.branches.len()))
         });
         if !(1..=MOST_REACHES).contains(&self.looks.reach.len()) {
@@ -489,6 +520,16 @@ pub(crate) mod tests {
             assert_eq!(BranchedTree::read(&bytes).as_ref(), Ok(&tree));
             assert!(BranchedTree::read(&bytes[..bytes.len() - 1]).is_err());
         }
+        tree.sprays = vec![vec![[1, 2, 3, 4]; 64]];
+        tree.kinds[0].sprays = vec![[0.0; 16]];
+        tree.change.sprays = [1.0, 2.0];
+        assert_eq!(BranchedTree::read(&tree.write()).as_ref(), Ok(&tree));
+        // There is no second picture, and no second piece of wood.
+        let mut broken = tree.clone();
+        broken.kinds[0].sprays[0][3] = 1.0;
+        assert!(BranchedTree::read(&broken.write()).is_err());
+        tree.kinds[0].limb = 2;
+        assert!(BranchedTree::read(&tree.write()).is_err());
     }
 
     #[test]

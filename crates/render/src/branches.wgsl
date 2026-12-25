@@ -15,6 +15,7 @@
 @group(1) @binding(5) var branch_pictures: texture_2d_array<f32>;
 // Which way everything on those faces, in the branch's own directions.
 @group(1) @binding(6) var branch_facing: texture_2d_array<f32>;
+@group(1) @binding(7) var spray_pictures: texture_2d_array<f32>;
 
 // Around a piece of wood. Must match branches.rs.
 const WOOD_SIDES = 6u;
@@ -35,7 +36,7 @@ struct BranchCorner {
     @location(6) still: vec3f,
     @location(7) uneven: f32,
     // For whole branches: to its side. For groups: the corner of their picture on the
-    // image, and its size.
+    // image, and its size. For small cards: whether it is the tip of a twig.
     @location(8) @interpolate(flat) side: vec3f,
 }
 
@@ -134,10 +135,27 @@ fn dice(place: vec3f) -> f32 {
     return f32((h ^ (h >> 16)) & 65535) / 32767.5 - 1.0;
 }
 
+// How far from the camera a place on a branch is, without wind.
+fn distance_of(entry: vec2u, on_branch: vec3f) -> f32 {
+    let tree = trees[entry.x];
+    let place = on_tree(places[entry.y & 0xFFFF], on_branch);
+    return length(relative_place(tree) + turned(place, turn(tree) / 256.0 * TURN) * size(tree));
+}
+
+fn nothing() -> BranchCorner {
+    var corner: BranchCorner;
+    corner.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+    return corner;
+}
+
 @vertex
 fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
     let row = vertex & ~3u;
     let start = rows[row];
+    // Most twigs of a branch are too far away. No card is longer than the rest.
+    if distance_of(entry, start.xyz) > settings.small.y + 0.6 {
+        return nothing();
+    }
     let end = rows[row + 1];
     let across = rows[row + 2];
     let up = rows[row + 3];
@@ -151,36 +169,45 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     let x = aside / (2.0 * max(reach.x, reach.y));
     let on_branch = mix(start.xyz, end.xyz, corner.y) + across.xyz * aside * end.w;
     let turned_up = turn_on_branch(branch.place, up.xyz);
-    let normal = needle_normal(branch, on_tree(branch.place, start.xyz), turned_up)
+    var normal = needle_normal(branch, on_tree(branch.place, start.xyz), turned_up)
         + turn_on_branch(branch.place, across.xyz) * x * 0.7;
+    if settings.is_model > 0 {
+        normal = away_from_trunk(on_tree(branch.place, start.xyz))
+            + normalize(turned_up) * CARD_FACING;
+    }
     let uv = vec2f(0.5 + select(x, -x, across.w < 0.0), up.w + corner.y * abs(across.w));
     var result = branch_corner(branch, on_branch, on_tree(branch.place, on_branch), normal,
-        vec3f(1.0), uv, f32(picture), groups_share(branch));
+        // How bright it is, is how long this direction is.
+        vec3f(length(up.xyz)), uv, f32(settings.small_first + picture), groups_share(branch));
+    result.color = with_leaves(result, branch.tree, 0.55);
+    result.side = vec3f(f32(picture % 2));
     // Pieces of a twig that follow each other agree where they meet.
     result.uneven = settings.uneven * mix(dice(start.xyz + plane), dice(end.xyz + plane), corner.y);
-    // Nothing is left of these. No card is longer than the rest.
-    if length(result.position) > settings.small.y + 0.3 {
-        result.clip = vec4f(2.0, 2.0, 2.0, 1.0);
-    }
     return result;
 }
 
-// Must match `OUTLINE` in the baker's trees.rs.
+// Must match branches.rs.
 const GROUP_CORNERS = 8u;
-const OUTLINE = array<vec2f, 8>(vec2f(0.44, 0.0), vec2f(0.56, 0.0), vec2f(0.98, 0.42),
-    vec2f(0.92, 0.68), vec2f(0.62, 0.99), vec2f(0.38, 0.99), vec2f(0.08, 0.68), vec2f(0.02, 0.42));
 
-@vertex
-fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
+// How far from the camera the middle of a card is, and how far its corners are from there.
+fn card_distance(vertex: u32, entry: vec2u) -> vec2f {
+    let row = vertex / GROUP_CORNERS * 4;
+    let aside = (rows[row + 1].xyz + rows[row + 2].xyz) * 0.5;
+    let larger = places[entry.y & 0xFFFF].size * size(trees[entry.x]);
+    // Wind moves it a little.
+    return vec2f(distance_of(entry, rows[row].xyz + aside), length(aside) * larger + 0.3);
+}
+
+// A group or a spray. `first` is the first outline of its kind of picture.
+fn card_corner(vertex: u32, entry: vec2u, first: u32) -> BranchCorner {
     let row = vertex / GROUP_CORNERS * 4;
     let start = rows[row];
     let along = rows[row + 1].xyz;
     let across = rows[row + 2].xyz;
-    var corner = corner_of(vertex);
-    if settings.is_model > 0 {
-        var outline = OUTLINE;
-        corner = outline[vertex % GROUP_CORNERS];
-    }
+    // Two corners of the outline are in each row.
+    let on_outline = (first + u32(start.w)) * GROUP_CORNERS + vertex % GROUP_CORNERS;
+    let corners = rows[settings.outline_row + on_outline / 2];
+    let corner = select(corners.zw, corners.xy, on_outline % 2 == 0);
     let branch = branch(entry);
     let up = turn_on_branch(branch.place, rows[row + 3].xyz);
     let middle = on_tree(branch.place, start.xyz + (along + across) * 0.5);
@@ -193,13 +220,33 @@ fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     }
     var result = branch_corner(branch, on_branch, at, normal,
         vec3f(settings.groups.y * rows[row + 3].w), corner, start.w, groups_share(branch));
+    result.color = with_leaves(result, branch.tree, corner.y);
+    return result;
+}
+
+@vertex
+fn spray_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
+    // Nothing is left of those that are close.
+    let far = card_distance(vertex, entry);
+    if far.x + far.y < settings.sprays.x {
+        return nothing();
+    }
+    return card_corner(vertex, entry, settings.group_pictures);
+}
+
+@vertex
+fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
+    let far = card_distance(vertex, entry);
+    if far.x - far.y > settings.sprays.y || far.x + far.y < settings.small.x {
+        return nothing();
+    }
+    var result = card_corner(vertex, entry, 0);
     // Dividing whole numbers is slow, so it happens here and not for every pixel.
-    let number = u32(start.w);
+    let number = result.layer;
     let cell = number % (settings.across * settings.across);
     result.layer = number / (settings.across * settings.across);
     result.side = vec3f(f32(cell % settings.across), f32(cell / settings.across), 1.0)
         / f32(settings.across);
-    result.color = with_leaves(result, branch.tree, corner.y);
     return result;
 }
 
@@ -298,6 +345,12 @@ fn is_for_small(corner: BranchCorner) -> bool {
     return noise(corner.clip.xy) < shown;
 }
 
+// Whether groups draw this pixel, or else sprays.
+fn is_for_groups(corner: BranchCorner) -> bool {
+    let shown = 1.0 - smoothstep(settings.sprays.x, settings.sprays.y, length(corner.position));
+    return noise(corner.clip.xy) < shown;
+}
+
 fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     let facing = normalize(normal);
     // Shadows come from whole branches, which are a little beside the twigs.
@@ -316,7 +369,7 @@ fn small_fragment(corner: BranchCorner) -> @location(0) vec4f {
     let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
         max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), SMALL_NOISE);
     // The very edge of a tip's picture could show its other end.
-    let is_past_tip = corner.layer % 2 == 1 && corner.uv.y > 0.985;
+    let is_past_tip = corner.side.x > 0.5 && corner.uv.y > 0.985;
     if picture.a < least || is_past_tip || is_other_level(corner) || !is_for_small(corner) {
         discard;
         return vec4f();
@@ -335,7 +388,21 @@ fn group_fragment(corner: BranchCorner) -> @location(0) vec4f {
     let picture = textureSample(group_pictures, material_sampler, uv, corner.layer);
     let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
         max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
-    if picture.a * settings.groups.x < least || is_other_level(corner) || is_for_small(corner) {
+    if picture.a * settings.groups.x < least || is_other_level(corner) || is_for_small(corner)
+        || !is_for_groups(corner) {
+        discard;
+        return vec4f();
+    }
+    return branch_light(corner, picture.rgb, corner.normal);
+}
+
+@fragment
+fn spray_fragment(corner: BranchCorner) -> @location(0) vec4f {
+    let picture = textureSample(spray_pictures, picture_sampler, corner.uv, corner.layer);
+    let side = f32(textureDimensions(spray_pictures).x);
+    let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
+        max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
+    if picture.a < least || is_other_level(corner) || is_for_groups(corner) {
         discard;
         return vec4f();
     }
@@ -379,4 +446,14 @@ fn wood_fragment(corner: BranchCorner) -> @location(0) vec4f {
         discard;
     }
     return branch_light(corner, select(vec3f(1.0), bark, settings.is_model > 0), corner.normal);
+}
+
+// Sprays have the wood of their twigs in the picture.
+@fragment
+fn twig_wood_fragment(corner: BranchCorner) -> @location(0) vec4f {
+    let bark = textureSample(materials, material_sampler, corner.uv, corner.layer).rgb;
+    if is_other_level(corner) || !is_for_groups(corner) {
+        discard;
+    }
+    return branch_light(corner, bark, corner.normal);
 }

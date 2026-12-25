@@ -92,6 +92,8 @@ pub enum Layout {
     Branches(usize),
     /// The same with one of the [`MODELS`].
     Shared(usize),
+    /// The same, with twigs from the lab on those branches.
+    LabTwigs(usize),
     /// The same trees in the same places, but with the meshes they have in the forest.
     Unshared(usize),
 }
@@ -104,6 +106,11 @@ pub const MODELS: [(&str, &str, u8); 2] =
 /// Where the file of one of the [`MODELS`] belongs.
 pub fn model_file(number: usize) -> String {
     experiment(&format!("{}.branches", MODELS[number].1))
+}
+
+/// The same, with twigs from the lab.
+pub fn lab_twigs_file(number: usize) -> String {
+    experiment(&format!("{}_twigs.branches", MODELS[number].1))
 }
 
 /// Whole trees from `tools/twig_lab`, the same way, and the names of their files.
@@ -136,6 +143,42 @@ pub fn experiment(name: &str) -> String {
         },
         |file| file.display().to_string(),
     )
+}
+
+/// How much detail trees with twigs from the lab have. Every setting has the same trees
+/// with the same outlines, and only changes how close more detail appears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quality {
+    /// For GPUs faster than the reference.
+    Best,
+    Better,
+    Potato,
+}
+
+impl Quality {
+    pub const ALL: [(Self, &str); 3] = [
+        (Self::Best, "Best"),
+        (Self::Better, "Better"),
+        (Self::Potato, "Potato"),
+    ];
+
+    /// `picture` belongs to the tree and stays.
+    pub fn change(self, tree: BranchChange) -> BranchChange {
+        let (small, sprays, groups, pixels, fade) = match self {
+            Self::Best => ([0.4, 1.1], [2.5, 4.0], [2.0, 15.0], 300.0, 0.32),
+            // Single twigs and fade from the recipe Ales made for this.
+            Self::Better => ([0.3, 0.5], [1.2, 2.0], [2.0, 10.0], 600.0, 0.19),
+            Self::Potato => ([0.0, 1e-3], [0.0, 1e-3], [1.5, 8.0], 1000.0, 0.16),
+        };
+        BranchChange {
+            small,
+            sprays,
+            groups,
+            pixels,
+            fade,
+            ..tree
+        }
+    }
 }
 
 /// Which Douglas-firs stand in a grove: 5, 18 and 64 m tall.
@@ -179,6 +222,7 @@ impl Grown {
             | Layout::Grove
             | Layout::Branches(_)
             | Layout::Shared(_)
+            | Layout::LabTwigs(_)
             | Layout::Unshared(_) => vec![DOUGLAS_FIR],
             Layout::Row(species) => vec![species],
         };
@@ -199,9 +243,10 @@ impl Grown {
                 let trees = grove_of(map, around, MODELS[number].2);
                 (load(read(&numbers), pool), trees)
             }
-            Layout::Branches(_) | Layout::Shared(_) => {
+            Layout::Branches(_) | Layout::Shared(_) | Layout::LabTwigs(_) => {
                 let file = match layout {
                     Layout::Shared(number) => model_file(number),
+                    Layout::LabTwigs(number) => lab_twigs_file(number),
                     Layout::Branches(number) => lab_file(number),
                     _ => unreachable!("only these share branches"),
                 };
@@ -231,8 +276,13 @@ impl Grown {
         if let Some(tree) = &branched {
             data = data.with_branches(tree, pool);
         }
-        let has_own_colors = branched.as_ref().is_some_and(|tree| tree.model.is_none());
-        let branch_change = branched.map(|tree| tree.change);
+        let has_own_colors = branched
+            .as_ref()
+            .is_some_and(|tree| tree.model.is_none() || has_small_cards(tree));
+        let branch_change = branched.map(|tree| match layout {
+            Layout::LabTwigs(_) => Quality::Better.change(tree.change),
+            _ => tree.change,
+        });
         let seconds = start.elapsed().as_secs_f32();
         log::info!("{} trees ready after {seconds:.2} s", trees.len());
         let mut leaf_averages = [None; SPECIES.len()];
@@ -307,6 +357,10 @@ fn read_branches(file: &str) -> Result<BranchedTree, String> {
     Ok(BranchedTree::read(&file)?)
 }
 
+fn has_small_cards(tree: &BranchedTree) -> bool {
+    tree.kinds.iter().any(|kind| !kind.small.is_empty())
+}
+
 /// Around a trunk.
 const TRUNK_SIDES: usize = 12;
 
@@ -321,15 +375,21 @@ fn branch_models(tree: &BranchedTree, firs: Vec<Species>) -> Models {
         radius: tree.radius,
     };
     if let Some(mesh) = &tree.model {
+        let leaf_averages = vec![leaf_color(&firs.images)];
+        let small_cards = has_small_cards(tree);
+        if small_cards {
+            assert_eq!(tree.small_side, firs.image_side);
+            firs.images.extend(tree.small.iter().cloned());
+        }
         return Models {
             models: vec![model(mesh.clone())],
             species: vec![0],
-            leaf_averages: vec![leaf_color(&firs.images)],
+            leaf_averages,
             images: firs.images,
             image_side: firs.image_side,
             barks: firs.barks,
             bark_size: firs.bark_size,
-            small_cards: false,
+            small_cards,
         };
     }
     // A young trunk's, which is the first shape.
@@ -664,5 +724,26 @@ mod tests {
                 "{share}"
             );
         }
+    }
+
+    #[test]
+    fn better_settings_show_detail_further_away() {
+        let tree = BranchChange {
+            small: [0.0; 2],
+            sprays: [0.0; 2],
+            groups: [0.0; 2],
+            pixels: 0.0,
+            fade: 0.0,
+            picture: 64.8,
+        };
+        let changes = Quality::ALL.map(|(quality, _)| quality.change(tree));
+        for pair in changes.windows(2) {
+            assert!(pair[0].small[1] > pair[1].small[1]);
+            assert!(pair[0].sprays[1] > pair[1].sprays[1]);
+            assert!(pair[0].groups[1] > pair[1].groups[1]);
+            assert!(pair[0].pixels < pair[1].pixels);
+        }
+        // Whole trees change where the tree says, or they would jump.
+        assert!(changes.iter().all(|change| change.picture == tree.picture));
     }
 }

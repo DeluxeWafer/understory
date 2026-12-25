@@ -35,6 +35,14 @@ struct BranchSettings {
     // 1 for a model of the forest, whose light and bark follow the rules of its mesh, and
     // 0 for a tree from the lab.
     is_model: u32,
+    // Where the outlines of the pictures of groups begin.
+    outline_row: u32,
+    // The first picture of small cards among the materials.
+    small_first: u32,
+    // How many pictures of groups there are. The outlines of sprays are after theirs.
+    group_pictures: u32,
+    // Groups change to sprays between these distances.
+    sprays: vec2f,
 }
 
 // A branch that many places share. It grows along x, with y up.
@@ -43,7 +51,8 @@ struct Kind {
     tip: vec4f,
     // Around all of it: the middle and the radius.
     ball: vec4f,
-    // Where its lists of branches to draw begin: small cards, and groups.
+    // Where its lists of branches to draw begin, and how long each is: see `LISTS` in
+    // branches.rs.
     lists: vec2u,
     // The first of its rows for a whole branch, and how many cards that is.
     card_row: u32,
@@ -64,7 +73,7 @@ struct Place {
     kind: u32,
 }
 
-const STAGES = 3u;
+const STAGES = 5u;
 
 fn place_up(place: Place) -> vec3f {
     return cross(place.side, place.along);

@@ -20,6 +20,7 @@ Terms are added the first time they come up in a change.
 - **Closure:** a small function written in place, such as `|context| ...`, that can use the variables around it. Handing one to another function says what to do at the right moment.
 - **Cold-air pooling:** on a still, clear night the ground cools the air touching it, that heavier air slides downhill, and it gathers in hollows and valley floors, which end up several degrees colder than the slopes above them.
 - **Compute shader:** a program on the GPU that calculates something instead of drawing it, for example which trees are in view.
+- **Convex hull:** the smallest outline without dents around some points, like a rubber band around nails. Trimmed cards begin with it.
 - **Crate:** the unit Rust compiles at one time, either a library or a program.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
@@ -81,6 +82,7 @@ Terms are added the first time they come up in a change.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
+- **Spray:** a small branch with all its twigs, spread out flat. Here also one card with a picture of that, about 1 m long.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.

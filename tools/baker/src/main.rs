@@ -62,10 +62,26 @@ fn main() -> Result<(), Box<dyn Error>> {
             let kind = &species::KINDS[0];
             let images = leaf_files::images(kind, leaf_files::FOLDER)?;
             let barks = bark::for_game(kind.barks);
+            // From the twig lab, for the twigs on it. They are optional.
+            let file = format!("{folder}/{}.branches", shared_branches::LAB_TWIGS);
+            let lab = match fs::read(&file) {
+                Ok(bytes) => Some(render::BranchedTree::read(&bytes)?),
+                Err(error) => {
+                    println!("There won't be any trees with twigs from the lab. {file}: {error}");
+                    None
+                }
+            };
             for (number, name) in shared_branches::FILES {
-                let tree = shared_branches::share(kind, &kind.trees[number], &images, &barks);
-                shared_branches::describe(name, &tree);
-                fs::write(format!("{folder}/{name}.branches"), tree.write())?;
+                let tree = &kind.trees[number];
+                let ways = [(None, ""), (lab.as_ref(), "_twigs")];
+                for (lab, end) in ways
+                    .into_iter()
+                    .filter(|(lab, end)| lab.is_some() || end.is_empty())
+                {
+                    let shared = shared_branches::share(kind, tree, &images, &barks, lab);
+                    shared_branches::describe(&format!("{name}{end}"), &shared, tree);
+                    fs::write(format!("{folder}/{name}{end}.branches"), shared.write())?;
+                }
             }
             println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
             return Ok(());

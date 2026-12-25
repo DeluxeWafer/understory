@@ -32,7 +32,7 @@ use crate::{
     report::{Machine, Outcome, Report, Section},
     shadows,
     stand_ins::{STAND, STYLES, StandIns, Style},
-    trees::{self, Grown, Layout},
+    trees::{self, Grown, Layout, Quality},
     world::{self, World},
 };
 
@@ -71,7 +71,7 @@ impl Kind {
     fn times(self) -> [Duration; 2] {
         match self {
             // Many views, to run again after every change.
-            Kind::Branches => [Duration::from_millis(1500), Duration::from_millis(2500)],
+            Kind::Branches => [Duration::from_millis(1000), Duration::from_millis(1500)],
             _ => [WARM_UP, MEASURE],
         }
     }
@@ -103,8 +103,8 @@ enum Way {
     WithFloor(usize),
     /// Douglas-firs from the tree lab, with shadows.
     Lab(usize),
-    /// One of `trees::MODELS` with soft shadows, and whether it shares its branches.
-    Model(usize, bool),
+    /// One of `trees::MODELS` with soft shadows, and which of the `WAYS`.
+    Model(usize, usize),
 }
 
 const GROWN_WAYS: [(Way, &str); 7] = [
@@ -154,18 +154,29 @@ const TRUNK_VIEWS: [(f32, &str); 3] = [
     (0.6, "0.6 m from a trunk"),
 ];
 const OUTSIDE_VIEW: &str = "outside - 20 m from a trunk";
-/// In the order of `trees::MODELS`: as they are in the forest, and with shared branches.
-const MODEL_WAYS: [[&str; 2]; trees::MODELS.len()] = [
-    ["5 m fir as it is now", "5 m fir with shared branches"],
-    ["18 m fir as it is now", "18 m fir with shared branches"],
+/// Ways to draw each of `trees::MODELS`, and which of the `PLANTED` each needs.
+const WAYS: [([&str; trees::MODELS.len()], usize, Option<Quality>); 5] = [
+    (["5 m fir now", "18 m fir now"], 0, None),
+    (["5 m fir - shared", "18 m fir - shared"], 1, None),
+    (["5 m fir - best", "18 m fir - best"], 2, Some(Quality::Best)),
+    (
+        ["5 m fir - better", "18 m fir - better"],
+        2,
+        Some(Quality::Better),
+    ),
+    (
+        ["5 m fir - potato", "18 m fir - potato"],
+        2,
+        Some(Quality::Potato),
+    ),
 ];
+const PLANTED: [fn(usize) -> Layout; 3] = [Layout::Unshared, Layout::Shared, Layout::LabTwigs];
 const SOFT_SHADOWS: usize = 3;
 
 /// One forest after the other, because planting takes a moment.
 fn branch_steps() -> Vec<Step> {
-    let ways = MODEL_WAYS.iter().enumerate().flat_map(|(model, names)| {
-        let way = move |shared: bool| (Way::Model(model, shared), names[usize::from(shared)]);
-        [way(false), way(true)]
+    let ways = (0..trees::MODELS.len()).flat_map(|model| {
+        (0..WAYS.len()).map(move |way| (Way::Model(model, way), WAYS[way].0[model]))
     });
     let steps = ways.flat_map(|way| {
         let names = TRUNK_VIEWS.iter().map(|(_, name)| *name);
@@ -400,8 +411,8 @@ struct Benchmark {
     trees: Option<(StandIns, Grown, Grown)>,
     /// The forest and the trees from the lab, for the shadow benchmark.
     forests: Option<[Grown; 2]>,
-    /// For the branch benchmark, in the order of `MODEL_WAYS`.
-    models: Vec<[Grown; 2]>,
+    /// For the branch benchmark, every one of the `PLANTED` for every model.
+    models: Vec<[Grown; PLANTED.len()]>,
     /// Only for the shadow benchmark.
     floor: Floor,
     schedule: Schedule,
@@ -513,11 +524,9 @@ impl App for Benchmark {
                 self.views.push(outside_view(&land.map, &stand));
                 self.models = (0..trees::MODELS.len())
                     .map(|model| {
-                        [Layout::Unshared(model), Layout::Shared(model)].map(|layout| {
-                            let version = match layout {
-                                Layout::Shared(_) => model * 2 + 2,
-                                _ => model * 2 + 1,
-                            };
+                        std::array::from_fn(|way| {
+                            let (layout, version) =
+                                (PLANTED[way](model), model * PLANTED.len() + way + 1);
                             let (map, ground) = (&land.map, &land.patches);
                             let pool = jobs::background();
                             Grown::plant(map, ground, &stand, 0.0, layout, version as u32, pool)
@@ -619,9 +628,14 @@ impl App for Benchmark {
             }),
             forest: (step.trees)
                 .and_then(|(way, _)| {
-                    if let Way::Model(model, shared) = way {
-                        let trees = &self.models.get(model)?[usize::from(shared)];
-                        return Some(trees.for_renderer(false));
+                    if let Way::Model(model, number) = way {
+                        let (_, planted, quality) = WAYS[number];
+                        let mut forest = self.models.get(model)?[planted].for_renderer(false);
+                        if let Some(quality) = quality {
+                            forest.branch_change =
+                                forest.branch_change.map(|own| quality.change(own));
+                        }
+                        return Some(forest);
                     }
                     if let Some([world, lab]) = &self.forests {
                         let is_lab = matches!(way, Way::Lab(_));
@@ -707,7 +721,9 @@ pub fn run(kind: Kind) -> Result<(), Error> {
     let files = match kind {
         Kind::Ground | Kind::Trees => Vec::new(),
         Kind::Shadows => vec![trees::experiment(floor::FILE), trees::lab_file(0)],
-        Kind::Branches => (0..trees::MODELS.len()).map(trees::model_file).collect(),
+        Kind::Branches => (0..trees::MODELS.len())
+            .flat_map(|model| [trees::model_file(model), trees::lab_twigs_file(model)])
+            .collect(),
     };
     if files.iter().any(|file| !Path::new(file).is_file()) {
         return Err("the files in the folder \"data\" are missing: unzip all of it".into());
@@ -903,7 +919,10 @@ mod tests {
     #[test]
     fn every_model_is_measured_both_ways_from_every_distance() {
         let steps = steps(Kind::Branches);
-        assert_eq!(steps.len(), 2 * MODEL_WAYS.len() * (TRUNK_VIEWS.len() + 1));
+        assert_eq!(
+            steps.len(),
+            WAYS.len() * trees::MODELS.len() * (TRUNK_VIEWS.len() + 1)
+        );
         let map = world::make(jobs::background());
         for (away, _) in TRUNK_VIEWS {
             let (view, stand) = trunk_view(&map, away);

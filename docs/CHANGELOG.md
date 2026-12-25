@@ -1162,3 +1162,19 @@ Measured: RX 6600 XT, 1920 x 1080, soft shadows, foliage in ms, of 4.0. Before t
 - 5 m firs, the same: now 0.34 to 0.56, before 0.38 to 0.73. As in the forest: 0.39 to 0.58.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-25: Lab twigs on the forest's firs, trimmed cards, and three settings (feat/blended-trees)
+What changed: The 5 m and 18 m firs can have the twigs from Ales's lab recipe on their own limbs: "Trees", then "Lab twigs". "Detail" there switches between Best, Better and Potato. All three have the same trees, and differ in how close more detail appears. Cards of twigs are now cut to a polygon around their needles. The forest itself hasn't changed.
+How: The baker lays a branch from the lab where each twig card of a limb was. There is a new level between groups of twigs and whole branches, a flat picture of a spray, because the 18 m fir has 370,000 groups. The vertex shader looks at the distance of a twig before anything else.
+Why: Ales asked for the lab's twigs on the real trees, for trimmed cards with a good balance of corners, and for settings from best to potato.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan, soft shadows, a stand with a tree every 4 m, 1.5 s for every view. Foliage of 4.0 ms, from 6 m to 0.6 m from a trunk:
+- 18 m firs: Better 1.34 to 3.60 (99th percentile 4.00 at 1.3 m, 3 of 242 frames over budget), Potato 0.89 to 1.30, now 1.77 to 2.08. **Best is over budget: 5.46 at 1.3 m and 4.60 at 0.6 m.** It is meant for faster GPUs.
+- 5 m firs: Best 0.36 to 2.49, Better 0.33 to 1.77, Potato 0.33 to 0.43, now 0.39 to 0.57.
+- The 11.5 m lab fir got faster too: 4.58 ms at 1.3 m, still over budget, and 3.88 at 0.6 m. Before it was 5.92 and 5.23.
+- Shadows of 2.5 ms: 18 m firs 1.48 to 1.54, now 2.00 to 2.08 with about half of the frames over budget.
+- Trimmed cards: the best balance is that a corner cuts off at least 3% of its picture. Plain rectangles took 9 to 27% longer.
+- No Steam Deck estimate: that needs a log from the laptop.
+Tests: Outlines hold everything solid and have no useless corners, twigs from the lab begin and point where the cards did, files with sprays survive writing and reading, broken ones are refused, and better settings show detail further away. The baked trees of the forest are unchanged. Checked for Android, not run in WSL. The buttons were not clicked by hand.
+Known issues: Flat sprays disappear when they are seen exactly from their edge, so some tips of twigs get grainy between 1.2 and 2 m on Better. Potato is blurry closer than about 1 m. The colours are those of the recipe, so the palette for leaves doesn't change these trees. Twigs that are skipped by distance ignore wind, with 0.3 m to spare. Every file is 85 to 98 MB and not in git.
+Concepts: convex hull, spray
+Unsafe / new dependencies: none

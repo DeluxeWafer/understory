@@ -205,13 +205,16 @@ impl ForestData {
     }
 
     /// Adds branches to trees that have none in their meshes, only a trunk. They all
-    /// have to be of the same model: this one.
+    /// have to be of the same model: this one. The last images of its materials are those
+    /// of small cards.
     pub fn with_branches(mut self, tree: &BranchedTree, pool: &Pool) -> Self {
         assert!(
             self.empty_draws.len() == LEVELS * DRAW_BYTES,
             "more than one model"
         );
-        self.branches = Some(BranchData::new(tree, self.count, pool));
+        // Pictures of small cards come last, if they are there.
+        let small_first = (self.shapes.materials.layers.len()).saturating_sub(tree.small.len());
+        self.branches = Some(BranchData::new(tree, self.count, small_first, pool));
         self
     }
 

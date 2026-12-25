@@ -1,5 +1,5 @@
 // Goes through all branches of the trees that are close, and sorts those in view into
-// lists: small cards, groups of twigs, and whole branches as a few cards. shared.wgsl,
+// lists: small cards, groups of twigs, sprays, and whole branches as a few cards. shared.wgsl,
 // tree_data.wgsl and branch_data.wgsl go before this file.
 
 struct Draw {
@@ -22,7 +22,8 @@ struct Dispatch {
 @group(0) @binding(5) var<uniform> settings: BranchSettings;
 @group(0) @binding(6) var<storage, read> places: array<Place>;
 @group(0) @binding(7) var<storage, read> kinds: array<Kind>;
-// For every kind small cards, groups and wood. The last one is for whole branches.
+// For every kind small cards, groups, wood of twigs, sprays, and the branch itself. The
+// last one is for whole branches.
 @group(0) @binding(8) var<storage, read_write> branch_draws: array<Draw>;
 @group(0) @binding(9) var<storage, read_write> chosen: array<vec2u>;
 @group(0) @binding(10) var<storage, read_write> dispatch: Dispatch;
@@ -93,12 +94,22 @@ fn choose_branches(
     let branch = vec2u(id, number | u32(round(share * 65535.0)) << 16);
     let first = place.kind * STAGES;
     if share > 0.0 {
-        if length(ball) - radius < settings.small.y + 0.3 {
-            add_to(first, kind.lists.x, branch);
+        let nearest = length(ball) - radius;
+        let list = kind.lists.x;
+        let room = kind.lists.y;
+        // A range that ends at almost 0 turns a level off.
+        if settings.small.y > 0.01 && nearest < settings.small.y + 0.3 {
+            add_to(first, list, branch);
         }
-        add_to(first + 1, kind.lists.y, branch);
-        // The wood uses the same list.
-        atomicAdd(&branch_draws[first + 2].count, 1u);
+        if settings.sprays.y > 0.01 && nearest < settings.sprays.y {
+            add_to(first + 1, list + room, branch);
+            // The wood of twigs uses the same list.
+            atomicAdd(&branch_draws[first + 2].count, 1u);
+        }
+        if nearest + radius * 2.0 > settings.sprays.x {
+            add_to(first + 3, list + room * 2, branch);
+        }
+        add_to(first + 4, list + room * 3, branch);
     }
     if share < 1.0 {
         add_to(settings.kinds * STAGES, settings.whole_first, branch);

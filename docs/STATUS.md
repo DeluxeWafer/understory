@@ -34,10 +34,12 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 
 1. **Blended detail levels for the real trees.** Half done, on `feat/blended-trees`. The lab fir was only there to test blending, so its method moves to the trees of the forest, and then it goes:
    - Done: `baker branches assets/experiments` cuts the 5 m and 18 m Douglas-firs into 16 shared branches each. All levels come from those, and a test compares their outlines from 24 directions. See "The forest's own trees with shared branches" in `TREES.md`.
-   - **Ales judges them now:** "Trees", then "Shared" and "Now" for the same trees in the same places.
+   - Done: the same two trees with twigs from the tree lab on their own limbs, in three settings: Best, Better and Potato. Better and Potato stay within budget on the reference PC. Best doesn't on the 18 m tree. See "Twigs from the lab on the forest's trees" in `TREES.md`.
+   - **Ales judges them now:** "Trees", then "Lab twigs", "Shared" and "Now" for the same trees in the same places. "Detail" switches between the settings.
+   - The laptop has to say whether Potato is low enough for the Deck: there is no log of these trees from it yet.
    - Next: put them into the forest. The renderer can only have one model with shared branches at a time, and it doesn't bend their branches by wind and shade (`pull`). Both have to change. Then the files become part of the `.trees` files.
    - Then the other Douglas-firs and species. Tops that hang down aren't cut yet.
-   - Single twigs, as an extra for fast PCs, don't exist for these trees yet.
+   - Ideas if Best should get faster: leave out twigs by the spray and not only by the limb, before the vertex shader.
    - Delete the lab fir once those trees look right and stay within budget. They do stay within it.
    - Not answered by Ales: do the six other lab conifers go too? Suggested: use their needles and branch angles for the real models, then delete them.
 2. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches make theirs from their closest level.

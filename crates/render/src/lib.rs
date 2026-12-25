@@ -7,6 +7,7 @@ mod clear;
 mod compress;
 mod forest_data;
 mod impostor;
+mod outline;
 mod scene;
 mod shadows;
 mod terrain;
