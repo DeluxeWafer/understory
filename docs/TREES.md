@@ -100,7 +100,7 @@ Same guide, compared with our models on 2026-12-24. Nothing here is built or dec
 | Skirt of shed bark around old trunks, with young hemlocks on it | 85 to 88 | None | Mound at the foot, and hemlocks close to old firs |
 | Redcedar: simple up to about 300 years, then many dead tops that stay (candelabra) | 97, 98 | Simple tops only | One or two ancient models |
 | Hemlock and silver fir in deep shade: umbrellas under 2 m, up to 200 years old | 89, 99, 100 | None | Small models under the canopy |
-| Hemlock: branches over 10 cm thick only on old trees; brooms from mistletoe | 90 to 93 | Thickness grows with length and age | Check the thickness, add brooms |
+| Hemlock: branches over 10 cm thick only on old trees; brooms from mistletoe | 90 to 93 | Thickness follows age and growth: 6 cm on the largest | Add brooms |
 | Noble fir: even crown into its second century, hardly any new branches after damage, rare after 400 years | 82 | Same rules as the others | Less uneven when young, no tufts |
 | Silver fir: smooth bark with white lichen, flaky and purplish when very old | 100, 101 | Plain bark | Colours |
 | Stages of a stand from fire to old forest, with sizes and gaps | 29 to 47 | Age of stands since the last fire | Check the placement in `forest.rs` against it |
@@ -166,6 +166,7 @@ Outlines, from below, level and above, from eight sides each. "Same place" is ho
 The same command also makes `douglas_fir_5m_twigs.branches` and `douglas_fir_18m_twigs.branches`, if `lab_twigs.branches` is in the same folder. That is a tree from the twig lab: load `tools/twig_lab/recipes/douglas_fir_twigs.json` there, save the tree for the game, and give the file that name. The recipe is Ales's. "Trees", then "Lab twigs" plants them.
 
 - **Limbs stay:** trunk, places, lengths and the steep ^ are those of the forest's tree. Where a limb has a twig card, a whole branch from the lab lies now, as long as that card. The lab has them from 0.2 to 1.5 m, so needles hardly change their size.
+- **Wood:** as thick as twigs of that length get in the recipe, and never thicker than the limb. Limbs follow the same rule with their age: see `limb` in `tools/baker/src/trees.rs`.
 - **Leaf colours** are those of the recipe, not of the palette.
 - **Levels:** single twigs, groups of about 10 cm, sprays, whole branches, whole trees. A spray is new: one flat picture of a whole branch from the lab. Without it, groups had to reach until 10 m, and the 18 m tree has 370,000 of them. That took 11 ms.
 - **Skipping:** a limb is sorted as a whole, so one that is close brings thousands of twigs that are too far away to show. The vertex shader looks at the distance first and does nothing more for those.

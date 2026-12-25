@@ -90,7 +90,7 @@ pub fn share(
     };
     let mut sprays = Vec::new();
     if let Some(lab) = lab {
-        let twigs = lab_twigs(lab, &looks);
+        let twigs = lab_twigs(lab, tree, &looks);
         for (number, kind) in kinds.iter_mut().enumerate() {
             *kind = with_lab_twigs(kind, &twigs, number);
         }
@@ -203,17 +203,19 @@ const LAB_SPRAYS: [f32; 2] = [1.2, 2.0];
 const SPRAY_SIDE: usize = 512;
 
 /// A branch from the lab that is a twig here, and a flat picture of all of it.
-struct LabTwig<'a> {
-    kind: &'a Kind,
+struct LabTwig {
+    kind: Kind,
     picture: Image,
     /// Where the picture is: like `Kind::groups`.
     card: [f32; 16],
 }
 
-/// All branches of a tree from the lab, photographed from straight above.
-fn lab_twigs<'a>(lab: &'a BranchedTree, look: &Look) -> Vec<LabTwig<'a>> {
+/// All branches of a tree from the lab, photographed from straight above. In the lab they
+/// are limbs with thick wood. Here it is as thick as that of a twig of `tree`.
+fn lab_twigs(lab: &BranchedTree, tree: &Tree, look: &Look) -> Vec<LabTwig> {
     // The top of a trunk is a kind without wood, and grows upright.
     let kinds = lab.kinds.iter().filter(|kind| !kind.wood.is_empty());
+    let kinds = kinds.map(|kind| as_twig(kind, tree));
     std::thread::scope(|scope| {
         let tasks: Vec<_> = kinds
             .enumerate()
@@ -225,8 +227,29 @@ fn lab_twigs<'a>(lab: &'a BranchedTree, look: &Look) -> Vec<LabTwig<'a>> {
     })
 }
 
-fn photograph_flat<'a>(kind: &'a Kind, number: usize, look: &Look) -> LabTwig<'a> {
-    let triangles = close_up(kind, look);
+fn as_twig(kind: &Kind, tree: &Tree) -> Kind {
+    let mut kind = kind.clone();
+    let long = kind.tip[0];
+    let twig = tree.twig(long);
+    for piece in &mut kind.wood {
+        for at in [0, 4] {
+            piece[at + 3] = piece[at + 3].min(twig.radius(piece[at] / long));
+        }
+    }
+    kind
+}
+
+/// The radius of a limb where it is this far along x.
+fn limb_radius(limb: &[[f32; 8]], x: f32) -> f32 {
+    let piece = limb.iter().find(|piece| x <= piece[4]).or(limb.last());
+    piece.map_or(f32::MAX, |piece| {
+        let part = (x - piece[0]) / (piece[4] - piece[0]).max(1e-6);
+        piece[3] + (piece[7] - piece[3]) * part.clamp(0.0, 1.0)
+    })
+}
+
+fn photograph_flat(kind: Kind, number: usize, look: &Look) -> LabTwig {
+    let triangles = close_up(&kind, look);
     let [low, high] = solid_ends(&triangles, 8, |_| true, |place| [place[2], place[0]]);
     // Through the middle of its needles.
     let middle = |row: &[f32; 16]| {
@@ -327,7 +350,7 @@ fn with_lab_twigs(kind: &Kind, twigs: &[LabTwig], number: usize) -> Kind {
             continue;
         };
         let card = &twig.card;
-        let twig = twig.kind;
+        let twig = &twig.kind;
         let size = long / twig.tip[0];
         // Needles are on top.
         let up = if face[1] < 0.0 {
@@ -365,9 +388,12 @@ fn with_lab_twigs(kind: &Kind, twigs: &[LabTwig], number: usize) -> Kind {
             with(&mut new, 12, turn(part(card, 12)).map(|part| part * bright));
             new
         }));
+        // No twig is thicker than what it grows from.
+        let most = limb_radius(&kind.wood[..kind.limb], from[0]);
         result.wood.extend(twig.wood.iter().map(|piece| {
             let [[a, b, c], [d, e, f]] = [0, 4].map(|at| place(part(piece, at)));
-            [a, b, c, piece[3] * size, d, e, f, piece[7] * size]
+            let thick = [3, 7].map(|at| (piece[at] * size).min(most));
+            [a, b, c, thick[0], d, e, f, thick[1]]
         }));
     }
     result
@@ -1031,6 +1057,26 @@ mod tests {
 
     /// How much of every 8 x 8 pixels is covered, from one side.
     #[test]
+    fn shared_branches_are_about_as_thick_as_their_own() {
+        for tree in &species::DOUGLAS_FIRS[..2] {
+            let (_, cuts) = cut_apart(&species::KINDS[0], tree);
+            let (chosen, which) = choose(&cuts, KINDS);
+            let long = |cut: &Cut| length(add(cut.ends[1], cut.ends[0], -1.0));
+            let mut wrong: Vec<f32> = (cuts.iter().zip(which))
+                .map(|(cut, kind)| {
+                    let shared = &cuts[chosen[kind]];
+                    let thick = shared.wood[0].1 * long(cut) / long(shared);
+                    (thick - cut.wood[0].1).abs() * 2000.0
+                })
+                .collect();
+            wrong.sort_by(f32::total_cmp);
+            let [middle, most] = [wrong[wrong.len() / 2], wrong[wrong.len() - 1]];
+            println!("{} m: {middle:.1} mm wrong, at most {most:.1}", tree.height);
+            assert!(middle < 2.0 && most < 8.0);
+        }
+    }
+
+    #[test]
     fn every_level_has_the_outline_of_the_model() {
         for (tree, _, [model, groups, whole]) in &all() {
             // From below, level, and above, and from all sides.
@@ -1156,6 +1202,12 @@ mod tests {
             // The limb first, and then the wood of twigs.
             assert_eq!(new.wood[..new.limb], own.wood);
             assert_eq!(new.wood.len(), own.wood.len() + count);
+            for (twig, wood) in own.groups.iter().zip(&new.wood[new.limb..]) {
+                let long = length(part(twig, 4));
+                let start = add(part(twig, 0), part(twig, 8), 0.5);
+                let most = limb_radius(&own.wood, start[0]);
+                assert!(wood[3] <= most && wood[3] <= tree.twig(long).radius(0.0) * 1.2);
+            }
             for (old, new) in own.groups.iter().zip(&new.groups) {
                 let near = |a: Vector, b: Vector| length(add(a, b, -1.0)) < 1e-3;
                 // As long, in the same direction, from the same place.

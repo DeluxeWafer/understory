@@ -49,6 +49,13 @@ pub struct Habit {
     pub old_bark: f32,
     /// How many dead branches an old tree has below its crown.
     pub stubs: f32,
+    /// How tall it can get in metres, and how many years it takes for about two thirds of
+    /// that, where trees grow as well as usual. Judgement, not measured. Trees on good
+    /// ground are the same shapes, but larger: see `size` in `forest.rs` of the game.
+    pub grows: [f32; 2],
+    /// How branches get thicker, in the words of the twig lab: "New shoot (mm thick)",
+    /// "Thicker each year (mm)", and the growth in a year that goes with it, in cm.
+    pub wood: [f32; 3],
 }
 
 /// One tree. Lengths in metres.
@@ -105,6 +112,9 @@ const DOUGLAS_FIR: Habit = Habit {
     taper: 0.75,
     old_bark: 0.4,
     stubs: 40.0,
+    grows: [78.0, 125.0],
+    // As in Ales's recipe.
+    wood: [1.9, 0.75, 11.0],
 };
 
 const FIR: Tree = Tree {
@@ -306,6 +316,8 @@ const HEMLOCK: Tree = Tree {
         foot: [0.35, 1.0],
         old_bark: 0.45,
         stubs: 25.0,
+        grows: [65.0, 125.0],
+        wood: [1.3, 0.6, 9.0],
         ..DOUGLAS_FIR
     },
     ..FIR
@@ -375,6 +387,8 @@ const SILVER_FIR: Tree = Tree {
         foot: [0.3, 0.9],
         old_bark: 0.8,
         stubs: 25.0,
+        grows: [60.0, 130.0],
+        wood: [2.4, 0.9, 8.0],
         ..DOUGLAS_FIR
     },
     ..FIR
@@ -447,6 +461,8 @@ const CEDAR: Tree = Tree {
         taper: 1.0,
         old_bark: 0.25,
         stubs: 20.0,
+        grows: [64.0, 140.0],
+        wood: [1.6, 0.7, 10.0],
         ..DOUGLAS_FIR
     },
     ..FIR
@@ -503,10 +519,12 @@ const NOBLE: Tree = Tree {
         tip_up: 0.04,
         old_hang: 0.12,
         simple: 0.96,
-        twigs: 0.9,
+        twigs: 0.88,
         foot: [0.25, 0.9],
         old_bark: 0.5,
         stubs: 30.0,
+        grows: [72.0, 130.0],
+        wood: [2.6, 1.0, 9.0],
         ..DOUGLAS_FIR
     },
     ..FIR
@@ -557,6 +575,8 @@ const MOUNTAIN_HEMLOCK: Tree = Tree {
         foot: [0.4, 1.0],
         old_bark: 0.3,
         stubs: 15.0,
+        grows: [38.0, 150.0],
+        wood: [1.6, 0.8, 6.0],
         ..DOUGLAS_FIR
     },
     ..FIR

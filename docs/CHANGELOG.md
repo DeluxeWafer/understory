@@ -1187,3 +1187,14 @@ Measured: no change to any stage. The packed branch benchmark waits 3 s and meas
 Tests: A package gives back what was put in, the program at its start is unchanged, and nothing can be packed twice.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-25: Branches as thick as their age (feat/branch-ages)
+What changed: The wood of all conifers' branches follows the rule from the twig lab: a new shoot, plus some millimetres for each year, times the square root of how fast the branch grew. A branch is as old as the trunk where it grows, so branches get thinner towards the top. Dead ones below the crown stay as thick as the lowest living ones, because that is the age at which they die. The lowest limbs of the 18 m fir are 2.4 cm across now, before 18 cm. Those of the 74 m fir are 10 cm.
+Also: Twigs from the lab brought the wood of whole limbs with them, up to 5 cm across. That made grey planks between the needles. They have the wood of twigs now, and none is thicker than its limb.
+Growth: The years come from a curve for each species, of how fast it gets tall on ordinary ground (`grows` in `species.rs`). Trees on good ground are the same models but larger, from fertility, soil and height above the sea, and so their branches are thicker by the same factor. The curves are judgement, not measured.
+Why: Ales: thickness in proportion to age, thinner near the top, and with the growth that a place allows. Dead branches are as thick as an average branch gets.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, a tree every 4 m. 18 m firs, foliage of 4.0 ms from 6 m to 0.6 m: Better 1.44 to 3.65, Potato 0.82 to 1.38, now 1.68 to 1.98. **Best is still over budget: 4.93 at 1.3 m, before 5.46.** Shadows of 2.5 ms: 1.51 to 1.57, now 1.90 to 1.96. The whole forest was not measured again.
+Tests: Thickness falls towards the top of every conifer, the numbers of the lab come out, a thin trunk limits it, twigs are never thicker than their limb, and shared branches are at most 2.4 mm off. The old test wanted branches twice as thick as at first, which this replaces. No limit was changed. Simple trees far away got 10 to 13% narrower cards, because thick wood no longer hides that they were too wide, and the twigs of noble firs are 2% smaller to stay within their reach.
+Known issues: The age in years is used only for branches. Bark and the choice of trees in the forest still have their own ideas of age.
+Concepts: none
+Unsafe / new dependencies: none
