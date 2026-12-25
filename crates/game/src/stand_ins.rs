@@ -10,7 +10,7 @@ use render::{
 };
 use sim::HeightMap;
 
-use crate::fly_camera::WORLD_METRES;
+use crate::{fly_camera::WORLD_METRES, random::Random};
 
 /// How leaves are drawn. The benchmark compares them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,7 +77,7 @@ impl StandIns {
             side: TWIG_SIDE,
             barks: &[],
             bark_size: [0; 2],
-            card_sizes: None,
+            small_cards: false,
         };
         let trees = trees(map, around, STAND);
         let data = |cards: bool| {
@@ -114,28 +114,6 @@ impl StandIns {
     }
 }
 
-/// Numbers that look random, but are the same every time.
-pub struct Random(pub u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        // The "splitmix64" recipe.
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mixed = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        let mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        mixed ^ (mixed >> 31)
-    }
-
-    /// A whole number from 0 to just below `end`.
-    pub fn below(&mut self, end: i32) -> i32 {
-        (((self.next() >> 32) * end as u64) >> 32) as i32
-    }
-
-    pub fn between(&mut self, low: f32, high: f32) -> f32 {
-        low + (high - low) * (self.next() >> 40) as f32 / (1 << 24) as f32
-    }
-}
-
 /// The square of trees around a place, with random shapes and sizes.
 pub fn trees(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree> {
     let across = stand.across * stand.spacing;
@@ -157,7 +135,7 @@ pub fn trees(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree>
             let within = [0, 1].map(|_| random.between(0.0, stand.spacing as f32));
             let place = WorldPosition::from_metres(corner[0], 0.0, corner[1])
                 .translated([within[0], 0.0, within[1]]);
-            let [turn, size, tint, model, ..] = random.next().to_le_bytes();
+            let [turn, size, tint, model, ..] = random.bits().to_le_bytes();
             Tree {
                 at: [0, 1].map(|axis| corner[axis] as f32 + within[axis]),
                 ground: map.height_at(&place),
@@ -187,7 +165,7 @@ fn conifer(seed: u32, cards: bool, images: &[Vec<[u8; 4]>]) -> TreeModel {
         side: TWIG_SIDE,
         barks: &[],
         bark_size: [0; 2],
-        card_sizes: None,
+        small_cards: false,
     };
     TreeModel {
         pictures: pictures(&meshes[0], &materials, HEIGHT, RADIUS),

@@ -613,7 +613,6 @@ const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 $('side').innerHTML=GROUPS.map(([name,about,ps],i)=>`<details ${i!=5?'open':''}><summary>${name}<label><input type="checkbox" data-keep="${name}" id="k_${i}">keep</label></summary><div class="body">${about?`<p>${about}</p>`:''}${ps.filter(d=>d[0]!='age').map(([k,n,lo,hi,st,,hint])=>`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}"></output><input type="range" id="p_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}</div></details>`).join('')
 +`<details open><summary>Colours<label><input type="checkbox" data-keep="Colours" id="k_c">keep</label></summary><div class="body"><div class="colors">${COLORS.map(([k,n])=>`<label><input type="color" id="c_${k}">${n}</label>`).join('')}</div></div></details>
 <details open><summary>Luck and light</summary><div class="body"><div class="row"><label for="seed">Number of this twig</label><input type="number" id="seed" min="0" max="99999"><small>Another number is another twig with the same settings</small></div><div class="btns"><button id="another">Another one</button></div><div class="row"><label for="sunx">Sun, around</label><input type="range" id="sunx" min="-3.14" max="3.14" step=".01"></div><div class="row"><label for="suny">Sun, low to high</label><input type="range" id="suny" min="0" max="1.57" step=".01"></div></div></details>
-<details open><summary>For the game</summary><div class="body"><div class="btns"><button id="s_game" class="go">Save for the game</button></div><p>All twigs a tree needs, about 35 MB. Put <code>fir.twigs</code> into <code>assets/experiments</code>, run <code>cargo run --release -p baker twigs assets/experiments</code>, and then choose "Douglas-firs from twig cards" in the game.</p><p id="saved3" role="status"></p></div></details>
 <details open><summary>Pictures of the blocks</summary><div class="body"><p id="blkfact"></p><div class="pics">${['Plain','Tip','Plain, half sparse','Tip, half sparse'].map((n,i)=>`<figure><canvas id="blk${i}"></canvas><figcaption>${n}</figcaption></figure>`).join('')}</div>
 <div class="btns"><button id="s_all" class="go">Save all four in one</button></div><div class="btns">${['Plain','Tip','Plain, sparse','Tip, sparse'].map((n,i)=>`<button data-blk="${i}">${n}</button>`).join('')}</div><p>All in one is 1024 x 1024 pixels: plain and tip above, their sparse ones below. The game can't use these yet.</p><p id="saved2" role="status"></p></div></details>
 <details open><summary>Pictures of the whole twig</summary><div class="body"><p id="picfact"></p><div class="pics"><figure><canvas id="pic0"></canvas><figcaption>From above</figcaption></figure><figure><canvas id="pic1"></canvas><figcaption>From the side</figcaption></figure></div>
@@ -667,26 +666,6 @@ const BLOCKS=['fir_plain','fir_tip','fir_plain_sparse','fir_tip_sparse'];
 $('s_all').onclick=()=>{pictures();fresh=true;save('fir_blocks',SIDE*2,together(),'saved2')};
 for(const b of document.querySelectorAll('[data-blk]'))b.onclick=()=>{pictures();fresh=true;save(BLOCKS[b.dataset.blk],SIDE,four[b.dataset.blk].data,'saved2')};
 $('s_top').onclick=()=>{pictures();fresh=true;save($('file').value,SIDE,pics[0].data,'saved')};$('s_side').onclick=()=>{pictures();fresh=true;save($('file').value+'_side',SIDE,pics[1].data,'saved')};
-/// Everything the game needs to build trees from this recipe: the blocks, and twigs of
-/// one to five years, each with its cards, wood and pictures of its groups. The baker
-/// reads it: see tools/baker/src/twig_file.rs, which says what is where.
-const LIBRARY=[1,2,3,4,5],COPIES=2;
-function forGame(s){
- const parts=[],whole=(...n)=>parts.push(new Uint8Array(new Uint32Array(n).buffer)),real=a=>parts.push(new Uint8Array(new Float32Array(a).buffer)),text=new TextEncoder().encode(JSON.stringify(s));
- four=blocks(s);loadBlocks();const small=four.reach.length/2/2;
- parts.push(new TextEncoder().encode('TWIGS 01'));whole(text.length,SIDE,GSIDE,small,LIBRARY.length*COPIES);
- real([Math.max(0,s.p.guntil-s.p.gblend),s.p.guntil,s.p.cgrad*.5]);real(four.reach);for(const p of four)parts.push(versions(p)[0]);
- for(let i=0;i<COPIES;i++)for(const age of LIBRARY){
-  const t={seed:s.seed+i,c:s.c,p:{...s.p,age}},g=grow(t);send(g);loadGroups(t,g);const groups=g.groups||0;
-  whole(age,g.cards.length/16,g.units.length,groups);real(g.cards);
-  // One straight piece of wood for every yearly shoot.
-  for(const{cones:[a,b]}of g.units){const x=a*CONE,y=(b-1)*CONE;real([...cones.subarray(x,x+4),...cones.subarray(y+4,y+11),cones[x+13]])}
-  if(groups)real(g.large);gl.bindFramebuffer(gl.FRAMEBUFFER,gTo);
-  for(let k=0;k<groups*2;k++){const b=new Uint8Array(GSIDE*GSIDE*4);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,groupTex,0,k);gl.readPixels(0,0,GSIDE,GSIDE,gl.RGBA,gl.UNSIGNED_BYTE,b);parts.push(b)}
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
- parts.push(text);picsOld=stale=fresh=true;return new Blob(parts);
-}
-$('s_game').onclick=()=>saveFile('fir.twigs',forGame(now),'saved3');
 // ---------------------------------------------------------------- the whole tree
 // Four stages, from near to far: small cards, groups of cards, whole branches as two
 // cards, and one picture of the whole tree. Light and measures are the game's.
@@ -835,7 +814,7 @@ function growTree(){
  let count=places.reduce((c,x)=>c+x.b.large.length,0);if(count>MOST_CARDS/4){full=true;while(count>MOST_CARDS/4)count-=places.pop().b.large.length;ends.length=mids.length=places.length}
  const large=new Float32Array(count*TS);let o=0,R=.1,top=H,bottom=0;const nor=(q,k,up)=>{const[f,t]=ends[k],w=add(t,f,-1),l=Math.hypot(...w),past=add(q,f,-1),a=add(past,w,-clamp(dot(past,w)/(l*l))),z=1/Math.max(.05,l*.25),away=Math.max(.05,Math.hypot(q[0],q[2]));return unit(add(unit(add([q[0]/away*.55,.3,q[2]/away*.55],a,z)),up,.5))};
  places.forEach(({b,m},k)=>{for(const c of b.large){const a=put(m,c.slice(0,3)),v=turnBy(m,c.slice(4,7)).map(x=>x*m.s),w=turnBy(m,c.slice(8,11)).map(x=>x*m.s),mid=add(add(a,v,.5),w,.5);R=Math.max(R,Math.hypot(mid[0],mid[2])+Math.hypot(...v)/2);const tall=(Math.abs(v[1])+Math.abs(w[1]))/2;top=Math.max(top,mid[1]+tall);bottom=Math.min(bottom,mid[1]-tall);large.set([...a,c[3],...v,0,...w,0,...nor(mid,k,turnBy(m,c.slice(12,15))),0,1,1,0,0,...mids[k],k],o);o+=TS}});
- // How much light gets between the leaves: `Leaves` in the baker's volume.rs.
+ // How much light gets between the leaves.
  const cell=R/14,up=Math.floor(top/cell)+2,area=new Float32Array(900*up),sky=new Float32Array(900*up).fill(-1),box=q=>{const x=Math.floor(q[0]/cell+15),y=Math.floor(q[1]/cell),z=Math.floor(q[2]/cell+15);return x>=0&&x<30&&z>=0&&z<30&&y>=0&&y<up?(y*30+z)*30+x:-1};
  for(let i=0;i<large.length;i+=TS){const a=[large[i],large[i+1],large[i+2]],v=[large[i+4],large[i+5],large[i+6]],w=[large[i+8],large[i+9],large[i+10]],each=Math.hypot(...cross(v,w))*.33/9;for(let j=0;j<9;j++){const c=box(add(add(a,v,(j%3+.5)/3),w,(Math.floor(j/3)+.5)/3));if(c>=0)area[c]+=each}}
  const rays=[[[0,1,0],2]];for(let i=0;i<6;i++)for(const[y,k]of[[1.4,1],[.35,.6]])rays.push([unit([Math.cos(i/6*6.2832),y,Math.sin(i/6*6.2832)]),k]);

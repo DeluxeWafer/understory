@@ -206,7 +206,7 @@ pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 64;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 48;
 /// Must match `Draw` in choose_trees.wgsl.
 pub(crate) const DRAW_BYTES: usize = 20;
 
@@ -261,7 +261,6 @@ pub(crate) struct Trees {
     /// pictures.
     solid: Pipelines,
     cards: Pipelines,
-    twigs: Pipelines,
     pictures: Pipelines,
     branches: Branches,
     draw_layout: wgpu::BindGroupLayout,
@@ -299,8 +298,7 @@ impl Trees {
                 include_str!("shared.wgsl"),
                 include_str!("shadows.wgsl"),
                 include_str!("tree_data.wgsl"),
-                include_str!("trees.wgsl"),
-                include_str!("twigs.wgsl")
+                include_str!("trees.wgsl")
             ),
         );
         let draw_layout = draw_layout(device);
@@ -402,11 +400,6 @@ impl Trees {
                 "mesh_vertex",
                 ["card_fragment", "card_after_depth"],
                 Some("card_depth"),
-            ),
-            twigs: pipelines(
-                "twig_vertex",
-                ["twig_fragment", "twig_after_depth"],
-                Some("twig_depth"),
             ),
             pictures: pipelines(
                 "picture_vertex",
@@ -663,10 +656,10 @@ impl Trees {
     }
 
     fn leaves(&self, forest: &Forest) -> &Pipelines {
-        match (forest.leaves_are_cards, forest.data.card_sizes) {
-            (true, Some(_)) => &self.twigs,
-            (true, None) => &self.cards,
-            (false, _) => &self.solid,
+        if forest.leaves_are_cards {
+            &self.cards
+        } else {
+            &self.solid
         }
     }
 

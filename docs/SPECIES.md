@@ -75,7 +75,7 @@ To see one in the game: press "Save this tree for the game" in the lab, put the 
 
 | Recipe | File for the game | Height | Cost in a stand: 6 m away, 2 m away, right beside a tree |
 | --- | --- | --- | --- |
-| `douglas_fir_tree` (from Ales) | `fir.branches` | 11.5 m | 0.72, 1.75, 3.05 ms |
+| `douglas_fir_tree` (from Ales) | `fir.branches` | 11.5 m | 1.8, 3.6, 5.4 ms |
 | `western_hemlock_tree` | `western_hemlock.branches` | 11 m | 0.79, 1.40, 1.93 ms |
 | `pacific_silver_fir_tree` | `pacific_silver_fir.branches` | 11 m | 0.34, 0.64, 1.26 ms |
 | `noble_fir_tree` | `noble_fir.branches` | 11.5 m | 0.32, 0.60, 0.98 ms |
@@ -83,7 +83,7 @@ To see one in the game: press "Save this tree for the game" in the lab, put the 
 | `subalpine_fir_tree` | `subalpine_fir.branches` | 10 m | 0.26, 0.51, 1.39 ms |
 | `pacific_yew_tree` | `pacific_yew.branches` | 6 m | 0.83, 1.78, 2.35 ms |
 
-On the reference PC at 1920 x 1080, with a budget of 4.0 ms. The firs are cheap because their stiff, flat sprays need few cards. All trunks still have the bark of Douglas-fir.
+On the reference PC at 1920 x 1080, with a budget of 4.0 ms. The true firs are cheap because their stiff, flat sprays need few cards. All trunks still have the bark of Douglas-fir.
 
 ## Sources
 

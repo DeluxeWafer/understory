@@ -1,5 +1,5 @@
 // Draws shared branches: twigs on small cards, groups of twigs, wood, and whole
-// branches as a few cards. shared.wgsl, tree_data.wgsl, trees.wgsl, twigs.wgsl and
+// branches as a few cards. shared.wgsl, tree_data.wgsl, trees.wgsl and
 // branch_data.wgsl go before this file.
 //
 // Every branch of a kind has the same corners, so those are in memory only once. The
@@ -212,6 +212,35 @@ fn wood_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) ->
 fn is_other_level(corner: BranchCorner) -> bool {
     let noise = noise(corner.clip.xy);
     return noise < corner.share.x || noise >= corner.share.y;
+}
+
+// A number from 0 to 1 for a place.
+fn speckle(place: vec3f) -> f32 {
+    var p = fract(place * vec3f(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+
+// Between which versions of a picture noise takes over. Must match `CARD_NOISE` in
+// impostor.rs.
+const SMALL_NOISE = vec2f(2.5, 5.0);
+const LARGE_NOISE = vec2f(0.3, 2.5);
+
+// How solid a pixel of a card has to be to get drawn. `x` and `y` are how many pixels
+// of the picture there are from one pixel on the screen to the next, and `places` how
+// far it is on the tree.
+//
+// Close up, the most solid pixels are drawn. Far away needles are thinner than a
+// pixel, so none is solid. There a third of the pixels is drawn where needles cover a
+// third. Which ones is noise that sticks to the card.
+fn least_solid(x: vec2f, y: vec2f, still: vec3f, places: vec3f, range: vec2f) -> f32 {
+    // Which size of the picture the sampler reads. It reads twice at a slant.
+    let long = max(dot(x, x), dot(y, y));
+    let short = min(dot(x, x), dot(y, y));
+    let level = 0.5 * log2(max(max(long * 0.25, short), 1e-8));
+    let cell = exp2(floor(log2(max(length(places), 1e-6))));
+    let luck = 0.02 + 0.98 * speckle(floor(still / cell) + 500.0);
+    return mix(0.5, luck, smoothstep(range.x, range.y, level));
 }
 
 // Whether small cards draw this pixel, or else groups.

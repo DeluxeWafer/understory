@@ -11,9 +11,6 @@ mod species;
 mod terrain;
 mod tree_images;
 mod trees;
-mod twig_file;
-mod twigs;
-mod volume;
 
 use std::{error::Error, fs};
 
@@ -59,25 +56,6 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Ok(())
             });
         }
-        ["volume", folder] => {
-            fs::create_dir_all(folder)?;
-            let images = leaf_files::images(&species::KINDS[0], leaf_files::FOLDER)?;
-            let baked = volume::bake(images, bark::for_game(species::KINDS[0].barks)).write();
-            fs::write(format!("{folder}/volume.trees"), baked)?;
-            println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
-            return Ok(());
-        }
-        ["twigs", folder] => {
-            let twigs = twig_file::Twigs::read(&fs::read(format!("{folder}/fir.twigs"))?)?;
-            let baked = twigs::bake(&twigs)?;
-            for shape in &baked.shapes {
-                let triangles = shape.meshes.each_ref().map(|mesh| mesh.indices.len() / 3);
-                println!("{:.1} m tall: {triangles:?} triangles", shape.height);
-            }
-            fs::write(format!("{folder}/twigs.trees"), baked.write())?;
-            println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
-            return Ok(());
-        }
         ["floor", folder] => {
             fs::create_dir_all(folder)?;
             let baked = floor::bake();
@@ -112,8 +90,6 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker slides <outlines> <baked geology> <output>\n\
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
                  or: baker trees <folder>\n\
-                 or: baker volume <folder>\n\
-                 or: baker twigs <folder>\n\
                  or: baker images <folder>\n\
                  or: baker bark <folder>\n\
                  or: baker floor <folder>"

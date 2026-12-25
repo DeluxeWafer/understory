@@ -3,7 +3,7 @@
 
 use crate::{
     compress::Blocks,
-    impostor::{ALMOST_NONE, BARK_STEPS, CardSizes, GROWN_BARK, Materials},
+    impostor::{ALMOST_NONE, BARK_STEPS, GROWN_BARK, Materials},
     trees::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
 };
 
@@ -16,7 +16,6 @@ pub struct Species {
     pub image_side: usize,
     pub barks: Vec<Vec<[u8; 4]>>,
     pub bark_size: [usize; 2],
-    pub card_sizes: Option<CardSizes>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -42,12 +41,12 @@ impl Species {
             side: self.image_side,
             barks: &self.barks,
             bark_size: self.bark_size,
-            card_sizes: self.card_sizes,
+            small_cards: false,
         }
     }
 
-    /// Whole numbers and sizes first, then the images, then every mesh, and last the
-    /// sizes of cards if there are two. Images lose a little by being compressed.
+    /// Whole numbers and sizes first, then the images, then every mesh.
+    /// Images lose a little by being compressed.
     pub fn write(&self) -> Vec<u8> {
         let mut bytes = START.to_vec();
         let [wide, tall] = self.bark_size;
@@ -80,15 +79,6 @@ impl Species {
                     bytes.extend(indices.flat_map(u32::to_le_bytes));
                 }
             }
-        }
-        if let Some(CardSizes {
-            small,
-            large,
-            change,
-        }) = self.card_sizes
-        {
-            bytes.extend([small, large]);
-            bytes.extend(change.map(f32::to_le_bytes).as_flattened());
         }
         bytes
     }
@@ -125,15 +115,6 @@ impl Species {
                 height: f32::from_le_bytes(rest.array()?),
                 radius: f32::from_le_bytes(rest.array()?),
                 meshes: [rest.mesh([images, barks])?, rest.mesh([images, barks])?],
-            });
-        }
-        if !rest.0.is_empty() {
-            let [small, large] = rest.array()?;
-            let mut metres = || Ok(f32::from_le_bytes(rest.array()?));
-            species.card_sizes = Some(CardSizes {
-                small,
-                large,
-                change: [metres()?, metres()?],
             });
         }
         if rest.0.is_empty() {
@@ -251,7 +232,6 @@ mod tests {
             image_side: 2,
             barks: vec![vec![[255, 0, 0, 255]; 8]],
             bark_size: [2, 4],
-            card_sizes: None,
         }
     }
 
@@ -268,13 +248,8 @@ mod tests {
     }
 
     #[test]
-    fn large_meshes_and_cards_of_two_sizes_survive_too() {
+    fn large_meshes_survive_too() {
         let mut species = species();
-        species.card_sizes = Some(CardSizes {
-            small: 1,
-            large: 2,
-            change: [0.5, 1.25],
-        });
         // More corners than two bytes can count.
         let mesh = &mut species.shapes[0].meshes[0];
         mesh.vertices.resize(70_000, mesh.vertices[1]);

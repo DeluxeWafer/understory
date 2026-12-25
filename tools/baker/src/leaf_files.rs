@@ -29,7 +29,7 @@ const NAMES: [&str; 8] = [
 /// All pictures of a species, as the baker draws them.
 pub fn drawn(kind: &Kind) -> Vec<Image> {
     let mut images = all(&kind.look);
-    if kind.volume.limbs {
+    if kind.limbs {
         images.extend(rough(&kind.look));
     }
     images

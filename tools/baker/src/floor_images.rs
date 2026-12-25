@@ -3,8 +3,9 @@
 
 use crate::{
     species,
-    tree_images::{self, Image, Random, SIDE, blend, bumps, mix},
+    tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
+use game::Random;
 
 type Color = [f32; 3];
 type Point = [f32; 2];

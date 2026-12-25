@@ -1,6 +1,8 @@
 //! Generated stand-ins for photographs of bark and twigs, until Ales's own
 //! exist. Colours are as in a colour picker.
 
+use game::Random;
+
 /// Pixels along each side of every image.
 pub const SIDE: usize = 512;
 
@@ -84,23 +86,6 @@ pub fn rough(look: &Look) -> Vec<Image> {
         rough_spray(31, Some((leaves, 0.034)), 0.085, 1.0),
         rough_spray(32, Some((leaves, 0.024)), 0.065, 1.0),
     ]
-}
-
-/// Numbers that look random, but are the same every time.
-pub struct Random(pub u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        // The "splitmix64" recipe.
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mixed = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        let mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        mixed ^ (mixed >> 31)
-    }
-
-    pub fn between(&mut self, low: f32, high: f32) -> f32 {
-        low + (high - low) * (self.next() >> 40) as f32 / (1 << 24) as f32
-    }
 }
 
 /// Smooth random bumps from 0 to 1. `place` goes from 0 to 1 across the image,

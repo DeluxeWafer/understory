@@ -2,14 +2,15 @@
 //! five stages of decay, ferns and shrubs. Sizes come from measurements: see
 //! docs/GROUND.md. The order of `shapes` must match `KINDS` in the game's floor.rs.
 
+use game::Random;
 use std::f32::consts::{PI, TAU};
 
 use render::{Species, TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
     floor_images::{self, Picture},
-    tree_images::{Random, SIDE},
-    trees::{Vector, add, cross, length, mix, unit},
+    tree_images::{SIDE, mix},
+    trees::{Vector, add, cross, length, unit},
 };
 
 pub fn bake() -> Species {
@@ -19,7 +20,6 @@ pub fn bake() -> Species {
         image_side: SIDE,
         barks: Vec::new(),
         bark_size: [0; 2],
-        card_sizes: None,
     }
 }
 

@@ -31,31 +31,27 @@ pub struct Materials<'a> {
     pub barks: &'a [Vec<[u8; 4]>],
     /// How wide and tall those are.
     pub bark_size: [usize; 2],
-    /// If leaves are cards of two sizes, which images are for which.
-    pub card_sizes: Option<CardSizes>,
+    /// Whether the images are for the small cards of shared branches, where noise
+    /// chooses the pixels from far away.
+    pub small_cards: bool,
 }
 
-/// Leaves as many small cards close to the camera, and as fewer large ones, each with
-/// a picture of several small ones, further away. The near mesh of a tree needs both,
-/// and the simpler one only the large ones.
-///
-/// Small cards use the colour of their corners in another way: the first part is how
-/// bright they are, and the second is how much more they go from dark in the middle to
-/// light at the edges than their picture. 128 is no more, 255 much more and 0 less.
+/// What the pictures of shared branches are for.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CardSizes {
-    /// The first of the images for small cards. Those before are always drawn.
-    pub small: u8,
-    /// The first of the images for large ones, which all others are for.
-    pub large: u8,
-    /// Between these distances from the camera, in metres, small ones change to large
-    /// ones.
-    pub change: [f32; 2],
+pub(crate) enum Cards {
+    /// One twig.
+    Small,
+    /// Several of them, or a whole branch.
+    Large,
 }
 
 /// From which to which smaller version of a picture noise takes over from the solid
-/// parts, for small and large cards. Must match `is_no_twig` in twigs.wgsl.
+/// parts, for small and large cards. In the order of [`Cards`]. Must
+/// match branches.wgsl.
 const CARD_NOISE: [[f32; 2]; 2] = [[2.5, 5.0], [0.3, 2.5]];
+
+/// Metres of trunk until bark in [`Materials::barks`] repeats.
+pub const BARK_TALL: f32 = 8.0;
 
 /// The number of the first bark in [`Materials::barks`]. Must match trees.wgsl.
 pub const GROWN_BARK: u8 = 128;
@@ -366,9 +362,9 @@ pub(crate) fn mip_levels(
     result
 }
 
-/// The same for cards of two sizes. Every version says how much of a pixel is
+/// The same for the cards of shared branches. Every version says how much of a pixel is
 /// covered, so that far away as many pixels can be drawn as needles cover: see
-/// `is_no_twig` in twigs.wgsl.
+/// `least_solid` in branches.wgsl.
 ///
 /// Close up, the most solid pixels should be drawn, as many as in the image itself. So
 /// all are moved up or down until those are above a half. The more noise there is
@@ -377,9 +373,9 @@ pub(crate) fn card_levels(
     image: &[[u8; 4]],
     width: usize,
     levels: u32,
-    is_large: bool,
+    cards: Cards,
 ) -> Vec<Vec<[u8; 4]>> {
-    let [from, to] = CARD_NOISE[usize::from(is_large)];
+    let [from, to] = CARD_NOISE[cards as usize];
     // Colours times how solid they are, or holes would mix into them.
     let mut plain: Vec<[f32; 4]> = (image.iter())
         .map(|pixel| {
@@ -390,7 +386,7 @@ pub(crate) fn card_levels(
     let sum = |part: usize| plain.iter().map(|pixel| pixel[part]).sum::<f32>();
     let all = [0, 1, 2, 3].map(sum);
     let mean = [0, 1, 2].map(|part| all[part] / all[3].max(1e-3));
-    let wanted = if is_large {
+    let wanted = if cards == Cards::Large {
         // Their pictures are small, so needles are thinner than a pixel there.
         all[3] / image.len() as f32
     } else {
@@ -458,8 +454,8 @@ mod tests {
                 ]
             })
             .collect();
-        for is_large in [false, true] {
-            let levels = card_levels(&needles, SIDE, 8, is_large);
+        for cards in [Cards::Small, Cards::Large] {
+            let levels = card_levels(&needles, SIDE, 8, cards);
             assert_eq!(levels.len(), 8);
             let solid = levels[0].iter().filter(|pixel| pixel[3] >= 128);
             assert_eq!(solid.count(), SIDE * SIDE / 4);
@@ -468,7 +464,7 @@ mod tests {
                 // Holes don't change the colour.
                 assert!(image.iter().all(|pixel| pixel[1] == 120));
                 // Where noise chooses the pixels, as many as needles cover.
-                if level as f32 >= CARD_NOISE[usize::from(is_large)][1] {
+                if level as f32 >= CARD_NOISE[cards as usize][1] {
                     assert!(image.iter().all(|pixel| pixel[3] == 64), "{level}");
                 }
             }
@@ -505,7 +501,7 @@ mod tests {
             side: 1,
             barks: &[],
             bark_size: [0; 2],
-            card_sizes: None,
+            small_cards: false,
         };
         let pictures = pictures(&wall(), &materials, 2.0, 1.0);
         let at =
@@ -525,7 +521,7 @@ mod tests {
             side: 1,
             barks: &[],
             bark_size: [0; 2],
-            card_sizes: None,
+            small_cards: false,
         };
         let mut floor = wall();
         // On the ground from the trunk towards z.
@@ -582,7 +578,7 @@ mod tests {
             side: 1,
             barks: &[vec![[0, 0, 0, 255]], vec![[200, 200, 200, 255]]],
             bark_size: [1; 2],
-            card_sizes: None,
+            small_cards: false,
         };
         let pictures = pictures(&wall, &materials, 2.0, 1.0);
         let red = |y: usize| pictures.colors[LEVEL_ROW][y * ALL_SIDES + WIDTH * 3 / 4][0];

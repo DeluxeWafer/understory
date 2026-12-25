@@ -12,7 +12,7 @@ use jobs::Pool;
 use render::Tree;
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, PATCH, Patch, STEPS_PER_METRE};
 
-use crate::{ground, stand_ins::Random};
+use crate::{ground, random::Random};
 
 /// The hash of the forest on the reference PC.
 #[cfg(test)]
