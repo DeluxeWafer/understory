@@ -1036,3 +1036,13 @@ Tests: `#treecheck` also tests that heights no longer jump, and that the groups 
 Known issues: While two heights mix, the far tree looks a little grainy.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Branches change by what would appear (feat/tree-lab)
+What changed: In the whole tree of the twig lab, a new rule decides when a branch turns from one flat pair of cards into groups. The lab measures for every kind of branch how much of it whole branches lack, from 49 directions. Each branch then changes where that would be 600 pixels of a picture 1080 pixels high. Sliders: "Pixels that may appear at once", the least and the most distance, and how long the change takes. The rule for branches that point at the camera is gone: the new one covers them. Trees saved before get the new starting values.
+Why: Ales saw a few branches shimmer into existence when coming closer. Averages over the tree hardly show those, so rules are now compared by their worst spot (most pixels missing in a square of 48 x 48) and by spots where most is missing.
+Measured: No frame stage of the game is affected. At 5 to 15 m from eight sides, both rules with 373,000 triangles in a thicket of 5 m firs within 20 m: worst spot 405 to 409 pixels, before 571; vanished spots per view 2.9, before 5.8. Compared to one distance for all branches (5.2 m) at the same cost, from 20 views at 5 to 11 m, the gain is smaller: worst spot 390 instead of 436, vanished spots 57 instead of 70. One number scales the rule: 200 pixels take 1,014,000 triangles (worst spot 289), 300 take 696,000 (351), 700 take 328,000 (472).
+Tried and dropped, at the same triangles: the angle of the flat card, less weight for hidden branches, more weight for branches that vanish almost completely, and pixels per triangle. None beat the plain rule on the worst spot. A fade over 35% instead of 16% of the distance takes 59% more triangles.
+Tests: `#treecheck` tests that branches lack more seen from their tip than from above, that fewer pixels take more triangles, and that the rule has a better worst spot and fewer vanished spots than one distance for all branches with the same triangles. `#check` is all fine, and the buttons were clicked through in Chrome.
+Known issues: A few thin branches are left in some views. How much a branch lacks is measured on its own, so what hides behind other branches counts too. "Match all" compares whole branches at twice the least distance now.
+Concepts: screen-space error
+Unsafe / new dependencies: none

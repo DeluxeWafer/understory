@@ -72,6 +72,7 @@ Terms are added the first time they come up in a change.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.
 - **Scanline fill:** colouring in an outline row by row. Go along a row and note where it crosses the outline: after the first crossing you are inside, after the second outside again.
+- **Screen-space error:** how many pixels of the picture are wrong when a simpler model stands in for a detailed one. The same mistake counts less the further away it is, so it says when a simpler model is good enough.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.
 - **Seamless texture:** a picture whose left edge continues at its right edge, and its top at its bottom, so copies side by side show no line.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
