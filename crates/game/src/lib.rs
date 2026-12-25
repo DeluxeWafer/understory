@@ -164,6 +164,7 @@ struct GroveTest {
     place: Option<(ecs::WorldPosition, f32)>,
     file_is_missing: bool,
     twigs_are_missing: bool,
+    branches_are_missing: bool,
 }
 
 enum Planted {
@@ -273,7 +274,7 @@ impl App for Game {
             let here = (self.camera.position(), self.camera.view().yaw);
             let grove = &mut self.trees.grove;
             let (around, yaw) = match choice {
-                Choice::Grown(Layout::Grove { .. } | Layout::Twigs) => {
+                Choice::Grown(Layout::Grove { .. } | Layout::Twigs | Layout::Branches) => {
                     *grove.place.get_or_insert(here)
                 }
                 _ => {
@@ -622,10 +623,31 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
                 layout = Some(Layout::Twigs);
             }
         }
+        if ui.button("Douglas-firs from the tree lab").clicked() {
+            grove.place = None;
+            grove.branches_are_missing = !std::path::Path::new(trees::BRANCHES_FILE).is_file();
+            if !grove.branches_are_missing {
+                layout = Some(Layout::Branches);
+            }
+        }
     });
+    if grove.branches_are_missing {
+        ui.label("Save a tree in the twig lab first, and put it here:");
+        ui.monospace(trees::BRANCHES_FILE);
+    }
     if grove.twigs_are_missing {
         ui.label("Save them in the twig lab, and then run this once:");
         ui.monospace(trees::TWIGS_COMMAND);
+    }
+    if let Some(Planted::Grown(trees)) = &mut planted.planted
+        && let Some(change) = &mut trees.branch_change
+    {
+        ui.add(
+            egui::Slider::new(&mut change.pixels, 50.0..=2000.0)
+                .logarithmic(true)
+                .text("pixels may appear"),
+        );
+        ui.label("Less is clearer, and takes longer.");
     }
     if layout.is_some() {
         grove.file_is_missing = grove.shaded && !std::path::Path::new(trees::SHADED_FILE).is_file();

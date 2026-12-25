@@ -14,7 +14,6 @@
 
 // Must match impostor.rs.
 const SIDES = 8.0;
-const TURN = 6.2831853;
 // Must match trees.rs.
 const REPEATS = 64.0;
 const LONGEST_BRANCH = 32.0;
@@ -71,12 +70,6 @@ fn leaf_tint(tree: Tree, along: f32, up: f32) -> vec3f {
 fn with_leaf_tint(color: vec3f, tint: vec3f) -> vec3f {
     let leaf = saturate((color.g / max(color.r, 1e-4) - 1.1) * 5.0);
     return color * mix(vec3f(1.0), tint, leaf);
-}
-
-fn turned(v: vec3f, angle: f32) -> vec3f {
-    let s = sin(angle);
-    let c = cos(angle);
-    return vec3f(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
 }
 
 // Which way wind and light have pulled a tree while it grew, along x and z. At
@@ -253,7 +246,7 @@ struct PictureCorner {
     // From where the trunk is, to the left and right, and down the picture. See
     // `on_picture`.
     @location(1) place: vec2f,
-    // Which image, and which of the sides on it.
+    // The first image of its model, and which of the sides on it.
     @location(2) @interpolate(flat) image: u32,
     @location(3) @interpolate(flat) side: f32,
     @location(4) @interpolate(flat) angle: f32,
@@ -263,6 +256,8 @@ struct PictureCorner {
     @location(7) leaf_tint: vec3f,
     // How much longer branches are to the left and to the right.
     @location(8) @interpolate(flat) reaches: vec2f,
+    // Between which heights it is seen from.
+    @location(9) @interpolate(flat) row: f32,
 }
 
 @vertex
@@ -296,16 +291,13 @@ fn picture_vertex(
         + bend(tree, part, measure.x);
     let angle = turn(tree) / 256.0 * TURN;
     let side = fract((atan2(around.x, around.y) - angle) / TURN + 1.0) * SIDES;
-    // The image from the nearest height. Trees change it at slightly different
-    // angles, so that a hillside doesn't do so all at once. Blending two images
-    // took up to 0.7 ms.
-    let luck = fract(f32(entry & TREE_BITS) * 0.61803399) - 0.5;
-    let row = clamp(round(asin(up) / ROW_ANGLE + luck * 0.6), 0.0, ROWS - 1.0);
-    let image = model_number(tree) * u32(ROWS) + u32(row);
+    let row = min(asin(up) / ROW_ANGLE, ROWS - 1.0);
+    let image = model_number(tree) * u32(ROWS);
     return PictureCorner(to_clip(position, view), position, vec2f(beside, uv.y), image, side, angle, tint(tree),
         // Whole twigs are smaller than a pixel here. Leaves in view are 0.51 to
         // 0.55 along them on average, and those at the tips are brighter.
-        shares(tree).y, leaf_tint(tree, 0.55, part.y / measure.x), reaches);
+        shares(tree).y, leaf_tint(tree, 0.55, part.y / measure.x), reaches,
+        row);
 }
 
 // How fast the place on the image changes from pixel to pixel. Without this, an
@@ -327,6 +319,17 @@ fn slopes(corner: PictureCorner) -> Slopes {
     return Slopes(dpdx(uv) * scale, dpdy(uv) * scale);
 }
 
+// Every pixel shows one of the two nearest heights, and more and more of them the next
+// one as the camera rises. Blending both images took up to 0.7 ms.
+fn image_from(corner: PictureCorner) -> u32 {
+    let first = floor(corner.row);
+    // Other noise than for the change to a mesh, or one would hide the other.
+    let place = floor(corner.clip.xy) + vec2f(47.0, 113.0);
+    let luck = fract(52.9829189 * fract(dot(place, vec2f(0.00583715, 0.06711056))));
+    let next = luck < smoothstep(0.2, 0.8, corner.row - first);
+    return corner.image + min(u32(first) + select(0u, 1u, next), u32(ROWS) - 1);
+}
+
 // The two nearest sides, blended.
 fn picture(corner: PictureCorner, slopes: Slopes, pictures: texture_2d_array<f32>) -> vec4f {
     let one = floor(corner.side);
@@ -336,9 +339,10 @@ fn picture(corner: PictureCorner, slopes: Slopes, pictures: texture_2d_array<f32
     let within = clamp(uv.x, 0.01, 0.99);
     let u = (vec2f(one, (one + 1.0) % SIDES) + within) / SIDES;
     let v = uv.y;
-    let a = textureSampleGrad(pictures, picture_sampler, vec2f(u.x, v), corner.image, slopes.x,
+    let image = image_from(corner);
+    let a = textureSampleGrad(pictures, picture_sampler, vec2f(u.x, v), image, slopes.x,
         slopes.y);
-    let b = textureSampleGrad(pictures, picture_sampler, vec2f(u.y, v), corner.image, slopes.x,
+    let b = textureSampleGrad(pictures, picture_sampler, vec2f(u.y, v), image, slopes.x,
         slopes.y);
     return mix(a, b, fract(corner.side));
 }

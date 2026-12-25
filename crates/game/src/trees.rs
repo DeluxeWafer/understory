@@ -5,8 +5,8 @@ use std::{f32::consts::FRAC_1_SQRT_2, time::Instant};
 use ecs::WorldPosition;
 use jobs::Pool;
 use render::{
-    CardSizes, Forest, ForestData, GROWN_BARK, LeafColors, Materials, Species, Tree, TreeModel,
-    Wind, leaf_color, pictures,
+    BranchChange, BranchedTree, CardSizes, Forest, ForestData, GROWN_BARK, LeafColors, Materials,
+    Species, Tree, TreeMesh, TreeModel, TreeVertex, Wind, leaf_color, pictures,
 };
 use sim::{GroundMaps, HeightMap};
 
@@ -95,6 +95,8 @@ pub enum Layout {
     Grove { shaded: bool },
     /// Young Douglas-firs from the twig cards of [`TWIGS_FILE`], around the camera.
     Twigs,
+    /// Taller ones that share their branches, from [`BRANCHES_FILE`].
+    Branches,
 }
 
 /// Trees with another kind of light, to be judged: see "Better conifers" in
@@ -112,6 +114,12 @@ pub const TWIGS_FILE: &str = concat!(
     "/../../assets/experiments/twigs.trees"
 );
 pub const TWIGS_COMMAND: &str = "cargo run --release -p baker twigs assets/experiments";
+
+/// A whole Douglas-fir from `tools/twig_lab`, the same way.
+pub const BRANCHES_FILE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/experiments/fir.branches"
+);
 
 /// Which Douglas-firs stand in a grove: 5, 18 and 64 m tall. Must match
 /// `volume::TREES` in the baker.
@@ -131,6 +139,8 @@ pub struct Grown {
     pub leaf_averages: [Option<Color>; SPECIES.len()],
     /// See [`Forest`].
     pub near_metres: [f32; 2],
+    /// Only for trees that share their branches.
+    pub branch_change: Option<BranchChange>,
 }
 
 impl Grown {
@@ -147,9 +157,12 @@ impl Grown {
         let start = Instant::now();
         let numbers = match layout {
             Layout::World => (0..SPECIES.len()).collect(),
-            Layout::Firs(_) | Layout::Grove { .. } | Layout::Twigs => vec![DOUGLAS_FIR],
+            Layout::Firs(_) | Layout::Grove { .. } | Layout::Twigs | Layout::Branches => {
+                vec![DOUGLAS_FIR]
+            }
             Layout::Row(species) => vec![species],
         };
+        let mut branched = None;
         let (models, trees) = match layout {
             Layout::World => {
                 let trees = natural::grow(map, ground, pool);
@@ -177,6 +190,25 @@ impl Grown {
                     }
                 }
             }
+            Layout::Branches => {
+                let mut trees = grove(map, around);
+                match read_branches() {
+                    Ok(tree) => {
+                        for number in &mut trees {
+                            number.model = 0;
+                            // Their branches would have to be bent one by one.
+                            number.pull = [0; 2];
+                        }
+                        let models = branch_models(&tree, read(&numbers));
+                        branched = Some(tree);
+                        (models, trees)
+                    }
+                    Err(error) => {
+                        log::error!("can't use {BRANCHES_FILE}: {error}");
+                        (load(read(&numbers), pool), trees)
+                    }
+                }
+            }
             Layout::Grove { shaded } => {
                 let mut species = read(&numbers);
                 if shaded {
@@ -192,7 +224,11 @@ impl Grown {
             bark_size: models.bark_size,
             card_sizes: models.card_sizes,
         };
-        let data = ForestData::new(&models.models, &materials, &trees, pool);
+        let mut data = ForestData::new(&models.models, &materials, &trees, pool);
+        if let Some(tree) = &branched {
+            data = data.with_branches(tree, pool);
+        }
+        let branch_change = branched.map(|tree| tree.change);
         let seconds = start.elapsed().as_secs_f32();
         log::info!("{} trees ready after {seconds:.2} s", trees.len());
         let mut leaf_averages = [None; SPECIES.len()];
@@ -206,11 +242,12 @@ impl Grown {
             model_species: model_species.collect(),
             leaf_colors: vec![LeafColors::default(); models.models.len()],
             leaf_averages,
-            near_metres: if layout == Layout::Twigs {
-                NEAR_TWIG_METRES
-            } else {
-                NEAR_METRES
+            near_metres: match (branch_change, layout) {
+                (Some(change), _) => [0.0, change.picture],
+                (None, Layout::Twigs) => NEAR_TWIG_METRES,
+                _ => NEAR_METRES,
             },
+            branch_change,
         };
         grown.color_leaves(&Palette::saved());
         grown
@@ -232,6 +269,7 @@ impl Grown {
             leaves_are_cards: true,
             depth_first,
             near_metres: self.near_metres,
+            branch_change: self.branch_change,
             wind: Wind::default(),
             leaf_colors: &self.leaf_colors,
             version: self.version,
@@ -280,6 +318,90 @@ fn read_twigs() -> Result<Species, String> {
         return Err("it has no trees".to_owned());
     }
     Ok(species)
+}
+
+fn read_branches() -> Result<BranchedTree, String> {
+    let file = std::fs::read(BRANCHES_FILE).map_err(|error| error.to_string())?;
+    Ok(BranchedTree::read(&file)?)
+}
+
+/// Around a trunk.
+const TRUNK_SIDES: usize = 12;
+/// Metres of trunk until its bark repeats. Must match `TALL` in the baker's bark.rs.
+const BARK_TALL: f32 = 8.0;
+
+/// The trunk of a tree whose branches are shared, with the bark of the game's own firs.
+fn branch_models(tree: &BranchedTree, firs: Vec<Species>) -> Models {
+    let mut firs = firs.into_iter().next().unwrap_or_default();
+    // A young trunk's, which is the first shape.
+    let mut bark = firs
+        .shapes
+        .iter()
+        .flat_map(|shape| &shape.meshes[0].vertices);
+    let bark = bark.find(|vertex| vertex.material >= GROWN_BARK);
+    let look = bark.map_or((GROWN_BARK, [150; 3], 0.0), |vertex| {
+        (vertex.material, vertex.color, vertex.moment)
+    });
+    let mesh = trunk(&tree.trunk, look);
+    Models {
+        models: vec![TreeModel {
+            pictures: tree.pictures(),
+            meshes: [mesh.clone(), mesh],
+            height: tree.height,
+            radius: tree.radius,
+        }],
+        species: vec![0],
+        leaf_averages: vec![None],
+        images: tree.small.clone(),
+        image_side: tree.small_side,
+        barks: std::mem::take(&mut firs.barks),
+        bark_size: firs.bark_size,
+        // Groups have images of their own.
+        card_sizes: Some(CardSizes {
+            small: 0,
+            large: tree.small.len() as u8,
+            change: tree.change.small,
+        }),
+    }
+}
+
+/// A tube around the middle of a trunk. `look` is its material, colour and moment.
+fn trunk(pieces: &[[[f32; 4]; 2]], (material, color, moment): (u8, [u8; 3], f32)) -> TreeMesh {
+    let mut mesh = TreeMesh::default();
+    let last = pieces.last().map(|piece| piece[1]);
+    let mut far = 0.0;
+    let mut before: Option<[f32; 4]> = None;
+    for ring in pieces.iter().map(|piece| piece[0]).chain(last) {
+        let [x, y, z, radius] = ring;
+        if let Some([a, b, c, _]) = before.replace(ring) {
+            far += (x - a).hypot(y - b).hypot(z - c);
+        }
+        for side in 0..=TRUNK_SIDES {
+            let part = side as f32 / TRUNK_SIDES as f32;
+            let (sin, cos) = (part * std::f32::consts::TAU).sin_cos();
+            mesh.vertices.push(TreeVertex {
+                position: [x + cos * radius, y, z + sin * radius],
+                normal: [cos, 0.0, sin],
+                // About as dark as between the branches of a dense crown.
+                open_sky: 0.45,
+                color,
+                material,
+                uv: [part, far / BARK_TALL],
+                along_branch: 0.0,
+                moment,
+            });
+        }
+    }
+    let wide = TRUNK_SIDES as u32 + 1;
+    for ring in 0..pieces.len() as u32 {
+        for side in 0..TRUNK_SIDES as u32 {
+            let here = ring * wide + side;
+            let above = here + wide;
+            let corners = [here, here + 1, above + 1, here, above + 1, above];
+            mesh.indices.extend(corners);
+        }
+    }
+    mesh
 }
 
 /// Combines species, and draws their pictures.

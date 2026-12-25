@@ -1,0 +1,292 @@
+// Draws shared branches: twigs on small cards, groups of twigs, wood, and whole
+// branches as a few cards. shared.wgsl, tree_data.wgsl, trees.wgsl, twigs.wgsl and
+// branch_data.wgsl go before this file.
+//
+// Every branch of a kind has the same corners, so those are in memory only once. The
+// vertex shaders look them up in `rows` themselves.
+
+@group(1) @binding(0) var<uniform> settings: BranchSettings;
+// Four for every card, and two for every piece of wood.
+@group(1) @binding(1) var<storage, read> rows: array<vec4f>;
+@group(1) @binding(2) var<storage, read> places: array<Place>;
+@group(1) @binding(3) var<storage, read> kinds: array<Kind>;
+// 8 x 8 pictures of groups on each.
+@group(1) @binding(4) var group_pictures: texture_2d_array<f32>;
+@group(1) @binding(5) var branch_pictures: texture_2d_array<f32>;
+// Which way everything on those faces, in the branch's own directions.
+@group(1) @binding(6) var branch_facing: texture_2d_array<f32>;
+
+// Must match branches.rs.
+const ACROSS = 8u;
+// Around a piece of wood.
+const WOOD_SIDES = 6u;
+
+struct BranchCorner {
+    @builtin(position) @invariant clip: vec4f,
+    // From the camera.
+    @location(0) position: vec3f,
+    // For whole branches, which way the branch grows.
+    @location(1) normal: vec3f,
+    // The colour, and how much light there is.
+    @location(2) color: vec4f,
+    @location(3) uv: vec2f,
+    @location(4) @interpolate(flat) layer: u32,
+    // Which part of the branch this level of detail draws, from 0 to 1.
+    @location(5) @interpolate(flat) share: vec2f,
+    // The place on the tree without wind.
+    @location(6) still: vec3f,
+    @location(7) uneven: f32,
+    // For whole branches: to its side.
+    @location(8) @interpolate(flat) side: vec3f,
+}
+
+// A branch on a tree.
+struct Branch {
+    tree: Tree,
+    place: Place,
+    tip: vec4f,
+    angle: f32,
+    // Which part of it is groups, and which part isn't a picture of the whole tree.
+    detailed: f32,
+    near: f32,
+}
+
+fn branch(entry: vec2u) -> Branch {
+    let tree = trees[entry.x];
+    let place = places[entry.y & 0xFFFF];
+    return Branch(tree, place, kinds[place.kind].tip, turn(tree) / 256.0 * TURN,
+        f32(entry.y >> 16) / 65535.0, shares(tree).y);
+}
+
+// `on_branch` is the place on the branch, and `at` the same on the tree. `normal` is on
+// the tree too. `color` is multiplied with the material.
+fn branch_corner(
+    branch: Branch,
+    on_branch: vec3f,
+    at: vec3f,
+    normal: vec3f,
+    color: vec3f,
+    uv: vec2f,
+    layer: f32,
+    share: vec2f,
+) -> BranchCorner {
+    let tree = branch.tree;
+    let tall = measure(tree).x;
+    let size = size(tree);
+    let part = grown(tree, turned(at, branch.angle) * size, tall);
+    let moment = fract(dot(branch.place.at, vec3f(3.7, 7.3, 5.9)));
+    let up_down = bob(tree, max(on_branch.x, 0.0) * branch.place.size * size, moment);
+    let position = relative_place(tree) + part + bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
+    let light = saturate(mix(branch.place.light_in, branch.place.light_out,
+        on_branch.x / branch.tip.w));
+    var clip = to_clip(position, view);
+    if share.x >= share.y {
+        clip = vec4f(2.0, 2.0, 2.0, 1.0);
+    }
+    return BranchCorner(clip, position, turned(normal, branch.angle),
+        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0));
+}
+
+fn groups_share(branch: Branch) -> vec2f {
+    return vec2f(0.0, min(branch.detailed, branch.near));
+}
+
+// Needles face away from their branch, and a bit away from the trunk.
+fn needle_normal(branch: Branch, at: vec3f, up: vec3f) -> vec3f {
+    let along = turn_on_branch(branch.place, branch.tip.xyz) * branch.place.size;
+    let past = at - branch.place.at;
+    let long = length(along);
+    let aside = past - along * saturate(dot(past, along) / (long * long));
+    let away = max(length(at.xz), 0.05);
+    let out = vec3f(at.x / away * 0.55, 0.3, at.z / away * 0.55);
+    return normalize(normalize(out + aside / max(long * 0.25, 0.05)) + up * 0.5);
+}
+
+// The corners of a card: 0 and 1 where it begins, and 2 and 3 at its end.
+fn corner_of(vertex: u32) -> vec2f {
+    return vec2f(f32(vertex & 1), f32(vertex >> 1 & 1));
+}
+
+// From -1 to 1, and always the same for a place.
+fn dice(place: vec3f) -> f32 {
+    let v = bitcast<vec3u>(place);
+    var h = v.x * 73856093 ^ v.y * 19349663 ^ v.z * 83492791;
+    h = (h ^ (h >> 15)) * 2246822519;
+    h = (h ^ (h >> 13)) * 3266489917;
+    return f32((h ^ (h >> 16)) & 65535) / 32767.5 - 1.0;
+}
+
+@vertex
+fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
+    let row = vertex & ~3u;
+    let start = rows[row];
+    let end = rows[row + 1];
+    let across = rows[row + 2];
+    let up = rows[row + 3];
+    let corner = corner_of(vertex);
+    let branch = branch(entry);
+    let picture = u32(start.w) % 4;
+    let plane = floor(start.w / 4.0);
+    let both = settings.reach[u32(plane)];
+    let reach = select(both.xy, both.zw, picture % 2 == 1);
+    let aside = mix(-reach.x, reach.y, corner.x);
+    let x = aside / (2.0 * max(reach.x, reach.y));
+    let on_branch = mix(start.xyz, end.xyz, corner.y) + across.xyz * aside * end.w;
+    let turned_up = turn_on_branch(branch.place, up.xyz);
+    let normal = needle_normal(branch, on_tree(branch.place, start.xyz), turned_up)
+        + turn_on_branch(branch.place, across.xyz) * x * 0.7;
+    let uv = vec2f(0.5 + select(x, -x, across.w < 0.0), up.w + corner.y * abs(across.w));
+    var result = branch_corner(branch, on_branch, on_tree(branch.place, on_branch), normal,
+        vec3f(1.0), uv, f32(picture), groups_share(branch));
+    // Pieces of a twig that follow each other agree where they meet.
+    result.uneven = settings.uneven * mix(dice(start.xyz + plane), dice(end.xyz + plane), corner.y);
+    // Nothing is left of these. No card is longer than the rest.
+    if length(result.position) > settings.small.y + 0.3 {
+        result.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+    }
+    return result;
+}
+
+@vertex
+fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
+    let row = vertex & ~3u;
+    let start = rows[row];
+    let along = rows[row + 1].xyz;
+    let across = rows[row + 2].xyz;
+    let corner = corner_of(vertex);
+    let branch = branch(entry);
+    let middle = on_tree(branch.place, start.xyz + (along + across) * 0.5);
+    let normal = needle_normal(branch, middle, turn_on_branch(branch.place, rows[row + 3].xyz))
+        + normalize(turn_on_branch(branch.place, across)) * (corner.x - 0.5) * 0.6;
+    let on_branch = start.xyz + along * corner.y + across * corner.x;
+    return branch_corner(branch, on_branch, on_tree(branch.place, on_branch), normal,
+        vec3f(settings.groups.y), corner, start.w, groups_share(branch));
+}
+
+@vertex
+fn whole_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
+    let branch = branch(entry);
+    let kind = kinds[branch.place.kind];
+    let number = vertex >> 2;
+    let row = kind.card_row + number * 4;
+    let start = rows[row];
+    let along = rows[row + 1];
+    let across = rows[row + 2];
+    let corner = corner_of(vertex);
+    let on_branch = start.xyz + along.xyz * corner.y + across.xyz * corner.x;
+    var result = branch_corner(branch, on_branch, on_tree(branch.place, on_branch),
+        branch.place.along, vec3f(settings.whole.y),
+        vec2f(corner.x, mix(along.w, across.w, corner.y)), start.w,
+        vec2f(branch.detailed, branch.near));
+    result.side = turned(branch.place.side, branch.angle);
+    // Seen from their edge, cards would only leave thin dashes.
+    let middle = relative_place(branch.tree) + turned(on_tree(branch.place,
+        start.xyz + (along.xyz + across.xyz) * 0.5), branch.angle) * size(branch.tree);
+    let front = turned(turn_on_branch(branch.place, normalize(cross(along.xyz, across.xyz))),
+        branch.angle);
+    if number >= kind.cards || abs(dot(front, normalize(middle))) < 0.07 {
+        result.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+    }
+    return result;
+}
+
+@vertex
+fn wood_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
+    let row = settings.wood_row + vertex / (WOOD_SIDES * 2) * 2;
+    let start = rows[row];
+    let end = rows[row + 1];
+    let corner = vertex % (WOOD_SIDES * 2);
+    let branch = branch(entry);
+    let along = normalize(end.xyz - start.xyz + vec3f(1e-7, 0.0, 0.0));
+    let helper = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(along.y) < 0.9);
+    let right = normalize(cross(along, helper));
+    let angle = f32(corner % WOOD_SIDES) / f32(WOOD_SIDES) * TURN;
+    let normal = right * cos(angle) + cross(right, along) * sin(angle);
+    let ring = select(start, end, corner >= WOOD_SIDES);
+    let on_branch = ring.xyz + normal * ring.w;
+    return branch_corner(branch, on_branch, on_tree(branch.place, on_branch),
+        turn_on_branch(branch.place, normal), settings.wood, vec2f(0.0), 0.0,
+        groups_share(branch));
+}
+
+fn is_other_level(corner: BranchCorner) -> bool {
+    let noise = noise(corner.clip.xy);
+    return noise < corner.share.x || noise >= corner.share.y;
+}
+
+// Whether small cards draw this pixel, or else groups.
+fn is_for_small(corner: BranchCorner) -> bool {
+    let shown = 1.0 - smoothstep(settings.small.x, settings.small.y, length(corner.position));
+    return noise(corner.clip.xy) < shown;
+}
+
+fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
+    return vec4f(lit(color * color * corner.color.rgb, normalize(normal), corner.color.a,
+        LEAF_SOFTNESS, corner.position, view.haze), 1.0);
+}
+
+// How fast something changes from pixel to pixel has to be known before an "if", so all
+// of these start with that.
+
+@fragment
+fn small_fragment(corner: BranchCorner) -> @location(0) vec4f {
+    let picture = textureSample(materials, material_sampler, corner.uv, corner.layer);
+    let side = f32(textureDimensions(materials).x);
+    let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
+        max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), SMALL_NOISE);
+    // The very edge of a tip's picture could show its other end.
+    let is_past_tip = corner.layer % 2 == 1 && corner.uv.y > 0.985;
+    if picture.a < least || is_past_tip || is_other_level(corner) || !is_for_small(corner) {
+        discard;
+        return vec4f();
+    }
+    let across = abs(corner.uv.x - 0.5) * 3.2 - 0.8;
+    let color = max(picture.rgb * (1.0 + corner.uneven * across), vec3f(0.0));
+    return branch_light(corner, color, corner.normal);
+}
+
+@fragment
+fn group_fragment(corner: BranchCorner) -> @location(0) vec4f {
+    let side = f32(textureDimensions(group_pictures).x) / f32(ACROSS);
+    let number = corner.layer % (ACROSS * ACROSS);
+    // This stays away from the edge, where the next picture begins.
+    let within = clamp(corner.uv, vec2f(0.5 / side), vec2f(1.0 - 0.5 / side));
+    let uv = (vec2f(f32(number % ACROSS), f32(number / ACROSS)) + within) / f32(ACROSS);
+    let picture = textureSample(group_pictures, material_sampler, uv,
+        corner.layer / (ACROSS * ACROSS));
+    let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
+        max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
+    if picture.a * settings.groups.x < least || is_other_level(corner) || is_for_small(corner) {
+        discard;
+        return vec4f();
+    }
+    return branch_light(corner, picture.rgb, corner.normal);
+}
+
+@fragment
+fn whole_fragment(corner: BranchCorner) -> @location(0) vec4f {
+    let picture = textureSample(branch_pictures, picture_sampler, corner.uv, corner.layer);
+    let facing = textureSample(branch_facing, picture_sampler, corner.uv, corner.layer);
+    let side = f32(textureDimensions(branch_pictures).x);
+    let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
+        max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
+    if picture.a * settings.whole.x < least || is_other_level(corner) {
+        discard;
+        return vec4f();
+    }
+    // The picture says how needles lie on the branch. Away from the trunk comes on top.
+    let on_branch = (facing.xyz - 0.5) * 4.0;
+    let away = max(length(corner.still.xz), 0.05);
+    let normal = vec3f(corner.still.x / away * 0.55, 0.3, corner.still.z / away * 0.55)
+        + corner.normal * on_branch.x + cross(corner.side, corner.normal) * on_branch.y
+        + corner.side * on_branch.z;
+    return branch_light(corner, picture.rgb, normal);
+}
+
+@fragment
+fn wood_fragment(corner: BranchCorner) -> @location(0) vec4f {
+    if is_other_level(corner) {
+        discard;
+    }
+    return branch_light(corner, vec3f(1.0), corner.normal);
+}

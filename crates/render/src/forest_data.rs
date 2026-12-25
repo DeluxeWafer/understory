@@ -6,13 +6,15 @@ use std::ops::Range;
 use jobs::Pool;
 
 use crate::{
+    branch_file::BranchedTree,
+    branches::BranchData,
     compress::Blocks,
     impostor::{
         ALL_SIDES, CardSizes, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
     },
     terrain::View,
     trees::{
-        BLOCK, FADE, FOREST_BYTES, Forest, LEVELS, LeafColors, MAX_MODELS, MAX_TREES,
+        BLOCK, DRAW_BYTES, FADE, FOREST_BYTES, Forest, LEVELS, LeafColors, MAX_MODELS, MAX_TREES,
         MIDDLE_PIXELS, NEAR_PIXELS, Tree, TreeModel, tree_bytes, vertex_bytes,
     },
 };
@@ -33,6 +35,8 @@ pub struct ForestData {
     normals: Images,
     barks: Images,
     pub(crate) card_sizes: Option<CardSizes>,
+    /// Only for trees that share their branches.
+    pub(crate) branches: Option<BranchData>,
 }
 
 /// Images of the same size.
@@ -61,7 +65,7 @@ const PART_BYTES: usize = 1 << 20;
 impl Images {
     /// If `cut_out`, the last byte of a pixel says what is a hole. If not, it is
     /// left out.
-    fn new(
+    pub fn new(
         images: &[&[[u8; 4]]],
         size: [usize; 2],
         levels: u32,
@@ -172,7 +176,19 @@ impl ForestData {
                 pool,
             ),
             card_sizes: materials.card_sizes,
+            branches: None,
         }
+    }
+
+    /// Adds branches to trees that have none in their meshes, only a trunk. They all
+    /// have to be of the same model: this one.
+    pub fn with_branches(mut self, tree: &BranchedTree, pool: &Pool) -> Self {
+        assert!(
+            self.empty_draws.len() == LEVELS * DRAW_BYTES,
+            "more than one model"
+        );
+        self.branches = Some(BranchData::new(tree, self.count, pool));
+        self
     }
 
     /// Whether leaves are cards of two sizes.
@@ -180,13 +196,18 @@ impl ForestData {
         self.card_sizes.is_some()
     }
 
-    /// Corners, triangles, trees and blocks.
-    pub(crate) fn buffers(&self) -> [&[u8]; 4] {
-        [&self.vertices, &self.indices, &self.trees, &self.blocks]
+    /// Corners, triangles, trees and blocks, and then what branches need.
+    pub(crate) fn buffers(&self) -> [&[u8]; 8] {
+        let [a, b, c, d] = (self.branches.as_ref()).map_or([&[][..]; 4], BranchData::buffers);
+        let [vertices, indices] = [&self.vertices, &self.indices];
+        [vertices, indices, &self.trees, &self.blocks, a, b, c, d]
     }
 
-    pub(crate) fn images(&self) -> [&Images; 4] {
+    pub(crate) fn images(&self) -> impl Iterator<Item = &Images> {
+        let branches = self.branches.iter().flat_map(BranchData::images);
         [&self.materials, &self.colors, &self.normals, &self.barks]
+            .into_iter()
+            .chain(branches)
     }
 
     /// All of the buffers and images in small pieces.
@@ -198,7 +219,7 @@ impl ForestData {
                 bytes: start..(start + PART_BYTES).min(contents.len()),
             })
         });
-        let images = (self.images().into_iter().enumerate()).flat_map(|(number, images)| {
+        let images = self.images().enumerate().flat_map(|(number, images)| {
             (0..images.layers.len()).flat_map(move |layer| {
                 (0..images.layers[layer].len()).map(move |level| Part::Image {
                     number,
@@ -247,10 +268,12 @@ impl ForestData {
             let [from, to] = cards.change;
             [f32::from(cards.small), f32::from(cards.large), from, to]
         });
+        // Trees with shared branches are near ones up to a distance, whatever their size.
+        let middle_pixels = (self.branches.as_ref()).map_or(MIDDLE_PIXELS, |_| f32::MAX);
         let sizes = [
             view.pixels_per_metre(height),
             near_pixels,
-            MIDDLE_PIXELS,
+            middle_pixels,
             fade,
             forest.wind.seconds,
             forest.wind.towards[0],
@@ -358,11 +381,12 @@ mod tests {
                 jobs::background(),
             ),
             card_sizes: None,
+            branches: None,
             colors: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
             normals: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
             barks: Images::new(&[], [4; 2], 3, false, None, jobs::background()),
         };
-        let mut next = [0; 4];
+        let mut next = [0; 8];
         let mut images = 0;
         for part in data.parts() {
             match part {

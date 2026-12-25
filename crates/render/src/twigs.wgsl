@@ -69,6 +69,27 @@ fn speckle(place: vec3f) -> f32 {
     return fract((p.x + p.y) * p.z);
 }
 
+// Must match `CARD_NOISE` in impostor.rs.
+const SMALL_NOISE = vec2f(2.5, 5.0);
+const LARGE_NOISE = vec2f(0.3, 2.5);
+
+// How solid a pixel of a card has to be to get drawn. `x` and `y` are how many pixels
+// of the picture there are from one pixel on the screen to the next, and `places` how
+// far it is on the tree.
+//
+// Close up, the most solid pixels are drawn. Far away needles are thinner than a
+// pixel, so none is solid. There a third of the pixels is drawn where needles cover a
+// third. Which ones is noise that sticks to the card.
+fn least_solid(x: vec2f, y: vec2f, still: vec3f, places: vec3f, range: vec2f) -> f32 {
+    // Which size of the picture the sampler reads. It reads twice at a slant.
+    let long = max(dot(x, x), dot(y, y));
+    let short = min(dot(x, x), dot(y, y));
+    let level = 0.5 * log2(max(max(long * 0.25, short), 1e-8));
+    let cell = exp2(floor(log2(max(length(places), 1e-6))));
+    let luck = 0.02 + 0.98 * speckle(floor(still / cell) + 500.0);
+    return mix(0.5, luck, smoothstep(range.x, range.y, level));
+}
+
 fn is_no_twig(corner: TwigCorner, alpha: f32) -> bool {
     // These have to be known before an "if".
     let side = f32(textureDimensions(materials).x);
@@ -89,19 +110,8 @@ fn is_no_twig(corner: TwigCorner, alpha: f32) -> bool {
     if (noise < shown) != small {
         return true;
     }
-    // Close up, the most solid pixels are drawn. Far away needles are thinner than a
-    // pixel, so none is solid. There a third of the pixels is drawn where needles
-    // cover a third. Which ones is noise that sticks to the card.
-    //
-    // Which size of the picture the sampler reads. It reads twice at a slant.
-    let long = max(dot(x, x), dot(y, y));
-    let short = min(dot(x, x), dot(y, y));
-    let level = 0.5 * log2(max(max(long * 0.25, short), 1e-8));
-    // Must match `CARD_NOISE` in impostor.rs.
-    let range = select(vec2f(0.3, 2.5), vec2f(2.5, 5.0), small);
-    let cell = exp2(floor(log2(max(length(places), 1e-6))));
-    let luck = 0.02 + 0.98 * speckle(floor(corner.still / cell) + 500.0);
-    return alpha < mix(0.5, luck, smoothstep(range.x, range.y, level));
+    let range = select(LARGE_NOISE, SMALL_NOISE, small);
+    return alpha < least_solid(x, y, corner.still, places, range);
 }
 
 @fragment

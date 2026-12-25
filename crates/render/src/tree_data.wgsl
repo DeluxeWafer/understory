@@ -103,3 +103,21 @@ fn shares(tree: Tree) -> vec2f {
 fn size(tree: Tree) -> f32 {
     return 0.5 + f32((tree.look >> 6) & 255) / 255.0;
 }
+
+const TURN = 6.2831853;
+
+fn turned(v: vec3f, angle: f32) -> vec3f {
+    let s = sin(angle);
+    let c = cos(angle);
+    return vec3f(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+}
+
+fn may_see(center: vec3f, radius: f32) -> bool {
+    for (var side = 0; side < 4; side++) {
+        // The wind can move a treetop a little out of its ball.
+        if dot(forest.planes[side].xyz, center) < -radius - 1.5 {
+            return false;
+        }
+    }
+    return true;
+}

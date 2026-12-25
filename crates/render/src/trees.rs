@@ -8,6 +8,8 @@
 use profiler::{Profiler, Stage};
 
 use crate::{
+    branch_file::BranchChange,
+    branches::{Branches, NearTrees, PlantedBranches},
     forest_data::{ForestData, Images, Lists, Part},
     impostor::Pictures,
     scene::{DEPTH_FORMAT, Target},
@@ -100,6 +102,9 @@ pub struct Forest<'a> {
     /// Trees at most this many metres away are drawn with every twig, and as either
     /// mesh, even if they are too small in the picture for that.
     pub near_metres: [f32; 2],
+    /// For trees that share their branches: when those change. `None` for the way their
+    /// file says.
+    pub branch_change: Option<BranchChange>,
     pub wind: Wind,
     /// For every model. Leaves of models without any look like their pictures.
     pub leaf_colors: &'a [LeafColors],
@@ -188,17 +193,18 @@ pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
 pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 64;
 /// Must match `Draw` in choose_trees.wgsl.
-const DRAW_BYTES: usize = 20;
+pub(crate) const DRAW_BYTES: usize = 20;
 
 /// A forest on the GPU.
 struct Planted {
     version: u32,
     /// What still has to be sent, last part first.
     parts: Vec<Part>,
-    /// In the order of `ForestData::buffers`.
-    buffers: [wgpu::Buffer; 4],
+    /// In the order of `ForestData::buffers`, without those that are empty at the end.
+    buffers: Vec<wgpu::Buffer>,
     /// In the order of `ForestData::images`.
-    textures: [wgpu::Texture; 4],
+    textures: Vec<wgpu::Texture>,
+    branches: Option<PlantedBranches>,
     draws: wgpu::Buffer,
     chosen: wgpu::Buffer,
     /// How many blocks are in view: a dispatch reads it.
@@ -231,6 +237,7 @@ pub(crate) struct Trees {
     cards: Pipelines,
     twigs: Pipelines,
     pictures: Pipelines,
+    branches: Branches,
     draw_layout: wgpu::BindGroupLayout,
     material_sampler: wgpu::Sampler,
     picture_sampler: wgpu::Sampler,
@@ -364,6 +371,7 @@ impl Trees {
                 ["picture_fragment", "picture_after_depth"],
                 Some("picture_depth"),
             ),
+            branches: Branches::new(device, format, &draw_layout),
             draw_layout,
             // Sharper where bark and twigs are seen at a slant.
             material_sampler: sampler(device, wgpu::AddressMode::Repeat, 2),
@@ -441,12 +449,26 @@ impl Trees {
             data.count as usize * LEVELS * 4,
             storage | wgpu::BufferUsages::VERTEX,
         );
-        let textures = data.images().map(|images| texture(device, images));
-        let views = textures.each_ref().map(|texture| {
-            texture.create_view(&wgpu::TextureViewDescriptor {
-                dimension: Some(wgpu::TextureViewDimension::D2Array),
-                ..Default::default()
+        let textures = (data.images())
+            .map(|images| texture(device, images))
+            .collect::<Vec<_>>();
+        let views: Vec<_> = (textures.iter())
+            .map(|texture| {
+                texture.create_view(&wgpu::TextureViewDescriptor {
+                    dimension: Some(wgpu::TextureViewDimension::D2Array),
+                    ..Default::default()
+                })
             })
+            .collect();
+        let branches = data.branches.as_ref().map(|branches| {
+            let near = NearTrees {
+                view,
+                forest: &self.forest,
+                trees: &trees,
+                draws: &draws,
+                chosen: &chosen,
+            };
+            (self.branches).plant(device, branches, near, &views[4..])
         });
         let resources = [
             view.as_entire_binding(),
@@ -496,8 +518,11 @@ impl Trees {
                 layout: &self.draw_layout,
                 entries: &entries,
             }),
-            buffers: [vertices, indices, trees, blocks],
+            buffers: ([vertices, indices, trees, blocks].into_iter())
+                .chain(branches.iter().flat_map(PlantedBranches::buffers))
+                .collect(),
             textures,
+            branches,
             seen,
             draws,
             chosen,
@@ -529,6 +554,10 @@ impl Trees {
         queue.write_buffer(&self.forest, 0, &data.forest_bytes(view, height, forest));
         queue.write_buffer(&planted.draws, 0, &data.empty_draws);
         queue.write_buffer(&planted.seen, 0, &NO_BLOCKS);
+        if let (Some(branches), Some(data)) = (&planted.branches, &data.branches) {
+            let change = forest.branch_change.unwrap_or(data.change);
+            branches.start(queue, data, change, view.pixels_per_metre(1080));
+        }
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("choose trees"),
             timestamp_writes: profiler.time_compute_pass(Stage::Culling),
@@ -541,6 +570,9 @@ impl Trees {
         pass.set_pipeline(&self.choose);
         pass.set_bind_group(0, &planted.choose_group, &[]);
         pass.dispatch_workgroups_indirect(&planted.seen, 0);
+        if let Some(branches) = &planted.branches {
+            self.branches.choose(&mut pass, branches);
+        }
         drop(pass);
 
         let leaves = match (forest.leaves_are_cards, data.card_sizes) {
@@ -548,14 +580,21 @@ impl Trees {
             (true, None) => &self.cards,
             (false, _) => &self.solid,
         };
-        if forest.depth_first {
+        // Branches are never drawn in two passes: that took longer for small cards.
+        if forest.depth_first && planted.branches.is_none() {
             let pipelines = [&leaves.depth, &self.pictures.depth];
             planted.pass(encoder, target, data, pipelines, false, profiler);
             let pipelines = [&leaves.after_depth, &self.pictures.after_depth];
             planted.pass(encoder, target, data, pipelines, true, profiler);
         } else {
             let pipelines = [&leaves.alone, &self.pictures.alone];
-            planted.pass(encoder, target, data, pipelines, true, profiler);
+            let mut pass = planted.start(encoder, target, true, profiler);
+            // The nearest things first: they hide others.
+            if let Some(branches) = &planted.branches {
+                pass.set_bind_group(0, &planted.draw_group, &[]);
+                self.branches.draw(&mut pass, branches);
+            }
+            planted.draw(&mut pass, data, pipelines);
         }
     }
 }
@@ -579,7 +618,9 @@ impl Planted {
                     layer,
                     level,
                 } => {
-                    let images = data.images()[number];
+                    let Some(images) = data.images().nth(number) else {
+                        continue;
+                    };
                     let image = &images.layers[layer][level];
                     sent += image.len();
                     let texture = &self.textures[number];
@@ -628,10 +669,21 @@ impl Planted {
         encoder: &mut wgpu::CommandEncoder,
         target: &Target,
         data: &ForestData,
-        [meshes, pictures]: [&wgpu::RenderPipeline; 2],
+        pipelines: [&wgpu::RenderPipeline; 2],
         has_color: bool,
         profiler: &mut Profiler,
     ) {
+        let mut pass = self.start(encoder, target, has_color, profiler);
+        self.draw(&mut pass, data, pipelines);
+    }
+
+    fn start<'a>(
+        &self,
+        encoder: &'a mut wgpu::CommandEncoder,
+        target: &Target,
+        has_color: bool,
+        profiler: &mut Profiler,
+    ) -> wgpu::RenderPass<'a> {
         let color = [Some(wgpu::RenderPassColorAttachment {
             view: target.color,
             depth_slice: None,
@@ -641,7 +693,7 @@ impl Planted {
                 store: wgpu::StoreOp::Store,
             },
         })];
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("trees"),
             color_attachments: if has_color { &color } else { &[] },
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -655,7 +707,15 @@ impl Planted {
             timestamp_writes: profiler.time_pass(Stage::Foliage),
             occlusion_query_set: None,
             multiview_mask: None,
-        });
+        })
+    }
+
+    fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        data: &ForestData,
+        [meshes, pictures]: [&wgpu::RenderPipeline; 2],
+    ) {
         pass.set_bind_group(0, &self.draw_group, &[]);
         pass.set_vertex_buffer(1, self.buffers[0].slice(..));
         pass.set_index_buffer(self.buffers[1].slice(..), wgpu::IndexFormat::Uint32);
@@ -684,7 +744,7 @@ impl Planted {
 }
 
 /// The buffers that a compute shader uses, with their binding numbers.
-fn buffers_group(
+pub(crate) fn buffers_group(
     device: &wgpu::Device,
     pipeline: &wgpu::ComputePipeline,
     buffers: &[(u32, &wgpu::Buffer)],

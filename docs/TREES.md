@@ -135,3 +135,18 @@ Agreed on 2026-12-24, after Ales looked at the first forest: conifers need more 
 4. **Wind** from the world's seed and the game time: often fully calm, changing over hours, strong on ridges and weak in valleys and under trees. On calm days a light breeze goes up the slopes by day and down at night.
 
 Sizes to aim for: ten old stands in the Oregon Coast Range had 47 to 126 trees per hectare over 50 cm thick, and the thickest tree in each was 1.3 to 2.25 m. Young stands that nobody thinned had 223 to 600 trees per hectare (Tappeiner and others, 1997, Canadian Journal of Forest Research 27). The thickest known Douglas-fir is 4.85 m (conifers.org).
+
+### The tree from the lab in the game
+
+"Save this tree for the game" in the lab writes `fir.branches`. The game reads it itself, without the baker (`crates/render/src/branch_file.rs` says what is in it).
+
+- **Shared branches:** a tree is a list of 207 places, and at each is one of 18 branches. All trees use the same 18, so a hundred trees need no more memory than one.
+- **Choosing:** `choose_branches.wgsl` runs for every branch of every near tree. It works out how many pixels would appear if the branch changed now, and compares that with the number from the slider.
+- **Drawing:** `branches.wgsl` has one small program for each stage. During a change two stages are drawn, and noise decides pixel by pixel which one shows.
+
+| Distance to the trunk | Trees and foliage, RX 6600 XT, 600 pixels |
+| --- | --- |
+| 10 m | 0.43 ms |
+| 3 m | 1.09 ms |
+| 1.3 m | 2.93 ms |
+| 0.6 m | 3.26 ms |
