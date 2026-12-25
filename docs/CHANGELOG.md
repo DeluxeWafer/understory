@@ -935,3 +935,12 @@ Tests: `#check` also tests that blocks change with needles, angles, wood, yellow
 Known issues: All plain cards share one picture, so on cards the colours of the years between a tip and the oldest wood don't differ. Recipes from before get the new settings at their starting values and look a little different.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Cards as large as the real twig (feat/twig-lab)
+What changed: In the twig lab, pictures on building blocks keep their real size. A tip card goes on past the bud as far as needles reach, a short piece shows a part of a picture instead of all of it squeezed together, and every card is as wide as needles get in its own direction.
+Why: Ales saw that cards were smaller than the outline of the real needles. A tip card ended at the bud, about 2.5 cm too early, and short pieces had narrower cards.
+Measured: No frame stage of the game is affected. From above, cards fill 95 to 99% of the outline of the real needles, before 66 to 85%, and 2 to 5% outside of it. From the side 87 to 98%, before 53 to 90%, and 6 to 23% outside. Ends are at most 2 mm apart, before up to 28 mm. In cells of 4 mm, for six starting points. The 5-year Douglas-fir twig has 1,684 triangles, before 1,680, without its wood.
+Tests: `#check` compares these outlines for six starting points, from above and from the side. All fine in Chrome.
+Known issues: Upright cards show the picture from above as well, so from the side they are less exact, most for Douglas-fir in shade. Cut needles can be seen from close up at the lower end of a twig, where the card starts.
+Concepts: none new
+Unsafe / new dependencies: none
