@@ -416,12 +416,12 @@ const CARD=HEAD+`layout(location=0)in vec2 q;uniform vec3 o,x,y;out vec3 P,N;out
 // third of the pixels is drawn where needles cover a third, picked by noise that
 // sticks to the card.
 const GONE=(size,from,to)=>`uniform float cut[10];float noise(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
-bool gone(float a,vec2 t,vec3 at){vec2 x=dFdx(t*${size}.),y=dFdy(t*${size}.);float level=.5*log2(max(dot(x,x),dot(y,y)));vec3 u=max(abs(dFdx(at)),abs(dFdy(at)));
+bool gone(float a,vec2 t,vec3 at){vec2 x=dFdx(t*${size}),y=dFdy(t*${size});float level=.5*log2(max(dot(x,x),dot(y,y)));vec3 u=max(abs(dFdx(at)),abs(dFdy(at)));
  float cell=exp2(floor(log2(max(length(u),1e-6))));return a<mix(cut[int(clamp(level+.5,0.,9.))],.02+.98*noise(floor(at/cell)+500.),smoothstep(${from},${to},level));}`;
 // `group` is for the large cards: their pictures are smaller, and made on the
 // graphics card, where a pixel's colour is already less for what is a hole. They are a
 // little darker, as their needles don't shade each other.
-const CARDF=(kind,at,group)=>HEAD+FADE+(group?GONE(128,'.3','2.5'):GONE(512,'2.5','5.'))+`precision highp ${kind};in vec3 P,N;in vec2 T;${kind=='sampler2DArray'?'flat in float L;':''}${kind=='sampler2DArray'&&!group?'in float V;uniform float uneven;':''}out vec4 result;uniform ${kind} pic;uniform sampler2DShadow shade;
+const CARDF=(kind,at,group)=>HEAD+FADE+(group?GONE('128.','.3','2.5'):GONE('512.','2.5','5.'))+`precision highp ${kind};in vec3 P,N;in vec2 T;${kind=='sampler2DArray'?'flat in float L;':''}${kind=='sampler2DArray'&&!group?'in float V;uniform float uneven;':''}out vec4 result;uniform ${kind} pic;uniform sampler2DShadow shade;
 float sunlit(){vec4 q=sunvp*vec4(P,1.);vec3 c=q.xyz*.5+.5;c.z-=.006;float a=0.;for(int k=0;k<4;k++)a+=texture(shade,c+vec3(float(k&1)-.5,float(k>>1)-.5,0.)/1024.);return a*.25;}
 void main(){vec4 t=texture(pic,${at});if(gone(t.a,T,P)${kind=='sampler2DArray'&&!group?'||mod(L,2.)>.5&&T.y>.985':''})discard;if(fade.x>0.&&${group?'grain()<small(P)':'(grain()<real(P)||grain()>=small(P))'})discard;${group?'t.rgb*=.96/max(t.a,.004);':''}${kind=='sampler2DArray'&&!group?'t.rgb*=1.+uneven*V*(abs(T.x-.5)*3.2-.8);':''}if(mode==1.){result=vec4(clamp(t.rgb,0.,1.),1.);return;}if(mode==2.){result=vec4(1);return;}vec3 c=pow(t.rgb,vec3(2.2)),n=normalize(N);float d=max(0.,(dot(n,sun)+.35)/1.35)*sunlit();vec3 sky=mix(vec3(.10,.13,.08),vec3(.55,.68,.72),n.y*.5+.5);vec3 o=c*(sky*.95+vec3(1.9,1.8,1.55)*d);result=vec4(pow(o/(o*.32+.95),vec3(1./2.2)),1.);}`;
 // How strong the gradient is changes along a shoot. Both ends of a card get a number
@@ -688,8 +688,8 @@ function forGame(s){
 }
 $('s_game').onclick=()=>saveFile('fir.twigs',forGame(now),'saved3');
 // ---------------------------------------------------------------- the whole tree
-// Four stages, from near to far: small cards, groups of cards, whole branches as two or
-// three cards, and one picture of the whole tree. Light and measures are the game's.
+// Four stages, from near to far: small cards, groups of cards, whole branches as two
+// cards, and one picture of the whole tree. Light and measures are the game's.
 const TREE=[
 ['Shape','A ring of branches every year, and weaker ones between the rings.',[
  ['high','Height (m)',2,12,.1,5],
@@ -720,52 +720,62 @@ const TREE=[
 ['Stages','Where one stage changes to the next, in metres from the camera.',[
  ['s1','Small cards up to',.3,6,.05,1.1],
  ['s1b','Length of that change',.1,3,.05,.7],
- ['s2','Groups of cards up to',2,30,.5,6],
+ ['s2','Groups of cards up to',2,30,.5,4.5],
  ['s3','Whole branches up to',5,120,1,30,'Then one picture of the tree'],
- ['cards','Cards for a branch',2,3,1,3,'The third one stands across it'],
- ['parts','Parts of the flat card',1,2,1,2,'2 folds it in the middle, to follow the bend of the branch']]],
+ ['parts','Parts of the flat card',1,2,1,2,'2 folds it in the middle, to follow the bend of the branch'],
+ ['px','Pictures of branches (pixels)',256,512,128,384,'Pictures of their directions are half as wide'],
+ ['each','Change branch by branch',0,1,1,1,'0 changes the whole tree at once']]],
 ['Match the stages','Compared to small cards. "Match all" finds these numbers.',[
  ['f2','Groups: fullness',.3,3,.01,1],['b2','Groups: light',.5,2,.01,1],
  ['f3','Branches: fullness',.3,3,.01,1],['b3','Branches: light',.5,2,.01,1],
  ['f4','Picture: fullness',.3,3,.01,1],['b4','Picture: light',.5,2,.01,1]]]];
-const TP=TREE.flatMap(g=>g[2]),LOOKS=new Set([...TREE[2][2],...TREE[3][2]].map(d=>d[0]).filter(k=>k!='cards'&&k!='parts'));
+const TP=TREE.flatMap(g=>g[2]),LOOKS=new Set([...TREE[2][2],...TREE[3][2]].map(d=>d[0]).filter(k=>!['parts','px'].includes(k)));
 const treeStart=()=>({seed:1,p:Object.fromEntries(TP.map(d=>[d[0],d[5]]))});
 const goodTree=t=>{if(!t||typeof t!='object'||!t.p)return null;const n=treeStart();for(const[k,,lo,hi]of TP)if(typeof t.p[k]=='number'&&Number.isFinite(t.p[k]))n.p[k]=clamp(t.p[k],lo,hi);n.seed=Math.abs(parseInt(t.seed)||0)%100000;return n};
 const STAGE=['By distance','Small cards','Groups','Whole branches','One picture'];
 let tree=treeStart(),onTree=false,tHow=0,tPair=[1,3],treeOld=true,treePics=true,treeFresh=true,tPast=[],tNext=[],tSettled=clone(tree),wood3=null;
-const MOST_CARDS=600000,TS=20,WS=15;
+const MOST_CARDS=600000,TS=24,WS=19;
 // ---- on the graphics card
+// h is the middle of the branch. swap: the distance where branches change, and 1 for what is
+// drawn up to there or -1 for what is drawn after it. With 0 only `share` counts.
+const PART=`uniform vec3 eye;uniform vec2 share,swap;flat out vec2 Sh;vec2 part(vec3 m){if(swap.y==0.)return share;float k=clamp((swap.x/max(.1,distance(m,eye))-1.)/.16+1.,0.,1.);return swap.y>0.?vec2(share.x,min(share.y,k)):vec2(max(share.x,k),share.y);}
+vec4 seen(vec4 at){return Sh.x>=Sh.y?vec4(2,2,2,1):at;}`;
 const TV=`#version 300 es
-precision highp float;uniform mat4 vp;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;layout(location=5)in vec4 e;out vec3 P,N,C;out vec2 T;out float V,K;flat out float L;`;
-const TVS=TV+PIECE.slice(PIECE.indexOf('float dice'),PIECE.indexOf('out float V;'))+`uniform vec2 reach[6];uniform vec3 eye;uniform vec4 near;void main(){L=mod(a.w,4.);vec2 r=reach[int(a.w/4.)*2+int(mod(L,2.))];float m=mix(-r.x,r.y,q.x),x=m/(2.*max(r.x,r.y)),j=floor(a.w/4.);V=mix(dice(a.xyz+j),dice(b.xyz+j),q.y);P=mix(a.xyz,b.xyz,q.y)+g.xyz*m*b.w;N=c.xyz+g.xyz*x*.7;T=vec2(.5+(g.w<0.?-x:x),c.w+q.y*abs(g.w));K=e.x;C=vec3(0);gl_Position=near.z>.5&&distance(a.xyz,eye)>near.y+.3?vec4(2,2,2,1):vp*vec4(P,1.);}`;
+precision highp float;uniform mat4 vp;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;layout(location=5)in vec4 e;layout(location=6)in vec4 h;out vec3 P,N,C;out vec2 T;out float V,K;flat out float L;`+PART;
+const TVS=TV+PIECE.slice(PIECE.indexOf('float dice'),PIECE.indexOf('out float V;'))+`uniform vec2 reach[6];uniform vec4 near;void main(){Sh=part(h.xyz);L=mod(a.w,4.);vec2 r=reach[int(a.w/4.)*2+int(mod(L,2.))];float m=mix(-r.x,r.y,q.x),x=m/(2.*max(r.x,r.y)),j=floor(a.w/4.);V=mix(dice(a.xyz+j),dice(b.xyz+j),q.y);P=mix(a.xyz,b.xyz,q.y)+g.xyz*m*b.w;N=c.xyz+g.xyz*x*.7;T=vec2(.5+(g.w<0.?-x:x),c.w+q.y*abs(g.w));K=e.x;C=vec3(0);gl_Position=near.z>.5&&distance(a.xyz,eye)>near.y+.3?vec4(2,2,2,1):seen(vp*vec4(P,1.));}`;
+const TVP=TV+`void main(){Sh=part(h.xyz);P=a.xyz+b.xyz*q.y+g.xyz*q.x;N=c.xyz+normalize(g.xyz)*(q.x-.5)*.6;T=q;L=a.w;V=0.;K=mix(e.x,e.y,q.y);C=vec3(0);gl_Position=seen(vp*vec4(P,1.));}`;
+// A whole branch: X and Z are its own axes, e.z to e.w the part of the picture on this card.
 // Cards seen from their edge would only leave thin dashes.
-const TVP=TV+`uniform vec3 eye;uniform float thin;void main(){P=a.xyz+b.xyz*q.y+g.xyz*q.x;N=c.xyz+normalize(g.xyz)*(q.x-.5)*.6;T=vec2(q.x,mix(e.z,e.w>0.?e.w:1.,q.y));L=a.w;V=0.;K=mix(e.x,e.y,q.y);C=vec3(0);gl_Position=abs(dot(normalize(cross(b.xyz,g.xyz)),normalize(eye-a.xyz-b.xyz*.5-g.xyz*.5)))<thin?vec4(2,2,2,1):vp*vec4(P,1.);}`;
+const TVB=TV+`flat out vec3 X,Z;void main(){Sh=part(h.xyz);X=c.xyz;Z=vec3(b.w,g.w,c.w);P=a.xyz+b.xyz*q.y+g.xyz*q.x;N=X;T=vec2(q.x,mix(e.z,e.w,q.y));L=a.w;V=0.;K=mix(e.x,e.y,q.y);C=vec3(0);gl_Position=abs(dot(normalize(cross(b.xyz,g.xyz)),normalize(eye-a.xyz-b.xyz*.5-g.xyz*.5)))<.07?vec4(2,2,2,1):seen(vp*vec4(P,1.));}`;
 const TVW=`#version 300 es
-precision highp float;uniform mat4 vp;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec3 c;layout(location=4)in vec3 m;layout(location=5)in float e;out vec3 P,N,C;out vec2 T;out float V,K;flat out float L;void main(){vec3 d=normalize(b.xyz-a.xyz+vec3(1e-7,0,0)),h=abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),r=normalize(cross(d,h)),u=cross(r,d);float t=q.y*6.2831853;N=r*cos(t)+u*sin(t);P=mix(a.xyz,b.xyz,q.x)+N*mix(a.w,b.w,q.x);C=c;T=q;V=0.;L=0.;K=e;gl_Position=vp*vec4(P,1.);}`;
+precision highp float;uniform mat4 vp;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec3 c;layout(location=4)in vec3 m;layout(location=5)in float e;layout(location=6)in vec4 h;out vec3 P,N,C;out vec2 T;out float V,K;flat out float L;`+PART+`void main(){Sh=part(h.xyz);vec3 d=normalize(b.xyz-a.xyz+vec3(1e-7,0,0)),h=abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),r=normalize(cross(d,h)),u=cross(r,d);float t=q.y*6.2831853;N=r*cos(t)+u*sin(t);P=mix(a.xyz,b.xyz,q.x)+N*mix(a.w,b.w,q.x);C=c;T=q;V=0.;L=0.;K=e;gl_Position=seen(vp*vec4(P,1.));}`;
 // The same as `lit` in the game. near: from, to, 1 for small cards, 2 for large ones.
 const TLIGHT=`uniform float mode,bright;const vec3 SUN=vec3(.6396,.5330,.5543);
-vec4 finish(vec3 c,vec3 n,float k){c=pow(max(c,0.),vec3(2.2))*bright;if(mode==1.)return vec4(pow(min(c*k,1.),vec3(1./2.2)),1.);if(mode==2.)return vec4(n*.5+.5,1.);if(mode==3.)return vec4(pow(min(c,1.),vec3(1./2.2)),1.);
+vec4 finish(vec3 c,vec3 n,float k){c=pow(max(c,0.),vec3(2.2))*bright;if(mode==1.)return vec4(pow(min(c*k,1.),vec3(1./2.2)),1.);if(mode==2.)return vec4(n*.5+.5,1.);if(mode==4.)return vec4(n*.25+.5,1.);if(mode==3.)return vec4(pow(min(c,1.),vec3(1./2.2)),1.);
  vec3 l=vec3(2.,1.85,1.55)*clamp((dot(n,SUN)+.4)/1.4,0.,1.)+vec3(.25,.32,.40)*mix(.5+.5*n.y,1.,.4);return vec4(pow(min(c*l*k,1.),vec3(1./2.2)),1.);}
-float grain(){return fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));}uniform vec2 share;`;
+float grain(){return fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));}flat in vec2 Sh;`;
 const TFH=`#version 300 es
 precision highp float;precision highp sampler2DArray;in vec3 P,N,C;in vec2 T;in float V,K;flat in float L;out vec4 result;uniform vec4 near;uniform vec3 eye;`+TLIGHT;
-const TFC=(side,from,to,small)=>TFH+GONE(side,from,to)+`uniform sampler2DArray pic;uniform float uneven,full;void main(){vec4 t=texture(pic,vec3(T,L));bool out_=gone(min(1.,t.a*full),T,P);float n=grain();if(out_||n<share.x||n>=share.y)discard;
+const TFC=(side,from,to,small)=>TFH+GONE(side,from,to)+`uniform sampler2DArray pic;uniform float uneven,full;void main(){vec4 t=texture(pic,vec3(T,L));bool out_=gone(min(1.,t.a*full),T,P);float n=grain();if(out_||n<Sh.x||n>=Sh.y)discard;
  if(near.z>.5){bool shown=n<1.-smoothstep(near.x,near.y,distance(P,eye));if(shown!=(near.z<1.5))discard;}
- ${small?'if(mod(L,2.)>.5&&T.y>.985)discard;t.rgb*=1.+uneven*V*(abs(T.x-.5)*3.2-.8);':'t.rgb/=max(t.a,.004);'}result=finish(t.rgb,normalize(N),K);}`;
-const TFW=TFH+`void main(){float n=grain();if(n<share.x||n>=share.y)discard;result=finish(C,normalize(N),K);}`;
+ ${small?'if(mod(L,2.)>.5&&T.y>.985)discard;t.rgb*=1.+uneven*V*(abs(T.x-.5)*3.2-.8);':'t.rgb/=max(t.a,.004);'}result=finish(t.rgb,mode==4.?N:normalize(N),K);}`;
+// Directions are in the branch's own axes. What points away from the trunk is added here,
+// as `nor` does it for groups.
+const TFB=TFH+'uniform float wide;'+GONE('wide','.3','2.5')+`uniform sampler2DArray pic,facing;uniform float full;flat in vec3 X,Z;void main(){vec4 t=texture(pic,vec3(T,L)),f=texture(facing,vec3(T,L));bool out_=gone(min(1.,t.a*full),T,P);float n=grain();if(out_||n<Sh.x||n>=Sh.y)discard;vec3 w=(f.rgb/max(f.a,.004)-.5)*4.;float away=max(.05,length(P.xz));result=finish(t.rgb/max(t.a,.004),normalize(vec3(P.x/away*.55,.3,P.z/away*.55)+X*w.x+cross(Z,X)*w.y+Z*w.z),K);}`;
+const TFW=TFH+`void main(){float n=grain();if(n<Sh.x||n>=Sh.y)discard;result=finish(C,normalize(N),K);}`;
 const TVF=`#version 300 es
-precision highp float;uniform mat4 vp;uniform vec3 o,x,y;layout(location=0)in vec2 q;out vec3 P;out vec2 T;void main(){P=o+x*(q.x*2.-1.)+y*q.y;T=q;gl_Position=vp*vec4(P,1.);}`;
+precision highp float;uniform mat4 vp;uniform vec3 o,x,y;layout(location=0)in vec2 q;out vec3 P;out vec2 T;uniform vec2 share;flat out vec2 Sh;void main(){Sh=share;P=o+x*(q.x*2.-1.)+y*q.y;T=q;gl_Position=vp*vec4(P,1.);}`;
 const TFF=`#version 300 es
-precision highp float;precision highp sampler2DArray;in vec3 P;in vec2 T;out vec4 result;uniform sampler2DArray pic,facing;uniform float side,row,full;`+TLIGHT+GONE(256,'.3','2.5')+`void main(){vec2 l=vec2(floor(side),mod(floor(side)+1.,8.))+row*8.;float m=fract(side);vec4 t=mix(texture(pic,vec3(T,l.x)),texture(pic,vec3(T,l.y)),m);vec4 f=mix(texture(facing,vec3(T,l.x)),texture(facing,vec3(T,l.y)),m);bool out_=gone(min(1.,t.a*full),vec2(T.x*.5,T.y),P);float n=grain();if(out_||n<share.x||n>=share.y)discard;result=finish(t.rgb/max(t.a,.004),normalize(f.rgb/max(f.a,.004)*2.-1.),1.);}`;
-const pSmall=program(TVS,TFC(512,'2.5','5.',true)),pGroup=program(TVP,TFC(128,'.3','2.5',false)),pBranch=program(TVP,TFC(256,'.3','2.5',false)),pWood=program(TVW,TFW),pFar=program(TVF,TFF);
-const quad=()=>shape(2,2,(i,j)=>[j,i]),round9=n=>shape(2,n+1,(i,j)=>[i,j/n]),five=[4,4,4,4,4],vT={small:vao(quad(),five,TS),group:vao(quad(),five,TS),branch:vao(quad(),five,TS),some:vao(quad(),five,TS),wood:vao(round9(6),[4,4,3,3,1],WS),trunk:vao(round9(8),[4,4,3,3,1],WS),someWood:vao(round9(6),[4,4,3,3,1],WS)};
+precision highp float;precision highp sampler2DArray;in vec3 P;in vec2 T;out vec4 result;uniform sampler2DArray pic,facing;uniform float side,row,full;`+TLIGHT+GONE('256.','.3','2.5')+`void main(){vec2 l=vec2(floor(side),mod(floor(side)+1.,8.))+row*8.;float m=fract(side);vec4 t=mix(texture(pic,vec3(T,l.x)),texture(pic,vec3(T,l.y)),m);vec4 f=mix(texture(facing,vec3(T,l.x)),texture(facing,vec3(T,l.y)),m);bool out_=gone(min(1.,t.a*full),vec2(T.x*.5,T.y),P);float n=grain();if(out_||n<Sh.x||n>=Sh.y)discard;result=finish(t.rgb/max(t.a,.004),normalize(f.rgb/max(f.a,.004)*2.-1.),1.);}`;
+const pSmall=program(TVS,TFC('512.','2.5','5.',true)),pGroup=program(TVP,TFC('128.','.3','2.5',false)),pBranch=program(TVB,TFB),pWood=program(TVW,TFW),pFar=program(TVF,TFF);
+const quad=()=>shape(2,2,(i,j)=>[j,i]),round9=n=>shape(2,n+1,(i,j)=>[i,j/n]),six=[4,4,4,4,4,4],vT={small:vao(quad(),six,TS),group:vao(quad(),six,TS),branch:vao(quad(),six,TS),some:vao(quad(),six,TS),wood:vao(round9(6),[4,4,3,3,1,4],WS),trunk:vao(round9(8),[4,4,3,3,1,4],WS),someWood:vao(round9(6),[4,4,3,3,1,4],WS)};
 const fill=(v,data)=>{gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,v.b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);v.count=data.length};
-const TBIG=1024,tFb=gl.createFramebuffer(),tTex=gl.createTexture(),tDepth=gl.createRenderbuffer(),tFrom=gl.createFramebuffer(),tTo=gl.createFramebuffer();
+const TBIG=2048,tFb=gl.createFramebuffer(),tTex=gl.createTexture(),tDepth=gl.createRenderbuffer(),tFrom=gl.createFramebuffer(),tTo=gl.createFramebuffer();
 gl.bindTexture(gl.TEXTURE_2D,tTex);gl.texStorage2D(gl.TEXTURE_2D,3,gl.RGBA8,TBIG,TBIG);gl.bindRenderbuffer(gl.RENDERBUFFER,tDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,TBIG,TBIG);
 gl.bindFramebuffer(gl.FRAMEBUFFER,tFb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,tDepth);
 gl.bindFramebuffer(gl.FRAMEBUFFER,tFrom);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tTex,2);
 const MSIDE=1080,mFb=gl.createFramebuffer(),mTex=gl.createRenderbuffer(),mDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,mTex);gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,MSIDE,MSIDE);gl.bindRenderbuffer(gl.RENDERBUFFER,mDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,MSIDE,MSIDE);gl.bindFramebuffer(gl.FRAMEBUFFER,mFb);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,mTex);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,mDepth);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-const layers=(old,w,h,n)=>{if(old)gl.deleteTexture(old);const t=gl.createTexture(),levels=Math.log2(Math.min(w,h))+1;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,levels,gl.RGBA8,w,h,Math.max(1,n));for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);return t};
+const layers=(old,w,h,n)=>{if(old)gl.deleteTexture(old);const t=gl.createTexture(),levels=Math.floor(Math.log2(Math.min(w,h)))+1;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,levels,gl.RGBA8,w,h,Math.max(1,n));for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);return t};
 /// How solid a pixel has to be in every version, as in `loadGroups`.
 const cutsOf=(tex,w,h,n)=>{const out=new Float32Array(10),few=Array.from({length:Math.min(12,n)},(_,i)=>Math.floor((i+.5)*n/Math.min(12,n)));gl.bindFramebuffer(gl.FRAMEBUFFER,tTo);for(let l=0;l<10;l++){const x=w>>l,y=h>>l;if(!x||!y){out[l]=out[l-1];continue}const a=[];let sum=0;for(const i of few){gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,l,i);const b=new Uint8Array(x*y*4);gl.readPixels(0,0,x,y,gl.RGBA,gl.UNSIGNED_BYTE,b);for(let k=3;k<b.length;k+=4){a.push(b[k]);sum+=b[k]}}const s=Uint8Array.from(a).sort();out[l]=clamp(s[Math.max(0,s.length-1-Math.round(sum/255))]/255,.04,.9)}gl.bindFramebuffer(gl.FRAMEBUFFER,null);return out};
 const snap=(w,h,tex,layer,paintIt)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,tFb);gl.viewport(0,0,w*4,h*4);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);paintIt();gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.generateMipmap(gl.TEXTURE_2D);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,tFrom);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,tTo);gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,0,layer);gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST)};
@@ -801,8 +811,8 @@ function branch(p,years,kind,leader){
    let v=add(add([0,0,0],d,Math.cos(ang)),side,Math.sin(ang)*left);v=add(v,above,r(-.16,.16)*u-p.hang);
    twig(a,at(w),v,add(above,side,r(-.25,.25)*u),mix(1-p.shade,1,Math.min(1,w*3))*(1+r(-.14,.13)*u))}}
  // The groups on it, in its own space.
- const large=[],wood=[];for(const[t,m]of items){for(let o=0;o<t.large.length;o+=16){const c=t.large.subarray(o,o+16);large.push([...put(m,[c[0],c[1],c[2]]),c[3]+t.first,...turnBy(m,[c[4],c[5],c[6]]).map(v=>v*m.s),0,...turnBy(m,[c[8],c[9],c[10]]).map(v=>v*m.s),0,...turnBy(m,[c[12],c[13],c[14]]),0,1,1,0,0])}}
- const wc=rgb(now.c.w1);if(!leader)for(let i=0;i<steps;i++)wood.push([...path[i],...path[i+1],...wc,0,0,0,1]);
+ const large=[],wood=[];for(const[t,m]of items){for(let o=0;o<t.large.length;o+=16){const c=t.large.subarray(o,o+16);large.push([...put(m,[c[0],c[1],c[2]]),c[3]+t.first,...turnBy(m,[c[4],c[5],c[6]]).map(v=>v*m.s),0,...turnBy(m,[c[8],c[9],c[10]]).map(v=>v*m.s),0,...turnBy(m,[c[12],c[13],c[14]]),0,1,1,0,0,0,0,0,0])}}
+ const wc=rgb(now.c.w1);if(!leader)for(let i=0;i<steps;i++)wood.push([...path[i],...path[i+1],...wc,0,0,0,1,0,0,0,0]);
  return{L,items,large,wood,leader,ends:[at(0),at(1)]};
 }
 /// Everything of the tree. Small cards are only made when they are drawn.
@@ -816,11 +826,11 @@ function growTree(){
  for(let below=p.year*.95;H-below>lowest;below+=p.year*(1+r(-.08,.08)*u)){const q=1-Math.min(1,below/(H-lowest)),long=Math.min(reach(q),below*.62+.05);
   for(let i=0;i<p.ring;i++)one(H-below+r(-.03,.03)*u,q,turn+(i+r(-.18,.18)*u)/p.ring,long*(1-r(0,.18)*u));
   for(let i=0;i<p.more;i++){const h=H-below-p.year*r(.25,.8);if(h>lowest)one(h,q,turn+(i+r(.1,.9))/p.more,long*p.moreL*(1+r(-.25,.25)*u))}turn+=.381966}
- const list=[...kinds.values()],ends=places.map(({b,m})=>b.ends.map(e=>put(m,e)));
+ const list=[...kinds.values()],ends=places.map(({b,m})=>b.ends.map(e=>put(m,e))),mids=ends.map(([a,b])=>add(add([0,0,0],a,.45),b,.55));
  // Groups in the tree's space.
  let count=places.reduce((c,x)=>c+x.b.large.length,0);if(count>MOST_CARDS/4){full=true;while(count>MOST_CARDS/4)count-=places.pop().b.large.length}
  const large=new Float32Array(count*TS);let o=0,R=.1,top=H,bottom=0;const nor=(q,k,up)=>{const[f,t]=ends[k],w=add(t,f,-1),l=Math.hypot(...w),past=add(q,f,-1),a=add(past,w,-clamp(dot(past,w)/(l*l))),z=1/Math.max(.05,l*.25),away=Math.max(.05,Math.hypot(q[0],q[2]));return unit(add(unit(add([q[0]/away*.55,.3,q[2]/away*.55],a,z)),up,.5))};
- places.forEach(({b,m},k)=>{for(const c of b.large){const a=put(m,c.slice(0,3)),v=turnBy(m,c.slice(4,7)).map(x=>x*m.s),w=turnBy(m,c.slice(8,11)).map(x=>x*m.s),mid=add(add(a,v,.5),w,.5);R=Math.max(R,Math.hypot(mid[0],mid[2])+Math.hypot(...v)/2);const tall=(Math.abs(v[1])+Math.abs(w[1]))/2;top=Math.max(top,mid[1]+tall);bottom=Math.min(bottom,mid[1]-tall);large.set([...a,c[3],...v,0,...w,0,...nor(mid,k,turnBy(m,c.slice(12,15))),0],o);o+=TS}});
+ places.forEach(({b,m},k)=>{for(const c of b.large){const a=put(m,c.slice(0,3)),v=turnBy(m,c.slice(4,7)).map(x=>x*m.s),w=turnBy(m,c.slice(8,11)).map(x=>x*m.s),mid=add(add(a,v,.5),w,.5);R=Math.max(R,Math.hypot(mid[0],mid[2])+Math.hypot(...v)/2);const tall=(Math.abs(v[1])+Math.abs(w[1]))/2;top=Math.max(top,mid[1]+tall);bottom=Math.min(bottom,mid[1]-tall);large.set([...a,c[3],...v,0,...w,0,...nor(mid,k,turnBy(m,c.slice(12,15))),0,1,1,0,0,...mids[k],0],o);o+=TS}});
  // How much light gets between the leaves: `Leaves` in the baker's volume.rs.
  const cell=R/14,up=Math.floor(top/cell)+2,area=new Float32Array(900*up),sky=new Float32Array(900*up).fill(-1),box=q=>{const x=Math.floor(q[0]/cell+15),y=Math.floor(q[1]/cell),z=Math.floor(q[2]/cell+15);return x>=0&&x<30&&z>=0&&z<30&&y>=0&&y<up?(y*30+z)*30+x:-1};
  for(let i=0;i<large.length;i+=TS){const a=[large[i],large[i+1],large[i+2]],v=[large[i+4],large[i+5],large[i+6]],w=[large[i+8],large[i+9],large[i+10]],each=Math.hypot(...cross(v,w))*.33/9;for(let j=0;j<9;j++){const c=box(add(add(a,v,(j%3+.5)/3),w,(Math.floor(j/3)+.5)/3));if(c>=0)area[c]+=each}}
@@ -828,15 +838,15 @@ function growTree(){
  const open=(q,least=p.least)=>{const c=box(q);let l=1;if(c>=0){if(sky[c]<0){let s=0,ws=0;for(const[d,k]of rays){let t=0;for(let f=1.5;;f++){const b=box(add(q,d,f*cell));if(b<0)break;t+=area[b]}s+=k*Math.exp(-t/(cell*cell)*.5);ws+=k}sky[c]=s/ws}l=sky[c]}return least+(1-least)*l};
  for(let i=0;i<large.length;i+=TS)large[i+16]=large[i+17]=open([0,1,2].map(k=>large[i+k]+large[i+4+k]/2+large[i+8+k]/2));
  const wood=[],trunk=[],wc=mix3(rgb(now.c.w1),[.5,.49,.47],.5),thick=h=>p.thick/200*Math.pow(Math.max(0,1-h/H),.75)*(1+.45*Math.exp(-Math.max(0,h)/(p.thick/100*1.1)))+.006;
- places.forEach(({b,m})=>{for(const c of b.wood){const a=put(m,c.slice(0,3)),e=put(m,c.slice(4,7));wood.push(...a,c[3]*m.s,...e,c[7]*m.s,...wc,0,0,0,open(add(a,e),.3)/2+open(e,.3)/2)}});
- for(let i=0;i<14;i++){const a=mix(-.1,H,(i/14)**1.4),b=mix(-.1,H,((i+1)/14)**1.4);trunk.push(...lean(a),thick(a),...lean(b),thick(b),...wc,0,0,0,open(lean(b),.3))}
+ places.forEach(({b,m},k)=>{for(const c of b.wood){const a=put(m,c.slice(0,3)),e=put(m,c.slice(4,7));wood.push(...a,c[3]*m.s,...e,c[7]*m.s,...wc,0,0,0,open(add(a,e),.3)/2+open(e,.3)/2,...mids[k],0)}});
+ for(let i=0;i<14;i++){const a=mix(-.1,H,(i/14)**1.4),b=mix(-.1,H,((i+1)/14)**1.4);trunk.push(...lean(a),thick(a),...lean(b),thick(b),...wc,0,0,0,open(lean(b),.3),0,0,0,0)}
  fill(vT.group,large);fill(vT.wood,new Float32Array(wood));fill(vT.trunk,new Float32Array(trunk));vT.small.count=-1;
- return wood3={H,R,top,bottom,places,list,ends,nor,open,large,wood,trunk,full,count,smallCount:places.reduce((c,x)=>c+x.b.items.reduce((n,[t])=>n+t.small.length/16,0),0)};
+ return wood3={H,R,top,bottom,places,list,ends,mids,nor,open,large,wood,trunk,full,count,smallCount:places.reduce((c,x)=>c+x.b.items.reduce((n,[t])=>n+t.small.length/16,0),0)};
 }
 function growSmall(){const g=wood3,n=Math.min(MOST_CARDS,g.smallCount),out=new Float32Array(n*TS);let o=0;g.full||=n<g.smallCount;
- g.places.forEach(({b,m},k)=>{for(const[t,i]of b.items)for(let j=0;j<t.small.length&&o<out.length;j+=16){const c=t.small,at=q=>put(m,put(i,[c[j+q],c[j+q+1],c[j+q+2]])),v=q=>turnBy(m,turnBy(i,[c[j+q],c[j+q+1],c[j+q+2]])),a=at(0),e=at(4);out.set([...a,c[j+3],...e,c[j+7]*i.s*m.s,...v(8),c[j+11],...g.nor(a,k,v(12)),c[j+15],g.open(e),0,0,0],o);o+=TS}});fill(vT.small,out)}
-const TU=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniform3fv(q.at('eye'),o.eye);gl.uniform1f(q.at('mode'),o.mode||0);gl.uniform1f(q.at('bright'),o.bright??1);gl.uniform1f(q.at('full'),o.full??1);gl.uniform2fv(q.at('share'),o.share||[0,2]);gl.uniform4fv(q.at('near'),o.near||[0,0,0,0])};
-const cardsOf=(q,v,tex,cut,o)=>{if(!v.count)return;TU(q,o);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);gl.uniform1i(q.at('pic'),1);gl.uniform1fv(q.at('cut'),cut);if(q!=pSmall)gl.uniform1f(q.at('thin'),q==pBranch?.07:0);if(q==pSmall){gl.uniform2fv(q.at('reach'),reach);gl.uniform1f(q.at('uneven'),now.p.cgrad*.5)}gl.bindVertexArray(v.o);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0,v.count/TS)};
+ g.places.forEach(({b,m},k)=>{for(const[t,i]of b.items)for(let j=0;j<t.small.length&&o<out.length;j+=16){const c=t.small,at=q=>put(m,put(i,[c[j+q],c[j+q+1],c[j+q+2]])),v=q=>turnBy(m,turnBy(i,[c[j+q],c[j+q+1],c[j+q+2]])),a=at(0),e=at(4);out.set([...a,c[j+3],...e,c[j+7]*i.s*m.s,...v(8),c[j+11],...g.nor(a,k,v(12)),c[j+15],g.open(e),0,0,0,...g.mids[k],0],o);o+=TS}});fill(vT.small,out)}
+const TU=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniform3fv(q.at('eye'),o.eye);gl.uniform1f(q.at('mode'),o.mode||0);gl.uniform1f(q.at('bright'),o.bright??1);gl.uniform1f(q.at('full'),o.full??1);gl.uniform2fv(q.at('share'),o.share||[0,2]);gl.uniform2fv(q.at('swap'),o.swap||[0,0]);gl.uniform4fv(q.at('near'),o.near||[0,0,0,0])};
+const cardsOf=(q,v,tex,cut,o)=>{if(!v.count)return;TU(q,o);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);gl.uniform1i(q.at('pic'),1);gl.uniform1fv(q.at('cut'),cut);if(q==pBranch){gl.uniform1f(q.at('wide'),tree.p.px);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D_ARRAY,branchFacing);gl.uniform1i(q.at('facing'),2)}if(q==pSmall){gl.uniform2fv(q.at('reach'),reach);gl.uniform1f(q.at('uneven'),now.p.cgrad*.5)}gl.bindVertexArray(v.o);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0,v.count/TS)};
 const woodOf=(v,o)=>{if(!v.count)return;TU(pWood,{...o,near:0,bright:1});gl.bindVertexArray(v.o);gl.drawElementsInstanced(gl.TRIANGLES,v.n,gl.UNSIGNED_SHORT,0,v.count/WS)};
 /// How high the needles of a branch are at its start, middle and end: the folded line
 /// that fits them best. A weak pull to the average steadies ends with few needles.
@@ -846,26 +856,28 @@ function bendOf(large,from,to,mean){
  for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(i!=j){const f=m[j][i]/m[i][i];for(let k=i;k<4;k++)m[j][k]-=f*m[i][k]}
  return m.map((l,i)=>l[3]/l[i])}
 /// Pictures of every branch from its groups, and of the whole tree.
-const BSIDE=256;let branchTex=null,branchLayers=0,branchCut=new Float32Array(10),farTex=[null,null],farCut=new Float32Array(10);
+let branchTex=null,branchFacing=null,branchLayers=0,branchCut=new Float32Array(10),farTex=[null,null],farCut=new Float32Array(10);
 function treePictures(){
- const g=wood3,p=tree.p,each=p.cards;
- branchTex=layers(branchTex,BSIDE,BSIDE,g.list.length*each);branchLayers=g.list.length*each;
+ const g=wood3,p=tree.p,each=2,B=p.px;
+ branchTex=layers(branchTex,B,B,g.list.length*each);branchFacing=layers(branchFacing,B/2,B/2,g.list.length*each);branchLayers=g.list.length*each;
  g.list.forEach((b,i)=>{const lo=[9,9,9],hi=[-9,-9,-9];for(const c of b.large)for(const x of[0,1])for(const y of[0,1])for(let k=0;k<3;k++){const v=c[k]+c[4+k]*x+c[8+k]*y;lo[k]=Math.min(lo[k],v);hi[k]=Math.max(hi[k],v)}
   lo[0]=Math.min(0,lo[0]);const mid=[0,1,2].map(k=>(lo[k]+hi[k])/2),half=[0,1,2].map(k=>Math.max(.01,(hi[k]-lo[k])/2*1.02));
   // The middle of the needles, where the cards go through.
   let my=0,mz=0,sum=0;for(const c of b.large){const w=Math.hypot(c[4],c[5],c[6]);my+=w*(c[1]+c[5]/2+c[9]/2);mz+=w*(c[2]+c[6]/2+c[10]/2);sum+=w}my/=sum||1;mz/=sum||1;const knee=p.parts>1?bendOf(b.large,lo[0],hi[0],my):null;
-  fill(vT.some,new Float32Array(b.large.flat()));fill(vT.someWood,new Float32Array(b.wood.flat()));b.cards=[];
-  for(let k=0;k<each;k++){const[right,up,h]=k==0?[[0,0,1],[1,0,0],[half[2],half[0]]]:k==1?[[0,1,0],[1,0,0],[half[1],half[0]]]:[[0,0,-1],[0,1,0],[half[2],half[1]]],to=cross(right,up),eye=add([...mid],to,3),o={vp:mul(ortho(h[0],h[1],20),look(right,up,to,mid)),eye,mode:3};
-   snap(BSIDE,BSIDE,branchTex,i*each+k,()=>{cardsOf(pGroup,vT.some,lib.tex,lib.cut,o);woodOf(vT.someWood,o)});
-   const c=k==0?[mid[0],my,mid[2]]:k==1?[mid[0],mid[1],mz]:[mix(lo[0],hi[0],.55),mid[1],mid[2]];
+  // The same cards, but with where they face in place of the light: see `nor`.
+  const [root_,tip]=b.ends,axis=add(tip,root_,-1),len=Math.hypot(...axis),facing=b.large.map(c=>{const q=[0,1,2].map(k=>c[k]+c[4+k]/2+c[8+k]/2),past=add(q,root_,-1),a=add(past,axis,-clamp(dot(past,axis)/(len*len))),l=[...c];l.splice(12,3,...add(add([0,0,0],a,1/Math.max(.05,len*.25)),c.slice(12,15),.5));return l});
+  const some=new Float32Array(b.large.flat()),turned=new Float32Array(facing.flat());fill(vT.someWood,new Float32Array(b.wood.flat()));b.cards=[];
+  for(let k=0;k<each;k++){const[right,up,h]=k==0?[[0,0,1],[1,0,0],[half[2],half[0]]]:[[0,1,0],[1,0,0],[half[1],half[0]]],to=cross(right,up),eye=add([...mid],to,3),o={vp:mul(ortho(h[0],h[1],20),look(right,up,to,mid)),eye,mode:3};
+   for(const[t,side,data,mode]of[[branchTex,B,some,3],[branchFacing,B/2,turned,4]]){fill(vT.some,data);snap(side,side,t,i*each+k,()=>{cardsOf(pGroup,vT.some,lib.tex,lib.cut,{...o,mode});woodOf(vT.someWood,{...o,mode})})}
+   const c=k==0?[mid[0],my,mid[2]]:[mid[0],mid[1],mz];
    // The picture is taken from straight above, so its halves fit onto a folded card.
    if(k==0&&knee){for(const j of[0,1]){const w=h[1],rise=knee[j+1]-knee[j],from=[mid[0]-h[1]+w*j,knee[j],mid[2]];b.cards.push({at:add(from,right,-h[0]),along:[w,rise,0],across:right.map(v=>v*h[0]*2),up:unit([-rise,w,0]),layer:i*each,k,part:[j/2,(j+1)/2]})}continue}
-   b.cards.push({at:add(add(c,right,-h[0]),up,-h[1]),along:up.map(v=>v*h[1]*2),across:right.map(v=>v*h[0]*2),up:k==2?[1,.3,0]:[0,1,0],layer:i*each+k,k})}});
- gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,branchTex);gl.generateMipmap(gl.TEXTURE_2D_ARRAY);branchCut=cutsOf(branchTex,BSIDE,BSIDE,branchLayers);
+   b.cards.push({at:add(add(c,right,-h[0]),up,-h[1]),along:up.map(v=>v*h[1]*2),across:right.map(v=>v*h[0]*2),up:[0,1,0],layer:i*each+k,k})}});
+ for(const t of[branchTex,branchFacing]){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.generateMipmap(gl.TEXTURE_2D_ARRAY)}branchCut=cutsOf(branchTex,B,B,branchLayers);
  const out=[];let from=0;g.places.forEach(({b,m},k)=>{
   // Light at the inner and the outer half of a branch.
   let s=[0,0],n=[0,0];b.large.forEach((c,i)=>{const h=c[0]>b.L*.5?1:0;s[h]+=g.large[(from+i)*TS+16];n[h]++});from+=b.large.length;const a=n[0]?s[0]/n[0]:s[1]/n[1],e=n[1]?s[1]/n[1]:a,k0=a-(e-a)*.5,k1=e+(e-a)*.5;
-  for(const c of b.cards){const v=turnBy(m,c.along).map(x=>x*m.s),w=turnBy(m,c.across).map(x=>x*m.s),at=put(m,c.at),mid=add(add(at,v,.5),w,.5);out.push(...at,c.layer,...v,0,...w,0,...g.nor(mid,k,turnBy(m,c.up)),0,...(c.k==2?[(a+e)/2,(a+e)/2]:(c.part||[0,1]).map(v=>clamp(mix(k0,k1,v)))),...(c.part||[0,0]))}});
+  for(const c of b.cards){const v=turnBy(m,c.along).map(x=>x*m.s),w=turnBy(m,c.across).map(x=>x*m.s),at=put(m,c.at),part=c.part||[0,1];out.push(...at,c.layer,...v,m.z[0],...w,m.z[1],...m.x,m.z[2],...part.map(v=>clamp(mix(k0,k1,v))),...part,...g.mids[k],0)}});
  fill(vT.branch,new Float32Array(out));
  farTex=farTex.map(t=>layers(t,128,256,24));
  for(let row=0;row<3;row++)for(let side=0;side<8;side++){const a=side/8*2*Math.PI,h=row*Math.PI/6,{right,up,to,low,high}=farView(a,h),mid=add([0,0,0],up,(low+high)/2),o={vp:mul(ortho(g.R,(high-low)/2,g.R*4+g.top*2),look(right,up,to,mid)),eye:add(mid,to,50)};
@@ -874,35 +886,42 @@ function treePictures(){
  farCut=cutsOf(farTex[0],128,256,24);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
 const farView=(a,h)=>{const to=[Math.sin(a)*Math.cos(h),Math.sin(h),Math.cos(a)*Math.cos(h)],right=[Math.cos(a),0,-Math.sin(a)],up=cross(to,right),{R,top,bottom}=wood3;return{to,right,up,low:bottom*Math.cos(h)-R*Math.sin(h),high:top*Math.cos(h)+R*Math.sin(h)}};
+/// How much of every branch is still groups or small cards, seen from here.
+const sharesOf=eye=>wood3.mids.map(m=>clamp((tree.p.s2/Math.max(.1,Math.hypot(...add(eye,m,-1)))-1)/.16+1));
 /// Draws one stage, or with 0 what the game would draw at this distance.
 function drawTree(stage,w,h,eye,at){
  const g=wood3,p=tree.p,b=unit(add(eye,at,-1)),r=unit(cross([0,1,0],b)),u=cross(b,r),far=Math.hypot(...add(eye,at,-1)),size=Math.max(g.top,g.R*2)*1.5;
  const vp=mul(persp(FOV,w/h,Math.max(.02,(far-size)*.5),far+size),look(r,u,b,eye)),o={vp,eye},away=Math.hypot(eye[0],eye[1]-clamp(eye[1],0,g.top),eye[2]),part=s=>clamp((s/Math.max(.1,away)-1)/.16+1);
- const[x,y]=stage?[stage<3?1:0,stage<4?1:0]:[part(p.s2),Math.max(part(p.s2),part(p.s3))],near=!stage&&away<p.s1+g.R;
- if(stage==1||near&&x>0){if(vT.small.count<0)growSmall();cardsOf(pSmall,vT.small,blockTex,blockCut,{...o,share:[0,x],near:near?[Math.max(0,p.s1-p.s1b),p.s1,1,0]:0})}
- if(stage!=1&&x>0)cardsOf(pGroup,vT.group,lib.tex,lib.cut,{...o,share:[0,x],bright:p.b2,full:p.f2,near:near?[Math.max(0,p.s1-p.s1b),p.s1,2,0]:0});
- if(x>0)woodOf(vT.wood,{...o,share:[0,x]});if(y>0)woodOf(vT.trunk,{...o,share:[0,y]});
- if(y>x)cardsOf(pBranch,vT.branch,branchTex,branchCut,{...o,share:[x,y],bright:p.b3,full:p.f3});
+ const per=!stage&&p.each,parts=per?sharesOf(eye):[],[x,y]=per?[Math.max(...parts),part(p.s3)]:stage?[stage<3?1:0,stage<4?1:0]:[part(p.s2),Math.max(part(p.s2),part(p.s3))],near=!stage&&away<p.s1+g.R,first=per?{share:[0,y],swap:[p.s2,1]}:{share:[0,x]};
+ if(stage==1||near&&x>0){if(vT.small.count<0)growSmall();cardsOf(pSmall,vT.small,blockTex,blockCut,{...o,...first,near:near?[Math.max(0,p.s1-p.s1b),p.s1,1,0]:0})}
+ if(stage!=1&&x>0)cardsOf(pGroup,vT.group,lib.tex,lib.cut,{...o,...first,bright:p.b2,full:p.f2,near:near?[Math.max(0,p.s1-p.s1b),p.s1,2,0]:0});
+ if(x>0)woodOf(vT.wood,{...o,...first});if(y>0)woodOf(vT.trunk,{...o,share:[0,y]});
+ if(per?y>0&&Math.min(...parts)<1:y>x)cardsOf(pBranch,vT.branch,branchTex,branchCut,{...o,...(per?{share:[0,y],swap:[p.s2,-1]}:{share:[x,y]}),bright:p.b3,full:p.f3});
  if(y<1){const to=unit(add(eye,[0,g.top/2,0],-1)),a=Math.atan2(to[0],to[2]),e=Math.asin(Math.max(0,to[1])),f=farView(a,e);TU(pFar,{...o,share:[y,2],bright:p.b4,full:p.f4});gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,farTex[0]);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D_ARRAY,farTex[1]);gl.uniform1i(pFar.at('pic'),1);gl.uniform1i(pFar.at('facing'),2);gl.uniform1fv(pFar.at('cut'),farCut);
   gl.uniform1f(pFar.at('side'),((a/(2*Math.PI)+1)%1)*8);gl.uniform1f(pFar.at('row'),clamp(Math.round(e/(Math.PI/6)),0,2));gl.uniform3fv(pFar.at('o'),add(add([0,0,0],f.up,f.low),f.to,g.top/2*Math.sin(e)));gl.uniform3fv(pFar.at('x'),f.right.map(v=>v*g.R));gl.uniform3fv(pFar.at('y'),f.up.map(v=>v*(f.high-f.low)));gl.bindVertexArray(vCard.o);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0)}
  gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);
 }
 /// How many triangles each stage has.
 const triangles=()=>{const g=wood3,t=g.trunk.length/WS*16,w=g.wood.length/WS*12;return[0,g.smallCount*2+w+t,g.count*2+w+t,vT.branch.count/TS*2+t,2]};
+/// Triangles of groups and whole branches when they change by distance. In the middle of a
+/// change both are drawn.
+const between=(eye,each=tree.p.each)=>{const g=wood3,p=tree.p,away=Math.hypot(eye[0],eye[1]-clamp(eye[1],0,g.top),eye[2]),same=clamp((p.s2/Math.max(.1,away)-1)/.16+1),per=1+p.parts;let n=g.trunk.length/WS*16;(each?sharesOf(eye):g.places.map(()=>same)).forEach((v,k)=>{const b=g.places[k].b;if(v>0)n+=b.large.length*2+b.wood.length*12;if(v<1)n+=per*2});return n};
+const pictureSize=()=>branchLayers*tree.p.px**2*1.25*4/3/1e6;
 // ---- comparing
-/// How many pixels a stage fills at a distance and how bright they are, on average from
+/// How many pixels a stage fills at a distance, how bright they are, and how much squares of
+/// 8 x 8 pixels differ in light, on average from
 /// four sides, in a picture as tall as the game's.
-function measure(stage,away){const g=wood3;let n=0,sum=[0,0,0];gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
- for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;gl.bindFramebuffer(gl.FRAMEBUFFER,mFb);gl.viewport(0,0,MSIDE,MSIDE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);drawTree(stage,MSIDE,MSIDE,[Math.sin(a)*away,1.7,Math.cos(a)*away],[0,g.top/2,0]);const raw=new Uint8Array(MSIDE*MSIDE*4);gl.readPixels(0,0,MSIDE,MSIDE,gl.RGBA,gl.UNSIGNED_BYTE,raw);for(let k=0;k<raw.length;k+=4)if(raw[k+3]){n++;for(let c=0;c<3;c++)sum[c]+=(raw[k+c]/255)**2.2}}
- gl.bindFramebuffer(gl.FRAMEBUFFER,null);const color=sum.map(v=>v/Math.max(1,n));return{n,color,light:color[0]*.21+color[1]*.72+color[2]*.07}}
+function measure(stage,away){const g=wood3;let n=0,sum=[0,0,0],spots=[];const side=MSIDE/8;gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+ for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;gl.bindFramebuffer(gl.FRAMEBUFFER,mFb);gl.viewport(0,0,MSIDE,MSIDE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);drawTree(stage,MSIDE,MSIDE,[Math.sin(a)*away,1.7,Math.cos(a)*away],[0,g.top/2,0]);const raw=new Uint8Array(MSIDE*MSIDE*4);gl.readPixels(0,0,MSIDE,MSIDE,gl.RGBA,gl.UNSIGNED_BYTE,raw);const fills=new Float32Array(side*side),light=new Float32Array(side*side);for(let k=0;k<raw.length;k+=4)if(raw[k+3]){n++;for(let c=0;c<3;c++)sum[c]+=(raw[k+c]/255)**2.2;const j=k/4,s=(Math.floor(j/MSIDE)>>3)*side+(j%MSIDE>>3);fills[s]++;light[s]+=raw[k]*.21+raw[k+1]*.72+raw[k+2]*.07}fills.forEach((v,s)=>{if(v>=16)spots.push(light[s]/v)})}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);const color=sum.map(v=>v/Math.max(1,n));const even=spots.reduce((a,v)=>a+v,0)/Math.max(1,spots.length);return{n,color,contrast:Math.sqrt(spots.reduce((a,v)=>a+(v-even)**2,0)/Math.max(1,spots.length)),light:color[0]*.21+color[1]*.72+color[2]*.07}}
 /// How much of a stage is in another place than small cards: filled pixels in squares of
 /// 8 x 8, from four sides. 0 is the same everywhere.
 function misplaced(stage,away,high=1.7){const side=MSIDE/8,g=wood3;let off=0,all=0;gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);for(let i=0;i<4;i++){const a=i*Math.PI/2+.4,l=[1,stage].map(st=>{gl.bindFramebuffer(gl.FRAMEBUFFER,mFb);gl.viewport(0,0,MSIDE,MSIDE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);drawTree(st,MSIDE,MSIDE,[Math.sin(a)*away,high,Math.cos(a)*away],[0,g.top/2,0]);const raw=new Uint8Array(MSIDE*MSIDE*4),n=new Float32Array(side*side);gl.readPixels(0,0,MSIDE,MSIDE,gl.RGBA,gl.UNSIGNED_BYTE,raw);for(let y=0;y<MSIDE;y++)for(let x=0;x<MSIDE;x++)if(raw[(y*MSIDE+x)*4+3])n[(y>>3)*side+(x>>3)]++;return n});l[0].forEach((v,k)=>{all+=v;off+=Math.abs(v-l[1][k])})}gl.bindFramebuffer(gl.FRAMEBUFFER,null);return off/all}
 const starts=k=>k==2?tree.p.s1+wood3.R:k==3?tree.p.s2:tree.p.s3;
-const compare=()=>[2,3,4].map(k=>[1,2].map(m=>{const d=starts(k)*m,a=measure(1,d),b=measure(k,d);return{k,d,size:b.n/a.n,light:b.light/a.light,color:b.color.map((c,i)=>c/a.color[i])}})).flat();
+const compare=()=>[2,3,4].map(k=>[1,2].map(m=>{const d=starts(k)*m,a=measure(1,d),b=measure(k,d);return{k,d,size:b.n/a.n,light:b.light/a.light,contrast:b.contrast/a.contrast,color:b.color.map((c,i)=>c/a.color[i])}})).flat();
 function matchAll(){for(const k of[2,3,4]){const d=starts(k),a=measure(1,d);for(let i=0;i<7;i++){const b=measure(k,d);tree.p['f'+k]=clamp(tree.p['f'+k]*clamp((a.n/Math.max(1,b.n))**1.6,.6,1.6),.3,3);tree.p['b'+k]=clamp(tree.p['b'+k]*a.light/Math.max(1e-6,b.light),.5,2)}for(const c of['f','b'])tree.p[c+k]=+tree.p[c+k].toFixed(2)}}
 const percent=v=>Math.round(v*100)+'%';
-function table(){$('tmatch').innerHTML='<tr><th>Stage</th><th>At</th><th>Size</th><th>Light</th><th>R G B</th></tr>'+compare().map(r=>`<tr><td>${STAGE[r.k]}</td><td>${r.d.toFixed(1)} m</td>${[r.size,r.light].map(v=>`<td class="${Math.abs(v-1)>.1?'off':''}">${percent(v)}</td>`).join('')}<td>${r.color.map(v=>Math.round(v*100)).join(' ')}</td></tr>`).join('');$('tsaid').textContent='';treeFresh=true}
+function table(){$('tmatch').innerHTML='<tr><th>Stage</th><th>At</th><th>Size</th><th>Light</th><th>Contrast</th><th>R G B</th></tr>'+compare().map(r=>`<tr><td>${STAGE[r.k]}</td><td>${r.d.toFixed(1)} m</td>${[r.size,r.light,r.contrast].map(v=>`<td class="${Math.abs(v-1)>.1?'off':''}">${percent(v)}</td>`).join('')}<td>${r.color.map(v=>Math.round(v*100)).join(' ')}</td></tr>`).join('');$('tsaid').textContent='';treeFresh=true}
 // ---- controls
 $('tside').innerHTML=TREE.map(([name,about,ps],i)=>`<details ${i==1?'':'open'}><summary>${name}</summary><div class="body"><p>${about}</p>${i==3?'<div class="btns"><button id="t_match" class="go">Match all</button><button id="t_measure">Only measure</button></div><table id="tmatch"></table><p id="tsaid" role="status">Not measured yet.</p>':''}${ps.map(([k,n,lo,hi,st,,hint])=>`<div class="row"><label for="t_${k}">${n}</label><output id="q_${k}"></output><input type="range" id="t_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}</div></details>`).join('')+'<details open><summary>Luck</summary><div class="body"><div class="row"><label for="t_seed">Number of this tree</label><input type="number" id="t_seed" min="0" max="99999"></div><div class="btns"><button id="t_another">Another one</button><button id="t_reset">Start over</button></div></div></details>';
 $('tviews').innerHTML=STAGE.map((n,i)=>`<button data-stage="${i}" aria-pressed="${!i}">${n}</button>`).join('')+`<button data-stage="5" aria-pressed="false">Side by side</button><button data-stage="6" aria-pressed="false">Blink</button><span id="tpair" hidden>${[0,1].map(i=>`<select id="pair${i}" aria-label="${i?'Second':'First'} stage">${STAGE.map((n,k)=>`<option value="${k}" ${k==tPair[i]?'selected':''}>${n}</option>`).join('')}</select>`).join('')}</span><button data-tfar="0">Fit</button>`+[2,3,6,10,20,30,60].map(d=>`<button data-tfar="${d}">${d} m away</button>`).join('');
@@ -931,15 +950,17 @@ function treeFrame(t,w,h){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.clearColor(220/255,220/255,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  if(tHow==5){const half=Math.floor(w/2);paint(tPair[0],0,half);paint(tPair[1],half,w-half)}else paint(tHow==6?tPair[flip]:tHow,0,w);
  ruler();const n=triangles(),g=wood3,away=Math.hypot(eye[0],eye[1]-clamp(eye[1],0,g.top),eye[2]);
- $('fact').textContent=`${g.top.toFixed(1)} m tall, ${(g.R*2).toFixed(1)} m wide, ${g.places.length} branches of ${g.list.length} kinds. Triangles: ${[1,2,3,4].map(k=>STAGE[k].toLowerCase()+' '+fmt(n[k])).join(', ')}. ${away.toFixed(1)} m away`+(tHow>4?`: ${tHow==5?'left '+STAGE[tPair[0]].toLowerCase()+', right '+STAGE[tPair[1]].toLowerCase():STAGE[tPair[flip]].toLowerCase()}`:'')+'.'+(g.full?' This is the most this page grows: some is left out.':'')}
+ $('fact').textContent=`${g.top.toFixed(1)} m tall, ${(g.R*2).toFixed(1)} m wide, ${g.places.length} branches of ${g.list.length} kinds, ${pictureSize().toFixed(1)} MB of pictures. Triangles: ${[1,2,3,4].map(k=>STAGE[k].toLowerCase()+' '+fmt(n[k])).join(', ')}. ${away.toFixed(1)} m away`+(tHow?'':`, ${fmt(away<g.R+tree.p.s1||away>tree.p.s3?0:between(eye))||'0'} triangles here`).replace(', 0 triangles here','')+(tHow>4?`: ${tHow==5?'left '+STAGE[tPair[0]].toLowerCase()+', right '+STAGE[tPair[1]].toLowerCase():STAGE[tPair[flip]].toLowerCase()}`:'')+'.'+(g.full?' This is the most this page grows: some is left out.':'')}
 function treeCheck(){const bad=[],info=[],say=(ok,t)=>{if(!ok)bad.push(t)},T0=performance.now(),with_=(p,seed=1)=>{tree=treeStart();tree.seed=seed;Object.assign(tree.p,p);return growTree()},sum=a=>a.reduce((h,v)=>(h*31+Math.round(v*1e4))|0,0);
  set(PRESETS[PRESETS.length-1][1]);let g=with_({});const first=sum(g.large);say(first==sum(with_({}).large),'the same recipe gives another tree');say(first!=sum(with_({},2).large),'the seed does nothing');g=with_({});say([...g.large,...g.wood,...g.trunk].every(Number.isFinite),'not a number');
  say(Math.abs(g.top-5)<.4&&g.R>1.2&&g.R<2.4&&!g.full,'size: '+[g.top,g.R]);growSmall();treePictures();const t=triangles();info.push('triangles '+t.slice(1));say(t[1]>t[2]*3&&t[2]>t[3]*8&&t[3]>t[4],'stages don\'t get simpler: '+t);
  for(const[k,v]of[['high',8],['reach',3],['ring',8],['more',0],['old',2],['byear',.3],['mid',0],['size',1.4],['ang',80],['hang',1],['cone',.4],['rise0',.6],['low',.4],['bare',0],['kinds',1],['luck',0]])say(sum(with_({[k]:v}).large)!=first,k+' does nothing');say(with_({high:9}).top>8.5,'height');
- g=with_({});treePictures();const show=l=>l.map(r=>`${STAGE[r.k]} ${r.d.toFixed(1)} m ${percent(r.size)} ${percent(r.light)}`).join(', ');info.push('before: '+show(compare()));matchAll();const c=compare();info.push('matched: '+show(c)+' with '+['f2','b2','f3','b3','f4','b4'].map(k=>tree.p[k]));
+ g=with_({});treePictures();const show=l=>l.map(r=>`${STAGE[r.k]} ${r.d.toFixed(1)} m ${percent(r.size)} ${percent(r.light)} ${percent(r.contrast)}`).join(', ');info.push('before: '+show(compare()));matchAll();const c=compare();info.push('matched: '+show(c)+' with '+['f2','b2','f3','b3','f4','b4'].map(k=>tree.p[k]));
  c.forEach((r,i)=>{const most=i%2?.25:.06;say(Math.abs(r.size-1)<most&&Math.abs(r.light-1)<most,`not matched: ${STAGE[r.k]} at ${r.d.toFixed(1)} m`)});
  {const l=bendOf([[0,0,0,0,1,.2,0,0,0,0,.1],[1,.2,0,0,1,.8,0,0,0,0,.1]],0,2,.5);say(Math.abs(l[0])<.02&&Math.abs(l[1]-.2)<.02&&Math.abs(l[2]-1)<.02,'the fold misses the needles: '+l)}
  {const kept=clone(tree),f=[1,2].map(parts=>{tree.p.parts=parts;treePictures();for(const c of['f3','b3'])tree.p[c]=1;matchAll();return[[6,1.7],[12,1.7],[6,5]].map(([d,h])=>misplaced(3,d,h))});tree=kept;treePictures();info.push('whole branches in another place at 6 m, 12 m, 6 m from above: flat '+f[0].map(percent)+', folded '+f[1].map(percent)+', groups '+percent(misplaced(2,6)));say(f[1].every((v,i)=>v<f[0][i]),'folding does not help: '+f)}
+c.forEach(r=>{if(r.k==3)say(Math.abs(r.contrast-1)<.15,'whole branches have another contrast: '+r.contrast)});
+ {const eyeAt=d=>[Math.sin(.4)*d,1.7,Math.cos(.4)*d],was=clone(tree.p);for(const s2 of[6,5,4])info.push('groups up to '+s2+' m: '+[2.5,3.5,4.5,5.5,6.5,7.5].map(d=>{tree.p.s2=s2;const l=[0,1].map(e=>{tree.p.each=e;return[between(eyeAt(d),e),misplaced(0,d)]});return`${d} m tree ${l[0][0]} ${percent(l[0][1])} branch ${l[1][0]} ${percent(l[1][1])}`}).join(', '));tree.p=was;const a=between(eyeAt(tree.p.s2+.5),1);say(a>triangles()[3]&&a<triangles()[2],'branches don\'t change one by one: '+a)}
  // By distance the right stage is there, and nothing is missing on the way.
  for(const d of[2,4,6.5,15,33,50]){const a=measure(0,d),b=measure(1,d);info.push(`${d} m ${percent(a.n/b.n)}`);say(a.n/b.n>.8&&a.n/b.n<1.25,'by distance at '+d+' m: '+a.n/b.n)}
  say(goodTree(JSON.parse(JSON.stringify(tree))).p.f3==tree.p.f3&&!goodTree({a:1}),'recipe');const e=gl.getError();say(!e,'graphics error '+e);
