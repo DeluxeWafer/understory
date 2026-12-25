@@ -772,8 +772,13 @@ pub fn run() -> Result<(), Error> {
         match argument.as_str() {
             "--benchmark" => return benchmark::run(Kind::Ground),
             "--tree-benchmark" => return benchmark::run(Kind::Trees),
+            "--shadow-benchmark" => return benchmark::run(Kind::Shadows),
             "--sites" => return print_sites(),
-            _ => return Err("the options are --benchmark, --tree-benchmark and --sites".into()),
+            _ => {
+                return Err("the options are --benchmark, --tree-benchmark, \
+                            --shadow-benchmark and --sites"
+                    .into());
+            }
         }
     }
     let program = std::env::current_exe().ok();

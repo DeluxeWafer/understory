@@ -1105,3 +1105,12 @@ Tests: Everything in view is on its map, maps move by whole pixels, older maps s
 Known issues: Past 420 m (300 with Fast) there are no shadows, and they fade out before that. Plants and stones throw none beyond about 30 m. Large leaves close to the camera show a fine grain with Real sun. Not measured on the laptop yet, so there is no estimate for the Steam Deck.
 Concepts: shadow map, penumbra
 Unsafe / new dependencies: none
+
+## 2026-12-25: A benchmark for shadows, to take to the laptop (feat/shadow-benchmark)
+What changed: `--shadow-benchmark` measures no shadows and all four versions in low forest and beside a stream, both with everything on the forest floor, and 2 m from a fir from the lab. `package_benchmark.ps1 -OnlyShadows` puts it into a zip with "Run shadow benchmark.bat". Without that option the script makes it as a fourth zip.
+How: The forest floor and the lab trees are not in the repository or in the program. The program now looks for them in a folder "data" beside itself first, and then in the repository. A view is only measured once its forest floor has been planted.
+Why: The tree benchmark measures shadows without the forest floor, where they cost 0.2 to 0.3 ms instead of up to 1.8. That would have given an estimate for the Steam Deck that is far too good.
+Measured: From the unzipped folder on the RX 6600 XT, 1920 x 1080, Vulkan. All averages are within budget. The most expensive view is low forest: shadows 0.85 ms with Fast and 1.84 with the others, of 2.5; foliage 1.46 without shadows, 1.77 Fast, 1.87 Sharp, 2.10 Soft and 3.47 Real sun, of 4.0. It takes about four minutes.
+Known issues: The view of the lab fir is not the closest one from before, so it does not show that Real sun goes over the budget there (4.14 ms). No laptop log yet.
+Concepts: none
+Unsafe / new dependencies: none

@@ -3,6 +3,10 @@
 //!
 //! `--tree-benchmark` does the same with 200,000 trees, drawn in several
 //! ways, to find out which is fastest.
+//!
+//! `--shadow-benchmark` measures the forest with everything on its floor, and trees from
+//! the lab, with every kind of shadows. Its files aren't part of the program yet: see
+//! `trees::experiment`.
 
 use std::{
     f32::consts::{FRAC_PI_2, FRAC_PI_4},
@@ -20,6 +24,7 @@ use render::{Camera, Forest, LinearColor, Resolution, Scene, SceneRenderer};
 use sim::HeightMap;
 
 use crate::{
+    floor::{self, Floor},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
     report::{Machine, Outcome, Report, Section},
     shadows,
@@ -54,6 +59,7 @@ const TREETOPS_HEIGHT: f32 = 75.0;
 pub enum Kind {
     Ground,
     Trees,
+    Shadows,
 }
 
 /// One view at one size, drawn in one way.
@@ -78,6 +84,10 @@ enum Way {
     World,
     /// The same with shadows: which number in `shadows::WAYS`.
     Shaded(usize),
+    /// The same, together with the forest floor.
+    WithFloor(usize),
+    /// Douglas-firs from the tree lab, with shadows.
+    Lab(usize),
 }
 
 const GROWN_WAYS: [(Way, &str); 7] = [
@@ -114,7 +124,76 @@ fn steps(kind: Kind) -> Vec<Step> {
     match kind {
         Kind::Ground => ground.collect(),
         Kind::Trees => trees.collect(),
+        Kind::Shadows => shadow_steps(),
     }
+}
+
+/// What to call the numbers in `shadows::WAYS` in the log.
+const SHADED: [&str; shadows::WAYS.len()] = [
+    "no shadows",
+    "fast shadows",
+    "sharp shadows",
+    "soft shadows",
+    "real sun shadows",
+];
+
+/// Views of the shadow benchmark. The last one has the trees from the lab.
+const SHADOW_VIEW_NAMES: [&str; 3] = ["Low forest", "Beside a stream", "Beside a lab fir"];
+/// Their places in metres, and where they look: yaw and pitch.
+const SHADOW_VIEWS: [([f32; 2], [f32; 2]); 2] = [
+    ([7208.0, 8312.0], [1.898, -0.32]),
+    ([6968.0, 8360.0], [-0.061, -0.108]),
+];
+
+fn shadow_steps() -> Vec<Step> {
+    let last = SHADOW_VIEW_NAMES.len() - 1;
+    let views = SHADOW_VIEW_NAMES.iter().enumerate();
+    let steps = views.flat_map(|(view, name)| {
+        let bare = (view < last).then_some((Way::World, "nothing on the floor, no shadows"));
+        let shaded = SHADED.iter().enumerate().map(move |(number, name)| {
+            let way = if view < last {
+                Way::WithFloor(number)
+            } else {
+                Way::Lab(number)
+            };
+            (way, *name)
+        });
+        bare.into_iter().chain(shaded).map(move |way| Step {
+            name,
+            view,
+            size: None,
+            trees: Some(way),
+        })
+    });
+    steps.collect()
+}
+
+/// The cameras of the shadow benchmark, and where the trees from the lab stand around.
+fn shadow_views(map: &HeightMap) -> (Vec<Camera>, WorldPosition) {
+    let eye = |place: WorldPosition| place.at_height(map.height_at(&place) + EYE_HEIGHT);
+    let mut cameras: Vec<Camera> = (SHADOW_VIEWS.iter())
+        .map(|([x, z], [yaw, pitch])| Camera {
+            position: eye(WorldPosition::from_metres(0, 0.0, 0).translated([*x, 0.0, *z])),
+            yaw: *yaw,
+            pitch: *pitch,
+            vertical_fov: VERTICAL_FOV,
+        })
+        .collect();
+    // 2 m from the nearest trunk, on the open side, and looking at it.
+    let [x, z] = HILLS_VIEW;
+    let stand = WorldPosition::from_metres(x, 0.0, z);
+    let nearest = (trees::grove(map, &stand).iter())
+        .map(|tree| [tree.at[0] - x as f32, tree.at[1] - z as f32])
+        .min_by(|a, b| a[0].hypot(a[1]).total_cmp(&b[0].hypot(b[1])))
+        .unwrap_or([0.0, -10.0]);
+    let part = 1.0 - 2.0 / nearest[0].hypot(nearest[1]);
+    cameras.push(Camera {
+        position: eye(stand.translated([nearest[0] * part, 0.0, nearest[1] * part])),
+        yaw: (-nearest[0]).atan2(-nearest[1]),
+        pitch: 0.0,
+        vertical_fov: VERTICAL_FOV,
+    });
+    (cameras, stand)
 }
 
 /// The second view's place in metres: a slope with a view over many ridges.
@@ -244,6 +323,10 @@ struct Benchmark {
     views: Vec<Camera>,
     /// Planted once the world has been made, for the tree benchmark.
     trees: Option<(StandIns, Grown, Grown)>,
+    /// The forest and the trees from the lab, for the shadow benchmark.
+    forests: Option<[Grown; 2]>,
+    /// Only for the shadow benchmark.
+    floor: Floor,
     schedule: Schedule,
     power_before: Power,
     report: Report,
@@ -258,12 +341,16 @@ struct Benchmark {
 impl Benchmark {
     fn new(kind: Kind, report: Report) -> Self {
         let steps = steps(kind);
+        let mut floor = Floor::default();
+        floor.is_shown = kind == Kind::Shadows;
         Self {
             profiler: Profiler::new(Tier::Reference),
             scene: None,
             world: World::start(),
             views: Vec::new(),
             trees: None,
+            forests: None,
+            floor,
             schedule: Schedule::new(steps.len()),
             steps,
             power_before: Power::Unknown,
@@ -332,7 +419,16 @@ impl App for Benchmark {
             self.report.hash = Some([land.map.hash(), EXPECTED_HASH]);
             self.report.patches_hash = Some([land.patches.hash(), EXPECTED_PATCHES_HASH]);
             self.report.world_seconds = Some(land.seconds);
-            if self.steps.iter().any(|step| step.trees.is_some()) {
+            if self.floor.is_shown {
+                let (views, stand) = shadow_views(&land.map);
+                let grown = |layout, version| {
+                    let (map, ground) = (&land.map, &land.patches);
+                    let pool = jobs::background();
+                    Grown::plant(map, ground, &stand, 0.0, layout, version, pool)
+                };
+                self.forests = Some([grown(Layout::World, 1), grown(Layout::Branches(0), 2)]);
+                self.views = views;
+            } else if self.steps.iter().any(|step| step.trees.is_some()) {
                 self.views = tree_views(&land.map).to_vec();
                 // Nothing is measured yet, so the window may wait for this.
                 let around = self.views[0].position;
@@ -351,7 +447,20 @@ impl App for Benchmark {
             }
             self.save();
         }
-        if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded) && !self.schedule.is_finished()
+        let step = *self.step();
+        if let (Some(land), Some(view)) = (self.world.land(), self.views.get(step.view)) {
+            let pool = jobs::background();
+            (self.floor).update(&land.map, &land.patches, &view.position, pool);
+            if let Some(error) = &self.floor.error {
+                // Caught in `run`, which writes it into the log.
+                panic!("can't use the forest floor: {error}");
+            }
+        }
+        if !self.floor.is_ready() {
+            // A slow PC may need longer for it than the warm-up.
+            self.schedule.restart();
+        } else if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded)
+            && !self.schedule.is_finished()
         {
             match self.schedule.advance(now) {
                 Event::Nothing => {}
@@ -402,16 +511,27 @@ impl App for Benchmark {
             ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
             overlay: None,
-            floor: None,
+            floor: (step.trees)
+                .filter(|(way, _)| matches!(way, Way::WithFloor(_)))
+                .and_then(|_| (self.floor).for_renderer(trees::wind(trees::BREEZE, self.seconds))),
             shadows: step.trees.and_then(|(way, _)| match way {
-                Way::Shaded(number) => shadows::WAYS[number].2,
+                Way::Shaded(number) | Way::WithFloor(number) | Way::Lab(number) => {
+                    shadows::WAYS[number].2
+                }
                 _ => None,
             }),
-            forest: (self.trees.as_ref().zip(step.trees))
-                .map(|((crude, firs, world), (way, _))| match way {
-                    Way::Crude(style) => crude.for_renderer(style),
-                    Way::Firs { depth_first } => firs.for_renderer(depth_first),
-                    Way::World | Way::Shaded(_) => world.for_renderer(false),
+            forest: (step.trees)
+                .and_then(|(way, _)| {
+                    if let Some([world, lab]) = &self.forests {
+                        let is_lab = matches!(way, Way::Lab(_));
+                        return Some(if is_lab { lab } else { world }.for_renderer(false));
+                    }
+                    let (crude, firs, world) = self.trees.as_ref()?;
+                    Some(match way {
+                        Way::Crude(style) => crude.for_renderer(style),
+                        Way::Firs { depth_first } => firs.for_renderer(depth_first),
+                        _ => world.for_renderer(false),
+                    })
                 })
                 .map(|forest| Forest {
                     wind: trees::wind(trees::BREEZE, self.seconds),
@@ -480,7 +600,15 @@ pub fn run(kind: Kind) -> Result<(), Error> {
     let mut report = match kind {
         Kind::Ground => Report::new("benchmark", "understory benchmark"),
         Kind::Trees => Report::new("tree-benchmark", "understory tree benchmark"),
+        Kind::Shadows => Report::new("shadow-benchmark", "understory shadow benchmark"),
     }?;
+    if kind == Kind::Shadows {
+        for file in [trees::experiment(floor::FILE), trees::lab_file(0)] {
+            if !Path::new(&file).is_file() {
+                return Err("the files in the folder \"data\" are missing: unzip all of it".into());
+            }
+        }
+    }
     // Before anything that could fail, or crash without a chance to say so.
     if let Err(error) = report.save() {
         // Windows can stop unknown programs from writing to folders such as
@@ -493,7 +621,8 @@ pub fn run(kind: Kind) -> Result<(), Error> {
     }
     let minutes = match kind {
         Kind::Ground => "two",
-        Kind::Trees => "four",
+        Kind::Trees => "five",
+        Kind::Shadows => "five",
     };
     println!("Benchmark running. It takes about {minutes} minutes.");
 
@@ -647,6 +776,23 @@ mod tests {
         for (index, step) in steps.iter().enumerate() {
             assert!(step.view < 2 && step.trees.is_some());
             assert!(!steps[..index].contains(step));
+        }
+    }
+
+    #[test]
+    fn shadows_are_measured_in_every_view() {
+        let steps = steps(Kind::Shadows);
+        let ways = shadows::WAYS.len();
+        assert_eq!(steps.len(), 2 * (ways + 1) + ways);
+        for (name, way) in SHADED.iter().zip(shadows::WAYS).skip(1) {
+            assert!(name.starts_with(&way.0.to_lowercase()), "{name}");
+        }
+        let map = world::make(jobs::background());
+        let (views, _) = shadow_views(&map);
+        assert_eq!(views.len(), SHADOW_VIEW_NAMES.len());
+        for view in views {
+            let above = view.position.local()[1] - map.height_at(&view.position);
+            assert!((above - EYE_HEIGHT).abs() < 0.01, "{above}");
         }
     }
 

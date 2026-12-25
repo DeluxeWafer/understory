@@ -13,13 +13,10 @@ use jobs::{Pool, Task};
 use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt};
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
-use crate::{forest, ground, stand_ins::Random};
+use crate::{forest, ground, stand_ins::Random, trees::experiment};
 
 /// Made by the baker, and not in the repository while it is an experiment.
-pub const FILE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../assets/experiments/floor.trees"
-);
+pub const FILE: &str = "floor.trees";
 pub const COMMAND: &str = "cargo run --release -p baker floor assets/experiments";
 
 /// Things are planted this far around the camera, in metres.
@@ -539,6 +536,11 @@ struct Planted {
 }
 
 impl Floor {
+    /// Whether what is there now belongs to where `update` was last called.
+    pub fn is_ready(&self) -> bool {
+        !self.is_shown || (self.data.is_some() && self.task.is_none())
+    }
+
     /// Plants a new one if the camera has moved. Call every frame.
     pub fn update(
         &mut self,
@@ -608,7 +610,7 @@ impl Floor {
 }
 
 fn load(pool: &Pool) -> Result<ForestData, String> {
-    let file = std::fs::read(FILE).map_err(|error| error.to_string())?;
+    let file = std::fs::read(experiment(FILE)).map_err(|error| error.to_string())?;
     let species = Species::read(&file)?;
     if species.shapes.len() != kind::COUNT {
         return Err("it is from another version of the baker".to_owned());

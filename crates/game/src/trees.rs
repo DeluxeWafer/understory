@@ -128,8 +128,23 @@ pub const LAB_TREES: [(&str, &str); 7] = [
 
 /// Where the file of one of the [`LAB_TREES`] belongs.
 pub fn lab_file(number: usize) -> String {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/experiments");
-    format!("{folder}/{}.branches", LAB_TREES[number].1)
+    experiment(&format!("{}.branches", LAB_TREES[number].1))
+}
+
+/// Where to look for a file that isn't part of the game yet: in the folder "data" beside
+/// the program if it is there, as on PCs without the source code, or in the repository.
+pub fn experiment(name: &str) -> String {
+    let beside = platform::folder().map(|folder| folder.join("data").join(name));
+    let beside = beside.ok().filter(|file| file.is_file());
+    beside.map_or_else(
+        || {
+            format!(
+                "{}/../../assets/experiments/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            )
+        },
+        |file| file.display().to_string(),
+    )
 }
 
 /// Which Douglas-firs stand in a grove: 5, 18 and 64 m tall. Must match
@@ -521,7 +536,7 @@ fn any_pull(random: &mut Random) -> [i8; 2] {
 
 /// Young trees of both sizes with some old ones between them, 4 m apart on
 /// average, with room for the camera.
-fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
+pub fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
     const SIDE: i32 = 30;
     const APART: f32 = 4.0;
     let mut random = Random(7);
