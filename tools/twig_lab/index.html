@@ -35,19 +35,23 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--new);cursor
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .pics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.pics canvas{width:100%;aspect-ratio:1;display:block;background:repeating-conic-gradient(#33503f 0 25%,#24392e 0 50%) 0 0/20px 20px}.pics figure{margin:0}.pics figcaption{font-size:14px;color:var(--soft)}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(560px,92vw)}dialog::backdrop{background:#0009}dialog textarea{width:100%;height:220px;font:14px/1.4 ui-monospace,monospace;background:var(--deep)}h2{margin:0 0 8px;font-size:22px}code{overflow-wrap:anywhere;color:var(--new)}
+#tviews{top:12px}#tside{grid-area:side;overflow-y:auto;border-left:1px solid var(--line)}#tviews select{pointer-events:auto}#tpair{display:inline-flex;gap:6px}#tpair[hidden]{display:none}body:not(.tree) :is(#tviews,#tside),body.tree :is(#views,#side,#time,#shelf,#dice,#keep){display:none}
+#tmatch{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}#tmatch :is(td,th){text-align:left;padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}#tmatch .off{color:var(--bud);font-weight:700}
+body.tree #foot{color:#1b2606;text-shadow:0 1px 3px #fff,0 0 8px #fff}body.tree #bar{border-color:#1b2606}
 #oops{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:20px;background:var(--deep)}#oops[hidden]{display:none}
 @media(max-width:820px){body{height:auto;overflow:visible;grid-template:"top" auto "stage" 60vh "time" auto "shelf" auto "side" auto/minmax(0,1fr)}#side{border:0}header button{padding:6px 10px}h1{flex-basis:100%}#views button{padding:4px 10px}}
 </style></head><body>
 <header><h1>Fir twig lab</h1>
+<span class="btns" style="margin:0 12px 0 0"><button id="m_twig" aria-pressed="true">Twig</button><button id="m_tree" aria-pressed="false">Whole tree</button></span>
 <button id="undo">Undo</button><button id="redo">Redo</button><button id="dice">Surprise me</button><button id="keep">Keep this one</button><button id="recipe">Recipe</button></header>
 <main id="stage"><canvas id="view" tabindex="0" aria-label="The twig. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
-<div id="views" class="float"></div>
+<div id="views" class="float"></div><div id="tviews" class="float"></div>
 <div id="foot"><div id="bar"></div><span id="cm"></span><p id="fact"></p></div>
 <div id="oops" hidden></div></main>
 <section id="time"><button id="play" class="go">Grow</button><label>Age<input type="range" id="p_age" min="0.2" max="20" step="0.1"></label><output id="o_age"></output></section>
 <section id="shelf" aria-label="Starting points"></section>
-<aside id="side"></aside>
-<dialog id="dlg"><h2>Recipe</h2><p>All the numbers behind this twig. Copy it to keep it, or paste one here and use it.</p><textarea id="text" spellcheck="false" aria-label="Recipe"></textarea><div class="btns"><button id="copy">Copy</button><button id="use" class="go">Use this</button><button id="close">Close</button></div><p id="said" role="status"></p></dialog>
+<aside id="side"></aside><aside id="tside"></aside>
+<dialog id="dlg"><h2>Recipe</h2><p>All the numbers behind it. With the whole tree, those of its twig too. Copy it to keep it, or paste one here and use it.</p><textarea id="text" spellcheck="false" aria-label="Recipe"></textarea><div class="btns"><button id="copy">Copy</button><button id="use" class="go">Use this</button><button id="close">Close</button></div><p id="said" role="status"></p></dialog>
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -135,7 +139,8 @@ const PRESETS=[
 ['Bearded dead twig',make({age:12,shoot:7,dens:0,bud:0,gaps:.4,dead:0,snap:.3,droop:.6,lift:0,bend:.5,moss:.25,beard:.8,blen:110,mage:2},{w0:'#857b6c',w1:'#7b7469'},9)],
 ['Western hemlock',make({age:6,shoot:8,count:7,cluster:.05,acro:.2,flat:1,atip:52,abase:62,droop:1.6,lift:-0,nlen:13,nwid:1.7,nvar:.75,nang:72,part:.95,sweep:0,dens:17,curve:0,w0:1.2,w1:.5,bud:2,avar:12},{n0:'#86b356',n1:'#3b6b3c',un:'#a9bdaa',w0:'#8f7350'},5)],
 ['Pacific silver fir',make({age:5,shoot:9,count:3,cluster:.85,flat:.95,atip:50,abase:55,nlen:25,nwid:2,nang:58,part:.6,sweep:.45,dens:20,ratio:.72,gaps:.05,w0:2.4,droop:.3,lift:.2},{n0:'#79a651',n1:'#2f5a37',un:'#c0cfc4',w0:'#8b7d66'},17)],
-['Noble fir',make({age:5,shoot:10,count:3,cluster:.9,flat:.95,atip:52,abase:56,nlen:24,nwid:1.5,nang:48,part:.35,sweep:.95,curve:.6,dens:26,ratio:.7,gaps:.03,w0:2.8,w1:.9,droop:.1,lift:.1},{n0:'#8fb09a',n1:'#557b6c',un:'#a3b9ac',w0:'#94714f'},29)]];
+['Noble fir',make({age:5,shoot:10,count:3,cluster:.9,flat:.95,atip:52,abase:56,nlen:24,nwid:1.5,nang:48,part:.35,sweep:.95,curve:.6,dens:26,ratio:.7,gaps:.03,w0:2.8,w1:.9,droop:.1,lift:.1},{n0:'#8fb09a',n1:'#557b6c',un:'#a3b9ac',w0:'#94714f'},29)],
+['Douglas-fir, chosen for the game',make(...(r=>[r.p,r.c,r.seed])({"seed":7,"p":{"age":6.3,"shoot":11,"slow":0.06,"ratio":0.62,"gens":3,"uneven":0.35,"count":5,"cluster":0.45,"acro":0.6,"flat":0.85,"gaps":0.12,"atip":48,"abase":66,"avar":9,"tilt":0,"droop":0.5,"lift":0.8,"bend":0.25,"dens":15,"nlen":25,"nwid":1.4,"nang":62,"part":0.45,"sweep":0.15,"curve":0.12,"blunt":0.7,"round":0.5,"nvar":0.2,"nang2":0.25,"stay":5.5,"thinout":0.08,"fresh":0.7,"ytip":0.5,"yage":1.5,"ylen":0.35,"dark":0.4,"w0":1.9,"w1":0.75,"rough":0.4,"bud":6,"dead":0.05,"snap":0.04,"moss":0,"mage":3,"mlen":9,"mhang":0.2,"mtop":0.6,"beard":0,"blen":70,"blong":8,"planes":2,"spare":0.3,"shalf":0,"often":0,"cwid":1.09,"cmore":1.25,"cvar":0.3,"cbase":0.56,"cjit":0.2,"cdark":0.3,"cgrad":0.95,"bright":1,"until":0.3,"blend":0.7,"many":8,"guntil":1.1,"gblend":0.7,"bage":2.5},"c":{"n0":"#86a850","n1":"#3d6636","tip":"#b5b13f","un":"#8aa58a","w0":"#8b7a4a","w1":"#71675b","bud":"#9a5a35","moss":"#6f7f38","beard":"#b4bda2"}}))]];
 // ---------------------------------------------------------------- vectors
 const add=(a,b,t=1)=>[a[0]+b[0]*t,a[1]+b[1]*t,a[2]+b[2]*t],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -628,7 +633,7 @@ for(const e of document.querySelectorAll('[data-keep]'))e.onchange=()=>e.checked
 $('sunx').oninput=e=>{cam.sun[0]=+e.target.value;fresh=true};$('suny').oninput=e=>{cam.sun[1]=+e.target.value;fresh=true};
 $('fat').oninput=e=>{fat=+e.target.value;$('o_fat').textContent=fat+' x';store.set('fat',fat);picsOld=fresh=true};
 const step=(from,to)=>{if(!from.length)return;to.push(settled);settled=from.pop();set(settled);picsOld=true;remember();buttons()};
-$('undo').onclick=()=>{settle();step(past,next)};$('redo').onclick=()=>step(next,past);
+$('undo').onclick=()=>{if(onTree){tSettle();return tStep(tPast,tNext)}settle();step(past,next)};$('redo').onclick=()=>onTree?tStep(tNext,tPast):step(next,past);
 const stop=()=>{if(play){play=false;$('play').textContent='Grow'}};
 let playTo=12;
 $('play').onclick=()=>{if(play){stop();settle();return}play=true;$('play').textContent='Stop';if(now.p.age<1.5)playTo=8;else playTo=now.p.age;now.p.age=.2;fields();stale=true};
@@ -643,10 +648,10 @@ function shelf(){const all=[...PRESETS,...kept.map(k=>[k.name,k.s])],was=now;
  [cam.yaw,cam.pitch]=y;cam.sun=keepSun;view.width=w;view.height=h;now=was;stale=true}
 $('shelf').onclick=e=>{if(e.target.closest('#drop')){kept.pop();store.set('kept',kept);shelf();return}const b=e.target.closest('[data-pre]');if(!b)return;stop();const i=+b.dataset.pre;set(i<PRESETS.length?PRESETS[i][1]:kept[i-PRESETS.length].s);regrow();fit();settle()};
 $('keep').onclick=()=>{kept.push({name:'Mine '+(kept.length+1),s:clone(now)});store.set('kept',kept);shelf();$('shelf').scrollLeft=1e6};
-$('recipe').onclick=()=>{$('text').value=JSON.stringify(now,null,1);$('said').textContent='';$('dlg').showModal()};
+$('recipe').onclick=()=>{$('text').value=JSON.stringify(onTree?{twig:now,tree}:now,null,1);$('said').textContent='';$('dlg').showModal()};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('text').value);$('said').textContent='Copied.'}catch{$('text').select();$('said').textContent='Press Ctrl+C to copy.'}};
 $('close').onclick=()=>$('dlg').close();
-$('use').onclick=()=>{try{const s=good(JSON.parse($('text').value));if(!s)throw 0;stop();set(s);regrow();fit();settle();$('dlg').close()}catch{$('said').textContent='That isn\'t a recipe from this page.'}};
+$('use').onclick=()=>{try{const j=JSON.parse($('text').value),s=good(j.twig||j),t=goodTree(j.tree);if(!s)throw 0;stop();set(s);if(onTree){settled=clone(now);store.set('now',now)}else{regrow();fit();settle()}if(t){setTree(t);tSettle()}treeOld=treePics=treeFresh=true;$('dlg').close()}catch{$('said').textContent='That isn\'t a recipe from this page.'}};
 // ---------------------------------------------------------------- saving
 const tga=(d,side=SIDE)=>{const b=new Uint8Array(18+side*side*4);b[2]=2;b[12]=b[14]=side&255;b[13]=b[15]=side>>8;b[16]=32;b[17]=0x28;for(let i=0;i<d.length;i+=4){b[18+i]=d[i+2];b[19+i]=d[i+1];b[20+i]=d[i];b[21+i]=d[i+3]}return b};
 async function save(name,side,data,said){try{const form=$('form').value,file=name+'.'+form;let blob;
@@ -682,14 +687,256 @@ function forGame(s){
  parts.push(text);picsOld=stale=fresh=true;return new Blob(parts);
 }
 $('s_game').onclick=()=>saveFile('fir.twigs',forGame(now),'saved3');
+// ---------------------------------------------------------------- the whole tree
+// Four stages, from near to far: small cards, groups of cards, whole branches as two or
+// three cards, and one picture of the whole tree. Light and measures are the game's.
+const TREE=[
+['Shape','A ring of branches every year, and weaker ones between the rings.',[
+ ['high','Height (m)',2,12,.1,5],
+ ['thick','Trunk (cm)',3,30,.5,9],
+ ['year','Between two rings (m)',.15,.8,.01,.42,'What it grows in a year'],
+ ['ring','Branches in a ring',3,8,1,5],
+ ['more','Branches between rings',0,8,1,3],
+ ['moreL','How long those are',.2,.9,.01,.48,'Compared to the ring above'],
+ ['low','Lowest branches',0,.6,.01,.04,'As a part of the height'],
+ ['reach','Longest branches (m)',.3,4,.05,1.6],
+ ['cone','Shape of the crown',.3,1.5,.01,.85,'Low is round, high is a sharp point'],
+ ['rise0','Lowest branches rise',-1,1,.01,-.45,'Below 0 they hang'],
+ ['rise1','Highest branches rise',-.5,1.5,.01,.85],
+ ['sag','Sag in the middle',0,.3,.01,.05],
+ ['tip','Tips turn up',-.2,.5,.01,.12],
+ ['luck','Uneven',0,1,.01,.5]]],
+['Twigs on branches','All of them come from the twig in this page, at ages from 1 to 5.',[
+ ['byear','A branch grows in a year (m)',.1,.4,.01,.19,'More means fewer twigs'],
+ ['old','Oldest twigs (years)',1,5,1,4,'Older ones have hundreds of shoots'],
+ ['ang','Angle to the branch',20,90,1,52],
+ ['mid','Twigs between years',0,3,1,1],
+ ['size','Size of twigs',.5,1.6,.01,1],
+ ['hang','Twigs hang down',-.5,1.5,.01,-.06],
+ ['shade','Shorter near the trunk',0,1,.01,.45],
+ ['bare','Years with needles on the branch',0,9,1,5],
+ ['kinds','Different branches of each length',1,4,1,2,'More need more memory for pictures'],
+ ['least','Least light inside',0,.8,.01,.25]]],
+['Stages','Where one stage changes to the next, in metres from the camera.',[
+ ['s1','Small cards up to',.3,6,.05,1.1],
+ ['s1b','Length of that change',.1,3,.05,.7],
+ ['s2','Groups of cards up to',2,30,.5,6],
+ ['s3','Whole branches up to',5,120,1,30,'Then one picture of the tree'],
+ ['cards','Cards for a branch',2,3,1,3,'The third one stands across it']]],
+['Match the stages','Compared to small cards. "Match all" finds these numbers.',[
+ ['f2','Groups: fullness',.3,3,.01,1],['b2','Groups: light',.5,2,.01,1],
+ ['f3','Branches: fullness',.3,3,.01,1],['b3','Branches: light',.5,2,.01,1],
+ ['f4','Picture: fullness',.3,3,.01,1],['b4','Picture: light',.5,2,.01,1]]]];
+const TP=TREE.flatMap(g=>g[2]),LOOKS=new Set([...TREE[2][2],...TREE[3][2]].map(d=>d[0]).filter(k=>k!='cards'));
+const treeStart=()=>({seed:1,p:Object.fromEntries(TP.map(d=>[d[0],d[5]]))});
+const goodTree=t=>{if(!t||typeof t!='object'||!t.p)return null;const n=treeStart();for(const[k,,lo,hi]of TP)if(typeof t.p[k]=='number'&&Number.isFinite(t.p[k]))n.p[k]=clamp(t.p[k],lo,hi);n.seed=Math.abs(parseInt(t.seed)||0)%100000;return n};
+const STAGE=['By distance','Small cards','Groups','Whole branches','One picture'];
+let tree=treeStart(),onTree=false,tHow=0,tPair=[1,3],treeOld=true,treePics=true,treeFresh=true,tPast=[],tNext=[],tSettled=clone(tree),wood3=null;
+const MOST_CARDS=600000,TS=20,WS=15;
+// ---- on the graphics card
+const TV=`#version 300 es
+precision highp float;uniform mat4 vp;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;layout(location=5)in vec4 e;out vec3 P,N,C;out vec2 T;out float V,K;flat out float L;`;
+const TVS=TV+PIECE.slice(PIECE.indexOf('float dice'),PIECE.indexOf('out float V;'))+`uniform vec2 reach[6];uniform vec3 eye;uniform vec4 near;void main(){L=mod(a.w,4.);vec2 r=reach[int(a.w/4.)*2+int(mod(L,2.))];float m=mix(-r.x,r.y,q.x),x=m/(2.*max(r.x,r.y)),j=floor(a.w/4.);V=mix(dice(a.xyz+j),dice(b.xyz+j),q.y);P=mix(a.xyz,b.xyz,q.y)+g.xyz*m*b.w;N=c.xyz+g.xyz*x*.7;T=vec2(.5+(g.w<0.?-x:x),c.w+q.y*abs(g.w));K=e.x;C=vec3(0);gl_Position=near.z>.5&&distance(a.xyz,eye)>near.y+.3?vec4(2,2,2,1):vp*vec4(P,1.);}`;
+// Cards seen from their edge would only leave thin dashes.
+const TVP=TV+`uniform vec3 eye;uniform float thin;void main(){P=a.xyz+b.xyz*q.y+g.xyz*q.x;N=c.xyz+normalize(g.xyz)*(q.x-.5)*.6;T=q;L=a.w;V=0.;K=mix(e.x,e.y,q.y);C=vec3(0);gl_Position=abs(dot(normalize(cross(b.xyz,g.xyz)),normalize(eye-a.xyz-b.xyz*.5-g.xyz*.5)))<thin?vec4(2,2,2,1):vp*vec4(P,1.);}`;
+const TVW=`#version 300 es
+precision highp float;uniform mat4 vp;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec3 c;layout(location=4)in vec3 m;layout(location=5)in float e;out vec3 P,N,C;out vec2 T;out float V,K;flat out float L;void main(){vec3 d=normalize(b.xyz-a.xyz+vec3(1e-7,0,0)),h=abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),r=normalize(cross(d,h)),u=cross(r,d);float t=q.y*6.2831853;N=r*cos(t)+u*sin(t);P=mix(a.xyz,b.xyz,q.x)+N*mix(a.w,b.w,q.x);C=c;T=q;V=0.;L=0.;K=e;gl_Position=vp*vec4(P,1.);}`;
+// The same as `lit` in the game. near: from, to, 1 for small cards, 2 for large ones.
+const TLIGHT=`uniform float mode,bright;const vec3 SUN=vec3(.6396,.5330,.5543);
+vec4 finish(vec3 c,vec3 n,float k){c=pow(max(c,0.),vec3(2.2))*bright;if(mode==1.)return vec4(pow(min(c*k,1.),vec3(1./2.2)),1.);if(mode==2.)return vec4(n*.5+.5,1.);if(mode==3.)return vec4(pow(min(c,1.),vec3(1./2.2)),1.);
+ vec3 l=vec3(2.,1.85,1.55)*clamp((dot(n,SUN)+.4)/1.4,0.,1.)+vec3(.25,.32,.40)*mix(.5+.5*n.y,1.,.4);return vec4(pow(min(c*l*k,1.),vec3(1./2.2)),1.);}
+float grain(){return fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));}uniform vec2 share;`;
+const TFH=`#version 300 es
+precision highp float;precision highp sampler2DArray;in vec3 P,N,C;in vec2 T;in float V,K;flat in float L;out vec4 result;uniform vec4 near;uniform vec3 eye;`+TLIGHT;
+const TFC=(side,from,to,small)=>TFH+GONE(side,from,to)+`uniform sampler2DArray pic;uniform float uneven,full;void main(){vec4 t=texture(pic,vec3(T,L));bool out_=gone(min(1.,t.a*full),T,P);float n=grain();if(out_||n<share.x||n>=share.y)discard;
+ if(near.z>.5){bool shown=n<1.-smoothstep(near.x,near.y,distance(P,eye));if(shown!=(near.z<1.5))discard;}
+ ${small?'if(mod(L,2.)>.5&&T.y>.985)discard;t.rgb*=1.+uneven*V*(abs(T.x-.5)*3.2-.8);':'t.rgb/=max(t.a,.004);'}result=finish(t.rgb,normalize(N),K);}`;
+const TFW=TFH+`void main(){float n=grain();if(n<share.x||n>=share.y)discard;result=finish(C,normalize(N),K);}`;
+const TVF=`#version 300 es
+precision highp float;uniform mat4 vp;uniform vec3 o,x,y;layout(location=0)in vec2 q;out vec3 P;out vec2 T;void main(){P=o+x*(q.x*2.-1.)+y*q.y;T=q;gl_Position=vp*vec4(P,1.);}`;
+const TFF=`#version 300 es
+precision highp float;precision highp sampler2DArray;in vec3 P;in vec2 T;out vec4 result;uniform sampler2DArray pic,facing;uniform float side,row,full;`+TLIGHT+GONE(256,'.3','2.5')+`void main(){vec2 l=vec2(floor(side),mod(floor(side)+1.,8.))+row*8.;float m=fract(side);vec4 t=mix(texture(pic,vec3(T,l.x)),texture(pic,vec3(T,l.y)),m);vec4 f=mix(texture(facing,vec3(T,l.x)),texture(facing,vec3(T,l.y)),m);bool out_=gone(min(1.,t.a*full),vec2(T.x*.5,T.y),P);float n=grain();if(out_||n<share.x||n>=share.y)discard;result=finish(t.rgb/max(t.a,.004),normalize(f.rgb/max(f.a,.004)*2.-1.),1.);}`;
+const pSmall=program(TVS,TFC(512,'2.5','5.',true)),pGroup=program(TVP,TFC(128,'.3','2.5',false)),pBranch=program(TVP,TFC(256,'.3','2.5',false)),pWood=program(TVW,TFW),pFar=program(TVF,TFF);
+const quad=()=>shape(2,2,(i,j)=>[j,i]),round9=n=>shape(2,n+1,(i,j)=>[i,j/n]),five=[4,4,4,4,4],vT={small:vao(quad(),five,TS),group:vao(quad(),five,TS),branch:vao(quad(),five,TS),some:vao(quad(),five,TS),wood:vao(round9(6),[4,4,3,3,1],WS),trunk:vao(round9(8),[4,4,3,3,1],WS),someWood:vao(round9(6),[4,4,3,3,1],WS)};
+const fill=(v,data)=>{gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,v.b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);v.count=data.length};
+const TBIG=1024,tFb=gl.createFramebuffer(),tTex=gl.createTexture(),tDepth=gl.createRenderbuffer(),tFrom=gl.createFramebuffer(),tTo=gl.createFramebuffer();
+gl.bindTexture(gl.TEXTURE_2D,tTex);gl.texStorage2D(gl.TEXTURE_2D,3,gl.RGBA8,TBIG,TBIG);gl.bindRenderbuffer(gl.RENDERBUFFER,tDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,TBIG,TBIG);
+gl.bindFramebuffer(gl.FRAMEBUFFER,tFb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,tDepth);
+gl.bindFramebuffer(gl.FRAMEBUFFER,tFrom);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tTex,2);
+const MSIDE=1080,mFb=gl.createFramebuffer(),mTex=gl.createRenderbuffer(),mDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,mTex);gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,MSIDE,MSIDE);gl.bindRenderbuffer(gl.RENDERBUFFER,mDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,MSIDE,MSIDE);gl.bindFramebuffer(gl.FRAMEBUFFER,mFb);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,mTex);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,mDepth);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+const layers=(old,w,h,n)=>{if(old)gl.deleteTexture(old);const t=gl.createTexture(),levels=Math.log2(Math.min(w,h))+1;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,levels,gl.RGBA8,w,h,Math.max(1,n));for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);return t};
+/// How solid a pixel has to be in every version, as in `loadGroups`.
+const cutsOf=(tex,w,h,n)=>{const out=new Float32Array(10),few=Array.from({length:Math.min(12,n)},(_,i)=>Math.floor((i+.5)*n/Math.min(12,n)));gl.bindFramebuffer(gl.FRAMEBUFFER,tTo);for(let l=0;l<10;l++){const x=w>>l,y=h>>l;if(!x||!y){out[l]=out[l-1];continue}const a=[];let sum=0;for(const i of few){gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,l,i);const b=new Uint8Array(x*y*4);gl.readPixels(0,0,x,y,gl.RGBA,gl.UNSIGNED_BYTE,b);for(let k=3;k<b.length;k+=4){a.push(b[k]);sum+=b[k]}}const s=Uint8Array.from(a).sort();out[l]=clamp(s[Math.max(0,s.length-1-Math.round(sum/255))]/255,.04,.9)}gl.bindFramebuffer(gl.FRAMEBUFFER,null);return out};
+const snap=(w,h,tex,layer,paintIt)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,tFb);gl.viewport(0,0,w*4,h*4);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);paintIt();gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tTex);gl.generateMipmap(gl.TEXTURE_2D);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,tFrom);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,tTo);gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,0,layer);gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST)};
+// ---- the twigs it is made of
+let lib=null,libKey='';
+function library(){
+ const s={...now,p:{...now.p}},key=JSON.stringify([s.seed,s.c,{...s.p,age:0,until:0,blend:0,guntil:0,gblend:0}]);if(key==libKey)return lib;
+ four=blocks(s);loadBlocks();const twigs=[],texs=[],cuts=[];let n=0;
+ for(const age of [1,2,3,4,5])for(let i=0;i<2;i++){
+  const t={seed:s.seed+i,c:s.c,p:{...s.p,age}},g=grow(t);send(g);loadGroups(t,g);const k=(g.groups||0)*2;
+  twigs.push({age,first:n,small:g.cards.slice(),large:k?g.large.slice():new Float32Array(0),long:g.high[0],wood:g.units.flatMap(u=>{const[a,b]=u.cones,x=a*CONE,y=(b-1)*CONE;return cones[x+13]>.5?[[...cones.subarray(x,x+4),...cones.subarray(y+4,y+11),0,0,0,0]]:[]})});
+  if(k){texs.push([groupTex,k]);cuts.push([...groupCut]);groupTex=null}n+=k}
+ const tex=layers(lib?.tex,GSIDE,GSIDE,n);let at=0;
+ for(const[t,k]of texs){for(let i=0;i<k;i++){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,tTo);gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,t,0,i);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,at++,0,0,GSIDE,GSIDE)}gl.deleteTexture(t)}
+ gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+ lib={twigs,tex,layers:n,cut:Float32Array.from({length:10},(_,l)=>cuts.reduce((m,c)=>m+c[l],0)/Math.max(1,cuts.length))};libKey=key;picsOld=true;return lib}
+// ---- growing
+const dices=seed=>{let n=0;return(a,b)=>a+(b-a)*luck(seed,n++)};
+const placeAt=(at,along,up,size)=>{const x=unit(along),z=unit(cross(x,up));return{at,x,y:cross(z,x),z,s:size}};
+const turnBy=(m,v)=>add(add(add([0,0,0],m.x,v[0]),m.y,v[1]),m.z,v[2]),put=(m,v)=>add(m.at,turnBy(m,v),m.s);
+/// A branch of so many years along x, with y up. Many places of the tree share it.
+function branch(p,years,kind,leader){
+ const r=dices(hash(tree.seed*31+years*7+kind,leader?5:4)),L=years*p.byear*(leader?1.3:1),of=a=>lib.twigs.filter(t=>t.age==a),long=a=>Math.max(.05,...of(a).map(t=>t.long))*p.size,items=[],u=p.luck*2;
+ const bend=leader?0:r(-.08,.08)*u,at=q=>leader?[q*L,0,0]:[q*L*.94,L*(p.tip*q**3-p.sag*Math.sin(q*4)),bend*L*Math.sin(q*3)],dir=q=>unit(add(at(q+.05),at(q),-1)),above=[0,1,0];
+ const twig=(age,at,along,up,size)=>{const all=of(age),t=all[Math.min(all.length-1,Math.floor(r(0,all.length)))];if(t)items.push([t,placeAt(at,along,up,size*p.size)])};
+ const end=Math.min(leader?2:3,years,5),part=Math.max(0,1-long(end)/L);
+ twig(end,at(part),dir(part),above,Math.min(1.6,L*(1-part)/long(end)));
+ for(let q=Math.max(.03,1-p.bare*p.byear/L);q<part;q+=.1*p.size/L)twig(1,at(q),dir(q),add(above,[0,0,1],r(-.5,.5)),leader?1.2:1);
+ const thick=.008+L*.0105,steps=L>.8?6:3,path=Array.from({length:steps+1},(_,i)=>{const q=i/steps*clamp(part+.04,.1,.9);return[...at(q),mix(thick,.002,q)]});
+ if(!leader){const step=p.byear/L;let left=1,age=end;for(let q=part-step*.35;q>.08;q-=step,age++)
+  for(let i=0;i<2+p.mid;i++){const weak=i>1,back=weak?(i-1)/(p.mid+1):i*.1,a=Math.min(weak?age-1:age,p.old),w=q-step*back;if(w<.08||a<1)continue;
+   left=-left;const d=dir(w),side=unit(cross(d,above)),ang=(p.ang+(weak?6:0))*Math.PI/180+r(-.15,.2)*u;
+   let v=add(add([0,0,0],d,Math.cos(ang)),side,Math.sin(ang)*left);v=add(v,above,r(-.16,.16)*u-p.hang);
+   twig(a,at(w),v,add(above,side,r(-.25,.25)*u),mix(1-p.shade,1,Math.min(1,w*3))*(1+r(-.14,.13)*u))}}
+ // The groups on it, in its own space.
+ const large=[],wood=[];for(const[t,m]of items){for(let o=0;o<t.large.length;o+=16){const c=t.large.subarray(o,o+16);large.push([...put(m,[c[0],c[1],c[2]]),c[3]+t.first,...turnBy(m,[c[4],c[5],c[6]]).map(v=>v*m.s),0,...turnBy(m,[c[8],c[9],c[10]]).map(v=>v*m.s),0,...turnBy(m,[c[12],c[13],c[14]]),0,1,1,0,0])}}
+ const wc=rgb(now.c.w1);if(!leader)for(let i=0;i<steps;i++)wood.push([...path[i],...path[i+1],...wc,0,0,0,1]);
+ return{L,items,large,wood,leader,ends:[at(0),at(1)]};
+}
+/// Everything of the tree. Small cards are only made when they are drawn.
+function growTree(){
+ const p=tree.p;library();const r=dices(hash(tree.seed,9)),H=p.high,u=p.luck*2,kinds=new Map(),places=[];let full=false;
+ const use=(years,at,along,long,leader)=>{const k=leader?0:Math.min(p.kinds-1,Math.floor(r(0,p.kinds))),id=years+' '+k+(leader?'L':'');if(!kinds.has(id))kinds.set(id,{...branch(p,years,k,leader),first:kinds.size});const b=kinds.get(id);places.push({b,m:placeAt(at,along,leader?[0,0,1]:[0,1,0],long/b.L)})};
+ const lean=h=>[(Math.sin(h/H*3+tree.seed)-Math.sin(tree.seed))*p.thick/200*u,h,(Math.sin(h/H*4+tree.seed*2)-Math.sin(tree.seed*2))*p.thick/200*u];
+ const lead=Math.min(H*.6,p.byear*4*1.3);use(4,lean(H-lead),[0,1,0],lead,true);
+ const lowest=H*p.low;let turn=r(0,1),n=0;const reach=q=>p.reach*Math.pow(1-q,p.cone)+.12;
+ const one=(h,q,o,long)=>{if(++n>900){full=true;return}const rise=mix(p.rise0,p.rise1,Math.pow(q,1.2))+r(-.1,.1)*u,a=o*2*Math.PI;use(Math.max(1,Math.min(12,Math.round(long/p.byear))),lean(h),[Math.cos(a),rise,Math.sin(a)],long,false)};
+ for(let below=p.year*.95;H-below>lowest;below+=p.year*(1+r(-.08,.08)*u)){const q=1-Math.min(1,below/(H-lowest)),long=Math.min(reach(q),below*.62+.05);
+  for(let i=0;i<p.ring;i++)one(H-below+r(-.03,.03)*u,q,turn+(i+r(-.18,.18)*u)/p.ring,long*(1-r(0,.18)*u));
+  for(let i=0;i<p.more;i++){const h=H-below-p.year*r(.25,.8);if(h>lowest)one(h,q,turn+(i+r(.1,.9))/p.more,long*p.moreL*(1+r(-.25,.25)*u))}turn+=.381966}
+ const list=[...kinds.values()],ends=places.map(({b,m})=>b.ends.map(e=>put(m,e)));
+ // Groups in the tree's space.
+ let count=places.reduce((c,x)=>c+x.b.large.length,0);if(count>MOST_CARDS/4){full=true;while(count>MOST_CARDS/4)count-=places.pop().b.large.length}
+ const large=new Float32Array(count*TS);let o=0,R=.1,top=H,bottom=0;const nor=(q,k,up)=>{const[f,t]=ends[k],w=add(t,f,-1),l=Math.hypot(...w),past=add(q,f,-1),a=add(past,w,-clamp(dot(past,w)/(l*l))),z=1/Math.max(.05,l*.25),away=Math.max(.05,Math.hypot(q[0],q[2]));return unit(add(unit(add([q[0]/away*.55,.3,q[2]/away*.55],a,z)),up,.5))};
+ places.forEach(({b,m},k)=>{for(const c of b.large){const a=put(m,c.slice(0,3)),v=turnBy(m,c.slice(4,7)).map(x=>x*m.s),w=turnBy(m,c.slice(8,11)).map(x=>x*m.s),mid=add(add(a,v,.5),w,.5);R=Math.max(R,Math.hypot(mid[0],mid[2])+Math.hypot(...v)/2);const tall=(Math.abs(v[1])+Math.abs(w[1]))/2;top=Math.max(top,mid[1]+tall);bottom=Math.min(bottom,mid[1]-tall);large.set([...a,c[3],...v,0,...w,0,...nor(mid,k,turnBy(m,c.slice(12,15))),0],o);o+=TS}});
+ // How much light gets between the leaves: `Leaves` in the baker's volume.rs.
+ const cell=R/14,up=Math.floor(top/cell)+2,area=new Float32Array(900*up),sky=new Float32Array(900*up).fill(-1),box=q=>{const x=Math.floor(q[0]/cell+15),y=Math.floor(q[1]/cell),z=Math.floor(q[2]/cell+15);return x>=0&&x<30&&z>=0&&z<30&&y>=0&&y<up?(y*30+z)*30+x:-1};
+ for(let i=0;i<large.length;i+=TS){const a=[large[i],large[i+1],large[i+2]],v=[large[i+4],large[i+5],large[i+6]],w=[large[i+8],large[i+9],large[i+10]],each=Math.hypot(...cross(v,w))*.33/9;for(let j=0;j<9;j++){const c=box(add(add(a,v,(j%3+.5)/3),w,(Math.floor(j/3)+.5)/3));if(c>=0)area[c]+=each}}
+ const rays=[[[0,1,0],2]];for(let i=0;i<6;i++)for(const[y,k]of[[1.4,1],[.35,.6]])rays.push([unit([Math.cos(i/6*6.2832),y,Math.sin(i/6*6.2832)]),k]);
+ const open=(q,least=p.least)=>{const c=box(q);let l=1;if(c>=0){if(sky[c]<0){let s=0,ws=0;for(const[d,k]of rays){let t=0;for(let f=1.5;;f++){const b=box(add(q,d,f*cell));if(b<0)break;t+=area[b]}s+=k*Math.exp(-t/(cell*cell)*.5);ws+=k}sky[c]=s/ws}l=sky[c]}return least+(1-least)*l};
+ for(let i=0;i<large.length;i+=TS)large[i+16]=large[i+17]=open([0,1,2].map(k=>large[i+k]+large[i+4+k]/2+large[i+8+k]/2));
+ const wood=[],trunk=[],wc=mix3(rgb(now.c.w1),[.5,.49,.47],.5),thick=h=>p.thick/200*Math.pow(Math.max(0,1-h/H),.75)*(1+.45*Math.exp(-Math.max(0,h)/(p.thick/100*1.1)))+.006;
+ places.forEach(({b,m})=>{for(const c of b.wood){const a=put(m,c.slice(0,3)),e=put(m,c.slice(4,7));wood.push(...a,c[3]*m.s,...e,c[7]*m.s,...wc,0,0,0,open(add(a,e),.3)/2+open(e,.3)/2)}});
+ for(let i=0;i<14;i++){const a=mix(-.1,H,(i/14)**1.4),b=mix(-.1,H,((i+1)/14)**1.4);trunk.push(...lean(a),thick(a),...lean(b),thick(b),...wc,0,0,0,open(lean(b),.3))}
+ fill(vT.group,large);fill(vT.wood,new Float32Array(wood));fill(vT.trunk,new Float32Array(trunk));vT.small.count=-1;
+ return wood3={H,R,top,bottom,places,list,ends,nor,open,large,wood,trunk,full,count,smallCount:places.reduce((c,x)=>c+x.b.items.reduce((n,[t])=>n+t.small.length/16,0),0)};
+}
+function growSmall(){const g=wood3,n=Math.min(MOST_CARDS,g.smallCount),out=new Float32Array(n*TS);let o=0;g.full||=n<g.smallCount;
+ g.places.forEach(({b,m},k)=>{for(const[t,i]of b.items)for(let j=0;j<t.small.length&&o<out.length;j+=16){const c=t.small,at=q=>put(m,put(i,[c[j+q],c[j+q+1],c[j+q+2]])),v=q=>turnBy(m,turnBy(i,[c[j+q],c[j+q+1],c[j+q+2]])),a=at(0),e=at(4);out.set([...a,c[j+3],...e,c[j+7]*i.s*m.s,...v(8),c[j+11],...g.nor(a,k,v(12)),c[j+15],g.open(e),0,0,0],o);o+=TS}});fill(vT.small,out)}
+const TU=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniform3fv(q.at('eye'),o.eye);gl.uniform1f(q.at('mode'),o.mode||0);gl.uniform1f(q.at('bright'),o.bright??1);gl.uniform1f(q.at('full'),o.full??1);gl.uniform2fv(q.at('share'),o.share||[0,2]);gl.uniform4fv(q.at('near'),o.near||[0,0,0,0])};
+const cardsOf=(q,v,tex,cut,o)=>{if(!v.count)return;TU(q,o);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);gl.uniform1i(q.at('pic'),1);gl.uniform1fv(q.at('cut'),cut);if(q!=pSmall)gl.uniform1f(q.at('thin'),q==pBranch?.07:0);if(q==pSmall){gl.uniform2fv(q.at('reach'),reach);gl.uniform1f(q.at('uneven'),now.p.cgrad*.5)}gl.bindVertexArray(v.o);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0,v.count/TS)};
+const woodOf=(v,o)=>{if(!v.count)return;TU(pWood,{...o,near:0,bright:1});gl.bindVertexArray(v.o);gl.drawElementsInstanced(gl.TRIANGLES,v.n,gl.UNSIGNED_SHORT,0,v.count/WS)};
+/// Pictures of every branch from its groups, and of the whole tree.
+const BSIDE=256;let branchTex=null,branchLayers=0,branchCut=new Float32Array(10),farTex=[null,null],farCut=new Float32Array(10);
+function treePictures(){
+ const g=wood3,p=tree.p,each=p.cards;
+ branchTex=layers(branchTex,BSIDE,BSIDE,g.list.length*each);branchLayers=g.list.length*each;
+ g.list.forEach((b,i)=>{const lo=[9,9,9],hi=[-9,-9,-9];for(const c of b.large)for(const x of[0,1])for(const y of[0,1])for(let k=0;k<3;k++){const v=c[k]+c[4+k]*x+c[8+k]*y;lo[k]=Math.min(lo[k],v);hi[k]=Math.max(hi[k],v)}
+  lo[0]=Math.min(0,lo[0]);const mid=[0,1,2].map(k=>(lo[k]+hi[k])/2),half=[0,1,2].map(k=>Math.max(.01,(hi[k]-lo[k])/2*1.02));
+  // The middle of the needles, where the cards go through.
+  let my=0,mz=0,sum=0;for(const c of b.large){const w=Math.hypot(c[4],c[5],c[6]);my+=w*(c[1]+c[5]/2+c[9]/2);mz+=w*(c[2]+c[6]/2+c[10]/2);sum+=w}my/=sum||1;mz/=sum||1;
+  fill(vT.some,new Float32Array(b.large.flat()));fill(vT.someWood,new Float32Array(b.wood.flat()));b.cards=[];
+  for(let k=0;k<each;k++){const[right,up,h]=k==0?[[0,0,1],[1,0,0],[half[2],half[0]]]:k==1?[[0,1,0],[1,0,0],[half[1],half[0]]]:[[0,0,-1],[0,1,0],[half[2],half[1]]],to=cross(right,up),eye=add([...mid],to,3),o={vp:mul(ortho(h[0],h[1],20),look(right,up,to,mid)),eye,mode:3};
+   snap(BSIDE,BSIDE,branchTex,i*each+k,()=>{cardsOf(pGroup,vT.some,lib.tex,lib.cut,o);woodOf(vT.someWood,o)});
+   const c=k==0?[mid[0],my,mid[2]]:k==1?[mid[0],mid[1],mz]:[mix(lo[0],hi[0],.55),mid[1],mid[2]];
+   b.cards.push({at:add(add(c,right,-h[0]),up,-h[1]),along:up.map(v=>v*h[1]*2),across:right.map(v=>v*h[0]*2),up:k==2?[1,.3,0]:[0,1,0],layer:i*each+k,k})}});
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,branchTex);gl.generateMipmap(gl.TEXTURE_2D_ARRAY);branchCut=cutsOf(branchTex,BSIDE,BSIDE,branchLayers);
+ const out=[];let from=0;g.places.forEach(({b,m},k)=>{
+  // Light at the inner and the outer half of a branch.
+  let s=[0,0],n=[0,0];b.large.forEach((c,i)=>{const h=c[0]>b.L*.5?1:0;s[h]+=g.large[(from+i)*TS+16];n[h]++});from+=b.large.length;const a=n[0]?s[0]/n[0]:s[1]/n[1],e=n[1]?s[1]/n[1]:a,k0=a-(e-a)*.5,k1=e+(e-a)*.5;
+  for(const c of b.cards){const v=turnBy(m,c.along).map(x=>x*m.s),w=turnBy(m,c.across).map(x=>x*m.s),at=put(m,c.at),mid=add(add(at,v,.5),w,.5);out.push(...at,c.layer,...v,0,...w,0,...g.nor(mid,k,turnBy(m,c.up)),0,...(c.k==2?[(a+e)/2,(a+e)/2]:[clamp(k0),clamp(k1)]),0,0)}});
+ fill(vT.branch,new Float32Array(out));
+ farTex=farTex.map(t=>layers(t,128,256,24));
+ for(let row=0;row<3;row++)for(let side=0;side<8;side++){const a=side/8*2*Math.PI,h=row*Math.PI/6,{right,up,to,low,high}=farView(a,h),mid=add([0,0,0],up,(low+high)/2),o={vp:mul(ortho(g.R,(high-low)/2,g.R*4+g.top*2),look(right,up,to,mid)),eye:add(mid,to,50)};
+  farTex.forEach((t,i)=>snap(128,256,t,row*8+side,()=>{const l={...o,mode:i+1};cardsOf(pGroup,vT.group,lib.tex,lib.cut,l);woodOf(vT.wood,l);woodOf(vT.trunk,l)}))}
+ for(const t of farTex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.generateMipmap(gl.TEXTURE_2D_ARRAY)}
+ farCut=cutsOf(farTex[0],128,256,24);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+const farView=(a,h)=>{const to=[Math.sin(a)*Math.cos(h),Math.sin(h),Math.cos(a)*Math.cos(h)],right=[Math.cos(a),0,-Math.sin(a)],up=cross(to,right),{R,top,bottom}=wood3;return{to,right,up,low:bottom*Math.cos(h)-R*Math.sin(h),high:top*Math.cos(h)+R*Math.sin(h)}};
+/// Draws one stage, or with 0 what the game would draw at this distance.
+function drawTree(stage,w,h,eye,at){
+ const g=wood3,p=tree.p,b=unit(add(eye,at,-1)),r=unit(cross([0,1,0],b)),u=cross(b,r),far=Math.hypot(...add(eye,at,-1)),size=Math.max(g.top,g.R*2)*1.5;
+ const vp=mul(persp(FOV,w/h,Math.max(.02,(far-size)*.5),far+size),look(r,u,b,eye)),o={vp,eye},away=Math.hypot(eye[0],eye[1]-clamp(eye[1],0,g.top),eye[2]),part=s=>clamp((s/Math.max(.1,away)-1)/.16+1);
+ const[x,y]=stage?[stage<3?1:0,stage<4?1:0]:[part(p.s2),Math.max(part(p.s2),part(p.s3))],near=!stage&&away<p.s1+g.R;
+ if(stage==1||near&&x>0){if(vT.small.count<0)growSmall();cardsOf(pSmall,vT.small,blockTex,blockCut,{...o,share:[0,x],near:near?[Math.max(0,p.s1-p.s1b),p.s1,1,0]:0})}
+ if(stage!=1&&x>0)cardsOf(pGroup,vT.group,lib.tex,lib.cut,{...o,share:[0,x],bright:p.b2,full:p.f2,near:near?[Math.max(0,p.s1-p.s1b),p.s1,2,0]:0});
+ if(x>0)woodOf(vT.wood,{...o,share:[0,x]});if(y>0)woodOf(vT.trunk,{...o,share:[0,y]});
+ if(y>x)cardsOf(pBranch,vT.branch,branchTex,branchCut,{...o,share:[x,y],bright:p.b3,full:p.f3});
+ if(y<1){const to=unit(add(eye,[0,g.top/2,0],-1)),a=Math.atan2(to[0],to[2]),e=Math.asin(Math.max(0,to[1])),f=farView(a,e);TU(pFar,{...o,share:[y,2],bright:p.b4,full:p.f4});gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,farTex[0]);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D_ARRAY,farTex[1]);gl.uniform1i(pFar.at('pic'),1);gl.uniform1i(pFar.at('facing'),2);gl.uniform1fv(pFar.at('cut'),farCut);
+  gl.uniform1f(pFar.at('side'),((a/(2*Math.PI)+1)%1)*8);gl.uniform1f(pFar.at('row'),clamp(Math.round(e/(Math.PI/6)),0,2));gl.uniform3fv(pFar.at('o'),add(add([0,0,0],f.up,f.low),f.to,g.top/2*Math.sin(e)));gl.uniform3fv(pFar.at('x'),f.right.map(v=>v*g.R));gl.uniform3fv(pFar.at('y'),f.up.map(v=>v*(f.high-f.low)));gl.bindVertexArray(vCard.o);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0)}
+ gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);
+}
+/// How many triangles each stage has.
+const triangles=()=>{const g=wood3,t=g.trunk.length/WS*16,w=g.wood.length/WS*12;return[0,g.smallCount*2+w+t,g.count*2+w+t,vT.branch.count/TS*2+t,2]};
+// ---- comparing
+/// How many pixels a stage fills at a distance and how bright they are, on average from
+/// four sides, in a picture as tall as the game's.
+function measure(stage,away){const g=wood3;let n=0,sum=[0,0,0];gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+ for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;gl.bindFramebuffer(gl.FRAMEBUFFER,mFb);gl.viewport(0,0,MSIDE,MSIDE);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);drawTree(stage,MSIDE,MSIDE,[Math.sin(a)*away,1.7,Math.cos(a)*away],[0,g.top/2,0]);const raw=new Uint8Array(MSIDE*MSIDE*4);gl.readPixels(0,0,MSIDE,MSIDE,gl.RGBA,gl.UNSIGNED_BYTE,raw);for(let k=0;k<raw.length;k+=4)if(raw[k+3]){n++;for(let c=0;c<3;c++)sum[c]+=(raw[k+c]/255)**2.2}}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);const color=sum.map(v=>v/Math.max(1,n));return{n,color,light:color[0]*.21+color[1]*.72+color[2]*.07}}
+const starts=k=>k==2?tree.p.s1+wood3.R:k==3?tree.p.s2:tree.p.s3;
+const compare=()=>[2,3,4].map(k=>[1,2].map(m=>{const d=starts(k)*m,a=measure(1,d),b=measure(k,d);return{k,d,size:b.n/a.n,light:b.light/a.light,color:b.color.map((c,i)=>c/a.color[i])}})).flat();
+function matchAll(){for(const k of[2,3,4]){const d=starts(k),a=measure(1,d);for(let i=0;i<7;i++){const b=measure(k,d);tree.p['f'+k]=clamp(tree.p['f'+k]*clamp((a.n/Math.max(1,b.n))**1.6,.6,1.6),.3,3);tree.p['b'+k]=clamp(tree.p['b'+k]*a.light/Math.max(1e-6,b.light),.5,2)}for(const c of['f','b'])tree.p[c+k]=+tree.p[c+k].toFixed(2)}}
+const percent=v=>Math.round(v*100)+'%';
+function table(){$('tmatch').innerHTML='<tr><th>Stage</th><th>At</th><th>Size</th><th>Light</th><th>R G B</th></tr>'+compare().map(r=>`<tr><td>${STAGE[r.k]}</td><td>${r.d.toFixed(1)} m</td>${[r.size,r.light].map(v=>`<td class="${Math.abs(v-1)>.1?'off':''}">${percent(v)}</td>`).join('')}<td>${r.color.map(v=>Math.round(v*100)).join(' ')}</td></tr>`).join('');$('tsaid').textContent='';treeFresh=true}
+// ---- controls
+$('tside').innerHTML=TREE.map(([name,about,ps],i)=>`<details ${i==1?'':'open'}><summary>${name}</summary><div class="body"><p>${about}</p>${i==3?'<div class="btns"><button id="t_match" class="go">Match all</button><button id="t_measure">Only measure</button></div><table id="tmatch"></table><p id="tsaid" role="status">Not measured yet.</p>':''}${ps.map(([k,n,lo,hi,st,,hint])=>`<div class="row"><label for="t_${k}">${n}</label><output id="q_${k}"></output><input type="range" id="t_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}</div></details>`).join('')+'<details open><summary>Luck</summary><div class="body"><div class="row"><label for="t_seed">Number of this tree</label><input type="number" id="t_seed" min="0" max="99999"></div><div class="btns"><button id="t_another">Another one</button><button id="t_reset">Start over</button></div></div></details>';
+$('tviews').innerHTML=STAGE.map((n,i)=>`<button data-stage="${i}" aria-pressed="${!i}">${n}</button>`).join('')+`<button data-stage="5" aria-pressed="false">Side by side</button><button data-stage="6" aria-pressed="false">Blink</button><span id="tpair" hidden>${[0,1].map(i=>`<select id="pair${i}" aria-label="${i?'Second':'First'} stage">${STAGE.map((n,k)=>`<option value="${k}" ${k==tPair[i]?'selected':''}>${n}</option>`).join('')}</select>`).join('')}</span><button data-tfar="0">Fit</button>`+[2,3,6,10,20,30,60].map(d=>`<button data-tfar="${d}">${d} m away</button>`).join('');
+const tFields=()=>{for(const[k]of TP){$('t_'+k).value=tree.p[k];$('q_'+k).textContent=+tree.p[k].toFixed(2)}$('t_seed').value=tree.seed};
+const tButtons=()=>{$('undo').disabled=!tPast.length;$('redo').disabled=!tNext.length};
+const tSettle=()=>{if(JSON.stringify(tSettled)==JSON.stringify(tree))return;tPast.push(tSettled);if(tPast.length>200)tPast.shift();tNext=[];tSettled=clone(tree);store.set('tree',tree);tButtons()};
+const setTree=t=>{tree=clone(t);treeOld=treePics=treeFresh=true;tFields()};
+const tStep=(a,b)=>{if(!a.length)return;b.push(tSettled);tSettled=a.pop();setTree(tSettled);store.set('tree',tree);tButtons()};
+const notMeasured=()=>{$('tsaid').textContent='Changed since it was measured.'};
+for(const[k]of TP){const e=$('t_'+k);e.oninput=()=>{tree.p[k]=+e.value;$('q_'+k).textContent=+(+e.value).toFixed(2);if(!LOOKS.has(k))treeOld=true;treeFresh=true;notMeasured()};e.onchange=()=>{if(!LOOKS.has(k))treePics=true;treeFresh=true;tSettle()}}
+$('t_seed').onchange=e=>{tree.seed=Math.abs(parseInt(e.target.value)||0)%100000;setTree(tree);tSettle();notMeasured()};$('t_another').onclick=()=>{tree.seed=Math.floor(Math.random()*100000);setTree(tree);tSettle();notMeasured()};$('t_reset').onclick=()=>{setTree(treeStart());tSettle();notMeasured()};
+const later=f=>{$('tsaid').textContent='Working ...';setTimeout(()=>{upToDate();f()},30)};
+$('t_measure').onclick=()=>later(table);$('t_match').onclick=()=>later(()=>{matchAll();tFields();tSettle();table()});
+const tFit=()=>{cam.at=[0,wood3.top/2,0];const a=Math.min(1,view.clientWidth/Math.max(1,view.clientHeight));cam.far=Math.max(wood3.top,wood3.R*2)/2/Math.tan(FOV/2)/a*1.35+wood3.R*.5;treeFresh=true};
+const setHow=n=>{tHow=n;for(const x of $('tviews').querySelectorAll('[data-stage]'))x.setAttribute('aria-pressed',+x.dataset.stage==n);$('tpair').hidden=n<5;for(const i of[0,1])$('pair'+i).value=tPair[i];treeFresh=true};
+$('tviews').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.stage)setHow(+b.dataset.stage);else if(+b.dataset.tfar){cam.at=[0,wood3.top/2,0];cam.far=+b.dataset.tfar;treeFresh=true}else tFit()};
+for(const i of[0,1])$('pair'+i).onchange=e=>{tPair[i]=+e.target.value;treeFresh=true};
+let otherCam={...cam,yaw:.6,pitch:.03,far:9,at:[0,2.5,0]},firstTree=true;
+function showTree(on){if(on==onTree)return;if(on){stop();settle()}else tSettle();onTree=on;document.body.classList.toggle('tree',on);const c={...cam};Object.assign(cam,otherCam);otherCam=c;for(const[i,v]of[['m_twig',!on],['m_tree',on]])$(i).setAttribute('aria-pressed',v);
+ if(on){tButtons();tFields();treeOld=treePics=treeFresh=true;upToDate();if(firstTree){tFit();firstTree=false}}else{buttons();stale=picsOld=fresh=true}}
+$('m_twig').onclick=()=>showTree(false);$('m_tree').onclick=()=>showTree(true);
+const upToDate=()=>{if(treeOld)growTree();if(treePics||treeOld&&(tHow!=1&&tHow!=2)){treePictures();treePics=false}treeOld=false};
+function treeFrame(t,w,h){
+ const flip=Math.floor(t/600)%2;if(tHow==6&&flip!=treeFrame.flip){treeFrame.flip=flip;treeFresh=true}if(treeOld||treePics)treeFresh=true;if(!treeFresh)return;treeFresh=false;upToDate();
+ const eye=eyeOf(cam.at,cam.far),paint=(stage,x,wide)=>{gl.viewport(x,0,wide,h);drawTree(stage,wide,h,eye,cam.at)};
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.clearColor(220/255,220/255,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ if(tHow==5){const half=Math.floor(w/2);paint(tPair[0],0,half);paint(tPair[1],half,w-half)}else paint(tHow==6?tPair[flip]:tHow,0,w);
+ ruler();const n=triangles(),g=wood3,away=Math.hypot(eye[0],eye[1]-clamp(eye[1],0,g.top),eye[2]);
+ $('fact').textContent=`${g.top.toFixed(1)} m tall, ${(g.R*2).toFixed(1)} m wide, ${g.places.length} branches of ${g.list.length} kinds. Triangles: ${[1,2,3,4].map(k=>STAGE[k].toLowerCase()+' '+fmt(n[k])).join(', ')}. ${away.toFixed(1)} m away`+(tHow>4?`: ${tHow==5?'left '+STAGE[tPair[0]].toLowerCase()+', right '+STAGE[tPair[1]].toLowerCase():STAGE[tPair[flip]].toLowerCase()}`:'')+'.'+(g.full?' This is the most this page grows: some is left out.':'')}
+function treeCheck(){const bad=[],info=[],say=(ok,t)=>{if(!ok)bad.push(t)},T0=performance.now(),with_=(p,seed=1)=>{tree=treeStart();tree.seed=seed;Object.assign(tree.p,p);return growTree()},sum=a=>a.reduce((h,v)=>(h*31+Math.round(v*1e4))|0,0);
+ set(PRESETS[PRESETS.length-1][1]);let g=with_({});const first=sum(g.large);say(first==sum(with_({}).large),'the same recipe gives another tree');say(first!=sum(with_({},2).large),'the seed does nothing');g=with_({});say([...g.large,...g.wood,...g.trunk].every(Number.isFinite),'not a number');
+ say(Math.abs(g.top-5)<.4&&g.R>1.2&&g.R<2.4&&!g.full,'size: '+[g.top,g.R]);growSmall();treePictures();const t=triangles();info.push('triangles '+t.slice(1));say(t[1]>t[2]*3&&t[2]>t[3]*8&&t[3]>t[4],'stages don\'t get simpler: '+t);
+ for(const[k,v]of[['high',8],['reach',3],['ring',8],['more',0],['old',2],['byear',.3],['mid',0],['size',1.4],['ang',80],['hang',1],['cone',.4],['rise0',.6],['low',.4],['bare',0],['kinds',1],['luck',0]])say(sum(with_({[k]:v}).large)!=first,k+' does nothing');say(with_({high:9}).top>8.5,'height');
+ g=with_({});treePictures();const show=l=>l.map(r=>`${STAGE[r.k]} ${r.d.toFixed(1)} m ${percent(r.size)} ${percent(r.light)}`).join(', ');info.push('before: '+show(compare()));matchAll();const c=compare();info.push('matched: '+show(c)+' with '+['f2','b2','f3','b3','f4','b4'].map(k=>tree.p[k]));
+ c.forEach((r,i)=>{const most=i%2?.25:.06;say(Math.abs(r.size-1)<most&&Math.abs(r.light-1)<most,`not matched: ${STAGE[r.k]} at ${r.d.toFixed(1)} m`)});
+ // By distance the right stage is there, and nothing is missing on the way.
+ for(const d of[2,4,6.5,15,33,50]){const a=measure(0,d),b=measure(1,d);info.push(`${d} m ${percent(a.n/b.n)}`);say(a.n/b.n>.8&&a.n/b.n<1.25,'by distance at '+d+' m: '+a.n/b.n)}
+ say(goodTree(JSON.parse(JSON.stringify(tree))).p.f3==tree.p.f3&&!goodTree({a:1}),'recipe');const e=gl.getError();say(!e,'graphics error '+e);
+ info.push(Math.round(performance.now()-T0)+' ms');root.dataset.check=bad.length?bad.join('; '):'all fine';root.dataset.info=info.join(' | ')}
 // ---------------------------------------------------------------- moving around
-const zoom=f=>{cam.far=clamp(cam.far*f,.02,30);fresh=true};
-const turn=(x,y)=>{cam.yaw-=x;cam.pitch=clamp(cam.pitch+y,-1.55,1.55);fresh=true};
+const zoom=f=>{cam.far=clamp(cam.far*f,.02,onTree?150:30);fresh=treeFresh=true};
+const turn=(x,y)=>{cam.yaw-=x;cam.pitch=clamp(cam.pitch+y,-1.55,1.55);fresh=treeFresh=true};
 const touches=new Map();
 view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY])};
 view.onpointermove=e=>{const t=touches.get(e.pointerId);if(!t)return;const[x,y]=[e.clientX-t[0],e.clientY-t[1]];
  if(touches.size==2){const o=[...touches].find(([i])=>i!=e.pointerId)[1],d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);zoom(d(t,o)/Math.max(9,d([e.clientX,e.clientY],o)))}
- else if(e.buttons&2||e.shiftKey){const b=unit(add(eyeOf(cam.at,1),cam.at,-1)),r=unit(cross([0,1,0],b)),u=cross(b,r),k=2*cam.far*Math.tan(FOV/2)/view.clientHeight;cam.at=add(add(cam.at,r,-x*k),u,y*k);fresh=true}
+ else if(e.buttons&2||e.shiftKey){const b=unit(add(eyeOf(cam.at,1),cam.at,-1)),r=unit(cross([0,1,0],b)),u=cross(b,r),k=2*cam.far*Math.tan(FOV/2)/view.clientHeight;cam.at=add(add(cam.at,r,-x*k),u,y*k);fresh=treeFresh=true}
  else turn(x*.008,y*.008);touches.set(e.pointerId,[e.clientX,e.clientY])};
 view.onpointerup=view.onpointercancel=e=>touches.delete(e.pointerId);view.oncontextmenu=e=>e.preventDefault();
 view.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-200,200)*.0015))},{passive:false});
@@ -703,7 +950,8 @@ function frame(t){
  if(lost)return;requestAnimationFrame(frame);
  const dt=Math.min(.1,(t-last)/1000);last=t;
  if(play){now.p.age=Math.min(playTo,now.p.age+dt*1.1);$('p_age').value=now.p.age;$('o_age').textContent=nice('age',now.p.age);stale=true;if(now.p.age>=playTo){now.p.age=+playTo.toFixed(1);stop();settle()}}
- const q=Math.min(2,devicePixelRatio||1),w=Math.max(1,Math.round(view.clientWidth*q)),h=Math.max(1,Math.round(view.clientHeight*q));if(view.width!=w||view.height!=h){view.width=w;view.height=h;fresh=true}
+ const q=Math.min(2,devicePixelRatio||1),w=Math.max(1,Math.round(view.clientWidth*q)),h=Math.max(1,Math.round(view.clientHeight*q));if(view.width!=w||view.height!=h){view.width=w;view.height=h;fresh=treeFresh=true}
+ if(onTree)return treeFrame(t,w,h);
  if(stale){regrow();if(how)picsOld=true}
  if(!fresh)return;
  // Pictures take longer, so they wait until a slider is let go.
@@ -756,9 +1004,10 @@ function check(){const bad=[],info=[],say=(ok,t)=>{if(!ok)bad.push(t)},T0=perfor
 // ---------------------------------------------------------------- start
 function start(d){const saved=good(d.now)||good(store.get('now'));kept=(store.get('kept')||[]).map(k=>({name:String(k.name),s:good(k.s)})).filter(k=>k.s);fat=clamp(+store.get('fat')||1.3,1,4);
  if(saved)now=saved;settled=clone(now);$('fat').value=fat;$('o_fat').textContent=fat+' x';$('sunx').value=cam.sun[0];$('suny').value=cam.sun[1];
- fields();buttons();shelf();regrow();fit();if(location.hash=='#check')check();
+ fields();buttons();shelf();regrow();fit();tree=goodTree(store.get('tree'))||tree;tSettled=clone(tree);if(location.hash=='#check')check();if(location.hash=='#treecheck')treeCheck();
  // For pictures of this page: #look-4 shows the fourth, #look-4c as cards.
  const m=location.hash.match(/^#look-(\d)([bcfg]?)(\d*)$/);if(m){set(PRESETS[+m[1]][1]);regrow();fit();if(m[2]=='b')$('v_1').click();if(m[2]=='c')$('v_2').click();if(m[2]=='g')$('v_4').click();if(m[3])cam.far=m[3]/10;if(m[2]=='f'){for(const d of $('side').querySelectorAll('details'))d.open=/Pictures of the b/.test(d.textContent.slice(0,40))}picsOld=true}
+ const v=location.hash.match(/^#tree-(\d)(\d?)(\d?)-([\d.]+)$/);if(v){set(PRESETS[PRESETS.length-1][1]);tree=treeStart();showTree(true);if(v[2])tPair=[+v[2],+v[3]];setHow(+v[1]);if(+v[4])cam.far=+v[4]}
  requestAnimationFrame(frame)}
 window.claude?.hot?.snapshot?.(()=>({now}));
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start({});

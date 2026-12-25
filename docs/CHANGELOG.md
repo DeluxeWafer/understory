@@ -1000,3 +1000,12 @@ Known issues: The simplest mesh has more than twice the 16,000 triangles that th
 Also fixed: nothing could be built on `feat/twig-lab`, because Cargo took the folder of the twig lab for a crate.
 Concepts: mipmaps, texture atlas
 Unsafe / new dependencies: none
+
+## 2026-12-24: The whole tree in the twig lab (feat/tree-lab)
+What changed: The twig lab has a second view, "Whole tree". It grows a young conifer from the twig in the page, with sliders for its shape and for how twigs sit on branches. The tree can be seen in four stages: small cards, groups of cards, whole branches (two or three cards each) and one picture of the whole tree. Two stages can be shown side by side or in turn, at any distance, and "By distance" changes between them as you zoom. A table compares size (pixels filled), light and colour of every stage with small cards. "Match all" finds the fullness and light that make them equal. The light is the game's. Recipes hold the twig and the tree, and Ales's Douglas-fir is a new starting point.
+Why: Ales asked for a tool like the twig lab for the whole tree, to match the models at every distance before cheaper stages go into the game.
+Measured: No frame stage of the game is affected. The 5 m Douglas-fir has 207,624 triangles as small cards, 41,332 as groups, 740 as whole branches and 2 as one picture. Compared to small cards, before matching: groups 98% size and 105% light at 2.6 m, whole branches 104% and 93% at 6 m, one picture 86% and 105% at 30 m. After matching all three are 100% there, and at twice the distance 100 to 106% in size and 100 to 103% in light.
+Tests: `#treecheck` tests that the same recipe gives the same tree, that shape sliders do something, that stages get simpler, the matching, and that nothing is missing at six distances. `#check` is all fine too. The buttons, undo, recipes and matching were also clicked through in Chrome.
+Known issues: The game does not read the tree's recipe yet: `baker twigs` still has its own shape for the tree. Whole branches are smoother and have more contrast than groups when seen from 6 m side by side. The table compares averages over the tree, so it doesn't see that. There is no ground, no wind and no shadow from one branch on another, only less light inside the crown.
+Concepts: none new
+Unsafe / new dependencies: none
