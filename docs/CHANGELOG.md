@@ -1027,3 +1027,12 @@ Tests: `#treecheck` also tests the contrast of whole branches and that branches 
 Known issues: Without the third card, whole branches fill 89% of the pixels before matching, and "Match all" sets their fullness to about 1.8. That makes them too full from above. Branches that point at the camera become thin lines. Their contrast can't be matched by a slider, nor can that of the one picture (111% at 30 m).
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Mixed heights far away, and groups for branches that point at the camera (feat/tree-lab)
+What changed: Two things in the whole tree of the twig lab. The farthest stage has pictures from three heights and showed the nearest one. Now every pixel picks one of the two nearest by noise, so one fades into the other. And branches that point at the camera, within about 18 degrees, stay groups of cards up to 10 m (new slider) instead of 4.5 m. Up to about 37 degrees the distance gets shorter step by step. Branches on the far side that point away don't count.
+Why: Whole branches are flat cards, and from their tip they were thin lines. Ales also asked for a soft change between the far pictures. Blending two of them for every pixel cost up to 0.7 ms in the game, picking one reads no more pictures than before.
+Measured: No frame stage of the game is affected, and the noise was not measured in the game. Most change of the farthest stage while the camera rises by one degree at 30 m: 8%, before 62%. Triangles in a thicket of 5 m firs 4 m apart, within 20 m (calculated): 372,000, before 273,000; with the new slider at 8 m 326,000. If branches that point away counted too it would be 504,000. Pixels in another place than with small cards at 7 m: 16.7%, before 18.3%.
+Tests: `#treecheck` also tests that heights no longer jump, and that the groups on branches that point at the camera bring the tree closer to small cards. `#check` is all fine, and the buttons were clicked through in Chrome.
+Known issues: While two heights mix, the far tree looks a little grainy.
+Concepts: none new
+Unsafe / new dependencies: none
