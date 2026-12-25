@@ -34,9 +34,9 @@ struct BranchCorner {
     // The place on the tree without wind.
     @location(6) still: vec3f,
     @location(7) uneven: f32,
-    // For whole branches: to its side.
+    // For whole branches: to its side. For groups: the corner of their picture on the
+    // image, and its size.
     @location(8) @interpolate(flat) side: vec3f,
-    @location(9) leaf_tint: vec3f,
 }
 
 // A branch on a tree.
@@ -87,9 +87,14 @@ fn branch_corner(
         clip = vec4f(2.0, 2.0, 2.0, 1.0);
     }
     return BranchCorner(clip, position, turned(normal, branch.angle),
-        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0),
-        // In pictures of whole branches, leaves are 0.55 along their twig on average.
-        leaf_tint(tree, 0.55, part.y / tall));
+        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0));
+}
+
+// The colour of leaves at a corner, given how far along their twig they are. Thin wood
+// in the same picture gets it too: telling them apart in every pixel takes too long.
+fn with_leaves(corner: BranchCorner, tree: Tree, along: f32) -> vec4f {
+    let leaves = leaf_tint(tree, along, corner.still.y / measure(tree).x);
+    return vec4f(corner.color.rgb * leaves, corner.color.a);
 }
 
 fn groups_share(branch: Branch) -> vec2f {
@@ -188,7 +193,13 @@ fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     }
     var result = branch_corner(branch, on_branch, at, normal,
         vec3f(settings.groups.y * rows[row + 3].w), corner, start.w, groups_share(branch));
-    result.leaf_tint = leaf_tint(branch.tree, corner.y, result.still.y / measure(branch.tree).x);
+    // Dividing whole numbers is slow, so it happens here and not for every pixel.
+    let number = u32(start.w);
+    let cell = number % (settings.across * settings.across);
+    result.layer = number / (settings.across * settings.across);
+    result.side = vec3f(f32(cell % settings.across), f32(cell / settings.across), 1.0)
+        / f32(settings.across);
+    result.color = with_leaves(result, branch.tree, corner.y);
     return result;
 }
 
@@ -207,6 +218,8 @@ fn whole_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
         branch.place.along, vec3f(settings.whole.y),
         vec2f(corner.x, mix(along.w, across.w, corner.y)), start.w,
         vec2f(branch.detailed, branch.near));
+    // Leaves are 0.55 along their twig on average.
+    result.color = with_leaves(result, branch.tree, 0.55);
     result.side = turned(branch.place.side, branch.angle);
     // Seen from their edge, cards would only leave thin dashes.
     let middle = relative_place(branch.tree) + turned(on_tree(branch.place,
@@ -289,8 +302,8 @@ fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     let facing = normalize(normal);
     // Shadows come from whole branches, which are a little beside the twigs.
     let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
-    return vec4f(lit(with_leaf_tint(color * color, corner.leaf_tint) * corner.color.rgb, facing, corner.color.a,
-        LEAF_SOFTNESS, corner.position, view.haze, sun, shadows.sky), 1.0);
+    return vec4f(lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
+        corner.position, view.haze, sun, shadows.sky), 1.0);
 }
 
 // How fast something changes from pixel to pixel has to be known before an "if", so all
@@ -315,14 +328,11 @@ fn small_fragment(corner: BranchCorner) -> @location(0) vec4f {
 
 @fragment
 fn group_fragment(corner: BranchCorner) -> @location(0) vec4f {
-    let side = f32(textureDimensions(group_pictures).x) / f32(settings.across);
-    let number = corner.layer % (settings.across * settings.across);
+    let side = f32(textureDimensions(group_pictures).x) * corner.side.z;
     // This stays away from the edge, where the next picture begins.
     let within = clamp(corner.uv, vec2f(0.5 / side), vec2f(1.0 - 0.5 / side));
-    let uv = (vec2f(f32(number % settings.across), f32(number / settings.across)) + within)
-        / f32(settings.across);
-    let picture = textureSample(group_pictures, material_sampler, uv,
-        corner.layer / (settings.across * settings.across));
+    let uv = corner.side.xy + within * corner.side.z;
+    let picture = textureSample(group_pictures, material_sampler, uv, corner.layer);
     let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
         max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
     if picture.a * settings.groups.x < least || is_other_level(corner) || is_for_small(corner) {

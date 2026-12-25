@@ -1151,3 +1151,14 @@ Tests: Outlines of all levels from 24 directions, that cutting loses nothing, th
 Known issues: Treetops look a little softer than now. Whole branches seen level cover 7 to 11% less than twigs. Only one such model can be planted at a time, and wind and shade don't shape its branches. The lab fir took 6.7 ms at 1.3 m and 5.7 at 0.6 m in a run while other programs were busy, more than the 5.9 and 5.2 measured before. Part of that may be the leaf colours that its shader now has too. It was over budget already, and it goes away.
 Concepts: k-medoids, orthographic projection
 Unsafe / new dependencies: none
+
+## 2026-12-25: Branches as fast as before (feat/blended-trees)
+What changed: Trees with shared branches draw faster, close up by 7 to 28%. They look the same, except that thin wood in pictures of twigs now gets the colour of the leaves too.
+Why: The change before this one had made the lab fir slower. Its entry blamed other programs for part of that, which was wrong. The shader divided whole numbers for every pixel to find a picture on its image, by a number that is only known at run time. GPUs are slow at that. Now it happens once for every corner of a card. The colour of leaves also went to every pixel as a value of its own, and is now part of the colour of the corners.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, foliage in ms, of 4.0. Before the slowdown, with it, and now:
+- 11.5 m lab firs, 1.3 m from a trunk: 5.93, 6.75, 5.92. At 0.6 m: 5.20, 5.67, 5.23. Both are over budget, as before.
+- Only groups, 1.3 m: 3.06, 3.81, 3.04.
+- 18 m firs with shared branches, 6 m to 0.6 m: now 1.60 to 1.82, before 1.99 to 2.26. As they are in the forest: 1.70 to 2.13.
+- 5 m firs, the same: now 0.34 to 0.56, before 0.38 to 0.73. As in the forest: 0.39 to 0.58.
+Concepts: none
+Unsafe / new dependencies: none
