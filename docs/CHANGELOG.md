@@ -870,3 +870,12 @@ Tests: `#check` has three new parts: bark gets redder with a longer fading time,
 Known issues: When a spot falls again, its colour starts anew but its depth stays the same. `bark.rs` still has the first version of the rule.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: One colour scale from new to old bark (feat/texture-lab)
+What changed: Fallen spots and crack walls in the lab share one scale from "Newest bark" to "Weathered longest", with a new shade every 5 years (new slider "Years per shade"). Fallen spots also grade from their rim to their middle. "Years to turn grey again" is now 20, because at 5 there is room for only one shade.
+Why: Ales asked for a gradient between the two colours, in steps of about 5 years.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has a new part: shades of 1 and 5 years give nearly the same redness, and one shade of 20 years gives more. The check for fading colour now uses shades of one year, because 1 and 5 years are the same shade otherwise. What it demands is the same. All fine in Chrome.
+Known issues: On steep crack walls a shade is thinner than a pixel, so it looks smooth there. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none
