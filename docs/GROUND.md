@@ -10,7 +10,7 @@ Numbers in brackets like [1] are the sources at the end. Rules are in `crates/ga
 
 | | Young forest | Mature | Old | In the game |
 | --- | --- | --- | --- | --- |
-| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 292 |
+| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 298 |
 | Of that, decay stage 2 | 2.0 | 8.3 | 16 | about the old share |
 | Dead standing trees, m³ per hectare | 132 | 85 | 159 | placed with the forest, volume not compared |
 
@@ -43,7 +43,7 @@ Two sizes: 13 m long and 0.55 m thick, and 22 m long and 1.0 m thick. A log lies
 
 ## Plants
 
-Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12%. The game has 47%.
+Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12%. The game has 48%.
 
 | Plant | Size | Where in the sources | Rule in the game |
 | --- | --- | --- | --- |
