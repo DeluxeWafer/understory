@@ -29,6 +29,7 @@ pub struct ForestData {
     materials: Images,
     colors: Images,
     normals: Images,
+    barks: Images,
 }
 
 /// Images of the same size.
@@ -111,6 +112,14 @@ impl ForestData {
         let meshes = || models.iter().flat_map(|model| &model.meshes);
         let slices: Vec<_> = materials.images.iter().map(Vec::as_slice).collect();
         let side = materials.side;
+        // The shader needs something to read, even if no tree has such bark.
+        let no_bark = [[255; 4]; 16];
+        let (barks, bark_size) = if materials.barks.is_empty() {
+            (vec![no_bark.as_slice()], [4; 2])
+        } else {
+            let barks = materials.barks.iter().map(Vec::as_slice);
+            (barks.collect(), materials.bark_size)
+        };
         let pictures = |choose: fn(&Pictures) -> &[Vec<[u8; 4]>; ROWS], cut_out| {
             let rows: Vec<_> = (models.iter())
                 .flat_map(|model| choose(&model.pictures))
@@ -137,6 +146,7 @@ impl ForestData {
             materials: Images::new(&slices, [side; 2], side.ilog2() + 1, true, pool),
             colors: pictures(|pictures| &pictures.colors, true),
             normals: pictures(|pictures| &pictures.normals, false),
+            barks: Images::new(&barks, bark_size, bark_size[0].ilog2() + 1, false, pool),
         }
     }
 
@@ -145,8 +155,8 @@ impl ForestData {
         [&self.vertices, &self.indices, &self.trees, &self.blocks]
     }
 
-    pub(crate) fn images(&self) -> [&Images; 3] {
-        [&self.materials, &self.colors, &self.normals]
+    pub(crate) fn images(&self) -> [&Images; 4] {
+        [&self.materials, &self.colors, &self.normals, &self.barks]
     }
 
     /// All of the buffers and images in small pieces.
@@ -307,6 +317,7 @@ mod tests {
             ),
             colors: Images::new(&[], [4; 2], 3, true, jobs::background()),
             normals: Images::new(&[], [4; 2], 3, true, jobs::background()),
+            barks: Images::new(&[], [4; 2], 3, false, jobs::background()),
         };
         let mut next = [0; 4];
         let mut images = 0;

@@ -79,6 +79,7 @@ Terms are added the first time they come up in a change.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
+- **Texture array:** many images of the same size and format in one GPU object. A shader picks one by number, so trees with different bark can be drawn in one go.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.
 - **Thread pool:** a group of threads that are started once and then wait for work, because starting a thread for every piece of work would be slow.
 - **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.

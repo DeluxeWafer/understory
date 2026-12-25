@@ -13,7 +13,7 @@ mod trees;
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
-pub use impostor::{Materials, Pictures, pictures};
+pub use impostor::{GROWN_BARK, Materials, Pictures, pictures};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};

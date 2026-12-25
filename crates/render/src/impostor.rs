@@ -23,7 +23,15 @@ pub struct Materials<'a> {
     pub images: &'a [Vec<[u8; 4]>],
     /// All are squares with this many pixels along each side.
     pub side: usize,
+    /// Bark that is too large for that: taller than wide, and without holes.
+    /// Corners with a `material` of [`GROWN_BARK`] or more use these.
+    pub barks: &'a [Vec<[u8; 4]>],
+    /// How wide and tall those are.
+    pub bark_size: [usize; 2],
 }
+
+/// The number of the first bark in [`Materials::barks`]. Must match trees.wgsl.
+pub const GROWN_BARK: u8 = 128;
 
 /// One image for every height, with all sides next to each other.
 pub struct Pictures {
@@ -82,15 +90,20 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
         // What is at a place inside a triangle, and its colour.
         let look = |triangle: usize, weights: [f32; 3]| {
             let corners = triangles[triangle].map(|index| &mesh.vertices[index as usize]);
-            let side = materials.side;
+            let number = corners[0].material;
+            let (image, size) = if number >= GROWN_BARK {
+                let bark = usize::from(number - GROWN_BARK);
+                (&materials.barks[bark], materials.bark_size)
+            } else {
+                (&materials.images[usize::from(number)], [materials.side; 2])
+            };
             let at = |axis: usize| {
                 let place = blend(corners, weights, |vertex| vertex.uv[axis]);
                 // Much faster than `rem_euclid`. It repeats and is never below 0.
                 let place = place - place.trunc();
-                ((place * side as f32) as usize).min(side - 1)
+                ((place * size[axis] as f32) as usize).min(size[axis] - 1)
             };
-            let image = &materials.images[usize::from(corners[0].material)];
-            (corners, image[at(1) * side + at(0)])
+            (corners, image[at(1) * size[0] + at(0)])
         };
         for (number, triangle) in triangles.iter().enumerate() {
             let corners = triangle.map(|index| places[index as usize]);
@@ -316,6 +329,8 @@ mod tests {
         let materials = Materials {
             images: &[vec![[255; 4]]],
             side: 1,
+            barks: &[],
+            bark_size: [0; 2],
         };
         let pictures = pictures(&wall(), &materials, 2.0, 1.0);
         let at =
@@ -333,6 +348,8 @@ mod tests {
         let materials = Materials {
             images: &[vec![[255; 4]]],
             side: 1,
+            barks: &[],
+            bark_size: [0; 2],
         };
         let mut floor = wall();
         // On the ground from the trunk towards z.

@@ -46,7 +46,7 @@ Colours can also be tuned while the game runs, with "Leaf colours" in the debug 
 
 ## Bark of Douglas-fir
 
-A proposal, not decided yet. The best source is Robert Van Pelt, "Identifying Mature and Old Forests in Western Washington" (Washington DNR, free PDF: dnr.wa.gov/publications/lm_hcp_west_oldgrowth_guide_full_lowres.pdf), pages 53 to 66. Bark is on pages 53 to 57.
+In the game since 2026-12-24. The best source is Robert Van Pelt, "Identifying Mature and Old Forests in Western Washington" (Washington DNR, free PDF: dnr.wa.gov/publications/lm_hcp_west_oldgrowth_guide_full_lowres.pdf), pages 53 to 66. Bark is on pages 53 to 57.
 
 **Basic patterns.** The guide's rating on page 66 has three of these for the lowest 6 m of a trunk. The first and last come from its text; blisters are general knowledge.
 
@@ -62,7 +62,7 @@ A proposal, not decided yet. The best source is Robert Van Pelt, "Identifying Ma
 
 **On top of any pattern:** charcoal from old fires, pale lichen crusts or moss, small scars in rings where branches were, and a skirt of shed bark around the foot of old trees. Moss is a matter of wetness, shade and height: strongest near the ground.
 
-**Maps exist.** `cargo run --release -p baker bark assets/experiments/bark_from_lab` grows seven, each with a height map, colours, and all of them in one picture, `all.tga`. The code is `tools/baker/src/bark.rs`. They aren't in the game yet.
+**Maps exist.** `cargo run --release -p baker bark assets/experiments/bark_from_lab` grows seven, each with a height map, colours, and all of them in one picture, `all.tga`. The code is `tools/baker/src/bark.rs`.
 
 **One rule decides crack width and colour**, instead of a drawing for each pattern:
 
@@ -76,7 +76,9 @@ The input is only age, thickness, height on the trunk and wear. The numbers to t
 
 **To play with it:** open `tools/texture_lab/index.html` in a browser. It grows the same kind of bark live, with sliders, other noises, and other skins such as mud and lava. "For the game" saves an `old_bark.tga` that the baker accepts, see "Pictures and colours of leaves". "Old Douglas-fir" there and `bark.rs` are the same bark, down to the random numbers. After a change in one, the other has to follow.
 
-**Into the game:** bake about five of these for the trunk's age and height, and let the shader blend two of them ridge by ridge. Moss, lichen and charcoal come on top, by height. First needed: an age for every tree, a lean that says which side is worn, and light that follows the height map.
+**In the game:** five barks, of 30, 85, 190, 360 and 600 years (`FOR_GAME` in `bark.rs`). Every living Douglas-fir model gets the one whose trunk is closest to its own in thickness. An image is 1024 x 2048 pixels, 8 m tall, and goes around the trunk twice. Dead trunks and the other species keep their small images. After a change in `bark.rs`, run `cargo run --release -p baker trees assets`.
+
+**What is still missing:** light that follows the height map (cracks are darkened in the images for now), bark that changes with height on one trunk, a lean that says which side is worn, and moss and charcoal by height.
 
 ## What the guide says about shapes
 

@@ -1,5 +1,5 @@
 //! Bark of Douglas-fir that comes from how a trunk grows, as height maps to look
-//! at and to paint over. Not in the game yet.
+//! at and to paint over, and as images for the trunks in the game.
 //!
 //! New bark forms beneath the old, and pushes it outwards. A layer from when the
 //! trunk was thinner keeps its size, so it can't reach around any more: it covers
@@ -21,11 +21,11 @@ use crate::{
 };
 
 /// Pixels of a map, across and up. It shows half of the way around a trunk.
-const SIZE: [usize; 2] = [1024, 2048];
+pub const SIZE: [usize; 2] = [1024, 2048];
 /// How many metres of trunk a map shows from bottom to top.
-const TALL: f32 = 8.0;
+pub const TALL: f32 = 8.0;
 /// How many times a map fits around a trunk.
-const AROUND: f32 = 2.0;
+pub const AROUND: f32 = 2.0;
 /// Large ridges across a map, and small ones.
 const RIDGES: [f32; 2] = [6.0, 16.0];
 
@@ -139,6 +139,95 @@ const fn place(name: &'static str, age: f32, thick: f32, height: f32, worn: f32)
         height,
         worn,
     }
+}
+
+/// The barks of Douglas-firs in the game. As thick as in the recipe for their age.
+pub const FOR_GAME: [Place; 5] = [
+    place("game_30_years", 30.0, 0.24, 1.5, 0.5),
+    place("game_85_years", 85.0, 0.5, 1.5, 0.5),
+    place("game_190_years", 190.0, 0.9, 1.5, 0.5),
+    place("game_360_years", 360.0, 1.4, 1.5, 0.5),
+    place("game_600_years", 600.0, 2.0, 1.5, 0.5),
+];
+
+/// Which of these fits a trunk best.
+pub fn nearest(barks: &[Place], thick: f32) -> Option<u8> {
+    let far = |place: &Place| (place.thick / thick).ln().abs();
+    let nearest = (barks.iter().enumerate()).min_by(|a, b| far(a.1).total_cmp(&far(b.1)));
+    nearest.map(|(number, _)| number as u8)
+}
+
+/// Images of these barks. Light in the game doesn't know how deep cracks are yet,
+/// so they are a little darker here.
+pub fn for_game(barks: &[Place]) -> Vec<Vec<[u8; 4]>> {
+    std::thread::scope(|scope| {
+        let tasks: Vec<_> = (barks.iter())
+            .map(|place| scope.spawn(move || shaded(place, &grow(place, SIZE), SIZE)))
+            .collect();
+        (tasks.into_iter())
+            .map(|task| task.join().expect("growing bark failed"))
+            .collect()
+    })
+}
+
+/// White ones, for tests that don't look at them.
+#[cfg(test)]
+pub fn blank(barks: &[Place]) -> Vec<Vec<[u8; 4]>> {
+    vec![vec![[255; 4]; SIZE[0] * SIZE[1]]; barks.len()]
+}
+
+/// Darkens what is lower than the bark around it. That looks right from any side,
+/// unlike the light of a sun.
+fn shaded(place: &Place, spots: &[Spot], size: [usize; 2]) -> Vec<[u8; 4]> {
+    let heights: Vec<_> = spots.iter().map(|spot| spot.high).collect();
+    // Within so many metres: small cracks and large ones.
+    let around = [0.012, 0.05].map(|far| {
+        let pixels = [place.wide() / size[0] as f32, TALL / size[1] as f32]
+            .map(|pixel| ((far / pixel) as usize).max(1));
+        (far, average(&heights, size, pixels))
+    });
+    (spots.iter().enumerate())
+        .map(|(index, spot)| {
+            let light = around.iter().map(|(far, average)| {
+                let below = (average[index] - spot.high) / far;
+                (1.0 - 0.9 * below).clamp(0.45, 1.12)
+            });
+            let light = light.product::<f32>();
+            let [r, g, b] = (spot.color).map(|part| (part * light).min(255.0) as u8);
+            [r, g, b, 255]
+        })
+        .collect()
+}
+
+/// The average of so many pixels to every side, in a map that repeats.
+fn average(values: &[f32], [wide, tall]: [usize; 2], [across, up]: [usize; 2]) -> Vec<f32> {
+    let along = |values: &[f32], count: usize, far: usize, at: &dyn Fn(usize) -> usize| {
+        let far = far.min(count / 2 - 1);
+        let mut sum: f32 = (0..=2 * far)
+            .map(|step| values[at((count + step - far) % count)])
+            .sum();
+        (0..count)
+            .map(|step| {
+                let here = sum / (2 * far + 1) as f32;
+                sum +=
+                    values[at((step + far + 1) % count)] - values[at((step + count - far) % count)];
+                here
+            })
+            .collect::<Vec<_>>()
+    };
+    let rows: Vec<_> = (0..tall)
+        .flat_map(|y| along(values, wide, across, &|x| y * wide + x))
+        .collect();
+    let mut result = vec![0.0; values.len()];
+    for x in 0..wide {
+        for (y, value) in along(&rows, tall, up, &|y| y * wide + x)
+            .into_iter()
+            .enumerate()
+        {
+            result[y * wide + x] = value;
+        }
+    }
+    result
 }
 
 impl Place {
@@ -1073,6 +1162,31 @@ mod tests {
                 assert!(line(count - 1) <= usual, "{place:?}");
             }
         }
+    }
+
+    #[test]
+    fn cracks_are_darker_in_the_game_and_every_trunk_finds_its_bark() {
+        let size = [64, 128];
+        let flat = average(&[2.0; 64 * 128], size, [3, 5]);
+        assert!(flat.iter().all(|value| (value - 2.0).abs() < 1e-3));
+        let place = &FOR_GAME[3];
+        let spots = grow(place, SMALL);
+        let images = shaded(place, &spots, SMALL);
+        let light = |keep: &dyn Fn(&Spot) -> bool| {
+            let kept = spots.iter().zip(&images).filter(|(spot, _)| keep(spot));
+            let ratios = kept.map(|(spot, pixel)| f32::from(pixel[1]) / spot.color[1].max(1.0));
+            let ratios: Vec<_> = ratios.collect();
+            ratios.iter().sum::<f32>() / ratios.len() as f32
+        };
+        let half = highest(&spots) / 2.0;
+        let [low, high] = [
+            light(&|spot| spot.high < half),
+            light(&|spot| spot.high > half),
+        ];
+        assert!(low < high * 0.9, "{low} {high}");
+        let found = [0.09, 0.28, 0.5, 0.85, 1.0, 1.5, 2.1].map(|thick| nearest(&FOR_GAME, thick));
+        assert_eq!(found, [0, 0, 1, 2, 2, 3, 4].map(Some));
+        assert_eq!(nearest(&[], 1.0), None);
     }
 
     #[test]

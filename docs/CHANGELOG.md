@@ -897,3 +897,13 @@ Tests: One new test: a young trunk turns grey slowly and stays grey. Limits of t
 For the decision on image size (calculated, not measured): bark images in the game are 512 x 512 for 1.6 m, so 3 mm per pixel and 1.4 MB each. For 8 m that is 16 mm per pixel, too blurry close by. 1024 x 2048 gives 2 to 4 mm on trunks up to 330 years, for 11 MB each, or 2.8 MB with BC7 compression. Five ages would be 56 MB or 14 MB, of 384 MB for all vegetation on the Deck.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: The bark of the lab in the game (feat/lab-bark)
+What changed: Living Douglas-firs have the bark of Ales's recipe. The baker grows five, of 30, 85, 190, 360 and 600 years, and each model gets the one that fits its thickness best. Images are 1024 x 2048 pixels for 8 m of trunk, compressed as BC1. Tree files can hold such large images beside the small square ones (`TREES 04`), and the renderer has a second set of images for them, without knowing about species. The far-away pictures of trees show the same bark. Light doesn't know the depth of cracks yet, so they are darkened in the image. Fallen spots now turn grey in 10 years in place of 65, in the lab and in the baker (in the commit before, on feat/texture-lab).
+Why: Ales chose the compressed 1024 x 2048 images, and 10 years for now.
+Measured: GPU Foliage, 1920 x 1080 on the reference PC, budget 4.0 ms, two runs each of 4 s: Douglas-firs from the inside 1.17 ms before, 1.22 now; from above 1.22 before, 1.26 now; the whole forest 1.64 before, 1.66 now, and 1.58 from above both times. Culling is the same, 0.12 of 0.5 ms. Not run on the laptop, so there is no estimate for the Deck.
+Memory (calculated): 1.4 MB for each image with its smaller versions, 7 MB for five, of 384 MB for all vegetation on the Deck. The entry before this one said 14 MB with BC7: the game already had BC1, which is half of that and needs no new crate. GPUs without BC1, such as the one of the Pixel 7a, need 56 MB. `douglas_fir.trees` grew from 7.0 to 12.2 MB.
+Tests: Two new ones: cracks get darker in the game and every trunk finds its bark, and a mesh whose bark is missing is refused. The test for reading and writing tree files covers large images too. No old test was loosened. But the one that Douglas-fir bark is as grey as the branches looks at the small images, which only dead trunks and thin wood still use. The new bark is redder than the branches, as in the recipe.
+Known issues: Pale lichen from the recipe repeats every 8 m on a trunk, easy to see on the 190-year bark. One bark covers the whole height of a trunk, so tops of old trees have old bark too.
+Concepts: texture array
+Unsafe / new dependencies: none

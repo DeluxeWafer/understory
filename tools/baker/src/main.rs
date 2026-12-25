@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         let file = format!("{folder}/{}.trees", kind.name);
                         let images = leaf_files::images(kind, leaf_files::FOLDER);
                         let images = images.map_err(std::io::Error::other)?;
-                        let baked = trees::bake(kind, images).write();
+                        let baked = trees::bake(kind, images, bark::for_game(kind.barks)).write();
                         println!("{file}: {} bytes", baked.len());
                         fs::write(file, baked)
                     })
@@ -58,7 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["volume", folder] => {
             fs::create_dir_all(folder)?;
             let images = leaf_files::images(&species::KINDS[0], leaf_files::FOLDER)?;
-            let baked = volume::bake(images).write();
+            let baked = volume::bake(images, bark::for_game(species::KINDS[0].barks)).write();
             fs::write(format!("{folder}/volume.trees"), baked)?;
             println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
             return Ok(());

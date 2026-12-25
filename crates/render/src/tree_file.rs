@@ -3,7 +3,7 @@
 
 use crate::{
     compress::Blocks,
-    impostor::Materials,
+    impostor::{GROWN_BARK, Materials},
     trees::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
 };
 
@@ -14,6 +14,8 @@ pub struct Species {
     /// See [`Materials`].
     pub images: Vec<Vec<[u8; 4]>>,
     pub image_side: usize,
+    pub barks: Vec<Vec<[u8; 4]>>,
+    pub bark_size: [usize; 2],
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -27,13 +29,15 @@ pub struct TreeShape {
 }
 
 /// The first bytes, with a version at the end.
-const START: &[u8; 8] = b"TREES 03";
+const START: &[u8; 8] = b"TREES 04";
 
 impl Species {
     pub fn materials(&self) -> Materials<'_> {
         Materials {
             images: &self.images,
             side: self.image_side,
+            barks: &self.barks,
+            bark_size: self.bark_size,
         }
     }
 
@@ -41,7 +45,9 @@ impl Species {
     /// lose a little by being compressed.
     pub fn write(&self) -> Vec<u8> {
         let mut bytes = START.to_vec();
-        for number in [self.shapes.len(), self.images.len(), self.image_side] {
+        let [wide, tall] = self.bark_size;
+        let counts = [self.shapes.len(), self.images.len(), self.barks.len()];
+        for number in counts.into_iter().chain([self.image_side, wide, tall]) {
             bytes.extend((number as u32).to_le_bytes());
         }
         for image in &self.images {
@@ -49,6 +55,9 @@ impl Species {
             let cut_out = image.iter().any(|pixel| pixel[3] < 255);
             bytes.push(u8::from(cut_out));
             bytes.extend(blocks(cut_out).compress(image, self.image_side));
+        }
+        for bark in &self.barks {
+            bytes.extend(Blocks::Bc1.compress(bark, wide));
         }
         for shape in &self.shapes {
             bytes.extend(shape.height.to_le_bytes());
@@ -75,13 +84,15 @@ impl Species {
         if rest.take(START.len())? != START {
             return Err("not a tree file of this version");
         }
-        let [shapes, images, side] = [rest.number()?, rest.number()?, rest.number()?];
+        let [shapes, images, barks] = [rest.number()?, rest.number()?, rest.number()?];
+        let [side, wide, tall] = [rest.number()?, rest.number()?, rest.number()?];
         // So that nothing below gets too large.
-        if side > 1 << 14 {
+        if side.max(wide).max(tall) > 1 << 14 {
             return Err("the images are too large");
         }
         let mut species = Self {
             image_side: side,
+            bark_size: [wide, tall],
             ..Self::default()
         };
         for _ in 0..images {
@@ -90,11 +101,16 @@ impl Species {
             let image = rest.take(side.div_ceil(4).pow(2) * blocks.bytes())?;
             species.images.push(blocks.restore(image, [side; 2]));
         }
+        for _ in 0..barks {
+            let blocks = wide.div_ceil(4) * tall.div_ceil(4);
+            let image = rest.take(blocks * Blocks::Bc1.bytes())?;
+            species.barks.push(Blocks::Bc1.restore(image, [wide, tall]));
+        }
         for _ in 0..shapes {
             species.shapes.push(TreeShape {
                 height: f32::from_le_bytes(rest.array()?),
                 radius: f32::from_le_bytes(rest.array()?),
-                meshes: [rest.mesh(images)?, rest.mesh(images)?],
+                meshes: [rest.mesh([images, barks])?, rest.mesh([images, barks])?],
             });
         }
         if rest.0.is_empty() {
@@ -131,7 +147,7 @@ impl<'a> Rest<'a> {
         Ok(u32::from_le_bytes(self.array()?) as usize)
     }
 
-    fn mesh(&mut self, images: usize) -> Result<TreeMesh, &'static str> {
+    fn mesh(&mut self, [images, barks]: [usize; 2]) -> Result<TreeMesh, &'static str> {
         let [vertices, indices] = [self.number()?, self.number()?];
         let too_large = "a mesh is too large";
         let bytes = self.take(vertices.checked_mul(VERTEX_BYTES).ok_or(too_large)?)?;
@@ -140,12 +156,14 @@ impl<'a> Rest<'a> {
         let indices: Vec<_> = (bytes.as_chunks().0.iter())
             .map(|index| u32::from(u16::from_le_bytes(*index)))
             .collect();
+        let is_there = |material: u8| match material.checked_sub(GROWN_BARK) {
+            Some(bark) => usize::from(bark) < barks,
+            None => usize::from(material) < images,
+        };
         if indices
             .iter()
             .any(|index| *index as usize >= vertices.len())
-            || vertices
-                .iter()
-                .any(|vertex| usize::from(vertex.material) >= images)
+            || vertices.iter().any(|vertex| !is_there(vertex.material))
         {
             return Err("a mesh points to something that isn't there");
         }
@@ -180,7 +198,7 @@ mod tests {
             normal: [0.0, 1.0, 0.0],
             open_sky: 1.0,
             color: [1, 2, 3],
-            material: 1,
+            material: if x > 1.0 { GROWN_BARK } else { 1 },
             uv: [0.0, REPEATS],
             along_branch: LONGEST_BRANCH,
             moment: 1.0,
@@ -197,7 +215,16 @@ mod tests {
             }],
             images: vec![vec![[255, 0, 255, 255]; 4], vec![[0, 255, 0, 9]; 4]],
             image_side: 2,
+            barks: vec![vec![[255, 0, 0, 255]; 8]],
+            bark_size: [2, 4],
         }
+    }
+
+    #[test]
+    fn a_mesh_with_bark_that_is_missing_is_refused() {
+        let mut species = species();
+        species.barks.clear();
+        assert!(Species::read(&species.write()).is_err());
     }
 
     #[test]

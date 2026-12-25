@@ -2,6 +2,7 @@
 //! general knowledge of these species, not from measurements.
 
 use crate::{
+    bark,
     tree_images::{Bark, Foliage, Leaf, Look, SmoothBark},
     volume::{BROADLEAF, CONIFER, Volume},
 };
@@ -14,6 +15,8 @@ pub struct Kind {
     /// How its branches are made.
     pub volume: Volume,
     pub look: Look,
+    /// Bark that grows by the rule in `bark.rs`, for trunks of different ages.
+    pub barks: &'static [bark::Place],
 }
 
 /// How a species grows.
@@ -678,6 +681,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "douglas_fir",
         trees: DOUGLAS_FIRS,
+        barks: &bark::FOR_GAME,
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -710,6 +714,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "western_hemlock",
         trees: WESTERN_HEMLOCKS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -741,6 +746,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "pacific_silver_fir",
         trees: SILVER_FIRS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -772,6 +778,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "western_redcedar",
         trees: RED_CEDARS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -803,6 +810,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "noble_fir",
         trees: NOBLE_FIRS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -834,6 +842,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "mountain_hemlock",
         trees: MOUNTAIN_HEMLOCKS,
+        barks: &[],
         volume: CONIFER,
         look: Look {
             old_bark: Bark {
@@ -865,6 +874,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "red_alder",
         trees: RED_ALDERS,
+        barks: &[],
         volume: BROADLEAF,
         look: Look {
             old_bark: Bark {
@@ -892,6 +902,7 @@ pub const KINDS: [Kind; 8] = [
     Kind {
         name: "vine_maple",
         trees: VINE_MAPLES,
+        barks: &[],
         volume: BROADLEAF,
         look: Look {
             old_bark: Bark {

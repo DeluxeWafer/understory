@@ -26,7 +26,8 @@ pub struct TreeVertex {
     /// The square root of the colour, which is close to what a colour picker
     /// shows.
     pub color: [u8; 3],
-    /// Its number in [`crate::Materials::images`]. The colour is multiplied with that.
+    /// Its number in [`crate::Materials::images`], or from [`crate::GROWN_BARK`] on
+    /// in [`crate::Materials::barks`]. The colour is multiplied with that.
     pub material: u8,
     /// The place in that image, which repeats after 1. From 0 to [`REPEATS`].
     pub uv: [f32; 2],
@@ -196,7 +197,7 @@ struct Planted {
     /// In the order of `ForestData::buffers`.
     buffers: [wgpu::Buffer; 4],
     /// In the order of `ForestData::images`.
-    textures: [wgpu::Texture; 3],
+    textures: [wgpu::Texture; 4],
     draws: wgpu::Buffer,
     chosen: wgpu::Buffer,
     /// How many blocks are in view: a dispatch reads it.
@@ -447,6 +448,7 @@ impl Trees {
             wgpu::BindingResource::TextureView(&views[1]),
             wgpu::BindingResource::TextureView(&views[2]),
             wgpu::BindingResource::Sampler(&self.picture_sampler),
+            wgpu::BindingResource::TextureView(&views[3]),
         ];
         let entries: Vec<_> = (resources.into_iter().enumerate())
             .map(|(binding, resource)| wgpu::BindGroupEntry {
@@ -794,6 +796,7 @@ fn draw_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         images,
         images,
         wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        images,
     ];
     let entries: Vec<_> = (types.into_iter().enumerate())
         .map(|(binding, ty)| wgpu::BindGroupLayoutEntry {

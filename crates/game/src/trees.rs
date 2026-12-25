@@ -5,7 +5,8 @@ use std::{f32::consts::FRAC_1_SQRT_2, time::Instant};
 use ecs::WorldPosition;
 use jobs::Pool;
 use render::{
-    Forest, ForestData, LeafColors, Materials, Species, Tree, TreeModel, Wind, leaf_color, pictures,
+    Forest, ForestData, GROWN_BARK, LeafColors, Materials, Species, Tree, TreeModel, Wind,
+    leaf_color, pictures,
 };
 use sim::{GroundMaps, HeightMap};
 
@@ -156,6 +157,8 @@ impl Grown {
         let materials = Materials {
             images: &models.images,
             side: models.image_side,
+            barks: &models.barks,
+            bark_size: models.bark_size,
         };
         let data = ForestData::new(&models.models, &materials, &trees, pool);
         let seconds = start.elapsed().as_secs_f32();
@@ -204,6 +207,8 @@ struct Models {
     leaf_averages: Vec<Option<Color>>,
     images: Vec<Vec<[u8; 4]>>,
     image_side: usize,
+    barks: Vec<Vec<[u8; 4]>>,
+    bark_size: [usize; 2],
 }
 
 fn read(species: &[usize]) -> Vec<Species> {
@@ -231,26 +236,39 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
     let mut images = Vec::new();
     let mut shapes = Vec::new();
     let mut image_side = 0;
+    let mut barks = Vec::new();
+    let mut bark_size = [0; 2];
     let mut leaf_averages = Vec::new();
     let mut model_species = Vec::new();
     for (number, mut species) in species.into_iter().enumerate() {
         leaf_averages.push(leaf_color(&species.images));
         model_species.extend(species.shapes.iter().map(|_| number));
         // Its images come after those of the species before.
-        let first = images.len() as u8;
+        let [first, first_bark] = [images.len(), barks.len()].map(|count| count as u8);
         for shape in &mut species.shapes {
             for vertex in shape.meshes.iter_mut().flat_map(|mesh| &mut mesh.vertices) {
-                vertex.material += first;
+                vertex.material += if vertex.material >= GROWN_BARK {
+                    first_bark
+                } else {
+                    first
+                };
             }
         }
         images.append(&mut species.images);
         assert!(image_side == 0 || image_side == species.image_side);
         image_side = species.image_side;
+        if !species.barks.is_empty() {
+            assert!(barks.is_empty() || bark_size == species.bark_size);
+            bark_size = species.bark_size;
+            barks.append(&mut species.barks);
+        }
         shapes.extend(species.shapes.into_iter().map(|shape| (shape, None)));
     }
     let materials = Materials {
         images: &images,
         side: image_side,
+        barks: &barks,
+        bark_size,
     };
     pool.for_each_chunk(&mut shapes, 1, |_, both| {
         let (shape, model) = &mut both[0];
@@ -268,6 +286,8 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
         leaf_averages,
         images,
         image_side,
+        barks,
+        bark_size,
     }
 }
 

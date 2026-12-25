@@ -9,6 +9,8 @@
 @group(0) @binding(5) var picture_colors: texture_2d_array<f32>;
 @group(0) @binding(6) var picture_normals: texture_2d_array<f32>;
 @group(0) @binding(7) var picture_sampler: sampler;
+// Large images of bark. The colour is stored like that of the materials.
+@group(0) @binding(8) var barks: texture_2d_array<f32>;
 
 // Must match impostor.rs.
 const SIDES = 8.0;
@@ -16,6 +18,8 @@ const TURN = 6.2831853;
 // Must match trees.rs.
 const REPEATS = 64.0;
 const LONGEST_BRANCH = 32.0;
+// Materials from this number on are in `barks`. Must match impostor.rs.
+const GROWN_BARK = 128u;
 // See `lit` in shared.wgsl.
 const LEAF_SOFTNESS = 0.4;
 // The other bits say which level it is: see choose_trees.wgsl.
@@ -167,7 +171,16 @@ fn mesh_vertex(
 }
 
 fn material(corner: Corner) -> vec4f {
-    return textureSample(materials, material_sampler, corner.uv, corner.material);
+    // How fast the place changes has to be known before an "if".
+    let x = dpdx(corner.uv);
+    let y = dpdy(corner.uv);
+    // For grown bark this reads something wrong, but that is thrown away.
+    let small = textureSample(materials, material_sampler, corner.uv, corner.material % GROWN_BARK);
+    if corner.material < GROWN_BARK {
+        return small;
+    }
+    let bark = corner.material - GROWN_BARK;
+    return textureSampleGrad(barks, material_sampler, corner.uv, bark, x, y);
 }
 
 fn is_hole(corner: Corner, alpha: f32) -> bool {
