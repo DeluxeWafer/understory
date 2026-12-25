@@ -861,3 +861,12 @@ Tests: `#check` has a new part: tapered cracks must have less than half the flat
 Known issues: Cupping curls edges up, but a height map can't make them hang over the crack. `bark.rs` still has the first version of the rule.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Bark falls in chunks and turns grey again (feat/texture-lab)
+What changed: Two new sliders under "Flakes". "Fall in chunks": a chunk is the top of a ridge from one break to the next, now and then of a whole large ridge. At 0 only small flakes fall, as before. "Years to turn grey again" (5): each fallen spot has a date, starts in the colour of new bark and ends in that of the oldest. Every spot falls again after 12 to 60 years, sooner with more weathering. The walls of cracks keep their colour.
+Why: Ales asked for erosion that follows the ridges, and for exposed bark that ages.
+Measured: No frame stage of the game is affected. The page runs at 60 fps, the limit of the screen, with a texture of 1024 x 2048 pixels on the reference PC.
+Tests: `#check` has three new parts: bark gets redder with a longer fading time, crack walls don't change with it, and chunks have less than 80% of the edge that small flakes have for their size (0.313 against 0.450). All fine in Chrome.
+Known issues: When a spot falls again, its colour starts anew but its depth stays the same. `bark.rs` still has the first version of the rule.
+Concepts: none new
+Unsafe / new dependencies: none

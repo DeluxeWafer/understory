@@ -83,7 +83,7 @@ const GROUPS=[
  ['sep','Ridges pulled apart (mm)',0,80,1,22,'Breaks across a ridge. They open with age'],['segl','Length of a piece (widths)',1,20,.5,4],
  ['grad','Colour by age of the layer',0,1,.01,.85,'Silver where it weathered longest, red-brown where it is new']]],
 ['Flakes','Small plates that lift and fall off. They follow the ridges.',[
- ['peel','Flaking',0,2,.01,.7],['shal','Colour starts this deep (cm)',0,8,.1,.5],
+ ['peel','Flaking',0,2,.01,.7],['chunk','Fall in chunks',0,1,.01,1,'A chunk is the top of a ridge, from break to break. At 0 only small flakes fall'],['grey','Years to turn grey again',1,200,1,5,'How long a fresh spot stays colourful'],['shal','Colour starts this deep (cm)',0,8,.1,.5],
  ['fx','Flakes across',2,90,1,38],['fy','Flakes down',2,120,1,44],
  ['rag','Ragged outline',0,3,.01,1],['split','Gaps between',0,4,.01,1]]],
 ['Noise','Randomness on top. Try each kind with a large amount first.',[
@@ -107,10 +107,10 @@ const square=p=>+Math.min(8,Math.max(.1,p.girth*(p.age/600)**.7*Math.PI/p.rep)).
 const make=(p,c={},seed=7)=>{const s=base();Object.assign(s.p,p);s.p.tall=p.tall??square(s.p);Object.assign(s.c,c);s.seed=seed;return s};
 // The bark that Ales tuned by eye, on 2026-12-24.
 const FIR={age:303,girth:2,depth:.15,first:.16,soft:200,tall:5,wear:.68,lw:20,sw:17,xl:5.1,net:1,odd:.8,diag:2.28,rx:6,rep:2,finen:4,cross:245,thin:7.05,big:.63,fine:.96,bend:.2,jag:1.37,shape:.92,sheet:15,peel:1,shal:.5,fx:12,fy:7,rag:2.69,size:180,lich:.35};
-const NONE={lay:0,dome:0,sep:0,grad:0};
+const NONE={lay:0,dome:0,sep:0,grad:0,chunk:0,grey:200};
 const PRESETS=[
 ['Old Douglas-fir',make(FIR)],
-['Worn side',make({...FIR,age:600,wear:1,tall:6.4,rx:4,rep:3,moss:.12})],
+['Worn side',make({...FIR,chunk:.35,age:600,wear:1,tall:6.4,rx:4,rep:3,moss:.12})],
 ['Young fir',make({...FIR,age:90,tall:4,rx:12,rep:1,lich:.75})],
 ['Sheltered giant',make({...FIR,depth:.4,age:600,wear:0,tall:6.4,rx:4,rep:3,moss:.45,mossat:.1})],
 ['Redcedar',make({...NONE,lay:.4,dome:4,age:260,tall:2.8,rx:8,rep:3,ry:2,sw:16,finen:2.6,fdown:1.6,cross:60,bend:.5,shape:.8,depth:.6,soft:700,fib:9,fibn:80,split:0,fx:14,fy:4,vary:.4,amt:2,long:9,lich:.15},{hard:'#80604e',deep:'#3a2219',film:'#8d8379'})],
@@ -201,6 +201,9 @@ float year_of(float d){return 600.*pow(d/P_GIRTH,1./.7);}
 vec2 gap(float id,float y,float n,int s){float t=y*n,b=9.,l=0.;
  for(int k=-1;k<2;k++){float c=floor(t)+float(k);vec3 r=rnd(ivec2(int(id),int(c)),ivec2(4096,int(n)),s);float d=abs(t-c-.5-.8*(r.x-.5));if(d<b){b=d;l=r.y;}}
  return vec2(b*P_TALL/n,l);}
+// The piece of a ridge between two such breaks: how far its end is, and its number.
+vec2 piece(float id,float y,float n,int s){float t=y*n,c=floor(t);if(t>c+.5+.8*(rnd(ivec2(int(id),int(c)),ivec2(4096,int(n)),s).x-.5))c+=1.;
+ return vec2(gap(id,y,n,s).x,mod(c,n));}
 void main(){vec2 u=gl_FragCoord.xy/SIDES;
  u+=(vec2(V(u,vec2(3,3.*KY),1),V(u,vec2(3,3.*KY),2))-.5)*P_SWIRL*.55+(vec2(V(u,vec2(8,8.*KY),3),V(u,vec2(8,8.*KY),4))-.5)*P_SWIRL*.18;
  float yrs=P_AGE,D=across();
@@ -230,6 +233,15 @@ void main(){vec2 u=gl_FragCoord.xy/SIDES;
  vec2 fu=q2+(vec2(V(u,vec2(38,24.*KY),31),V(u,vec2(24,30.*KY),32))-.5)*P_RAG*vec2(.018,.03)+(vec2(V(u,vec2(130,90.*KY),33),V(u,vec2(90,110.*KY),34))-.5)*P_RAG*.008;
  vec4 fl=cell(fu,vec2(P_FX,P_FY),40);
  vec3 luck=rnd(ivec2(fl.zw*9999.)+ivec2(int(r1.y)*131,int(r2.y)*71),ivec2(30011),41),mine=rnd(ivec2(int(r1.y),int(r2.y)),ivec2(30011),42);
+ // Chunks: the whole top of a small ridge between two breaks, now and then that of a
+ // large one. All of a chunk shares its luck, so it falls in one go.
+ float w1=3.14159*P_GIRTH*.6156/(P_REP*m1.x),n1=max(1.,round(P_TALL/(P_SEGL*w1))),n2=max(1.,round(P_TALL*P_FINEN/(P_SEGL*w1)));
+ float yy=u.y+((V(u,vec2(11,6.*KY),56)-.5)*.2+(V(u,vec2(34,18.*KY),60)-.5)*.06+(V(u,vec2(110,50.*KY),57)-.5)*.02)/P_TALL;
+ vec2 p1=piece(r1.y,yy,n1,58),p2=piece(r2.y,yy,n2,59);
+ bool huge=rnd(ivec2(int(r1.y),int(p1.y)),ivec2(4096),44).x<.25;
+ ivec2 which=huge?ivec2(int(r1.y),int(p1.y)):ivec2(int(r2.y)+1500,int(p2.y));
+ bool chunk=rnd(which,ivec2(4096),45).x<P_CHUNK;
+ if(chunk){luck=rnd(which,ivec2(4096),46);fl.y=(huge?p1.x:p2.x)/.05;}
  float rough=(V(u,vec2(100,64.*KY),51)-.5)*.6+(V(u,vec2(240,150.*KY),52)-.5)*.4;
  vec2 F=vec2(r1.x,r2.x);// Rough walls must not reach the middle, or the floor there gets flat.
  vec2 jag=rough*P_JAG*smoothstep(0.,.25,F)*vec2(.25*(1.-.7*P_LAY),.7),room=1.-F+1e-4;F=clamp(F+mix(jag,jag*room/(room+abs(jag)),P_TAPER),0.,1.);
@@ -248,9 +260,8 @@ void main(){vec2 u=gl_FragCoord.xy/SIDES;
  cut=pow(clamp((cut-base)/span,0.,1.),vec2(1./P_SHAPE))*vec2(P_BIG,P_FINE);
  // Breaks across ridges pull their pieces apart. As with cracks, layers made since
  // then reach further into the gap, so its sides are steps too.
- float w1=3.14159*P_GIRTH*.6156/(P_REP*m1.x),apart=0.;
- if(P_SEP>0.){float yy=u.y+((V(u,vec2(11,6.*KY),56)-.5)*.2+(V(u,vec2(34,18.*KY),60)-.5)*.06+(V(u,vec2(110,50.*KY),57)-.5)*.02)/P_TALL;
-  vec2 g1=gap(r1.y,yy,max(1.,round(P_TALL/(P_SEGL*w1))),58),g2=gap(r2.y,yy,max(1.,round(P_TALL*P_FINEN/(P_SEGL*w1))),59);
+ float apart=0.;
+ if(P_SEP>0.){  vec2 g1=gap(r1.y,yy,n1,58),g2=gap(r2.y,yy,n2,59);
   float since=1.-top_/D,wide=P_SEP*.0005*since*(.35+1.3*V(u,vec2(26,9.*KY),61));
   apart=max(1.-g1.x/(wide*(.5+1.5*g1.y)+1e-5),(1.-g2.x/(wide*(.1+1.1*g2.y)+1e-5))*.8);
   apart=clamp(apart,0.,1.);}
@@ -263,13 +274,15 @@ void main(){vec2 u=gl_FragCoord.xy/SIDES;
  dome+=max(-P_DOME,0.)*.001*(.35*e2.x+.65*e2.y)*smoothstep(.3,0.,open/span);
  // Flakes. Each ridge has its own luck, and the crowns weather before the cracks.
  // A flake takes away whole layers, and the one beneath is a little wider.
- float late=max(yrs-P_SOFT,0.),here=(1.-.8*F.x)*(1.-.4*F.y);
+ float late=max(yrs-P_SOFT,0.),here=chunk?.85:(1.-.8*F.x)*(1.-.4*F.y);
  float share=late/200.*mix(.1,1.1,P_WEAR)*P_PEEL*(.35+1.3*mine.x)*(.4+.9*here);
  float off=step(luck.x,share)*min(late,mix(8.,45.,P_WEAR)*(.35+.9*luck.z)*(.6+.4*P_PEEL));
  // Where things fall on it, the ridges wear down to a common level.
  off=max(off,smoothstep(.5,1.,P_WEAR)*min(late*(.5+.3*mine.y+.45*luck.x),span*(.7+.2*luck.x)));
  float year=min(max(open,off),span),gone=(year-open)*100.*bark();
- float fresh=gone>0.?mix(.35,1.,luck.z)*(.55+.45*here):0.;
+ // When it last fell. Its colour is new then, and turns back to that of the oldest bark.
+ float turn=mix(60.,12.,P_WEAR),ago=fract(luck.z*37.+yrs/turn)*turn,red=1.-smoothstep(0.,1.,ago/P_GREY);
+ float fresh=gone>0.?mix(.35,1.,luck.z)*(.55+.45*here)*red:0.;
  // Layers like tree rings: on a wall they are ledges at the same depth everywhere,
  // some hard and some soft. Too thin for the picture, they fade away.
  // Only where a wall really cuts through layers: flat places show just one of them.
@@ -289,13 +302,15 @@ void main(){vec2 u=gl_FragCoord.xy/SIDES;
  float high=layer+dome+show*.0035*(smoothstep(0.,.7,1.-part_)*.6+(band_.x-.5)*.8+.4)+grain*(1.-.55*P_LAY*wall)+fib*P_FIB*mm+band*P_BAND*mm+blis*P_BLIS*mm+.004-max(0.,1.-fl.y*6.)*.004*min(P_SPLIT,1.)*cracked*step(.001,P_SPLIT)-max(P_SPLIT-1.,0.)*max(0.,1.-fl.y*4.)*.003*cracked;
  float rel=clamp(1.-open/(span*max(P_BIG,P_FINE)),0.,1.),top=smoothstep(.25,.7,rel);
  // Colour
- float soft=smoothstep(P_SHAL*.4,P_SHAL+.05,gone)*smoothstep(P_SOFT,P_SOFT+60.,yrs);
+ float soft=smoothstep(P_SHAL*.4,P_SHAL+.05,gone)*smoothstep(P_SOFT,P_SOFT+60.,yrs)*smoothstep(0.,.3,red);
  vec3 facet=luck.y<.27?C_F1:luck.y<.54?C_F2:luck.y<.77?C_F3:C_F4;
  // Thin lichen turns brown bark grey first, but not where a flake just came off.
  float film=smoothstep(0.,.6,P_LICH+(I(u,9.,92)-.5)*.5*min(P_LICH*4.,1.)+(rel-.8)*.25*min(P_LICH*4.,1.))*step(.001,P_LICH);
  // How long this place has been in the weather: old layers for centuries, the floor
  // of a crack hardly, and under a flake only since it fell.
- float worn=clamp((yrs-base-year)/span,0.,1.)*(gone>0.?1.-.75*luck.z:1.);
+ float worn=clamp((yrs-base-year)/span,0.,1.);
+ // The walls of cracks stay as they are: only what fell off a ridge top turns back.
+ worn=mix(worn,mix(1.,worn*(1.-.75*luck.z),red),smoothstep(.02,.12,gone));
  vec3 aged=mix(C_NEWC,C_HARD,smoothstep(.1,.55,worn));aged=mix(aged,C_SILV,smoothstep(.5,1.,worn+(I(u,14.,63)-.5)*.35));
  vec3 hard=mix(C_HARD,aged,P_GRAD),old=mix(C_OLD,aged,P_GRAD);facet=mix(facet,mix(facet,C_NEWC,.55),P_GRAD);
  film*=mix(1.,smoothstep(.35,.9,worn),P_GRAD);
@@ -397,7 +412,7 @@ const small=(s,el,w,h,side=256)=>{el.width=w;el.height=h;const m=growMap(s,side)
 const clone=s=>JSON.parse(JSON.stringify(s));
 // Whatever a recipe lacks or has wrong becomes the usual value.
 const clean=r=>{const s=base();if(!r||typeof r!='object')throw Error('not a recipe');for(const[k,,lo,hi]of P)if(Number.isFinite(r.p?.[k]))s.p[k]=Math.min(hi,Math.max(lo,r.p[k]));// Older recipes had square tiles.
- if(r.p&&!Number.isFinite(r.p.rep)&&Number.isFinite(r.p.rx))s.p.rep=Math.min(24,Math.max(1,Math.round(32/s.p.rx)));if(r.p?.pat==1&&!Number.isFinite(r.p.lay))Object.assign(s.p,NONE);if(r.p&&!Number.isFinite(r.p.fdown)){s.p.fdown=+Math.min(16,s.p.finen*.6).toFixed(1);s.p.odd=0}if(r.p&&!Number.isFinite(r.p.tall))s.p.tall=square(s.p);for(const[k]of COLORS)if(/^#[0-9a-f]{6}$/i.test(r.c?.[k]))s.c[k]=r.c[k];if(Number.isInteger(r.seed))s.seed=Math.abs(r.seed)%100000;return s};
+ if(r.p&&!Number.isFinite(r.p.rep)&&Number.isFinite(r.p.rx))s.p.rep=Math.min(24,Math.max(1,Math.round(32/s.p.rx)));if(r.p?.pat==1&&!Number.isFinite(r.p.lay))Object.assign(s.p,NONE);if(r.p?.pat==1&&!Number.isFinite(r.p.chunk)){s.p.chunk=0;s.p.grey=200}if(r.p&&!Number.isFinite(r.p.fdown)){s.p.fdown=+Math.min(16,s.p.finen*.6).toFixed(1);s.p.odd=0}if(r.p&&!Number.isFinite(r.p.tall))s.p.tall=square(s.p);for(const[k]of COLORS)if(/^#[0-9a-f]{6}$/i.test(r.c?.[k]))s.c[k]=r.c[k];if(Number.isInteger(r.seed))s.seed=Math.abs(r.seed)%100000;return s};
 const store={get(k){try{return JSON.parse(localStorage.getItem('barklab.'+k))}catch{return null}},set(k,v){try{localStorage.setItem('barklab.'+k,JSON.stringify(v))}catch{}}};
 let now=clone(PRESETS[0][1]),past=[],next=[],stale=true,fresh=true,mode=0,play=false,alive=false,detail=1024,dragLight=false,kept=[],keepGroups=new Set(),last=0,slow=0;
 let settled=clone(now);
@@ -514,6 +529,10 @@ function check(){const bad=[],info=[],T0=performance.now();const say=(ok,t)=>{if
  const little=[60,120,300,600].map(age=>lost(age,1)-lost(age,0));info.push('small cracks: '+little.map(x=>x.toFixed(1)));say(little[1]>little[0]*1.3&&little[3]<little[2]*1.15,'small cracks do not stop: '+little);
  // How much of the bark is the floor of a crack: its lowest fiftieth. Tapered cracks have hardly any.
  const floor_=taper=>{const s=bare(300,{lich:0,fine:0,thin:1e4,net:1,tall:6.4,taper,jag:1.4}),px=pixels(s,11,1024);let lo=255,hi=0,k=0;for(let i=0;i<px.length;i+=4){lo=Math.min(lo,px[i]);hi=Math.max(hi,px[i])}for(let i=0;i<px.length;i+=4)k+=px[i]<=lo+(hi-lo)*.02;return k/(px.length/4)},flat=[0,1].map(floor_);info.push('flat floor: '+flat.map(x=>x.toFixed(3)));say(flat[1]<flat[0]*.5&&flat[1]<.02,'cracks have flat floors: '+flat);
+ // Fallen flakes: colour fades with the years, and chunks have less edge for their size than small flakes.
+ const redness=grey=>{const s=bare(330,{...PRESETS[0][1].p,tall:1.6,lich:0,grey}),px=pixels(s,10,512);let k=0;for(let i=0;i<px.length;i+=4)k+=px[i]-px[i+2];return k/(px.length/4)},reds=[1,5,60].map(redness);info.push('red after 1, 5, 60 years: '+reds.map(x=>x.toFixed(1)));say(reds[0]<reds[1]&&reds[1]<reds[2]-2,'fallen flakes keep their colour: '+reds);
+ const wall_=[1,200].map(grey=>pixels(bare(330,{...PRESETS[0][1].p,tall:1.6,lich:0,peel:0,wear:0,grey}),10,512));let moved=0;for(let i=0;i<wall_[0].length;i++)moved=Math.max(moved,Math.abs(wall_[0][i]-wall_[1][i]));info.push('walls change: '+moved);say(moved<3,'crack walls turn grey: '+moved);
+ const edges=chunk=>{const n=512,at=peel=>pixels(bare(330,{soft:60,lich:0,wear:.4,chunk,peel}),11,n),a=at(0),b=at(1),m=i=>Math.abs(a[i*4]/255*a.high-b[i*4]/255*b.high)>.004;let e=0,k=0;for(let y=0;y<n-1;y++)for(let x=0;x<n-1;x++){const i=y*n+x,t=m(i);k+=t;e+=(t!=m(i+1))+(t!=m(i+n))}return e/Math.max(k,1)},rim=[0,1].map(edges);info.push('edge of flakes, chunks: '+rim.map(x=>x.toFixed(3)));say(rim[1]>0&&rim[1]<rim[0]*.8,'chunks are not in one piece: '+rim);
  // How alike the bark is to itself, moved up by one swing: 1 is a copy.
  const like=odd=>{const s=bare(330,{odd,tall:6.4,lw:2.482,xl:.5,net:.8,bend:0,diag:0,fine:.05,lich:0}),n=512,px=pixels(s,11,n),d=n/4;let a=0,b=0,c=0;const v=(x,y)=>px[((y%n)*n+x)*4];for(let x=0;x<n;x++){let m=0;for(let y=0;y<n;y++)m+=v(x,y)/n;for(let y=0;y<n;y++){a+=(v(x,y)-m)*(v(x,y+d)-m);b+=(v(x,y)-m)**2}}return a/b};
  const al=[0,.8].map(like);info.push('alike: '+al.map(x=>x.toFixed(2)));say(al[1]<al[0]-.15&&al[1]<.35,'the rhythm is too even: '+al);
