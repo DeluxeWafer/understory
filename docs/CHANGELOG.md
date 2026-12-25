@@ -980,3 +980,12 @@ Tests: `#check` is all fine in Chrome. Noble fir is at the upper limit of 140% a
 Known issues: As in the last entry.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-24: Groups of twig cards, and an uneven gradient (feat/twig-lab)
+What changed: The twig lab has a third step for cards. Up to 8 pieces that grow from each other are one group, and become two larger cards: one in the plane the shoots lie in, one upright through the spine. Each group has its own two pictures of 128 x 128 pixels, taken of its small cards. New view "Groups of cards". "Changing by distance" goes from real needles (up to 0.3 m) over small cards (up to 2 m) to groups, with sliders. The dark middle of small cards is now stronger in some places than in others, and changes smoothly along a shoot (slider "Uneven gradient").
+Why: Ales asked for a cheaper step that might hold up to about 5 m, and saw lines where the same gradient repeats from card to card.
+Measured: No frame stage of the game is affected. 5-year Douglas-fir twig: 154 cards instead of 842, 308 triangles instead of 1,684. With wood 1,540 instead of 3,444. Brightness and size together, compared to small cards, for seven starting points at 1 to 10 m from above: 87 to 110%. From the side and below at 2 and 5 m: 83 to 105%. Making the pictures of that twig takes about 85 ms in the browser.
+Tests: `#check` also tests that every piece is in exactly one group of at most 8, how groups compare to small cards from above, from the side, from below and along the twig, and that the uneven gradient changes the picture but hardly its brightness. All fine in Chrome.
+Known issues: Straight along a thin twig both cards of a group are seen from their edge: "Three years, for cards" keeps only about 55% there, so the test allows more from that direction. The pictures need more memory than the four blocks: 154 of them are about 3.4 MB compressed (calculated: 1 byte per pixel, and a third more for smaller versions). Bare wood is now most of the triangles.
+Concepts: none new
+Unsafe / new dependencies: none
