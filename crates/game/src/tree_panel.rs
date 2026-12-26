@@ -107,6 +107,21 @@ impl PlantedTrees {
         }
     }
 
+    /// Keeps the undergrowth around the camera. Call every frame.
+    pub fn follow(&mut self, land: &Land, camera: &WorldPosition) {
+        if let Some(Planted::Grown(trees)) = &mut self.planted {
+            trees.update(&land.map, &land.patches, camera, jobs::background());
+        }
+    }
+
+    /// `forest` is what `for_renderer` has returned.
+    pub fn undergrowth<'a>(&'a self, forest: &Forest<'a>) -> Option<Forest<'a>> {
+        match self.planted.as_ref()? {
+            Planted::Grown(trees) => trees.undergrowth(forest),
+            Planted::Crude(_) => None,
+        }
+    }
+
     /// Whether nothing was ever planted.
     pub fn is_new(&self) -> bool {
         self.version == 0

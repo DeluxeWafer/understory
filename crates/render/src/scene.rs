@@ -55,6 +55,10 @@ pub struct Scene<'a> {
     pub overlay: Option<Overlay<'a>>,
     /// Only drawn together with the ground.
     pub forest: Option<Forest<'a>>,
+    /// Trees below those of `forest`, which are only there around the camera, because nobody
+    /// can see them from far away. With the same models, they need little memory. They can be
+    /// replaced while the camera moves.
+    pub undergrowth: Option<Forest<'a>>,
     /// What lies and grows on the ground around the camera: many small things, which
     /// can be replaced while the camera moves. See [`ForestData::with_trees`].
     ///
@@ -93,7 +97,8 @@ struct SceneImage {
 pub struct SceneRenderer {
     terrain: Terrain,
     trees: Trees,
-    /// The same renderer, for `Scene::floor`.
+    /// The same renderer, for `Scene::undergrowth` and `Scene::floor`.
+    undergrowth: Trees,
     floor: Trees,
     shadows: ShadowMaps,
     smoother: Smoother,
@@ -138,6 +143,7 @@ impl SceneRenderer {
         Self {
             terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout),
             trees: Trees::new(device, setup.format, layout),
+            undergrowth: Trees::new(device, setup.format, layout),
             floor: Trees::new(device, setup.format, layout),
             shadows,
             smoother: Smoother::new(device),
@@ -192,21 +198,25 @@ impl SceneRenderer {
                     view
                 }
             });
-        // The floor is closest to the camera, so it hides parts of the trees.
-        let mut forests = [
-            (&mut self.floor, &scene.floor),
-            (&mut self.trees, &scene.forest),
-        ];
         let look = Look {
             haze: scene.background,
             lines: scene.grid_lines,
         };
-        if let Some(view) = &ground {
+        if ground.is_some() {
             (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
-            for (trees, forest) in &mut forests {
-                let views = self.terrain.view_buffers();
-                trees.plant(frame.device, frame.queue, views, forest.as_ref());
-            }
+            let (device, queue, views) = (frame.device, frame.queue, self.terrain.view_buffers());
+            (self.floor).plant(device, queue, views, scene.floor.as_ref(), None);
+            (self.trees).plant(device, queue, views, scene.forest.as_ref(), None);
+            let undergrowth = scene.undergrowth.as_ref();
+            (self.undergrowth).plant(device, queue, views, undergrowth, Some(&self.trees));
+        }
+        // What is closest to the camera comes first, because it hides parts of the others.
+        let forests = [
+            (&self.floor, &scene.floor),
+            (&self.undergrowth, &scene.undergrowth),
+            (&self.trees, &scene.forest),
+        ];
+        if let Some(view) = &ground {
             let _zone = profiler::zone!("shadows");
             if scene.shadows.is_some_and(|shadows| shadows.canopy > 0.0) {
                 let forest = scene.forest.as_ref();

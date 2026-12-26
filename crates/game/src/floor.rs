@@ -345,8 +345,8 @@ impl Planter<'_> {
                 ];
                 let mut random = luck(2 + u64::from(large), corner);
                 if random.below(ALL) < chance {
-                    // Not every place has room for one.
-                    for _ in 0..8 {
+                    // Not every place has room for one between the trees.
+                    for _ in 0..16 {
                         let at = inside(&mut random, corner, side);
                         if self.log(large, at, &mut random) {
                             break;
@@ -450,28 +450,15 @@ impl Planter<'_> {
         }
         let mut random = luck(6, trunk.at);
         let at = trunk.at.map(|at| at as f32 / 16.0);
-        let reach = trunk.radius as f32 / 100.0 * 1.6 + 0.5;
-        let [east, south] = [[reach, 0.0], [0.0, reach]].map(|[x, z]| {
-            let [up, down] = [1.0, -1.0].map(|way| self.height([at[0] + x * way, at[1] + z * way]));
-            (up - down) / (2.0 * reach)
-        });
-        let turns = self.turns;
-        let along = |turn: i32| {
-            let [x, z] = turns[turn as usize];
-            x * east + z * south
-        };
         let any = random.below(64);
-        let uphill = if east * east + south * south > 0.01 {
-            let steepest = (0..64).max_by_key(|turn| (along(*turn) * 1000.0) as i32);
-            steepest.unwrap_or(0)
-        } else {
-            any
-        };
+        let steepest = (0..64).max_by_key(|turn| (self.rise(at, *turn) * 1000.0) as i32);
+        let uphill = steepest.filter(|turn| self.rise(at, *turn) > 0.1);
+        let uphill = uphill.unwrap_or(any);
         let large = usize::from(trunk.radius > 60);
         let model = MOUND_TRUNKS[large];
         // 128 is as large as the model: see `Tree::size`.
         let size = trunk.radius * 255 / model - 127;
-        let slope = along(uphill);
+        let slope = self.rise(at, uphill);
         let ground = self.height(at);
         self.add(kind::MOUND + large as u8, at, ground, uphill, size, 128);
         if let Some(mound) = self.things.last_mut() {
@@ -480,13 +467,21 @@ impl Planter<'_> {
         // Thick trunks catch more, and old trees drop more.
         if random.below(100) < 12 + trunk.radius / 3 {
             let turn = (uphill + random.below(21) - 10).rem_euclid(64);
-            let slope = along(turn);
+            let slope = self.rise(at, turn);
             let tint = 90 + random.below(80);
             self.add(kind::LEANING + large as u8, at, ground, turn, size, tint);
             if let Some(debris) = self.things.last_mut() {
                 debris.pull = tilt(slope);
             }
         }
+    }
+
+    /// How steeply the ground goes up towards a turn, in metres for each metre. Measured
+    /// that way, because it can bend so much that east and south say little about it.
+    fn rise(&self, at: [f32; 2], turn: i32) -> f32 {
+        let [x, z] = self.turns[turn as usize].map(|part| part * 2.0);
+        let [up, down] = [1.0, -1.0].map(|way| self.height([at[0] + x * way, at[1] + z * way]));
+        (up - down) / 4.0
     }
 
     /// Solid rock shows where the ground is steep and has little soil.
@@ -886,7 +881,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x45DF_01E5_E35C_619A;
+    const EXPECTED_HASH: u64 = 0x6D83_1EFC_1878_A1F1;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {

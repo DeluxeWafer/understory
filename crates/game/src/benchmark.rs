@@ -629,12 +629,21 @@ impl App for Benchmark {
         if let (Some(land), Some(view)) = (self.world.land(), self.views.get(step.view)) {
             let pool = jobs::background();
             (self.floor).update(&land.map, &land.patches, &view.position, pool);
+            // Only the whole world has undergrowth.
+            let worlds = (self.forests.iter_mut().flatten())
+                .chain(self.trees.iter_mut().map(|(_, _, world)| world));
+            for world in worlds {
+                world.update(&land.map, &land.patches, &view.position, pool);
+            }
             if let Some(error) = &self.floor.error {
                 // Caught in `run`, which writes it into the log.
                 panic!("can't use the forest floor: {error}");
             }
         }
-        if !self.floor.is_ready() {
+        let is_grown = (self.forests.iter().flatten())
+            .chain(self.trees.iter().map(|(_, _, world)| world))
+            .all(Grown::is_ready);
+        if !self.floor.is_ready() || !is_grown {
             // A slow PC may need longer for it than the warm-up.
             self.schedule.restart();
         } else if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded)
@@ -680,6 +689,38 @@ impl App for Benchmark {
         }
         let step = *self.step();
         let [width, height] = self.size(&step);
+        // The trees, and how to draw them.
+        let grown = (step.trees).and_then(|(way, _)| match way {
+            Way::Model(model, number) => {
+                let (_, planted, quality) = WAYS[number];
+                let trees = &self.models.get(model)?[planted];
+                let mut forest = trees.for_renderer(false);
+                if let Some(quality) = quality {
+                    forest.branch_change = forest.branch_change.map(|own| quality.change(own));
+                }
+                Some((Some(trees), forest))
+            }
+            _ => {
+                if let Some([world, dense]) = &self.forests {
+                    let is_dense = matches!(way, Way::Dense(_));
+                    let trees = if is_dense { dense } else { world };
+                    return Some((Some(trees), trees.for_renderer(false)));
+                }
+                let (crude, firs, world) = self.trees.as_ref()?;
+                Some(match way {
+                    Way::Crude(style) => (None, crude.for_renderer(style)),
+                    Way::Firs { depth_first } => (Some(firs), firs.for_renderer(depth_first)),
+                    _ => (Some(world), world.for_renderer(false)),
+                })
+            }
+        });
+        let grown = grown.map(|(trees, forest)| {
+            let forest = Forest {
+                wind: trees::wind(trees::BREEZE, self.seconds),
+                ..forest
+            };
+            (trees, forest)
+        });
         let scene = Scene {
             camera: self.views.get(step.view).copied().unwrap_or(EMPTY_VIEW),
             background: LinearColor::from_srgb(crate::BACKGROUND),
@@ -701,32 +742,9 @@ impl App for Benchmark {
                 Way::Model(..) => shadows::WAYS[SOFT_SHADOWS].2,
                 _ => None,
             }),
-            forest: (step.trees)
-                .and_then(|(way, _)| {
-                    if let Way::Model(model, number) = way {
-                        let (_, planted, quality) = WAYS[number];
-                        let mut forest = self.models.get(model)?[planted].for_renderer(false);
-                        if let Some(quality) = quality {
-                            forest.branch_change =
-                                forest.branch_change.map(|own| quality.change(own));
-                        }
-                        return Some(forest);
-                    }
-                    if let Some([world, dense]) = &self.forests {
-                        let is_dense = matches!(way, Way::Dense(_));
-                        return Some(if is_dense { dense } else { world }.for_renderer(false));
-                    }
-                    let (crude, firs, world) = self.trees.as_ref()?;
-                    Some(match way {
-                        Way::Crude(style) => crude.for_renderer(style),
-                        Way::Firs { depth_first } => firs.for_renderer(depth_first),
-                        _ => world.for_renderer(false),
-                    })
-                })
-                .map(|forest| Forest {
-                    wind: trees::wind(trees::BREEZE, self.seconds),
-                    ..forest
-                }),
+            forest: grown.as_ref().map(|(_, forest)| *forest),
+            undergrowth: (grown.as_ref())
+                .and_then(|(trees, forest)| trees.as_ref()?.undergrowth(forest)),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);

@@ -1,6 +1,6 @@
 //! Trees from the baker, planted where `forest.rs` says or to look at them.
 
-use std::{f32::consts::FRAC_1_SQRT_2, time::Instant};
+use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc, time::Instant};
 
 use ecs::WorldPosition;
 use jobs::Pool;
@@ -17,6 +17,7 @@ use crate::{
     package,
     random::Random,
     stand_ins::{self, Stand},
+    undergrowth::Undergrowth,
 };
 
 /// Made by `baker trees`: see `tools/baker/src/species.rs`.
@@ -229,6 +230,8 @@ pub struct Grown {
     pub leaf_averages: [Option<Color>; SPECIES.len()],
     /// See [`Forest`].
     pub near_metres: [f32; 2],
+    /// What grows below them, if these are the trees of the whole world.
+    undergrowth: Option<Undergrowth>,
     /// Only for trees that share their branches.
     pub branch_change: Option<BranchChange>,
     /// Whether the palette has none for these leaves.
@@ -332,12 +335,14 @@ impl Grown {
             leaf_averages[*number] = *average;
         }
         let model_species = models.species.iter().map(|species| numbers[*species]);
+        let undergrowth = Undergrowth::new(&data, version);
         let mut grown = Self {
             data,
             version,
             model_species: model_species.collect(),
             leaf_colors: vec![LeafColors::default(); models.models.len()],
             leaf_averages,
+            undergrowth: (layout == Layout::World).then_some(undergrowth),
             near_metres: match (branch_change, layout) {
                 (Some(change), _) => [0.0, change.picture],
                 _ => NEAR_METRES,
@@ -357,6 +362,29 @@ impl Grown {
         for (colors, species) in self.leaf_colors.iter_mut().zip(&self.model_species) {
             *colors = palette.for_renderer(*species, self.leaf_averages[*species]);
         }
+    }
+
+    /// Keeps the undergrowth around the camera. Call every frame.
+    pub fn update(
+        &mut self,
+        map: &Arc<HeightMap>,
+        ground: &Arc<GroundMaps>,
+        camera: &WorldPosition,
+        pool: &'static Pool,
+    ) {
+        if let Some(undergrowth) = &mut self.undergrowth {
+            undergrowth.update(map, ground, camera, pool);
+        }
+    }
+
+    /// Whether the undergrowth belongs to where `update` was last called.
+    pub fn is_ready(&self) -> bool {
+        (self.undergrowth.as_ref()).is_none_or(Undergrowth::is_ready)
+    }
+
+    /// `forest` is what `for_renderer` has returned, with any changes.
+    pub fn undergrowth<'a>(&'a self, forest: &Forest<'a>) -> Option<Forest<'a>> {
+        self.undergrowth.as_ref()?.for_renderer(forest)
     }
 
     pub fn for_renderer(&self, depth_first: bool) -> Forest<'_> {

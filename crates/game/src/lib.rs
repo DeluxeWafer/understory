@@ -15,6 +15,7 @@ mod sites;
 mod stand_ins;
 mod tree_panel;
 mod trees;
+mod undergrowth;
 mod world;
 
 /// For the baker, so that it wears down the same rock that the game shows.
@@ -119,12 +120,14 @@ impl App for Game {
             let camera = self.camera.position();
             let pool = jobs::background();
             (self.floor).update(&land.map, &land.patches, &camera, pool);
+            self.trees.follow(land, &camera);
         }
     }
 
     fn draw(&mut self, frame: &mut Frame) {
         self.profiler.begin_drawing();
         let land = self.world.land();
+        let forest = self.trees.for_renderer();
         let scene = Scene {
             camera: self.camera.view(),
             background: LinearColor::from_srgb(self.background),
@@ -134,7 +137,8 @@ impl App for Game {
             grid_lines: self.grid_lines,
             smooth: self.smooth,
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
-            forest: self.trees.for_renderer(),
+            undergrowth: (forest.as_ref()).and_then(|forest| self.trees.undergrowth(forest)),
+            forest,
             floor: (self.floor).for_renderer(self.trees.wind()),
             shadows: self.shadows.for_renderer(),
         };

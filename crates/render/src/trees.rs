@@ -429,15 +429,25 @@ impl Trees {
         }
     }
 
-    /// Sends the next part of the forest to the GPU, until it is all there.
+    /// Sends the next part of the forest to the GPU, until it is all there. If its trees have
+    /// the same models as those of `others`, both use one copy of them, as soon as it is there.
     pub fn plant(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         views: &[wgpu::Buffer; EYES],
         forest: Option<&Forest>,
+        others: Option<&Self>,
     ) {
         let forest = forest.filter(|forest| forest.data.count > 0);
+        let others = others
+            .and_then(|others| others.planted.as_ref())
+            .zip(forest)
+            .filter(|(others, forest)| Arc::ptr_eq(&others.shapes, &forest.data.shapes))
+            .map(|(others, _)| others);
+        if others.is_some_and(|others| !others.parts.is_empty()) {
+            return;
+        }
         let version = forest.map(|forest| forest.version);
         if version != self.planted.as_ref().map(|planted| planted.version) {
             // The old one goes first, so that there is never memory for two. Only what
@@ -446,11 +456,12 @@ impl Trees {
                 let same = Arc::ptr_eq(&old.shapes, &forest.data.shapes);
                 same && old.parts.is_empty() && forest.data.branches.is_none()
             });
-            let models = old.map(|(old, _)| {
+            let models = others.or(old.as_ref().map(|(old, _)| old)).map(|old| {
                 let [vertices, indices, ..] = &old.buffers[..] else {
                     unreachable!("every forest has these buffers")
                 };
-                ([vertices.clone(), indices.clone()], old.textures)
+                // Only the handles: what they stand for stays where it is.
+                ([vertices.clone(), indices.clone()], old.textures.clone())
             });
             self.planted = forest.map(|forest| self.make(device, views, forest, models));
         }
