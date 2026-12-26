@@ -1369,3 +1369,10 @@ Measured: Nothing new. Benchmarks and the parity test choose their own shadows, 
 Tests: The test for the setting at the start expected no shadows. It now wants "Soft", because of this decision.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-26: Decisions about density, plants and logs (feat/tonight)
+What changed: STATUS.md has four things from Ales: yes to the denser forest, 27% plant cover instead of 52%, "Real sun" may go slightly over budget, and big nurse logs are missing. Only documents: nothing is built yet.
+Why: So that the next steps don't wait for these answers.
+Measured: 298 cubic metres of logs per hectare in the game, within the 219 to 324 of real old forest. No log is thicker than about 1.1 m.
+Concepts: none
+Unsafe / new dependencies: none

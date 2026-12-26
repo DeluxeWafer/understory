@@ -25,18 +25,15 @@ These hold up the most work:
 | Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
 | Merge `feat/tonight`? It contains `feat/ground-cover` and everything before it | After judging the firs and walking through the new floor | A `main` that is up to date |
-| Keep the forest of `feat/denser-forest`? 440 living trees per hectare as measured in real ones, not 100. Changes the world, and detailed shadows take 3.8 of 2.5 ms | Yes, but merge only once small hemlocks and silver firs have models with bare lower trunks, and shadows fit | Steps 3 and 5 of [Build next](#build-next) |
 
 **Forest floor** (background in `GROUND.md`)
 - Does the new ground stay? It is always on, and costs up to 0.46 of 1.0 ms. Suggested: yes.
-- Plants cover 52% of the ground, as you decided. The eight measured plots average 27%, and 52% is their upper end. Is walking through it fine?
 - Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
 - Do logs and boulders block the player? Suggested: large ones yes, small ones no. Then they need shapes for physics, and trails need gaps.
 - Today's plants, or evolved ones? Suggested: today's.
 
 **Light and settings**
-- "Real sun" shadows in low forest take 4.07 of 4.0 ms of foliage since leaves are sharp in the wind. Accept that? Suggested: yes, it is the most expensive option.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
 - The parity test finds 20 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
@@ -58,6 +55,9 @@ These hold up the most work:
 - **Shadows:** always on while testing, and soft, unless there is a good reason. "Off" is only for tests that need it, such as measuring what shadows cost.
 - **Mist:** on when testing mornings or very humid air, about 1000 m of visibility. Otherwise off, until there is weather.
 - **Darker ground:** fine for now.
+- **Denser forest:** yes, about 440 living trees per hectare. Merge it once small hemlocks and silver firs have bare lower trunks, and shadows fit. Simpler models may start closer to the camera to pay for it, because they stand out less among so many trees.
+- **Plant cover:** 27% on average instead of 52%, as in the eight measured plots. Not built yet. The dead material on the ground follows how much the plants around it shed.
+- **"Real sun" shadows** may go slightly over the foliage budget (4.07 of 4.0 ms). They will probably belong to a "best" setting for faster PCs. The budget stays.
 
 ## Test
 
@@ -110,6 +110,8 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 7. **Wind from the land:** often calm, strong on ridges, weak in valleys. `exposure` in `forest.rs` is a start. The wind that moves trees is the same everywhere now, from the southwest.
 
 **Asked for by Ales, without a place in that order**
+- **Fewer plants, more dead material:** 27% cover, see [Decide](#decide). Join `feat/ground-texture` first: it changes the same green.
+- **Big nurse logs.** The volume of logs is right (298 cubic metres per hectare), but none is thicker than about 1.1 m or longer than 24 m, while old firs in the denser forest are 1.3 m thick on average. Proposed: some logs as large as the largest firs, and fewer small ones, with the same volume.
 - **Moss:** stones follow the wetness of the place now. Old logs still have the same moss everywhere, which needs models of dry logs.
 - **Rain** should darken all dead wood, once there is weather.
 - **More old trees.** This changes the world.
