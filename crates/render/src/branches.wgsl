@@ -38,6 +38,8 @@ struct BranchCorner {
     // For whole branches: to its side. For groups: the corner of their picture on the
     // image, and its size. For small cards: whether it is the tip of a twig.
     @location(8) @interpolate(flat) side: vec3f,
+    // See `blown_since`.
+    @location(9) blown: vec3f,
 }
 
 // A branch on a tree.
@@ -87,8 +89,9 @@ fn branch_corner(
     let size = size(tree);
     let part = grown(tree, turned(at, branch.angle) * size, tall);
     let moment = fract(dot(branch.place.at, vec3f(3.7, 7.3, 5.9)));
-    let up_down = bob(tree, max(on_branch.x, 0.0) * branch.place.size * size, moment);
-    let position = relative_place(tree) + part + bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
+    let along = max(on_branch.x, 0.0) * branch.place.size * size;
+    let moved = blown(tree, part, tall, along, moment, forest.time);
+    let position = relative_place(tree) + part + moved;
     var out = saturate(on_branch.x / branch.tip.w);
     if settings.is_model > 0 {
         // Must match `open_sky` in the baker's trees.rs.
@@ -100,7 +103,8 @@ fn branch_corner(
         clip = vec4f(2.0, 2.0, 2.0, 1.0);
     }
     return BranchCorner(clip, position, turned(normal, branch.angle),
-        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0));
+        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0),
+        blown_since(tree, part, tall, along, moment, moved, length(position)));
 }
 
 // The colour of leaves at a corner, given how far along their twig they are. Thin wood
@@ -377,20 +381,20 @@ fn is_for_groups(corner: BranchCorner) -> bool {
     return noise(corner.clip.xy) < shown;
 }
 
-fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
+fn branch_seen(corner: BranchCorner, color: vec3f, normal: vec3f) -> Seen {
     let facing = normalize(normal);
     // Shadows come from whole branches, which are a little beside the twigs.
     let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
-    return vec4f(lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
-        corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
+    let light = lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
+        corner.position, view.haze, sun, sky_share(corner.position));
+    return Seen(vec4f(light, 1.0), motion(corner.position, corner.blown));
 }
 
 // How fast something changes from pixel to pixel has to be known before an "if", so all
 // of these start with that.
 
 @fragment
-fn small_fragment(corner: BranchCorner) -> @location(0) vec4f {
+fn small_fragment(corner: BranchCorner) -> Seen {
     let picture = textureSample(materials, material_sampler, corner.uv, corner.layer);
     let side = f32(textureDimensions(materials).x);
     let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
@@ -399,15 +403,15 @@ fn small_fragment(corner: BranchCorner) -> @location(0) vec4f {
     let is_past_tip = corner.side.x > 0.5 && corner.uv.y > 0.985;
     if picture.a < least || is_past_tip || is_other_level(corner) || !is_for_small(corner) {
         discard;
-        return vec4f();
+        return Seen();
     }
     let across = abs(corner.uv.x - 0.5) * 3.2 - 0.8;
     let color = max(picture.rgb * (1.0 + corner.uneven * across), vec3f(0.0));
-    return branch_light(corner, color, corner.normal);
+    return branch_seen(corner, color, corner.normal);
 }
 
 @fragment
-fn group_fragment(corner: BranchCorner) -> @location(0) vec4f {
+fn group_fragment(corner: BranchCorner) -> Seen {
     let side = f32(textureDimensions(group_pictures).x) * corner.side.z;
     // This stays away from the edge, where the next picture begins.
     let within = clamp(corner.uv, vec2f(0.5 / side), vec2f(1.0 - 0.5 / side));
@@ -418,26 +422,26 @@ fn group_fragment(corner: BranchCorner) -> @location(0) vec4f {
     if picture.a * settings.groups.x < least || is_other_level(corner) || is_for_small(corner)
         || !is_for_groups(corner) {
         discard;
-        return vec4f();
+        return Seen();
     }
-    return branch_light(corner, picture.rgb, corner.normal);
+    return branch_seen(corner, picture.rgb, corner.normal);
 }
 
 @fragment
-fn spray_fragment(corner: BranchCorner) -> @location(0) vec4f {
+fn spray_fragment(corner: BranchCorner) -> Seen {
     let picture = textureSample(spray_pictures, picture_sampler, corner.uv, corner.layer);
     let side = f32(textureDimensions(spray_pictures).x);
     let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
         max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
     if picture.a < least || is_other_level(corner) || is_for_groups(corner) {
         discard;
-        return vec4f();
+        return Seen();
     }
-    return branch_light(corner, picture.rgb, corner.normal);
+    return branch_seen(corner, picture.rgb, corner.normal);
 }
 
 @fragment
-fn whole_fragment(corner: BranchCorner) -> @location(0) vec4f {
+fn whole_fragment(corner: BranchCorner) -> Seen {
     let picture = textureSample(branch_pictures, picture_sampler, corner.uv, corner.layer);
     let facing = textureSample(branch_facing, picture_sampler, corner.uv, corner.layer);
     let side = f32(textureDimensions(branch_pictures).x);
@@ -445,7 +449,7 @@ fn whole_fragment(corner: BranchCorner) -> @location(0) vec4f {
         max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
     if picture.a * settings.whole.x < least || is_other_level(corner) {
         discard;
-        return vec4f();
+        return Seen();
     }
     // The picture says how needles lie on the branch. Away from the trunk comes on top.
     let on_branch = (facing.xyz - 0.5) * 4.0;
@@ -454,7 +458,7 @@ fn whole_fragment(corner: BranchCorner) -> @location(0) vec4f {
     let normal = select(lab, away_from_trunk(corner.still), settings.is_model > 0)
         + corner.normal * on_branch.x + cross(corner.side, corner.normal) * on_branch.y
         + corner.side * on_branch.z;
-    return branch_light(corner, picture.rgb, normal);
+    return branch_seen(corner, picture.rgb, normal);
 }
 
 // For shadows.
@@ -467,20 +471,20 @@ fn whole_depth(corner: BranchCorner) {
 }
 
 @fragment
-fn wood_fragment(corner: BranchCorner) -> @location(0) vec4f {
+fn wood_fragment(corner: BranchCorner) -> Seen {
     let bark = textureSample(materials, material_sampler, corner.uv, corner.layer).rgb;
     if is_other_level(corner) {
         discard;
     }
-    return branch_light(corner, select(vec3f(1.0), bark, settings.is_model > 0), corner.normal);
+    return branch_seen(corner, select(vec3f(1.0), bark, settings.is_model > 0), corner.normal);
 }
 
 // Sprays have the wood of their twigs in the picture.
 @fragment
-fn twig_wood_fragment(corner: BranchCorner) -> @location(0) vec4f {
+fn twig_wood_fragment(corner: BranchCorner) -> Seen {
     let bark = textureSample(materials, material_sampler, corner.uv, corner.layer).rgb;
     if is_other_level(corner) || !is_for_groups(corner) {
         discard;
     }
-    return branch_light(corner, bark, corner.normal);
+    return branch_seen(corner, bark, corner.normal);
 }

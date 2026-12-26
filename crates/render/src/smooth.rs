@@ -10,6 +10,10 @@ use crate::{camera::Camera, scene::NEAR};
 /// Colours of many frames together need more steps than a screen has.
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
+/// Parts of a pixel count: what is off by a tenth of one in every frame is off by a whole
+/// one after ten.
+pub(crate) const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+
 /// Must match `Motion` in smooth.wgsl.
 const MOTION_BYTES: usize = 7 * 16;
 
@@ -167,23 +171,24 @@ impl Smoother {
         (offset, (self.frame % 64) as f32)
     }
 
+    /// `seen` is what the new picture is made of: colours, depths, and how far everything
+    /// has moved by itself.
     pub fn history(
         &self,
         device: &wgpu::Device,
         views: [wgpu::TextureView; 2],
-        scene: &wgpu::TextureView,
-        depth: &wgpu::TextureView,
+        seen: [&wgpu::TextureView; 3],
         sampler: &wgpu::Sampler,
     ) -> History {
         let bind = |other: &wgpu::TextureView| {
-            let views = [scene, depth, other].map(wgpu::BindingResource::TextureView);
-            let [scene, depth, other] = views;
+            let [scene, depth, motion] = seen.map(wgpu::BindingResource::TextureView);
             let resources = [
                 self.motion.as_entire_binding(),
                 scene,
                 depth,
-                other,
+                wgpu::BindingResource::TextureView(other),
                 wgpu::BindingResource::Sampler(sampler),
+                motion,
             ];
             let mut binding = 0;
             let entries = resources.map(|resource| {
@@ -254,9 +259,12 @@ impl Smoother {
 
 #[cfg(test)]
 mod tests {
+    use std::f32::consts::TAU;
+
     use ecs::WorldPosition;
 
     use super::*;
+    use crate::trees::Wind;
 
     fn camera(place: [f32; 3], yaw: f32, pitch: f32) -> Camera {
         Camera {
@@ -315,6 +323,62 @@ mod tests {
         let [x, _] = before(&motion, [0.5, 0.5], 0.0);
         assert!((x - (0.5 - 0.1f32.tan() / wide / 2.0)).abs() < 1e-4, "{x}");
         assert!(Motion::new(&last, &camera([0.0, 0.0, 25.0], 0.0, 0.0), 1.0).is_jump());
+    }
+
+    /// How far the wind has moved something up at a time, as `bob` in trees.wgsl.
+    fn bob(wind: f32, out: f32, time: f32) -> f32 {
+        let turns = (Wind::CYCLE / 1.9).round() * TAU / Wind::CYCLE;
+        wind * out * 0.035 * (turns * time + 1.0).sin()
+    }
+
+    /// As `motion` in trees.wgsl. `place` is seen from the camera.
+    fn own_motion(camera: &Camera, place: [f32; 3], blown: [f32; 3]) -> [f32; 2] {
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let axes = camera.axes();
+        let to_top = (camera.vertical_fov * 0.5).tan();
+        let ahead = dot(place, axes.forward);
+        [(axes.right, 0.5), (axes.up, -0.5)].map(|(axis, half)| {
+            let at = dot(place, axis) / ahead;
+            (dot(blown, axis) - at * dot(blown, axes.forward)) / ahead / to_top * half
+        })
+    }
+
+    /// Where the camera sees something on a square picture, from 0 to 1, and its depth.
+    fn on_picture(camera: &Camera, place: [f32; 3]) -> ([f32; 2], f32) {
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let axes = camera.axes();
+        let to_top = (camera.vertical_fov * 0.5).tan();
+        let ahead = dot(place, axes.forward);
+        let [x, y] = [axes.right, axes.up].map(|axis| dot(place, axis) / ahead / to_top);
+        ([(x + 1.0) * 0.5, (1.0 - y) * 0.5], NEAR / ahead)
+    }
+
+    #[test]
+    fn leaves_in_the_wind_are_found_where_they_were() {
+        // One step to the side while turning, as when someone walks.
+        let last = camera([0.0; 3], 0.0, 0.0);
+        let now = camera([0.023, 0.0, 0.0], 0.008, 0.0);
+        let motion = Motion::new(&last, &now, 1.0);
+        let mut worst_without: f32 = 0.0;
+        for seconds in 0..20 {
+            // Also where the time of the wind starts again.
+            let time = seconds as f32 * 0.1;
+            let before_that = (time - 1.0 / 60.0).rem_euclid(Wind::CYCLE);
+            // The end of a branch of 3 m, in a storm.
+            let [height, height_before] = [time, before_that].map(|time| bob(1.0, 3.0, time));
+            let leaf = |height: f32, x: f32| [0.4 - x, height + 0.2, -1.5];
+            let (uv, depth) = on_picture(&now, leaf(height, 0.023));
+            let (there, _) = on_picture(&last, leaf(height_before, 0.0));
+            let blown = [0.0, height - height_before, 0.0];
+            let own = own_motion(&now, leaf(height, 0.023), blown);
+            let found = before(&motion, uv, depth);
+            // In pixels of a picture 1080 pixels tall.
+            let off = |place: [f32; 2]| (place[0] - there[0]).hypot(place[1] - there[1]) * 1080.0;
+            worst_without = worst_without.max(off(found));
+            let off = off([found[0] - own[0], found[1] - own[1]]);
+            assert!(off < 0.1, "{off} pixels at {time} s");
+        }
+        assert!(worst_without > 2.0, "{worst_without}");
     }
 
     #[test]

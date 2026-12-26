@@ -27,6 +27,8 @@ struct Motion {
 @group(0) @binding(2) var depths: texture_depth_2d;
 @group(0) @binding(3) var history: texture_2d<f32>;
 @group(0) @binding(4) var history_sampler: sampler;
+// How far things have moved by themselves: see `Seen` in trees.wgsl.
+@group(0) @binding(5) var motions: texture_2d<f32>;
 
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
@@ -83,6 +85,15 @@ fn sharp_history(uv: vec2f, size: vec2f) -> vec3f {
     return max(sum.rgb / sum.w, vec3f());
 }
 
+// How much of the new picture to take where things move by a pixel or more in each frame.
+// There, every look at the history falls between its pixels and blurs it a little. With 0.1,
+// about ten such looks add up. With this it is three, and walking keeps more detail.
+const MOVING_SHARE = 0.3;
+// How many times the usual spread of colours an old one may be off, where things stand still
+// and where they move. Still pictures can trust the past more.
+const STILL_ROOM = 2.0;
+const MOVING_ROOM = 1.4;
+
 @fragment
 fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let pixel = vec2i(position.xy);
@@ -94,6 +105,7 @@ fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
     var sum = vec3f();
     var squares = vec3f();
     var nearest = 0.0;
+    var nearest_place = pixel;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let place = clamp(pixel + vec2i(x, y), vec2i(), size - 1);
@@ -101,23 +113,32 @@ fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
             sum += color;
             squares += color * color;
             // Edges move with what is in front.
-            nearest = max(nearest, textureLoad(depths, place, 0));
+            let depth = textureLoad(depths, place, 0);
+            if depth > nearest {
+                nearest = depth;
+                nearest_place = place;
+            }
         }
     }
-    let last_uv = before(position.xy / vec2f(size), nearest);
+    let uv = position.xy / vec2f(size);
+    let last_uv = before(uv, nearest) - textureLoad(motions, nearest_place, 0).xy;
     if any(last_uv < vec2f()) || any(last_uv > vec2f(1.0)) {
         return vec4f(joined(now), 1.0);
     }
-    // What was there before may be hidden now, or have moved in the wind. So its colour must
-    // be one that the pixels around here have as well, or nearly.
+    // 1 from one pixel per frame on.
+    let moving = saturate(length((last_uv - uv) * vec2f(size)));
+    // What was there before may be hidden now, or have other light. So its colour must be one
+    // that the pixels around here have as well, or nearly.
     let middle = sum / 9.0;
-    let spread = sqrt(max(squares / 9.0 - middle * middle, vec3f())) * 1.4 + 0.002;
+    let room = mix(STILL_ROOM, MOVING_ROOM, moving);
+    let spread = sqrt(max(squares / 9.0 - middle * middle, vec3f())) * room + 0.002;
     let old = split(sharp_history(last_uv, vec2f(size))) - middle;
     let past = max(max(abs(old.x) / spread.x, abs(old.y) / spread.y), abs(old.z) / spread.z);
     let kept = middle + old / max(past, 1.0);
     // Single bright pixels between leaves count less, or they would flicker.
-    let new_weight = motion.share / (1.0 + now.x);
-    let old_weight = (1.0 - motion.share) / (1.0 + kept.x);
+    let share = mix(motion.share, MOVING_SHARE, moving);
+    let new_weight = share / (1.0 + now.x);
+    let old_weight = (1.0 - share) / (1.0 + kept.x);
     let color = (now * new_weight + kept * old_weight) / (new_weight + old_weight);
     return vec4f(max(joined(color), vec3f()), 1.0);
 }

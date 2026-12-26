@@ -296,6 +296,8 @@ impl ForestData {
         eye: &View,
         camera: Seen,
         forest: &Forest,
+        // The time of the wind one frame ago.
+        seconds_before: f32,
     ) -> [u8; FOREST_BYTES] {
         let mut bytes = [0; FOREST_BYTES];
         let sides = eye.sides();
@@ -346,8 +348,7 @@ impl ForestData {
             metres[0],
             metres[1],
             f32::from(u8::from(forest.are_trees)),
-            // To a multiple of 16 bytes.
-            0.0,
+            seconds_before,
         ];
         let all = (sides.chain(models))
             .chain(leaves)

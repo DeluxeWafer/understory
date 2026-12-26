@@ -16,6 +16,7 @@ use crate::{
     forest_data::{Detail, ForestData, Images, Lists, Part, Seen, Shapes},
     impostor::Pictures,
     scene::{DEPTH_FORMAT, Target},
+    smooth::MOTION_FORMAT,
     terrain::{EYES, View},
 };
 
@@ -208,7 +209,7 @@ pub const LOW_ENDS: f32 = 25.0;
 pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
-/// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
+/// Must match `Forest` in tree_data.wgsl.
 pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 48;
 /// Must match `Draw` in choose_trees.wgsl.
 pub(crate) const DRAW_BYTES: usize = 20;
@@ -272,6 +273,8 @@ pub(crate) struct Trees {
     /// For the camera, and for every map of shadows.
     forests: [wgpu::Buffer; EYES],
     planted: Option<Planted>,
+    /// The time of the wind, in the frame before and in this one.
+    seconds: Option<[f32; 2]>,
 }
 
 impl Trees {
@@ -334,7 +337,18 @@ impl Trees {
             let buffers = [Some(chosen), Some(mesh_vertices)];
             // Without a colour, only depths are drawn.
             let has_color = fragment.is_some_and(|name| !name.ends_with("_depth")) || depth_done;
-            let targets = [Some(format.into())];
+            // Pictures are too far away for anyone to see the wind move them. Everything is
+            // still where they are, so they needn't draw that.
+            let motion = wgpu::ColorTargetState {
+                format: MOTION_FORMAT,
+                blend: None,
+                write_mask: if is_picture {
+                    wgpu::ColorWrites::empty()
+                } else {
+                    wgpu::ColorWrites::ALL
+                },
+            };
+            let targets = [Some(format.into()), Some(motion)];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment.unwrap_or("tree depths")),
                 layout: Some(if has_color {
@@ -426,10 +440,12 @@ impl Trees {
                 })
             }),
             planted: None,
+            seconds: None,
         }
     }
 
-    /// Sends the next part of the forest to the GPU, until it is all there.
+    /// Call once per frame. Sends the next part of the forest to the GPU, until it is all
+    /// there.
     pub fn plant(
         &mut self,
         device: &wgpu::Device,
@@ -438,6 +454,10 @@ impl Trees {
         forest: Option<&Forest>,
     ) {
         let forest = forest.filter(|forest| forest.data.count > 0);
+        self.seconds = forest.map(|forest| {
+            let now = forest.wind.seconds;
+            [self.seconds.map_or(now, |[_, before]| before), now]
+        });
         let version = forest.map(|forest| forest.version);
         if version != self.planted.as_ref().map(|planted| planted.version) {
             // The old one goes first, so that there is never memory for two. Only what
@@ -626,7 +646,10 @@ impl Trees {
         let data = forest.data;
         let eye = &planted.eyes[number];
         let _zone = profiler::zone!("choose trees");
-        let bytes = data.forest_bytes(view, camera, forest);
+        // Shadows have no motion, so theirs needs no calculating.
+        let before = (self.seconds.filter(|_| number == 0))
+            .map_or(forest.wind.seconds, |[before, _]| before);
+        let bytes = data.forest_bytes(view, camera, forest, before);
         queue.write_buffer(&self.forests[number], 0, &bytes);
         let (none, no_blocks) = (&planted.empty, NO_BLOCKS.len() as u64);
         encoder.copy_buffer_to_buffer(none, 0, &planted.seen, 0, no_blocks);
@@ -802,18 +825,20 @@ impl Planted {
         has_color: bool,
         profiler: &mut Profiler,
     ) -> wgpu::RenderPass<'a> {
-        let color = [Some(wgpu::RenderPassColorAttachment {
-            view: target.color,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            },
-        })];
+        let colors = [target.color, target.motion].map(|view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("trees"),
-            color_attachments: if has_color { &color } else { &[] },
+            color_attachments: if has_color { &colors } else { &[] },
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: target.depth,
                 depth_ops: Some(wgpu::Operations {

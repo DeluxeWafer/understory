@@ -69,6 +69,9 @@ pub struct Scene<'a> {
 /// The images a pass draws to.
 pub(crate) struct Target<'a> {
     pub color: &'a wgpu::TextureView,
+    /// How far everything has moved by itself since the frame before: see `Seen` in
+    /// trees.wgsl. What doesn't move needn't draw here.
+    pub motion: &'a wgpu::TextureView,
     pub depth: &'a wgpu::TextureView,
     /// What to look at while drawing: see shadows.wgsl.
     pub shadows: &'a wgpu::BindGroup,
@@ -79,6 +82,7 @@ struct Images {
     resolution: Resolution,
     size: [u32; 2],
     depth: wgpu::TextureView,
+    motion: wgpu::TextureView,
     /// `None` when drawing straight to the window.
     scene: Option<SceneImage>,
     /// Only for smooth edges, and how to draw both of its pictures.
@@ -266,6 +270,7 @@ impl SceneRenderer {
                 .scene
                 .as_ref()
                 .map_or(&frame.view, |image| &image.view),
+            motion: &images.motion,
             depth: &images.depth,
         };
         clear(&mut frame.encoder, &target, scene.background, profiler);
@@ -346,12 +351,13 @@ impl SceneRenderer {
             SceneImage { view, bind_group }
         });
         let depth = image("scene depth", DEPTH_FORMAT, usage).create_view(&Default::default());
+        let motion = image("motion", smooth::MOTION_FORMAT, usage).create_view(&Default::default());
         let history = scene.as_ref().filter(|_| is_smooth).map(|scene| {
             let views = [(); 2].map(|()| {
                 image("earlier frames", smooth::FORMAT, usage).create_view(&Default::default())
             });
-            let history =
-                (self.smoother).history(frame.device, views, &scene.view, &depth, &self.sampler);
+            let seen = [&scene.view, &depth, &motion];
+            let history = (self.smoother).history(frame.device, views, seen, &self.sampler);
             let bind_groups = history
                 .views()
                 .each_ref()
@@ -362,6 +368,7 @@ impl SceneRenderer {
             resolution,
             size,
             depth,
+            motion,
             scene,
             history,
         }
