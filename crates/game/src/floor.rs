@@ -187,6 +187,8 @@ pub const WOOD_METRES: [[f32; 4]; 7] = [
 const UNEVEN: f32 = 0.75;
 /// Half of the length of the two kinds of `kind::LIMBS`, in decimetres.
 const LIMB_HALF: [i32; 2] = [25, 45];
+/// Of 256 squares of 4 m, how many have one of them where the usual amount is shed.
+const LIMBS: i32 = 900;
 
 /// How much wood is in the two sizes of logs, in litres, and how thick they are, in
 /// sixteenths of a metre.
@@ -206,10 +208,26 @@ const TRUNKS_AROUND: i32 = 24;
 /// 16 of 266 cubic metres. The others are a guess, from how long each stage takes.
 const DECAYS: [i32; 5] = [25, 60, 340, 370, 205];
 
-/// Above these, branches lie in piles and next to each other. In the steps of
-/// `Planter::cover`, chosen so that there is as much wood as in surveys.
-const MANY_BRANCHES: i32 = 56;
-const SOME_BRANCHES: i32 = 0;
+/// Above these, branches lie in piles and next to each other, and fine twigs everywhere. In
+/// parts of `ALL`, which is what usually comes down. Chosen so that there is as much wood as
+/// in surveys.
+const MANY_BRANCHES: i32 = 170;
+const SOME_BRANCHES: i32 = 45;
+const ALL_TWIGS: i32 = 40;
+/// More than this doesn't stay in one place.
+const MOST_BRANCHES: i32 = 4 * ALL;
+/// Of 1000 square metres that nothing sheds on, how many still have a few twigs.
+const LEAST_TWIGS: i32 = 750;
+/// How many times the usual amount of large plants grows where [`render::lushness`] is 1. It
+/// falls evenly to nothing at `NO_PLANTS`, of 1000.
+const MOST_PLANTS: i32 = 1;
+const NO_PLANTS: i32 = 100;
+
+/// What a tree sheds comes down within this many metres of it. Leaf litter on a square metre
+/// follows the thickness of the trunks within about 8 m: see docs/GROUND.md.
+const SHED_REACH: i32 = 10;
+/// Of square metres of trunk per hectare, what a place in the forest has on average.
+const USUAL_TRUNKS: i32 = 80;
 
 /// Patches in which one kind of plant takes over.
 const PATCHES: Hills = Hills {
@@ -313,6 +331,24 @@ fn luck(use_for: u64, [x, z]: [i32; 2]) -> Random {
     let mut random = Random((SEED << 56) ^ (use_for << 48) ^ ((z as u64) << 24) ^ x as u64);
     random.below(2);
     random
+}
+
+/// How much the trees around a place shed there: `ALL` where that is the usual amount. They
+/// shed as much as their trunks have area, and less of it further away.
+fn shed<'a>(trunks: impl Iterator<Item = &'a Trunk>, at: [i32; 2]) -> i32 {
+    /// In sixteenths of a metre, squared.
+    const REACH: i32 = (SHED_REACH * 16).pow(2);
+    let sum: i64 = trunks
+        .map(|trunk| {
+            let away = [0, 1].map(|axis| trunk.at[axis] - at[axis]);
+            let left = i64::from((REACH - away[0] * away[0] - away[1] * away[1]).max(0));
+            i64::from(trunk.radius * trunk.radius) * (left * left / i64::from(REACH))
+        })
+        .sum();
+    // A third of the circle's area is what is left of it with these weights. So this is the
+    // area of trunks per hectare, in square metres, as if they stood evenly.
+    let trunks = sum / i64::from(REACH) * i64::from(ALL) * 3 / i64::from(SHED_REACH.pow(2));
+    (trunks / i64::from(USUAL_TRUNKS)) as i32
 }
 
 impl Planter<'_> {
@@ -457,7 +493,7 @@ impl Planter<'_> {
         let near: Vec<_> = (self.trunks.iter().copied())
             .filter(|trunk| {
                 let away = [0, 1].map(|axis| trunk.at[axis] - (corner[axis] + 8) * 16);
-                away.iter().all(|away| away.abs() < 14 * 16)
+                away.iter().all(|away| away.abs() < (9 + SHED_REACH) * 16)
             })
             .collect();
         for index in 0..256 {
@@ -477,10 +513,12 @@ impl Planter<'_> {
                         && away[0] * away[0] + away[1] * away[1] < reach * reach
                 })
             };
-            // Branches come down together, in storms and when a tree dies, and most of them
-            // below the crowns of old trees.
-            let fallen = here(&self.piles) * 2 + if is_within(0, 80, 45) { 30 } else { 0 };
-            let is_pile = chance < (fallen - MANY_BRANCHES).clamp(0, 140);
+            // As much as the trees around it shed. But branches come down together, in storms
+            // and when a tree dies.
+            let storms = (ALL + here(&self.piles) * 4).clamp(0, ALL * 3);
+            let fallen = (shed(near.iter(), sixteenths).min(MOST_BRANCHES) * storms / ALL)
+                .min(MOST_BRANCHES);
+            let is_pile = chance < ((fallen - MANY_BRANCHES) / 2).clamp(0, 215);
             if !is_pile && !is_near {
                 continue;
             }
@@ -514,9 +552,12 @@ impl Planter<'_> {
             } else if fallen > SOME_BRANCHES {
                 // Everything else is dead material. Moist ground keeps it dark.
                 kind::LITTER + u8::from(other < i32::from(site.patch.wetness) * 4)
-            } else {
+            } else if other < LEAST_TWIGS + (1000 - LEAST_TWIGS) * fallen / ALL_TWIGS {
                 // Where nothing larger has fallen, fine twigs and cones are what one sees.
                 kind::TWIGS
+            } else {
+                // Only what the picture of the ground shows.
+                continue;
             };
             let size = 90 + random.below(80);
             self.stone(kind, at, 0.4, &mut random, size);
@@ -671,10 +712,13 @@ impl Planter<'_> {
     fn share(&self, number: usize, plant: &Plant, site: &Site, [x, z]: [i32; 2]) -> i32 {
         // From about -256 to 256, and mostly much closer to 0.
         let noise = self.patches[number].height(x, z) / STEPS_PER_METRE;
+        let lush = (render::lushness([x, z].map(|at| at as f32)) * 1000.0) as i32;
         let factors = [
             suits(site.height, plant.height),
             suits(i32::from(site.patch.wetness), plant.wetness),
             (ALL + noise * 4).clamp(0, ALL * 2),
+            // Some parts of the forest have hardly any plants, and others are full of them.
+            (lush - NO_PLANTS).max(0) * MOST_PLANTS * ALL / (1000 - NO_PLANTS),
             ALL - i32::from(site.patch.rockiness) * 3 / 4,
         ];
         let all = plant.cover * 100 / plant.covers;
@@ -730,7 +774,8 @@ impl Planter<'_> {
     /// Up to one for every 16 square metres. Like logs, but thinner.
     fn limb(&mut self, at: [f32; 2], random: &mut Random) {
         let large = random.below(ALL) < 128;
-        if random.below(ALL) >= 170 || self.site(at).patch.wetness == OPEN_WATER {
+        let shed = shed(self.trunks.iter(), at.map(|at| (at * 16.0) as i32));
+        if random.below(ALL) >= shed * LIMBS / ALL || self.site(at).patch.wetness == OPEN_WATER {
             return;
         }
         let half = LIMB_HALF[usize::from(large)];
@@ -961,13 +1006,20 @@ mod tests {
         (0..100).map(|index| [index % 10, index / 10].map(|at| 800 + at * 1500))
     }
 
-    fn on(share: impl Fn(&[Tree]) -> f64 + Sync) -> f64 {
+    /// Something about each of those places.
+    fn on_each<T: Default + Send>(share: impl Fn([i32; 2], &[Tree]) -> T + Sync) -> Vec<T> {
         let (map, ground) = land();
-        let mut all: Vec<_> = places().map(|place| (place, 0.0)).collect();
+        let mut all: Vec<_> = places().map(|place| (place, T::default())).collect();
         jobs::background().for_each_chunk(&mut all, 1, |_, place| {
-            place[0].1 = share(&grow(map, ground, place[0].0));
+            place[0].1 = share(place[0].0, &grow(map, ground, place[0].0));
         });
-        all.iter().map(|place| place.1).sum::<f64>() / all.len() as f64
+        all.into_iter().map(|place| place.1).collect()
+    }
+
+    /// The average of all places.
+    fn on(share: impl Fn(&[Tree]) -> f64 + Sync) -> f64 {
+        let all = on_each(|_, things| share(things));
+        all.iter().sum::<f64>() / all.len() as f64
     }
 
     /// Of the area that `grow` fills, in square metres.
@@ -1016,7 +1068,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0xA1EE_3A21_1534_2591;
+    const EXPECTED_HASH: u64 = 0x85DF_486A_DC55_FAE0;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -1125,10 +1177,9 @@ mod tests {
         assert!(gone < LOW_REACH as f32 - MOVED, "{gone}");
     }
 
-    /// Spies, Franklin and Thomas 1988: plants cover 43 to 62% of the ground in old
-    /// Douglas-fir forests.
+    /// Without the low plants. They would be most of what one sees in a real forest too.
     #[test]
-    fn plants_cover_as_much_as_in_real_forests() {
+    fn large_plants_are_most_of_the_cover() {
         let covered = on(|things| {
             let covers = things.iter().map(|thing| {
                 let plant = PLANTS.iter().find(|plant| plant.kind == thing.model);
@@ -1139,13 +1190,71 @@ mod tests {
         });
         let share = covered / area();
         println!("plants cover {share:.3} of the ground");
-        assert!((0.43..0.62).contains(&share), "{share}");
+        assert!((0.17..0.25).contains(&share), "{share}");
     }
 
-    /// All plants together, so that what grows below others counts once. Same study.
+    /// Trees on an even grid shed the same everywhere, and as much as their trunks say.
     #[test]
-    fn half_of_the_ground_is_below_plants() {
-        let share = on(|things| {
+    fn trees_shed_as_much_as_their_trunks_have_area() {
+        // One of 80 cm on every 4 x 4 m: 314 square metres per hectare.
+        let trunks: Vec<_> = (0..400)
+            .map(|index| Trunk {
+                at: [index % 20, index / 20].map(|at| at * 64),
+                radius: 40,
+            })
+            .collect();
+        let expected = 314 * ALL / USUAL_TRUNKS;
+        for at in [[640, 640], [672, 672], [650, 665]] {
+            let shed = shed(trunks.iter(), at);
+            assert!((shed - expected).abs() < expected / 20, "{shed}");
+        }
+        assert_eq!(shed(trunks.iter(), [-161, 0]), 0);
+    }
+
+    /// Ales: the dead material follows how much the plants around it shed.
+    #[test]
+    fn more_lies_where_more_is_shed() {
+        let (map, ground) = land();
+        let mut all: Vec<_> = on_each(|place, things| {
+            let corners = [-60, 60].map(|far| place.map(|at| at + far));
+            let trunks = forest::trunks(map, ground, corners[0], corners[1]);
+            let sum: i32 = (0..100)
+                .map(|index| {
+                    let at = [index % 10, index / 10].map(|at| at * 8 - 40);
+                    let at = [0, 1].map(|axis| (place[axis] + at[axis]) * 16);
+                    shed(trunks.iter(), at).min(MOST_BRANCHES)
+                })
+                .sum();
+            let near = things.iter().filter(|thing| {
+                let away = [0, 1].map(|axis| thing.at[axis] - place[axis] as f32);
+                away[0].hypot(away[1]) < 48.0
+            });
+            let wood = near.map(|thing| {
+                let number = match thing.model {
+                    kind::LITTER..kind::LOW_PLANTS => usize::from(thing.model - kind::LITTER) + 1,
+                    _ => return 0.0,
+                };
+                WOOD_METRES[number][1] * (0.5 + f32::from(thing.size) / 255.0)
+            });
+            (
+                sum,
+                wood.sum::<f32>() / (std::f32::consts::PI * 48.0 * 48.0),
+            )
+        });
+        all.sort_by_key(|place| place.0);
+        let fifths: Vec<_> = (all.chunks(20))
+            .map(|places| places.iter().map(|place| place.1).sum::<f32>() / 20.0)
+            .collect();
+        println!("metres of branches, from where least is shed to where most is: {fifths:.2?}");
+        assert!(fifths.is_sorted(), "{fifths:?}");
+        assert!(fifths[4] > fifths[0] * 2.5, "{fifths:?}");
+    }
+
+    /// All plants together, so that what grows below others counts once. Wright and others
+    /// 2012: 8 to 52% in eight old forests of the western Cascades, and 27% on average.
+    #[test]
+    fn a_quarter_of_the_ground_is_below_plants() {
+        let mut shares = on_each(|_, things| {
             let discs: Vec<_> = (things.iter())
                 .filter_map(|thing| {
                     let plant = PLANTS.iter().find(|plant| plant.kind == thing.model);
@@ -1182,8 +1291,13 @@ mod tests {
             };
             (0..900).filter(is_below).count() as f64 / 900.0
         });
-        println!("{share:.3} of the ground is below plants");
-        assert!((0.47..0.57).contains(&share), "{share}");
+        shares.sort_by(f64::total_cmp);
+        let share = shares.iter().sum::<f64>() / shares.len() as f64;
+        let [few, many] = [shares[5], shares[95]];
+        println!("{share:.3} of the ground is below plants, mostly from {few:.2} to {many:.2}");
+        assert!((0.24..0.30).contains(&share), "{share}");
+        assert!((0.04..0.13).contains(&few), "{few}");
+        assert!((0.45..0.60).contains(&many), "{many}");
     }
 
     /// Wright and others 2012, plots 04 to 06 and 09 to 13: old forests of the western

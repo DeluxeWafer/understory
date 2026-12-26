@@ -55,7 +55,7 @@ These hold up the most work:
 - **Mist:** on when testing mornings or very humid air, about 1000 m of visibility. Otherwise off, until there is weather.
 - **Darker ground:** fine for now.
 - **Denser forest:** yes, about 440 living trees per hectare. Merge it once small hemlocks and silver firs have bare lower trunks, and shadows fit. Simpler models may start closer to the camera to pay for it, because they stand out less among so many trees.
-- **Plant cover:** 27% on average instead of 52%, as in the eight measured plots. Not built yet. The dead material on the ground follows how much the plants around it shed.
+- **Plant cover:** 27% on average instead of 52%, as in the eight measured plots. Built on `feat/plant-cover`. The dead material on the ground follows how much the plants around it shed.
 - **"Real sun" shadows** may go slightly over the foliage budget (4.07 of 4.0 ms). They will probably belong to a "best" setting for faster PCs. The budget stays.
 
 ## Test
@@ -100,7 +100,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 
 **Trees, in the agreed order**
 
-1. **27% plant cover, and dead material that follows what the plants around it shed:** see [Decide](#decide). The ground texture is joined, so nothing is in the way.
+1. **27% plant cover:** built on `feat/plant-cover`, waits for Ales to judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.
 2. **Put the ten Douglas-firs into the forest**, once Ales has judged them. The renderer can't draw them next to other species and dead trees yet, and doesn't bend their branches by wind and shade (`pull`). Their files become part of the `.trees` files. Then delete the lab fir.
 3. **The other species** with shared branches and lab twigs. Suggested order: western hemlock and silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
 4. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches already make theirs from their closest level.

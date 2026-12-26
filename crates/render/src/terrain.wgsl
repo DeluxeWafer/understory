@@ -23,6 +23,8 @@ const MORPH_END = 94.0;
 struct Corner {
     @builtin(position) clip: vec4f,
     @location(0) position: vec3f,
+    // Its patches are so large that a value for every corner is enough.
+    @location(1) lushness: f32,
 }
 
 // Each level has its own averaged heights, with every second point of the one
@@ -75,7 +77,7 @@ fn vertex(
     let coarse = point(origin + (corner & vec2i(~1)) * step, min(level + 1u, view.last_level));
     let position = mix(fine, coarse, morph);
 
-    return Corner(to_clip(position, view), position);
+    return Corner(to_clip(position, view), position, lushness_at(on_floor(position)));
 }
 
 // How strongly lines `spacing` metres apart cover a pixel, from 0 to 1.
@@ -96,7 +98,7 @@ fn lines(position: vec2f, footprint: vec2f, spacing: f32, width: f32) -> f32 {
 fn fragment(corner: Corner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
     let ground = forest_floor(on_floor(corner.position), dpdx(corner.position.xz),
-        dpdy(corner.position.xz), wide_normal, 0.0);
+        dpdy(corner.position.xz), wide_normal, 0.0, corner.lushness);
     let normal = normalize(wide_normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     var color = ground.color;
 

@@ -1432,3 +1432,12 @@ Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before the thr
 Known issues: Both model files have to be baked again: `floor.trees` and `douglas_firs_twigs.branches`.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-26: A quarter plants, and dead wood where trees shed it (feat/plant-cover)
+What changed: Plants cover 27% of the ground on average instead of 52%, and places differ much more: most have between 8 and 53%. Twigs, piles and fallen limbs lie where the trees around a place shed much: every tree sheds as much as its trunk has area, within 10 m. Before, there was a fixed amount more near thick trunks. In all, there is about as much dead wood as before, and as in the survey. Gaps without trees can be bare soil and needles.
+Why: Ales decided on the average of the eight measured plots, and that dead material follows what the plants of the area shed.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.42 before 2.37 of 4.0 ms, shadows 1.84 before 1.75 of 2.5, terrain 0.59 before 0.60 of 1.0. With "Real sun": foliage 3.88 before 3.75, terrain 0.94 both times. No GPU stage is over budget on average. CPU render prep is up to 1.01 of 1.0 ms with soft shadows and mist; the first three cases of this run were disturbed (up to 2.11) and don't count. How long planting takes in the background wasn't measured on its own. Not measured on the laptop.
+Tests: Two tests have new targets because of the decision: all plants together 24 to 30% (was 47 to 57%), and the larger ones alone 17 to 25% (was 43 to 62%). New: how much places differ, trees shed as much as their trunks have area, and more lies where more is shed. The hash of the floor changes on purpose.
+Known issues: The green of the ground doesn't know about trees, so plants don't get fewer in deep shade. All trees shed alike, and shrubs nothing. The ground's picture shows needles in gaps too.
+Concepts: litterfall
+Unsafe / new dependencies: none

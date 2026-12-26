@@ -68,6 +68,7 @@ Terms are added the first time they come up in a change.
 - **Lichen:** a fungus and algae that live together as one body, on bark or rock. It has no roots and takes water from the air.
 - **Lidar:** measuring distance with laser light. From a plane, some of the pulses slip between the leaves and hit the ground, which gives its height even below thick forest.
 - **Light shaft:** mist that the sun reaches, beside mist in the shade. Also called god ray.
+- **Litterfall:** everything dead that plants drop, such as needles, twigs and bark. It becomes the brown cover of the forest floor.
 - **Lock file (`Cargo.lock`):** the record of the exact version of every dependency, so all machines build the same thing.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.

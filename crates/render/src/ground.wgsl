@@ -2,8 +2,9 @@
 // that are made of the same. shared.wgsl goes before this file.
 
 // Linear light, not sRGB.
-const LEAST_GREEN = 0.545;
-const ALL_GREEN = 0.645;
+const LEAST_GREEN = 0.62;
+const ALL_GREEN = 0.72;
+const LUSH = 0.3;
 const LOW_PLANTS = vec3f(0.060, 0.098, 0.028);
 // Dry ones are nearly white, and wet ones dark.
 const TWIGS = vec3f(0.42, 0.40, 0.37);
@@ -170,10 +171,17 @@ fn detail(picture: i32, look: Look, seen: f32) -> Detail {
     return result;
 }
 
+// How well plants grow in this part of the forest, from 0 to 1. Must match ground.rs.
+fn lushness_at(place: vec2f) -> f32 {
+    return bumps(place + 77.0, 1.0 / 64.0).x;
+}
+
 // Low plants, needles and soil. `place` is in metres, and `right` and `down` are how far the
 // next pixels are from there: bumps that are too small for them are left out before they
 // flicker. `fallen` is how much more has fallen here than elsewhere, from 0 to 1.
-fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: f32) -> Floor {
+// `lushness` is that of the place.
+fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: f32,
+    lushness: f32) -> Floor {
     let sides = vec2f(length(right), length(down));
     let pixel = max(sides.x, sides.y);
     let seen_small = 1.0 - smoothstep(0.22, 0.55, pixel * 4.0);
@@ -185,7 +193,8 @@ fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: 
         small = mix(small, bumps(place, 4.0), seen_small);
     }
     // Must match ground.rs.
-    let patches = wide.x * 0.45 + middle.x * 0.3 + small.x * 0.17 + 0.04;
+    let patches = wide.x * 0.45 + middle.x * 0.3 + small.x * 0.17 + 0.04
+        + (lushness - 0.5) * LUSH;
     // Plants need soil that stays where it is.
     let flat = smoothstep(0.74, 0.92, normal.y);
     var low = smoothstep(LEAST_GREEN, ALL_GREEN, patches + 0.09 * flat - 0.06 - 0.42 * fallen);

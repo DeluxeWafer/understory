@@ -4,10 +4,13 @@
 /// Must match `REPEAT` in ground.wgsl.
 const REPEAT: f32 = 1024.0;
 
-/// Between these, bare ground turns into green. Must match ground.wgsl. Chosen so that half of
+/// Between these, bare ground turns into green. Must match ground.wgsl. Chosen so that 27% of
 /// the ground is below plants, together with the larger ones: a test in the game counts that.
-const LEAST_GREEN: f32 = 0.545;
-const ALL_GREEN: f32 = 0.645;
+const LEAST_GREEN: f32 = 0.62;
+const ALL_GREEN: f32 = 0.72;
+
+/// How much more of it is green where plants grow well. Must match ground.wgsl.
+const LUSH: f32 = 0.3;
 
 /// A number from 0 to 1 for every square. Must match `luck` in ground.wgsl.
 fn luck([x, z]: [i32; 2]) -> f32 {
@@ -32,6 +35,11 @@ fn bumps(place: [f32; 2], squares: f32) -> f32 {
     a + (b - a) * right + (c - a) * down + (a - b - c + d) * right * down
 }
 
+/// How well plants grow in this part of the forest, from 0 to 1: patches of 64 m.
+pub fn lushness(place: [f32; 2]) -> f32 {
+    bumps(place.map(|at| at + 77.0), 1.0 / 64.0)
+}
+
 /// How much the ground is covered with low plants at a place in the world, in metres: from
 /// 0 to 1. It leaves out patches smaller than a metre, and what steep ground changes. Uses
 /// only maths that gives the same result on every computer.
@@ -39,7 +47,7 @@ pub fn low_plants(place: [f32; 2]) -> f32 {
     let wide = bumps(place, 0.25);
     let middle = bumps(place.map(|at| at + 31.0), 1.0);
     // The smaller patches are 0.5 on average.
-    let patches = wide * 0.45 + middle * 0.3 + 0.125;
+    let patches = wide * 0.45 + middle * 0.3 + 0.125 + (lushness(place) - 0.5) * LUSH;
     ((patches + 0.03 - LEAST_GREEN) / (ALL_GREEN - LEAST_GREEN)).clamp(0.0, 1.0)
 }
 
