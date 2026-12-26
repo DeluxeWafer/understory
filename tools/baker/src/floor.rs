@@ -91,8 +91,9 @@ fn shapes() -> Vec<TreeShape> {
     for decay in 2..=4 {
         let log = Log {
             decay,
-            long: 22.0,
-            wide: [1.0, 0.55],
+            // As large as an old Douglas-fir. The game makes most of them smaller.
+            long: 34.0,
+            wide: [1.3, 0.65],
             roots: decay == 2,
         };
         shapes.push(log.shape(40 + u64::from(decay)));
@@ -563,7 +564,8 @@ impl Log {
             for side in 0..sides {
                 let here = ring * wide + side;
                 let [next, after] = [here + 1, here + wide];
-                triangles.extend([[here, next, after], [next, after + 1, after]]);
+                // In this order `normals` makes them point outwards.
+                triangles.extend([[here, after, next], [next, after, after + 1]]);
             }
         }
         let mut normals = normals(&places, &triangles);
@@ -1751,6 +1753,56 @@ mod tests {
             })
             .collect();
         assert!(tops.is_sorted_by(|a, b| a > b), "{tops:?}");
+    }
+
+    /// Light and moss follow the direction of the surface. It once pointed into the logs, so
+    /// their tops were dark and the moss was below.
+    #[test]
+    fn the_surface_of_logs_points_outwards() {
+        for decay in 1..=5 {
+            let log = Log {
+                decay,
+                long: 13.0,
+                wide: [0.55, 0.25],
+                roots: false,
+            };
+            let shape = log.shape(30 + u64::from(decay));
+            let [mut outwards, mut all] = [0; 2];
+            // The bark, wood and moss around it come first, before ends and branches.
+            for vertex in &shape.meshes[1].vertices[..10 * 9 * 6] {
+                let along = vertex.position[0] / log.long + 0.5;
+                let middle = log.middle(along.clamp(0.0, 1.0));
+                let out = add(vertex.position, middle, -1.0);
+                let same = out[1] * vertex.normal[1] + out[2] * vertex.normal[2];
+                outwards += usize::from(same > 0.0);
+                all += 1;
+            }
+            assert!(outwards * 100 > all * 97, "{decay}: {outwards} of {all}");
+        }
+    }
+
+    /// Seen from above, a rotten log is green. By place, and not by the direction of the
+    /// surface, which was wrong in the same way.
+    #[test]
+    fn moss_lies_on_top_of_rotten_logs() {
+        let log = Log {
+            decay: 4,
+            long: 34.0,
+            wide: [1.3, 0.65],
+            roots: false,
+        };
+        let shape = log.shape(44);
+        let mut corners = [[0; 2]; 2];
+        for vertex in &shape.meshes[0].vertices {
+            let along = vertex.position[0] / log.long + 0.5;
+            let above = vertex.position[1] - log.middle(along.clamp(0.0, 1.0))[1];
+            let is_moss = vertex.material == Picture::Moss as u8;
+            if is_moss || vertex.material == Picture::RottenWood as u8 {
+                corners[usize::from(above > 0.0)][usize::from(is_moss)] += 1;
+            }
+        }
+        let [below, above] = corners.map(|[wood, moss]| moss as f32 / (wood + moss) as f32);
+        assert!(above > 0.5 && below < 0.1, "{above} above, {below} below");
     }
 
     #[test]

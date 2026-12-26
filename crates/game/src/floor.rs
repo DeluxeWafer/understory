@@ -182,16 +182,26 @@ pub const WOOD_METRES: [[f32; 4]; 7] = [
     [0.0, 3.2, 0.0, 5.0],
     [0.0, 2.0, 2.0, 9.0],
 ];
+/// How far the ground may be from a straight line below something long, in metres. A guess:
+/// about half as much as the thickest logs.
+const UNEVEN: f32 = 0.75;
 /// Half of the length of the two kinds of `kind::LIMBS`, in decimetres.
 const LIMB_HALF: [i32; 2] = [25, 45];
 
 /// How much wood is in the two sizes of logs, in litres, and how thick they are, in
 /// sixteenths of a metre.
 #[cfg(test)]
-const LOG_LITRES: [i32; 2] = [1700, 10_700];
-const LOG_RADIUS: [i32; 2] = [4, 8];
+const LOG_LITRES: [i32; 2] = [1700, 26_300];
+const LOG_RADIUS: [i32; 2] = [4, 10];
 /// Half of their length in metres.
-const LOG_HALF: [i32; 2] = [6, 11];
+const LOG_HALF: [i32; 2] = [6, 17];
+/// The smallest `Tree::size` of both, and how many there are from there on. Large ones go
+/// from 0.7 to 1.4 m, as thick as the firs that stand in old forests. Small ones are all
+/// about the size of their model.
+const LOG_SIZES: [[i32; 2]; 2] = [[104, 48], [13, 141]];
+/// Trunks are known this far outside of what is planted, in metres. The largest log
+/// reaches 19 m from its middle, and has to lie the same wherever the camera is.
+const TRUNKS_AROUND: i32 = 24;
 /// Of 1000 logs, how many are in each stage of decay. Of the second stage it is known:
 /// 16 of 266 cubic metres. The others are a guess, from how long each stage takes.
 const DECAYS: [i32; 5] = [25, 60, 340, 370, 205];
@@ -240,7 +250,12 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, around: [i32; 2]) -> Vec<Tree>
         patches: std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES)),
         piles: Noise::new(SEED + 20, &PATCHES),
         low_plants: LowPlants::new(),
-        trunks: forest::trunks(map, ground, from, to),
+        trunks: forest::trunks(
+            map,
+            ground,
+            from.map(|at| at - TRUNKS_AROUND),
+            to.map(|at| at + TRUNKS_AROUND),
+        ),
         turns: turns(),
         things: Vec::new(),
     };
@@ -397,7 +412,7 @@ impl Planter<'_> {
             }
         }
         // 39 of these squares per hectare, and 156 of the smaller ones.
-        for (large, side, chance) in [(true, 16, 104), (false, 8, 123)] {
+        for (large, side, chance) in [(true, 16, 101), (false, 8, 72)] {
             for index in 0..(16 / side) * (16 / side) {
                 let corner = [
                     corner[0] + index % (16 / side) * side,
@@ -406,7 +421,7 @@ impl Planter<'_> {
                 let mut random = luck(2 + u64::from(large), corner);
                 if random.below(ALL) < chance {
                     // Not every place has room for one.
-                    for _ in 0..8 {
+                    for _ in 0..16 {
                         let at = inside(&mut random, corner, side);
                         if self.log(large, at, &mut random) {
                             break;
@@ -682,9 +697,23 @@ impl Planter<'_> {
                 let far = (half * part) as f32 * 0.5;
                 (above - slope * far).abs()
             });
-            let is_even = off.fold(0.0, f32::max) < 0.08 * half as f32;
+            let is_even = off.fold(0.0, f32::max) < (0.08 * half as f32).min(UNEVEN);
             (is_even && slope.abs() < 0.9).then_some((turn, slope))
         })
+    }
+
+    /// How much higher than the ground at its middle a long thing lies. Between the highest
+    /// and lowest places below it, so that it bridges some dips and sinks into some bumps.
+    fn lift(&self, at: [f32; 2], half: i32, turn: i32, slope: f32) -> f32 {
+        let here = self.height(at);
+        let [x, z] = self.turns[turn as usize];
+        let [mut low, mut high] = [0.0f32; 2];
+        for part in [-4, -3, -2, -1, 1, 2, 3, 4] {
+            let far = (half * part) as f32 * 0.25;
+            let off = self.height([at[0] + x * far, at[1] + z * far]) - here - slope * far;
+            [low, high] = [low.min(off), high.max(off)];
+        }
+        (low + high) * 0.5
     }
 
     /// The turn at which something lies most level across a slope.
@@ -726,8 +755,12 @@ impl Planter<'_> {
 
     /// Returns whether there was room for it.
     fn log(&mut self, large: bool, at: [f32; 2], random: &mut Random) -> bool {
-        let half = LOG_HALF[usize::from(large)];
-        let radius = LOG_RADIUS[usize::from(large)];
+        let [smallest, sizes] = LOG_SIZES[usize::from(large)];
+        let size = smallest + random.below(sizes);
+        // Half is added for the smallest that a model can get: see `Tree::size`.
+        let scaled = |all: i32| (all * (size + 128) + 254) / 255;
+        let half = scaled(LOG_HALF[usize::from(large)]);
+        let radius = scaled(LOG_RADIUS[usize::from(large)]);
         let Some((turn, slope)) = self.lie(at, half, random) else {
             return false;
         };
@@ -752,8 +785,8 @@ impl Planter<'_> {
         } else {
             kind::LOGS + decay
         };
-        let ground = self.height(at);
-        let [size, tint] = [104 + random.below(48), 90 + random.below(70)];
+        let ground = self.height(at) + self.lift(at, half, turn, slope);
+        let tint = 90 + random.below(70);
         self.add(kind, at, ground, turn, size, tint);
         if let Some(log) = self.things.last_mut() {
             log.pull = tilt(slope);
@@ -982,7 +1015,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0xFF0B_E02A_6197_99BD;
+    const EXPECTED_HASH: u64 = 0xA1EE_3A21_1534_2591;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -1205,6 +1238,42 @@ mod tests {
         let cubic_metres = litres / 1000.0 / area() * 10_000.0;
         println!("{cubic_metres:.0} cubic metres of logs per hectare");
         assert!((219.0..324.0).contains(&cubic_metres), "{cubic_metres}");
+    }
+
+    /// Old Douglas-firs are 1.2 to 1.4 m thick (Tepley and others 2013), and they fall too.
+    #[test]
+    fn some_logs_are_as_thick_as_old_trees() {
+        // Thicker than 1.1 m, where the model has 1.3 m.
+        let is_giant = |thing: &&Tree| {
+            (kind::LARGE_LOGS..kind::TWIGS).contains(&thing.model)
+                && (0.5 + f32::from(thing.size) / 255.0) * 1.3 > 1.1
+        };
+        let giants = on(|things| things.iter().filter(is_giant).count() as f64);
+        let giants = giants / area() * 10_000.0;
+        println!("{giants:.1} logs over 1.1 m thick per hectare");
+        assert!((3.0..8.0).contains(&giants), "{giants}");
+    }
+
+    #[test]
+    fn long_logs_lie_the_same_from_everywhere() {
+        let (map, ground) = land();
+        let mut found = 0;
+        for place in places().step_by(7) {
+            let [here, there] = [0, 30].map(|east| {
+                let things = grow(map, ground, [place[0] + east, place[1]]);
+                let is_near = |thing: &Tree| {
+                    let away = [0, 1].map(|axis| thing.at[axis] - place[axis] as f32);
+                    (kind::LARGE_LOGS..kind::TWIGS).contains(&thing.model)
+                        && (away[0] - 15.0).hypot(away[1]) < 70.0
+                };
+                let mut logs: Vec<_> = things.into_iter().filter(is_near).collect();
+                logs.sort_by(|a, b| a.at.partial_cmp(&b.at).expect("no NaN"));
+                logs
+            });
+            assert!(here == there, "{place:?}");
+            found += here.len();
+        }
+        assert!(found > 50, "{found}");
     }
 
     #[test]

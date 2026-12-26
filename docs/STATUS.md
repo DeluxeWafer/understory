@@ -111,7 +111,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 
 **Asked for by Ales, without a place in that order**
 - **Fewer plants, more dead material:** 27% cover, see [Decide](#decide). Join `feat/ground-texture` first: it changes the same green.
-- **Big nurse logs.** The volume of logs is right (298 cubic metres per hectare), but none is thicker than about 1.1 m or longer than 24 m, while old firs in the denser forest are 1.3 m thick on average. Proposed: some logs as large as the largest firs, and fewer small ones, with the same volume.
+- **Big nurse logs:** built on `feat/nurse-logs`. Still missing: young hemlocks in rows on them, and a softer edge of the moss, which follows the triangles of the model.
 - **Moss:** stones follow the wetness of the place now. Old logs still have the same moss everywhere, which needs models of dry logs.
 - **Rain** should darken all dead wood, once there is weather.
 - **More old trees.** This changes the world.
