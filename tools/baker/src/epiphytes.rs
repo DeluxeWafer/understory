@@ -363,13 +363,10 @@ impl Piece<'_> {
             let out = unit(cross(along, [0.0, 1.0, 0.0]));
             let thick = 0.015 + grown(&mut inner, 0.001, 0.02, bare).min(0.05);
             let around = radius + thick;
-            let at = |aside: f32, high: f32| {
-                add(
-                    add(place, out, aside * around),
-                    [0.0, 1.0, 0.0],
-                    high * around,
-                )
-            };
+            // At right angles to the limb, or steep wood would stick out of its moss.
+            let over = cross(out, along);
+            let at =
+                |aside: f32, high: f32| add(add(place, out, aside * around), over, high * around);
             let bright = inner.between(0.85, 1.1);
             for side in [-1.0, 1.0] {
                 let hangs = grown(&mut inner, 0.004, 0.07, bare).min(0.22);
@@ -590,6 +587,37 @@ mod tests {
         assert!(old.iter().any(|tuft| tuft.picture == LETTUCE));
         assert!(old.is_sorted_by(|a, b| a.from <= b.from));
         assert_eq!(old, on(5));
+    }
+
+    #[test]
+    fn moss_covers_the_wood_of_steep_limbs_too() {
+        let tree = &KINDS[0].trees[5];
+        const RADIUS: f32 = 0.08;
+        for steep in [0.0, 1.0, -2.0] {
+            let along = unit([1.0, steep, 0.0]);
+            let start = [3.0, tree.height * 0.2, 0.0];
+            let limb = |_| Limb {
+                wood: vec![(start, RADIUS), (add(start, along, 2.0), RADIUS)],
+                bare: vec![200.0; 2],
+                moves_from: None,
+            };
+            let limbs: Vec<Limb> = (0..20).map(limb).collect();
+            let tufts = grow(tree, &limbs, 0);
+            let mut roofs = tufts
+                .iter()
+                .filter(|tuft| tuft.picture == CUSHION)
+                .peekable();
+            assert!(roofs.peek().is_some());
+            for roof in roofs {
+                // All along the card, from its top to its lower edge.
+                for part in 0..=10 {
+                    let place = add(roof.at, roof.along, part as f32 / 10.0);
+                    let away = add(place, start, -1.0);
+                    let away = length(cross(away, along));
+                    assert!(away > RADIUS, "{steep} {part} {away}");
+                }
+            }
+        }
     }
 
     #[test]
