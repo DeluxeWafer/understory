@@ -65,7 +65,7 @@ Moss, fresh and old needles, soil and rock, mixed by random patches from 4 m dow
 ## Next, without a decision
 
 - A finer picture of moss on stones: its strands are too large up close.
-- A mound of shed bark and needles at the foot of large trunks, which also hides the hard edge there.
+- Done on 2026-12-26: a mound of soil and needles at the foot of trunks, which also hides the hard edge there. More shed bark could still lie on it.
 - Logs and rubble by the age of the stand.
 
 ## Decisions for Ales

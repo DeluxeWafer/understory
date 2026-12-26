@@ -19,6 +19,8 @@ const REPEATS = 64.0;
 const LONGEST_BRANCH = 32.0;
 // Materials from this number on are in `barks`. Must match impostor.rs.
 const GROWN_BARK = 128u;
+// This material is that of the ground. Must match impostor.rs.
+const GROUND = 127u;
 const BARK_STEPS = 16.0;
 // See `lit` in shared.wgsl.
 const LEAF_SOFTNESS = 0.4;
@@ -179,11 +181,13 @@ fn mesh_corner(
     let angle = turn(tree) / 256.0 * TURN;
     var part = grown(tree, turned(position, angle) * size(tree), measure(tree).x);
     part.y += position.x * size(tree) * tilt(tree);
+    // What is tilted faces another way.
+    let facing = vec3f(normal.x - tilt(tree) * normal.y, normal.yz);
     let up_down = bob(tree, branch.x * LONGEST_BRANCH * size(tree), branch.y);
     let moved = bend(tree, part, measure(tree).x) + vec3f(0.0, up_down, 0.0);
     let place = relative_place(tree) + part + moved;
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
-    return Corner(to_clip(place, view), place, turned(normal.xyz, angle), shade, uv * REPEATS,
+    return Corner(to_clip(place, view), place, turned(facing, angle), shade, uv * REPEATS,
         u32(color.a * 255.0 + 0.5), share,
         leaf_tint(tree, uv.y * REPEATS, part.y / measure(tree).x), branch.y * BARK_STEPS);
 }
@@ -194,6 +198,9 @@ fn material(corner: Corner) -> vec4f {
     let y = dpdy(corner.uv);
     // For grown bark this reads something wrong, but that is thrown away.
     let small = textureSample(materials, material_sampler, corner.uv, corner.material % GROWN_BARK);
+    if corner.material == GROUND {
+        return vec4f(1.0);
+    }
     if corner.material < GROWN_BARK {
         return small;
     }
@@ -215,7 +222,23 @@ fn is_hole(corner: Corner, alpha: f32) -> bool {
     return alpha < 0.5 || noise < corner.share.x || noise >= corner.share.y;
 }
 
+// The same as the terrain at this place, so that nobody sees where one ends.
+fn ground_light(corner: Corner) -> vec4f {
+    let normal = normalize(corner.normal);
+    let far = length(corner.position);
+    let slant = max(dot(normal, -corner.position) / far, 0.2);
+    let ground = forest_floor(on_floor(corner.position), far / (forest.pixels * slant), normal,
+        corner.uv.x);
+    let bumpy = normalize(normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
+    let sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
+    return vec4f(lit(ground.color, bumpy, corner.color.a, 0.0, corner.position, view.haze, sun,
+        sky_share(corner.position)), 1.0);
+}
+
 fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
+    if corner.material == GROUND {
+        return ground_light(corner);
+    }
     let color = corner.color.rgb
         * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint);
     let normal = normalize(corner.normal);

@@ -11,7 +11,7 @@ Updated on 2026-12-25. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Ground cover and shadows exist, but are off by default.
-- **Not merged:** `feat/slow-shadows`, which contains `feat/antialiasing`, `feat/twig-tree-set` and with them all newer tree branches (`blended-trees`, `benchmark-package`, `branch-ages`, `branch-growth`, `tree-plan`), and `feat/story-docs`.
+- **Not merged:** `feat/root-soil`, which contains `feat/slow-shadows`, `feat/antialiasing`, `feat/twig-tree-set` and with them all newer tree branches (`blended-trees`, `benchmark-package`, `branch-ages`, `branch-growth`, `tree-plan`), and `feat/story-docs`.
 
 ## Decide
 
@@ -23,7 +23,7 @@ These hold up the most work:
 | Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
 | Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
-| Merge `feat/slow-shadows`? It includes `feat/antialiasing` and `feat/twig-tree-set` | After judging the firs | A `main` that is up to date |
+| Merge `feat/root-soil`? It includes `feat/slow-shadows`, `feat/antialiasing` and `feat/twig-tree-set` | After judging the firs | A `main` that is up to date |
 
 **Forest floor** (background in `GROUND.md`)
 - Does the new ground stay? It is always on, and costs up to 0.46 of 1.0 ms. Suggested: yes.
@@ -52,7 +52,7 @@ These hold up the most work:
 - [ ] **Douglas-firs with lab twigs:** "Trees", then "All sizes", and compare "Lab twigs", "Own twigs" and "As now". "Detail" switches between Best, Better and Potato.
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Six draft conifers:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
-- [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor".
+- [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor". New: soil around the roots, and debris on some trunks. Is it enough, or too much?
 - [ ] **Bark of Douglas-fir:** does the pale lichen repeat too visibly, every 8 m?
 - [ ] **Overlapping branches at the trunk:** are they good enough up close?
 - [ ] **Newest shapes.** Each has a number to turn. The [levers page](https://claude.ai/artifact/XwgWVHLsekgPdPWsHra1wo) has sliders for many others.
@@ -70,7 +70,7 @@ These hold up the most work:
 Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED` change the world, so `EXPECTED_HASH` in `forest.rs` changes too: only on purpose, and say so in the changelog.
 
 **On the laptop**
-- [ ] **Shadow benchmark:** needs a new package, because the old one lacks "Slow" shadows and the dense stand. It says which shadows and how much forest floor a Steam Deck can afford.
+- [ ] **Shadow benchmark:** run the newest `understory-shadow-benchmark` in `understory-builds`, one .exe. Older ones lack "Slow" shadows and the dense stand. It says which shadows and how much forest floor a Steam Deck can afford.
 - [ ] **Tree benchmark:** decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. Make a new one with `package_benchmark.ps1 tree`.
 
 The branch benchmark is done (2026-12-25): Potato is low enough for foliage on the Deck, Better isn't.
@@ -96,7 +96,9 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 **Asked for by Ales, without a place in that order**
 - **Moss only on stones and large wood**, and large moss and lichen only in very wet places. The ground still has moss on soil. This answers "more or less moss?" in `GROUND.md`. Planned by Claude: on a branch of its own, before step 2.
 - **More old trees.** This changes the world.
-- **Dead branches, shed bark and litter** below old trees, with a mound at the foot of large trunks. That also hides the hard edge between trunk and ground.
+- **More litter under old trees:** soil and leaning debris at the trunks are there now (2026-12-26), as part of "Stones, logs and plants". Still missing: more fallen branches and shed bark under the whole crown of old trees, and mounds in the test stands of "Trees", which only the real forest has.
+- **Moss and lichen that hang** from old dead branches, by the same rule as above.
+- **Light shafts**, through the shadow maps. In `DESIGN.md` for P4.
 
 **Over budget**
 - **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0 with "Soft". "Slow" takes 29% of that on the reference PC, which would be about 4 ms. The laptop has to confirm it: P2 ends with a decision about Deck performance.
@@ -106,6 +108,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 **Missing from P2:** the settings parity test. `DESIGN.md` has it as a must from P2 on: fixed viewpoints at every setting, compared automatically.
 
 **Small, without a decision**
+- Branches that sway right in front of the camera look smeared with smooth edges. The blend has to be told how the wind moves them.
 - A finer picture of moss on stones: its strands are too large up close.
 - Logs and rubble by the age of the stand.
 - Red alder's last height from 1,080 to about 1,000 m. This changes the world.

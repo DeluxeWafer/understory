@@ -1,11 +1,11 @@
 //! Makes what lies and grows on the forest floor: stones, outcrops, fallen logs in
 //! five stages of decay, ferns and shrubs. Sizes come from measurements: see
-//! docs/GROUND.md. The order of `shapes` must match `KINDS` in the game's floor.rs.
+//! docs/GROUND.md. The order of `shapes` must match `kind` in the game's floor.rs.
 
 use game::Random;
 use std::f32::consts::{PI, TAU};
 
-use render::{Species, TreeMesh, TreeShape, TreeVertex};
+use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
     floor_images::{self, Picture},
@@ -106,6 +106,11 @@ fn shapes() -> Vec<TreeShape> {
         oxalis(64),
         rhododendron(65),
         plant(66, &HUCKLEBERRY),
+        // Around trunks this thick. The game makes them up to half larger or smaller.
+        mound(70, 0.4),
+        mound(71, 1.0),
+        leaning(72, 0.4),
+        leaning(73, 1.0),
     ]);
     shapes
 }
@@ -805,6 +810,146 @@ fn sticks(seed: u64) -> TreeShape {
     })
 }
 
+/// Soil and litter that have piled up around a trunk with this radius. Uphill, at +x, the
+/// trunk holds back what comes down the slope.
+fn mound(seed: u64, trunk: f32) -> TreeShape {
+    /// How far out, in radii of the trunk. The last two go into the ground.
+    const RINGS: [f32; 8] = [0.5, 1.0, 1.4, 1.8, 2.3, 2.8, 3.2, 3.4];
+    both(|mesh, detailed| {
+        let sides = if detailed { 28 } else { 14 };
+        let rings: Vec<_> = (RINGS.into_iter().enumerate())
+            .filter(|(number, _)| detailed || number % 2 == 1)
+            .map(|(_, ring)| ring)
+            .collect();
+        let place = |ring: f32, angle: f32| {
+            let (sin, cos) = angle.sin_cos();
+            // Roots divide it into lobes.
+            let lobes = bumps([cos * 1.7, 0.0, sin * 1.7], seed);
+            let far = ring * (0.8 + 0.4 * lobes + 0.12 * cos);
+            let small = bumps([cos * far * 2.0, 5.0, sin * far * 2.0], seed + 1);
+            let top = mix(0.10, 0.36, 0.5 + 0.5 * cos) * (0.6 + 0.8 * lobes);
+            let up = top * (1.0 - step(0.9, 3.0, ring)) * (0.75 + 0.5 * small)
+                - 0.05 * step(2.3, 3.2, ring)
+                - 0.4 * step(3.2, 3.4, ring);
+            [far * cos * trunk, up * trunk, far * sin * trunk]
+        };
+        for ring in &rings {
+            for side in 0..=sides {
+                let angle = side as f32 / sides as f32 * TAU;
+                let [out, in_] = [0.05, -0.05].map(|more| place(ring + more, angle));
+                let [on, back] = [0.05, -0.05].map(|more| place(*ring, angle + more));
+                let normal = cross(add(on, back, -1.0), add(out, in_, -1.0));
+                mesh.vertices.push(TreeVertex {
+                    position: place(*ring, angle),
+                    // The skirt that goes into the ground shouldn't look dark.
+                    normal: if *ring > 3.0 {
+                        [0.0, 1.0, 0.0]
+                    } else {
+                        unit(normal)
+                    },
+                    open_sky: mix(0.5, 1.0, step(0.8, 2.4, *ring)),
+                    color: [255; 3],
+                    material: GROUND,
+                    uv: [1.0 - step(1.0, 2.9, *ring), 0.0],
+                    along_branch: 0.0,
+                    moment: 0.0,
+                });
+            }
+        }
+        for ring in 0..rings.len() as u32 - 1 {
+            for side in 0..sides {
+                let here = ring * (sides + 1) + side;
+                let out = here + sides + 1;
+                (mesh.indices).extend([here, here + 1, out + 1, here, out + 1, out]);
+            }
+        }
+    })
+}
+
+/// Branches and slabs of bark that have come down and lean on a trunk with this radius, at
+/// its side towards +x.
+fn leaning(seed: u64, trunk: f32) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        for number in 0..11 {
+            let around: f32 = random.between(-1.0, 1.0);
+            let (sin, cos) = around.sin_cos();
+            // The lower end lies outside of the roots.
+            let foot = trunk * random.between(1.9, 2.5) + 0.15;
+            let high = trunk * random.between(0.7, 1.7) + 0.2;
+            let aside = random.between(-0.5, 0.5) * trunk;
+            let from = [foot * cos - aside * sin, 0.0, foot * sin + aside * cos];
+            let to = [trunk * 1.06 * cos, high, trunk * 1.06 * sin];
+            // Some have slid further down, and some stick out above.
+            let along = |part: f32| add(from, add(to, from, -1.0), part);
+            if number < 3 {
+                slab(
+                    mesh,
+                    along(0.0),
+                    along(random.between(0.6, 1.0)),
+                    trunk * 0.3,
+                    &mut random,
+                );
+                continue;
+            }
+            // Many thin ones, and few thick ones.
+            let thick = mix(0.006, 0.032, random.between(0.0, 1.0).powi(3)) * (0.5 + trunk);
+            let long = random.between(0.55, 1.35);
+            let mut path = Vec::new();
+            for piece in 0..5 {
+                let part = piece as f32 / 4.0;
+                let bent = [0, 1, 2].map(|_| random.between(-0.04, 0.04) * trunk);
+                path.push((
+                    add(along(part * long), bent, 1.0),
+                    thick * (1.0 - 0.7 * part),
+                ));
+            }
+            tube(mesh, &path, if detailed { 6 } else { 3 }, [175, 165, 155]);
+        }
+    })
+}
+
+/// A flat piece of bark between two places.
+fn slab(mesh: &mut TreeMesh, from: Vector, to: Vector, wide: f32, random: &mut Random) {
+    let ahead = unit(add(to, from, -1.0));
+    let side = unit(cross(ahead, [0.0, 1.0, 0.0]));
+    let up = cross(side, ahead);
+    let half = wide * random.between(0.3, 0.6);
+    let thick = 0.012 + wide * 0.05;
+    let ends = [
+        (from, 0.7),
+        (add(from, add(to, from, -1.0), 0.5), 1.0),
+        (to, 0.6),
+    ];
+    // Around it once at every end. Corners aren't shared, so that edges are sharp.
+    let around = [[-1.0, 1.0], [1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]];
+    for (face, corner) in around.into_iter().enumerate() {
+        let next = around[(face + 1) % 4];
+        let out = [corner[0] + next[0], corner[1] + next[1]];
+        let normal = unit(add(scaled(side, out[0]), up, out[1]));
+        let first = mesh.vertices.len() as u32;
+        for (number, (place, narrow)) in ends.into_iter().enumerate() {
+            for (edge, [x, y]) in [corner, next].into_iter().enumerate() {
+                let position = add(add(place, side, x * half * narrow), up, y * thick);
+                mesh.vertices.push(TreeVertex {
+                    position,
+                    normal,
+                    open_sky: mix(0.5, 0.9, step(-0.05, 0.5, position[1])),
+                    color: [190, 170, 155],
+                    material: Picture::Bark as u8,
+                    uv: [0.2 + edge as f32 * half, 0.2 + number as f32 * 0.4],
+                    along_branch: 0.0,
+                    moment: 0.0,
+                });
+            }
+        }
+        for number in 0..2 {
+            let here = first + number * 2;
+            (mesh.indices).extend([here, here + 1, here + 3, here, here + 3, here + 2]);
+        }
+    }
+}
+
 /// A card that bends over like a frond.
 struct Ribbon {
     from: Vector,
@@ -1088,6 +1233,52 @@ mod tests {
         }
     }
 
+    #[test]
+    fn mounds_are_higher_uphill_and_end_in_the_ground() {
+        for (seed, trunk) in [(70, 0.4), (71, 1.0)] {
+            let shape = mound(seed, trunk);
+            for mesh in &shape.meshes {
+                let corners = || mesh.vertices.iter();
+                assert!(corners().all(|corner| corner.normal[1] > 0.3));
+                let highest = |side: f32| {
+                    let there = corners().filter(|corner| corner.position[0] * side > 0.0);
+                    there.map(|corner| corner.position[1]).fold(0.0, f32::max)
+                };
+                // 20 to 60 cm beside a trunk that is 2 m thick.
+                let [up, down] = [1.0, -1.0].map(|side| highest(side) / trunk);
+                assert!(up > down * 1.3 && (0.2..0.6).contains(&up), "{up} {down}");
+                // Its edge is hidden even where the ground isn't flat, and there it looks
+                // like the ground around it.
+                let far =
+                    |corner: &&TreeVertex| corner.uv[0] == 0.0 && corner.position[1] < -0.3 * trunk;
+                assert!(corners().filter(far).count() >= 14);
+            }
+        }
+    }
+
+    #[test]
+    fn debris_leans_on_the_trunk() {
+        for (seed, trunk) in [(72, 0.4), (73, 1.0)] {
+            let shape = leaning(seed, trunk);
+            let corners = || shape.meshes[0].vertices.iter();
+            assert!(
+                (0.5..2.5).contains(&(shape.height / trunk)),
+                "{}",
+                shape.height
+            );
+            // All of it is on one side, and hardly anything inside of the trunk.
+            assert!(corners().all(|corner| corner.position[0] > 0.0));
+            let out = |corner: &TreeVertex| corner.position[0].hypot(corner.position[2]) / trunk;
+            let inside = corners().filter(|corner| out(corner) < 0.85).count();
+            assert!(
+                inside * 5 < corners().count(),
+                "{inside} of {}",
+                corners().count()
+            );
+            assert!(corners().any(|corner| out(corner) < 1.2 && corner.position[1] > 0.3 * trunk));
+        }
+    }
+
     /// Verdian and others 2021: andesite blocks below cliffs are 0.26 of their length
     /// thick on average, and basalt ones 0.36.
     #[test]
@@ -1132,7 +1323,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 26);
+        assert_eq!(shapes.len(), 30);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

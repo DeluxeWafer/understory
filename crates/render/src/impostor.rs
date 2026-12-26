@@ -56,6 +56,10 @@ pub const BARK_TALL: f32 = 8.0;
 /// The number of the first bark in [`Materials::barks`]. Must match trees.wgsl.
 pub const GROWN_BARK: u8 = 128;
 
+/// A `material` that is no image: it looks like the ground at the same place. How much more
+/// litter lies there is in the first number of `uv`. Must match trees.wgsl.
+pub const GROUND: u8 = 127;
+
 /// Barks of one trunk follow each other, from young to old. The `moment` of its
 /// corners, times this, says how many barks after the first one it has there, and
 /// anything between two is a blend. Must match trees.wgsl.
@@ -136,6 +140,10 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
         let look = |triangle: usize, weights: [f32; 3]| {
             let corners = triangles[triangle].map(|index| &mesh.vertices[index as usize]);
             let number = corners[0].material;
+            if number == GROUND {
+                // About the colour of litter.
+                return (corners, [100, 80, 60, 255]);
+            }
             let is_grown = number >= GROWN_BARK;
             let size = if is_grown {
                 materials.bark_size

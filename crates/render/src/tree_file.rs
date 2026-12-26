@@ -3,7 +3,7 @@
 
 use crate::{
     compress::Blocks,
-    impostor::{ALMOST_NONE, BARK_STEPS, GROWN_BARK, Materials},
+    impostor::{ALMOST_NONE, BARK_STEPS, GROUND, GROWN_BARK, Materials},
     trees::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
 };
 
@@ -221,7 +221,7 @@ impl<'a> Rest<'a> {
                 let last = (vertex.moment * BARK_STEPS - ALMOST_NONE).ceil() as usize;
                 usize::from(first) + last < barks
             }
-            None => usize::from(vertex.material) < images,
+            None => vertex.material == GROUND || usize::from(vertex.material) < images,
         };
         if indices
             .iter()

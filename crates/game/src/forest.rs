@@ -196,6 +196,18 @@ const HEIGHTS: [&[i32]; NEEDS.len()] = [
     &[45, 70],
 ];
 
+/// About how thick their trunks are above the roots: half of that, in centimetres.
+const TRUNKS: [&[i32]; NEEDS.len()] = [
+    &[6, 16, 29, 45, 59, 88, 132, 69, 52, 52, 90, 14, 22, 110],
+    &[5, 17, 27, 43, 60],
+    &[4, 14, 25, 40, 56],
+    &[7, 20, 64, 150],
+    &[14, 40, 69],
+    &[7, 16, 47],
+    &[7, 15, 24],
+    &[4, 6],
+];
+
 /// Douglas-firs of the canopy, as shapes in their file. The one in the middle
 /// has a short crown, because it grew up in a crowd.
 const CANOPY_FIRS: std::ops::RangeInclusive<i32> = 2..=4;
@@ -657,9 +669,19 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Vec<Tree> {
     trees
 }
 
-/// Where trunks stand in a square area, in sixteenths of a metre: the same places as in
-/// [`grow`]. `from` and `to` are its corners in metres.
-pub fn trunks(map: &HeightMap, ground: &GroundMaps, from: [i32; 2], to: [i32; 2]) -> Vec<[i32; 2]> {
+/// Where a trunk stands, for what lies around it.
+#[derive(Clone, Copy, Debug)]
+pub struct Trunk {
+    /// In sixteenths of a metre.
+    pub at: [i32; 2],
+    /// Half of its thickness above the roots, in centimetres. Wind and shade can still make
+    /// it a little thicker or thinner.
+    pub radius: i32,
+}
+
+/// The trunks in a square area: at the same places as in [`grow`]. `from` and `to` are its
+/// corners in metres.
+pub fn trunks(map: &HeightMap, ground: &GroundMaps, from: [i32; 2], to: [i32; 2]) -> Vec<Trunk> {
     let luck = Luck::new();
     let all = ground.side() as i32 * PATCH;
     let [first, last] = [from, to].map(|corner| corner.map(|at| at.clamp(0, all - 1) / PATCH));
@@ -674,9 +696,14 @@ pub fn trunks(map: &HeightMap, ground: &GroundMaps, from: [i32; 2], to: [i32; 2]
                 let square = [x, z].map(|at| at * (PATCH / SQUARE));
                 let square = [square[0] + inside[0], square[1] + inside[1]];
                 if let Some(tree) = site.plant(square) {
-                    trunks.push([0, 1].map(|axis| {
-                        square[axis] * SQUARE * 16 + (tree.within[axis] * 16.0) as i32
-                    }));
+                    // A size of 256 is that of the model.
+                    let model = TRUNKS[tree.species][tree.shape as usize];
+                    trunks.push(Trunk {
+                        at: [0, 1].map(|axis| {
+                            square[axis] * SQUARE * 16 + (tree.within[axis] * 16.0) as i32
+                        }),
+                        radius: model * (tree.size - 128).clamp(0, 255) / 255 + model / 2,
+                    });
                 }
             }
         }
@@ -725,7 +752,10 @@ mod tests {
     fn trunks_are_where_trees_stand() {
         let (map, ground, trees) = world();
         let [from, to] = [[6400, 8000], [6799, 8399]];
-        let mut trunks = trunks(map, ground, from, to);
+        let mut trunks: Vec<_> = trunks(map, ground, from, to)
+            .iter()
+            .map(|trunk| trunk.at)
+            .collect();
         let is_inside = |at: &[i32; 2]| {
             [0, 1]
                 .into_iter()
@@ -736,6 +766,31 @@ mod tests {
         expected.sort();
         assert!(expected.len() > 1500, "{}", expected.len());
         assert_eq!(trunks, expected);
+    }
+
+    #[test]
+    fn trunks_are_as_thick_as_their_models() {
+        for (species, radii) in TRUNKS.iter().enumerate() {
+            let file = crate::trees::SPECIES[species].1;
+            let models = render::Species::read(file).expect("it is part of the game");
+            assert_eq!(models.shapes.len(), radii.len());
+            for (shape, (model, radius)) in models.shapes.iter().zip(*radii).enumerate() {
+                // Others have branches down there, and nothing depends on them.
+                if *radius < 25 {
+                    continue;
+                }
+                let corners = model.meshes[0].vertices.iter();
+                let mut out: Vec<_> = corners
+                    .filter(|corner| (0.9..2.2).contains(&corner.position[1]))
+                    .map(|corner| corner.position[0].hypot(corner.position[2]) * 100.0)
+                    .collect();
+                out.sort_by(f32::total_cmp);
+                // Buttresses reach further out.
+                let [thin, wide] = [out[out.len() / 10], out[out.len() * 3 / 4]];
+                let is_between = (thin * 0.7..wide * 1.1).contains(&(*radius as f32));
+                assert!(is_between, "{species} {shape}: {thin} {radius} {wide}");
+            }
+        }
     }
 
     /// The share of each species among trees that fit.

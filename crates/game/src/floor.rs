@@ -14,7 +14,12 @@ use jobs::{Pool, Task};
 use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt};
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
-use crate::{forest, ground, random::Random, trees::read_experiment};
+use crate::{
+    forest::{self, Trunk},
+    ground,
+    random::Random,
+    trees::read_experiment,
+};
 
 /// Made by the baker, and not in the repository while it is an experiment.
 pub const FILE: &str = "floor.trees";
@@ -54,7 +59,11 @@ mod kind {
     pub const OXALIS: u8 = 23;
     pub const RHODODENDRON: u8 = 24;
     pub const HUCKLEBERRY: u8 = 25;
-    pub const COUNT: usize = 26;
+    /// Two of these, for thin and thick trunks.
+    pub const MOUND: u8 = 26;
+    /// Two of these too: what leans on them.
+    pub const LEANING: u8 = 28;
+    pub const COUNT: usize = 30;
 }
 
 /// A plant, and where it likes to be. Ranges are like those in forest.rs.
@@ -120,6 +129,12 @@ const PLANTS: [Plant; 7] = [
     },
 ];
 
+/// How thick the trunks are that the two sizes of `kind::MOUND` and `kind::LEANING` are made
+/// for: half of that, in centimetres. Must match `shapes` in the baker's floor.rs.
+const MOUND_TRUNKS: [i32; 2] = [40, 100];
+/// Trunks thinner than this have nothing around them.
+const THIN_TRUNK: i32 = 20;
+
 /// How much wood is in the two sizes of logs, in litres, and how thick they are, in
 /// sixteenths of a metre.
 #[cfg(test)]
@@ -151,8 +166,7 @@ struct Planter<'a> {
     map: &'a HeightMap,
     ground: &'a GroundMaps,
     patches: [Noise; PLANTS.len()],
-    /// In sixteenths of a metre.
-    trunks: Vec<[i32; 2]>,
+    trunks: Vec<Trunk>,
     /// Which way a model points after each of the 64 turns that there are.
     turns: [[f32; 2]; 64],
     things: Vec<Tree>,
@@ -241,7 +255,7 @@ impl Planter<'_> {
     fn is_at_trunk(&self, at: [f32; 2], closer: i32) -> bool {
         let at = at.map(|at| (at * 16.0) as i32);
         self.trunks.iter().any(|trunk| {
-            let away = [0, 1].map(|axis| trunk[axis] - at[axis]);
+            let away = [0, 1].map(|axis| trunk.at[axis] - at[axis]);
             away[0] * away[0] + away[1] * away[1] < closer * closer
         })
     }
@@ -295,6 +309,12 @@ impl Planter<'_> {
         };
         let mut random = luck(1, corner);
         self.outcrop(corner, &mut random);
+        for number in 0..self.trunks.len() {
+            let trunk = self.trunks[number];
+            if trunk.at.map(|at| at.div_euclid(16 * 16) * 16) == corner {
+                self.foot(&trunk);
+            }
+        }
         // 39 of these squares per hectare, and 156 of the smaller ones.
         for (large, side, chance) in [(true, 16, 104), (false, 8, 123)] {
             for index in 0..(16 / side) * (16 / side) {
@@ -325,6 +345,53 @@ impl Planter<'_> {
             let mut random = luck(5, corner);
             let at = inside(&mut random, corner, 1);
             self.small_thing(at, &mut random);
+        }
+    }
+
+    /// Soil and litter around a trunk, and what leans on it. Most of it lies uphill, where
+    /// the trunk is in the way.
+    fn foot(&mut self, trunk: &Trunk) {
+        if trunk.radius < THIN_TRUNK {
+            return;
+        }
+        let mut random = luck(6, trunk.at);
+        let at = trunk.at.map(|at| at as f32 / 16.0);
+        let reach = trunk.radius as f32 / 100.0 * 1.6 + 0.5;
+        let [east, south] = [[reach, 0.0], [0.0, reach]].map(|[x, z]| {
+            let [up, down] = [1.0, -1.0].map(|way| self.height([at[0] + x * way, at[1] + z * way]));
+            (up - down) / (2.0 * reach)
+        });
+        let turns = self.turns;
+        let along = |turn: i32| {
+            let [x, z] = turns[turn as usize];
+            x * east + z * south
+        };
+        let any = random.below(64);
+        let uphill = if east * east + south * south > 0.01 {
+            let steepest = (0..64).max_by_key(|turn| (along(*turn) * 1000.0) as i32);
+            steepest.unwrap_or(0)
+        } else {
+            any
+        };
+        let large = usize::from(trunk.radius > 60);
+        let model = MOUND_TRUNKS[large];
+        // 128 is as large as the model: see `Tree::size`.
+        let size = trunk.radius * 255 / model - 127;
+        let slope = along(uphill);
+        let ground = self.height(at);
+        self.add(kind::MOUND + large as u8, at, ground, uphill, size, 128);
+        if let Some(mound) = self.things.last_mut() {
+            mound.pull = tilt(slope);
+        }
+        // Thick trunks catch more, and old trees drop more.
+        if random.below(100) < 12 + trunk.radius / 3 {
+            let turn = (uphill + random.below(21) - 10).rem_euclid(64);
+            let slope = along(turn);
+            let tint = 90 + random.below(80);
+            self.add(kind::LEANING + large as u8, at, ground, turn, size, tint);
+            if let Some(debris) = self.things.last_mut() {
+                debris.pull = tilt(slope);
+            }
         }
     }
 
@@ -725,7 +792,48 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x5A72_72CA_77ED_0F42;
+    const EXPECTED_HASH: u64 = 0x5437_5B18_345A_A5E1;
+
+    #[test]
+    fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
+        let (map, ground) = land();
+        let (mut thick, mut mounds, mut leaning, mut steep) = (0, 0, 0, 0);
+        for place in places() {
+            let near = |at: [f32; 2]| {
+                let away = [0, 1].map(|axis| at[axis] - place[axis] as f32);
+                away[0].hypot(away[1]) < 60.0
+            };
+            let corners = [-REACH, REACH].map(|far| place.map(|at| at + far));
+            let trunks = forest::trunks(map, ground, corners[0], corners[1]);
+            let is_thick = |trunk: &&Trunk| {
+                trunk.radius >= THIN_TRUNK && near(trunk.at.map(|at| at as f32 / 16.0))
+            };
+            thick += trunks.iter().filter(is_thick).count();
+            for thing in grow(map, ground, place) {
+                if !near(thing.at) || !(kind::MOUND..kind::LEANING + 2).contains(&thing.model) {
+                    continue;
+                }
+                if thing.model >= kind::LEANING {
+                    leaning += 1;
+                    continue;
+                }
+                mounds += 1;
+                let [x, z] = turns()[usize::from(thing.turn / 4)];
+                let [up, down] = [2.0, -2.0].map(|far| {
+                    let at = [thing.at[0] + x * far, thing.at[1] + z * far];
+                    let whole = WorldPosition::from_metres(0, 0.0, 0);
+                    map.height_at(&whole.translated([at[0], 0.0, at[1]]))
+                });
+                assert!(up > down - 0.45, "{up} {down}");
+                steep += usize::from(up > down + 0.4);
+            }
+        }
+        println!("{thick} thick trunks, {steep} on slopes, {leaning} with something on them");
+        assert_eq!(mounds, thick);
+        assert!(thick > 1000 && steep > thick / 3);
+        // Some, and not most.
+        assert!((thick / 8..thick / 2).contains(&leaning), "{leaning}");
+    }
 
     /// Spies, Franklin and Thomas 1988: plants cover 43 to 62% of the ground in old
     /// Douglas-fir forests.

@@ -243,6 +243,7 @@ impl Terrain {
                 concat!(
                     include_str!("shared.wgsl"),
                     include_str!("shadows.wgsl"),
+                    include_str!("ground.wgsl"),
                     include_str!("terrain.wgsl")
                 )
                 .into(),

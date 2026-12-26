@@ -24,8 +24,8 @@ pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
 pub use impostor::{
-    BARK_STEPS, BARK_TALL, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw, fill_holes,
-    pictures,
+    BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
+    fill_holes, pictures,
 };
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
@@ -51,13 +51,21 @@ mod tests {
         let shared = include_str!("shared.wgsl");
         let tree_data = include_str!("tree_data.wgsl");
         let shadows = include_str!("shadows.wgsl");
+        let ground = include_str!("ground.wgsl");
         let shaders = [
             vec![include_str!("upscale.wgsl")],
-            vec![shared, shadows, include_str!("terrain.wgsl")],
-            vec![shared, shadows, tree_data, include_str!("trees.wgsl")],
+            vec![shared, shadows, ground, include_str!("terrain.wgsl")],
             vec![
                 shared,
                 shadows,
+                ground,
+                tree_data,
+                include_str!("trees.wgsl"),
+            ],
+            vec![
+                shared,
+                shadows,
+                ground,
                 tree_data,
                 include_str!("trees.wgsl"),
                 include_str!("branch_data.wgsl"),

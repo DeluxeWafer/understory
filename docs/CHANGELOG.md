@@ -1265,3 +1265,14 @@ Benchmarks: The shadow benchmark has a dense stand of 18 m firs instead of the o
 Known issues: With "Slow", plants and stones beyond 12 m throw no shadows. Dead trees and leaves of all species count only by how solid their pictures are. The forest is not in this map beyond 1 km from the camera, where full light fades in.
 Concepts: compute shader, transmittance, canopy light map
 Unsafe / new dependencies: none
+
+## 2026-12-26: Soil around roots, and debris on trunks (feat/root-soil)
+What changed: With "Stones, logs and plants" on, every trunk thicker than 40 cm stands in a low mound of soil and litter. It is higher uphill, where a trunk holds back what comes down the slope: 20 to 60 cm beside a trunk of 2 m. On almost one in three of those trunks, fallen branches and slabs of bark lean, mostly uphill too.
+How: Mounds are models of the forest floor, in two sizes, tilted with the slope. They have no picture of their own. Their shader works out the ground's pattern for their place in the world, so it carries on from the terrain without a visible edge. For that, the ground's look moved from terrain.wgsl to ground.wgsl. The only difference is more litter close to the trunk.
+Why: Ales asked for soil and debris around the roots. Roots ended in a hard line on flat ground before.
+Fixed on the way: The light on tilted stones and logs now follows their tilt.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after: foliage without shadows 1.60 ms before 1.53 in low forest, 1.52 before 1.50 beside a stream, of 4.0. With shadows, no difference outside of the noise. One mound has at most 392 triangles.
+Tests: Every thick trunk in 100 places has exactly one mound, and its strong side is uphill. Trunks are as thick as in their models. Mounds end in the ground, and debris stays outside of the trunk. The hash of the floor is new, because there is more on it. Everything that was there before stays where it was, and so does the forest.
+Known issues: Only the real forest has mounds, not the test stands. The floor is still an experiment: run `cargo run --release -p baker floor assets/experiments` once to get the new models.
+Concepts: none
+Unsafe / new dependencies: none

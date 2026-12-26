@@ -297,6 +297,7 @@ impl Trees {
             concat!(
                 include_str!("shared.wgsl"),
                 include_str!("shadows.wgsl"),
+                include_str!("ground.wgsl"),
                 include_str!("tree_data.wgsl"),
                 include_str!("trees.wgsl")
             ),
