@@ -82,7 +82,7 @@ Since 2026-12-26, the ground close to the camera is drawn with three pictures: n
 | Hemlock needles | 8 to 15 mm long, 1.4 to 2 mm wide | Ales's description, width a guess |
 | Paired leaves (like twinflower) | 7 to 16 mm long, a bit narrower | 5 to 16 by 4 to 10 mm [11] |
 | Leaves in threes (like oxalis) | 14 to 26 mm | A guess |
-| Layers of needles | Three years, about 1.1 times the ground each | A guess: 4% of the humus shows between them |
+| Layers of needles | Three years, about 1.1 times the ground each, more in some patches | A guess: humus shows in a few places |
 | Press of a winter | Hollows lose 45% of their depth | A guess |
 | Twigs, scales of cones, flakes of bark | 160, 80 and 200 on a square metre, before others fall on them | A guess |
 | Crumbs of soil | 1.6 to 13 mm, many small and few large ones | A guess |
@@ -105,7 +105,7 @@ Since 2026-12-26, the ground close to the camera is drawn with three pictures: n
 - Reading up to 4 times where a pixel is long (anisotropic filtering) is right for flat ground up to 7 m away. Without it, ground would be blurry from 3 m on.
 - **Memory, calculated:** a picture has one byte per pixel for colour and height, and half a byte for slopes. With all smaller sizes, that is 8 MB for each, **24 MB** for three. The finest size alone is 18 of those. The Steam Deck could leave it out: its pixels cover 3 mm at one's feet, so nobody would see it. GPUs that can't read compressed pictures leave it out already, and need 32 MB.
 
-**Why the game makes them and not the baker.** The finished pictures have 24 MB, and compressed blocks hardly get smaller in a file. That is more than the limit of 10 MB. Making them takes a few seconds on two background threads, while the world is being made anyway. Until then, the ground has only its wide colours. They are the same on every computer, although nothing depends on that.
+**Why the game makes them and not the baker.** The finished pictures have 24 MB, and compressed blocks hardly get smaller in a file. That is more than the limit of 10 MB. Making them takes 5.4 s on two background threads, while the world is being made anyway. The ground is ready 0.7 s later for it, and the forest 0.5 to 1.0 s. Until then, the ground has only its wide colours. They are the same on every computer, although nothing depends on that.
 
 The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
 
@@ -117,7 +117,7 @@ The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothin
 
 ## Decisions for Ales
 
-1. **Does the new ground stay?** It is always on now, and costs up to 0.46 of 1.0 ms.
+1. **Does the new ground stay?** It is always on now, and costs 0.41 of 1.0 ms without shadows.
 2. **More or less moss?** Answered: moss only on stone and large wood. The ground has low plants now.
 3. **Is the undergrowth as dense as you want it?** The larger plants are as dense as in surveys, and low plants cover most of the rest. In a game that means slow walking, or walking through leaves.
 4. **Do logs and boulders block the player?** If they do, they need shapes for physics, and trails need gaps in them. Then they are part of the world and not only decoration.

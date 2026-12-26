@@ -320,7 +320,8 @@ impl Trees {
             })
         };
         // While shadows are drawn, they can't be looked at.
-        let [color_layout, depth_layout] = [layout(&with_shadows), layout(&with_shadows[..1])];
+        let [color_layout, depth_layout] = [layout(&with_shadows[..3]), layout(&with_shadows[..1])];
+        let ground_layout = layout(&with_shadows);
         let pipeline = |vertex, fragment: Option<&'static str>, depth_done: bool| {
             let is_picture = vertex == "picture_vertex";
             let mesh_vertices = wgpu::VertexBufferLayout {
@@ -342,7 +343,9 @@ impl Trees {
             let targets = [Some(format.into())];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment.unwrap_or("tree depths")),
-                layout: Some(if has_color {
+                layout: Some(if fragment == Some("ground_fragment") {
+                    &ground_layout
+                } else if has_color {
                     &color_layout
                 } else {
                     &depth_layout

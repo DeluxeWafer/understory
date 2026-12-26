@@ -1286,3 +1286,24 @@ Tests: Bare ground at 100 places is below 12% (it is about 1%). Heights of the n
 Known issues: Nothing compares the patches of the shader with those of the CPU but the eye. In total there are more plants than in the survey of old forests, see GROUND.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: ground cover, the same maths in two places
 Unsafe / new dependencies: none
+
+## 2026-12-26: Needles, soil and leaves one can see (feat/ground-texture)
+What changed: Close to the camera, the ground shows single needles, crumbs of soil and small leaves instead of blurry noise. It gets coarser with the distance on purpose, and ends 8 to 14 m away. Further away it looks as before.
+How: When the game starts, it lets thousands of simple shapes fall on a square of 1.6 m, for three pictures. Heights, shade in gaps and slopes follow from how they come to rest. The shader moves the pictures differently in every winding patch, so they don't visibly repeat, and the higher of two materials is on top. Mounds at trunks have their own shader now, with the same look. `GROUND.md` has the reasons for the sizes.
+Why: Ales asked for a fine texture of the forest floor that gets coarser fast with the distance. The noise was coarse up close and slow.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after. Terrain of 1.0 ms:
+
+| Shadows | Low forest | Beside a stream | Dense firs |
+| --- | --- | --- | --- |
+| None | 0.53, now 0.41 | 0.47, now 0.39 | 0.24, now 0.23 |
+| Fast | 0.54, now 0.46 | 0.51, now 0.43 | 0.25, now 0.25 |
+| Sharp | 0.55, now 0.47 | 0.52, now 0.45 | 0.26, now 0.25 |
+| Soft | 0.61, now 0.59 | 0.61, now 0.57 | 0.28, now 0.29 |
+| Real sun | 0.96, now 0.93 | 0.96, now 0.94 | 0.33, now 0.34 |
+| Slow | 0.55, now 0.46 | 0.51, now 0.44 | 0.26, now 0.25 |
+
+Looking straight at the ground without shadows: 0.71, now 0.36. **Foliage got slower with shadows, and is over its budget of 4.0 ms with "Real sun" in low forest: 4.21, before 3.90.** Soft 2.66, before 2.42. Beside a stream, Real sun 3.36, before 3.17, and Soft 2.31, before 2.15. The other settings changed by at most 0.08. Memory, calculated: 24 MB on the GPU. Making the pictures: 5.4 s in the background. Not measured on the laptop, so nothing is known about the Steam Deck.
+Tests: The same pictures come out with any number of threads. Things come to rest on what is highest, and what falls over an edge comes in on the other side. Pictures are as bright as the colours for far away at every size, and fit into 32 MB. Only models made of ground get its shader. No limit was changed.
+Known issues: The slower foliage, see above: the graphics driver makes a slower program of the leaves' shader since the ground is no longer part of it. The cause is not fully understood. Pictures are stretched on very steep ground, as the noise was. Graphics cards that can't read compressed pictures were not tried.
+Concepts: height blending, texel
+Unsafe / new dependencies: none
