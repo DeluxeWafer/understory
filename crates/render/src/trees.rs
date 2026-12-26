@@ -208,7 +208,7 @@ pub const LOW_ENDS: f32 = 25.0;
 pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
-/// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
+/// Must match `Forest` in tree_data.wgsl.
 pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 48;
 /// Must match `Draw` in choose_trees.wgsl.
 pub(crate) const DRAW_BYTES: usize = 20;
@@ -272,6 +272,9 @@ pub(crate) struct Trees {
     /// For the camera, and for every map of shadows.
     forests: [wgpu::Buffer; EYES],
     planted: Option<Planted>,
+    /// The time of the wind, in the frame before and in this one. `None` if nobody needs to
+    /// know how far leaves have moved.
+    seconds: Option<[f32; 2]>,
 }
 
 impl Trees {
@@ -426,18 +429,25 @@ impl Trees {
                 })
             }),
             planted: None,
+            seconds: None,
         }
     }
 
-    /// Sends the next part of the forest to the GPU, until it is all there.
+    /// Call once per frame. Sends the next part of the forest to the GPU, until it is all
+    /// there. `is_smooth` is whether frames are blended.
     pub fn plant(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         views: &[wgpu::Buffer; EYES],
         forest: Option<&Forest>,
+        is_smooth: bool,
     ) {
         let forest = forest.filter(|forest| forest.data.count > 0);
+        self.seconds = forest.filter(|_| is_smooth).map(|forest| {
+            let now = forest.wind.seconds;
+            [self.seconds.map_or(now, |[_, before]| before), now]
+        });
         let version = forest.map(|forest| forest.version);
         if version != self.planted.as_ref().map(|planted| planted.version) {
             // The old one goes first, so that there is never memory for two. Only what
@@ -626,7 +636,10 @@ impl Trees {
         let data = forest.data;
         let eye = &planted.eyes[number];
         let _zone = profiler::zone!("choose trees");
-        let bytes = data.forest_bytes(view, camera, forest);
+        // Shadows have no motion, so theirs needs no calculating.
+        let before = (self.seconds.filter(|_| number == 0))
+            .map_or(forest.wind.seconds, |[before, _]| before);
+        let bytes = data.forest_bytes(view, camera, forest, before);
         queue.write_buffer(&self.forests[number], 0, &bytes);
         let (none, no_blocks) = (&planted.empty, NO_BLOCKS.len() as u64);
         encoder.copy_buffer_to_buffer(none, 0, &planted.seen, 0, no_blocks);

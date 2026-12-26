@@ -210,7 +210,13 @@ impl SceneRenderer {
             (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
             for (trees, forest) in &mut forests {
                 let views = self.terrain.view_buffers();
-                trees.plant(frame.device, frame.queue, views, forest.as_ref());
+                trees.plant(
+                    frame.device,
+                    frame.queue,
+                    views,
+                    forest.as_ref(),
+                    scene.smooth,
+                );
             }
             let _zone = profiler::zone!("shadows");
             if scene.shadows.is_some_and(|shadows| shadows.canopy > 0.0) {

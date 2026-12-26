@@ -52,6 +52,8 @@ struct Forest {
     near_metres: vec2f,
     // 0 for things on the ground: see `Forest` in trees.rs.
     are_trees: f32,
+    // What `time` was one frame ago.
+    time_before: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;

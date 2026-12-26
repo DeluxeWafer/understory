@@ -38,6 +38,8 @@ struct BranchCorner {
     // For whole branches: to its side. For groups: the corner of their picture on the
     // image, and its size. For small cards: whether it is the tip of a twig.
     @location(8) @interpolate(flat) side: vec3f,
+    // See `risen` in trees.wgsl.
+    @location(9) risen: f32,
 }
 
 // A branch on a tree.
@@ -87,7 +89,8 @@ fn branch_corner(
     let size = size(tree);
     let part = grown(tree, turned(at, branch.angle) * size, tall);
     let moment = fract(dot(branch.place.at, vec3f(3.7, 7.3, 5.9)));
-    let up_down = bob(tree, max(on_branch.x, 0.0) * branch.place.size * size, moment);
+    let along = max(on_branch.x, 0.0) * branch.place.size * size;
+    let up_down = bob(tree, along, moment, forest.time);
     let position = relative_place(tree) + part + bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
     var out = saturate(on_branch.x / branch.tip.w);
     if settings.is_model > 0 {
@@ -100,7 +103,8 @@ fn branch_corner(
         clip = vec4f(2.0, 2.0, 2.0, 1.0);
     }
     return BranchCorner(clip, position, turned(normal, branch.angle),
-        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0));
+        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0),
+        risen(tree, along, moment, up_down));
 }
 
 // The colour of leaves at a corner, given how far along their twig they are. Thin wood
@@ -381,9 +385,9 @@ fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     let facing = normalize(normal);
     // Shadows come from whole branches, which are a little beside the twigs.
     let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
-    return vec4f(lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
-        corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
+    let light = lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
+        corner.position, view.haze, sun, sky_share(corner.position));
+    return with_risen(light, corner.position, corner.risen);
 }
 
 // How fast something changes from pixel to pixel has to be known before an "if", so all

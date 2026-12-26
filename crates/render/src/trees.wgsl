@@ -46,6 +46,8 @@ struct Corner {
     @location(6) leaf_tint: vec3f,
     // How many barks after the first one a trunk has here.
     @location(7) bark: f32,
+    // See `risen`.
+    @location(8) risen: f32,
 }
 
 // A number from 0 to 1 for every pixel, without a visible pattern. While a tree
@@ -120,7 +122,11 @@ fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
 const WIND_CYCLE = 600.0;
 
 fn swing(period: f32, phase: f32) -> f32 {
-    return sin(round(WIND_CYCLE / period) * TURN / WIND_CYCLE * forest.time + phase);
+    return swing_at(period, phase, forest.time);
+}
+
+fn swing_at(period: f32, phase: f32, time: f32) -> f32 {
+    return sin(round(WIND_CYCLE / period) * TURN / WIND_CYCLE * time + phase);
 }
 
 // How far the wind moves a part of a tree. `part` is its place in the tree, in
@@ -147,8 +153,32 @@ fn bend(tree: Tree, part: vec3f, tall: f32) -> vec3f {
 // around the place where it leaves the trunk, as one stiff piece: `out` is how
 // far away that is in metres, and `moment` is the same for the whole branch.
 // Trunks have an `out` of 0, so their bark keeps still.
-fn bob(tree: Tree, out: f32, moment: f32) -> f32 {
-    return length(forest.wind) * out * 0.035 * swing(1.9, turn(tree) + moment * TURN);
+fn bob(tree: Tree, out: f32, moment: f32, time: f32) -> f32 {
+    return length(forest.wind) * out * 0.035 * swing_at(1.9, turn(tree) + moment * TURN, time);
+}
+
+// How many metres a part of a branch has risen since the frame before, given how far up it
+// is now. Swaying to the side is left out: close to the camera it is much less, except in
+// the tops of the smallest trees.
+fn risen(tree: Tree, out: f32, moment: f32, now: f32) -> f32 {
+    // Always the same for shadows, and without smooth edges.
+    if forest.time == forest.time_before {
+        return 0.0;
+    }
+    return now - bob(tree, out, moment, forest.time_before);
+}
+
+// Metres that something 1 m away can rise in one frame, at most: about 28 pixels of 1080.
+// Must match smooth.wgsl and smooth.rs.
+const MOST_RISEN = 0.03;
+
+// A colour, with how far its place has risen as its fourth number, for smooth.wgsl. Nothing
+// else needs that one, and a picture of its own took 0.1 to 0.3 ms. It has room for 256
+// steps, so slow movement gets finer ones. 1 means that nothing moves, as on the ground.
+fn with_risen(light: vec3f, position: vec3f, risen: f32) -> vec4f {
+    let part = clamp(risen / dot(position, view.forward) / MOST_RISEN, -1.0, 1.0);
+    let step = sign(part) * sqrt(abs(part)) * 126.0;
+    return vec4f(light, select((127.0 + step) / 255.0, 1.0, risen == 0.0));
 }
 
 @vertex
@@ -183,13 +213,16 @@ fn mesh_corner(
     part.y += position.x * size(tree) * tilt(tree);
     // What is tilted faces another way.
     let facing = vec3f(normal.x - tilt(tree) * normal.y, normal.yz);
-    let up_down = bob(tree, branch.x * LONGEST_BRANCH * size(tree), branch.y);
-    let moved = bend(tree, part, measure(tree).x) + vec3f(0.0, up_down, 0.0);
+    let tall = measure(tree).x;
+    let out = branch.x * LONGEST_BRANCH * size(tree);
+    let up_down = bob(tree, out, branch.y, forest.time);
+    let moved = bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
     let place = relative_place(tree) + part + moved;
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(facing, angle), shade, uv * REPEATS,
         u32(color.a * 255.0 + 0.5), share,
-        leaf_tint(tree, uv.y * REPEATS, part.y / measure(tree).x), branch.y * BARK_STEPS);
+        leaf_tint(tree, uv.y * REPEATS, part.y / tall), branch.y * BARK_STEPS,
+        risen(tree, out, branch.y, up_down));
 }
 
 fn material(corner: Corner) -> vec4f {
@@ -247,8 +280,9 @@ fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
     let leaf = select(LARGE_LEAF, NEEDLES, forest.are_trees > 0.0);
     let surface = select(SMOOTH, leaf, is_leaf);
     let sun = sun_share(corner.position, normal, 0.0, surface, corner.clip.xy);
-    return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
+    let light = lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
+        sky_share(corner.position));
+    return with_risen(light, corner.position, corner.risen);
 }
 
 @fragment
