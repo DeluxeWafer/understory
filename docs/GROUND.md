@@ -58,17 +58,26 @@ Sizes and heights come from the Forest Service's plant reviews [9]. The upper li
 
 **Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), deer fern, vanilla leaf, twinflower, bunchberry, beargrass on high ridges, devil's club at streams, and mushrooms.
 
-## Low plants, twigs and piles of branches
+## Half plants, half dead material
 
-Decided by Ales on 2026-12-26, from pictures of many places: a mix of plants 3 to 15 cm tall, with twigs and branches stacked up to 40 cm in some places. Only the foot of large trees is bare, with twigs on it. No measurements for this were found, so all numbers here come from that description.
+Decided by Ales on 2026-12-26: 52% of the ground is below plants, as in old forest [1], and dead material fills the rest. Finer material lies where there is no larger one.
 
-| | How many on 100 m² | |
-| --- | --- | --- |
-| Carpets of low plants | about 40 | Three kinds: small creeping leaves where it is dry, broad leaves in whorls where it is moist, young ferns between |
-| Twigs and flakes of bark | about 40 | Where the ground isn't green, and at the foot of trunks |
-| Piles of branches | about 4, in groups | 26 or 40 cm tall, up to a fifth more or less |
+**Plants.** Counted once where they overlap, 53% of the ground is below a plant. The larger ones cover about 40%, and low ones of 3 to 15 cm the rest. Low plants grow where the ground itself is green: `low_plants` in `crates/render/src/ground.rs` gives the same patches as the shader. Real forests differ a lot: the eight plots of [10] in the western Cascades have 8 to 52%, and 27% on average.
 
-Each covers about 1 m or more around its middle, so about 1% of the ground has none of them on it. Carpets grow where the ground itself is green: `low_plants` in `crates/render/src/ground.rs` gives the same patches as the shader. They end about 30 m away, and the green of the ground goes on.
+**Dead wood by thickness.** These eight plots were measured with all their branches [10]. The game has as much, and a test compares them:
+
+| Thickness | Weight in the plots, tons per acre | That is, in metres of wood per m² | In the game |
+| --- | --- | --- | --- |
+| Up to 6 mm | 0.50 (0.3 to 0.8) | about 30 | 5.5 as models, the rest is in the picture of the ground |
+| 6 to 25 mm | 1.41 (0.6 to 2.3) | 4.5 | 5.1 |
+| 25 to 76 mm | 2.25 (0.8 to 3.3) | 0.9 | 0.9 |
+| 76 to 229 mm | 5.9 (1.0 to 10.4) | 0.25 | 0.26 |
+
+From weight to metres: 1 ton per acre is 0.224 kg per m². A round piece of 1 m weighs pi / 4 x thickness² x density. Used are 3.1, 13.7, 42 and 140 mm, and 480, 480, 400 and 350 kg per m³. **These thicknesses and densities are from memory of the usual method (Brown 1974), so check them before relying on them.** The last class was missing in the game until now.
+
+**Where it lies.** One smooth number says how many branches have come down at a place: random patches, and more within 5 m of thick trunks, because old crowns shed most. From high to low it gives piles, then twigs with bark, then only fine twigs and cones. So every place has one of them, and the fine ones are where nothing larger is. That sorting is Ales's rule, and the patches are a guess.
+
+**Colour.** Dry wood without bark is nearly white, wet wood dark grey, and wood that has lain for long is dark, lumpy and has crusts of lichen (Ales). Whether a piece is wet follows from where it is: wood on the ground stays wet, and above about 10 cm the air dries it from all sides. Old low piles are mostly wet, new high ones mostly dry, and moist ground has more wet twigs. The 10 cm and the shares are guesses. Weather doesn't change it yet: when it rains, all of it should turn dark.
 
 ## The bare ground
 
@@ -84,7 +93,7 @@ Low plants, fresh and old needles, soil and rock, mixed by random patches from 4
 
 1. **Does the new ground stay?** It is always on now, and costs up to 0.46 of 1.0 ms.
 2. **More or less moss?** Answered: moss only on stone and large wood. The ground has low plants now.
-3. **Is the undergrowth as dense as you want it?** The larger plants are as dense as in surveys, and low plants cover most of the rest. In a game that means slow walking, or walking through leaves.
+3. **Is the undergrowth as dense as you want it?** The larger plants are as dense as in surveys, and with the low ones half of the ground is covered. In a game that means slow walking, or walking through leaves.
 4. **Do logs and boulders block the player?** If they do, they need shapes for physics, and trails need gaps in them. Then they are part of the world and not only decoration.
 5. **Today's plants, or evolved ones?** 300,000 years are long for people and short for ferns, so today's plants are the cautious choice.
 6. **Shadows first?** Without them everything seems to float a little. They have a budget of 2.5 ms, and nothing uses it yet.
@@ -100,3 +109,4 @@ Low plants, fresh and old needles, soil and rock, mixed by random patches from 4
 7. Oregon Department of Geology and Mineral Industries, open-file report O-76-05: Geology of the Breitenbush Hot Springs quadrangle.
 8. Wikipedia, "Angle of repose".
 9. Fire Effects Information System, USDA Forest Service: reviews of sword fern, salal, Oregon grape, Pacific rhododendron and thinleaf huckleberry.
+10. Wright, C. S., and others. 2012. [Photo series for quantifying natural fuels, volume XI](https://research.fs.usda.gov/treesearch/43073). USDA Forest Service, PNW-GTR-878. Plots SONH 04 to 06 and 09 to 13.

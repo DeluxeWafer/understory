@@ -1286,3 +1286,12 @@ Tests: Bare ground at 100 places is below 12% (it is about 1%). Heights of the n
 Known issues: Nothing compares the patches of the shader with those of the CPU but the eye. In total there are more plants than in the survey of old forests, see GROUND.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: ground cover, the same maths in two places
 Unsafe / new dependencies: none
+
+## 2026-12-26: Half plants, half dead wood (feat/ground-by-survey)
+What changed: Plants now cover 53% of the ground, and dead material fills the rest. Dead wood comes in all thicknesses that surveys count, with as many metres of each as in eight measured plots of old Cascades forest. New are large branches and trunks of small dead trees, 5 and 9 m long, and fine twigs with cones. Fine twigs lie where nothing larger has fallen. Dry twigs are nearly white, wet ones dark grey, and long-fallen wood is dark and lumpy.
+Why: Ales wants every amount to have a reason. The version before had 73% below plants, and no wood at all between 8 and 23 cm.
+Measured: see the entry of the branch that joins all of tonight's work.
+Tests: Cover of all plants together, counted once where they overlap: 47 to 57%. Metres of wood in each class: within a quarter of the average of the plots, and within their range. The baker's models have as much wood as the game thinks. The test for bare ground stays, but its two lower limits for the number of low plants and litter are gone: they stood for the denser version, and the new tests replace them. The hash of the floor is new on purpose. Plants moved a little, because the old sticks are gone.
+Known issues: Rain doesn't make wood darker yet. The thickness and density used for the survey's classes are from memory.
+Concepts: size classes of dead wood, calibration
+Unsafe / new dependencies: none

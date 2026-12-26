@@ -4,6 +4,11 @@
 /// Must match `REPEAT` in ground.wgsl.
 const REPEAT: f32 = 1024.0;
 
+/// Between these, bare ground turns into green. Must match ground.wgsl. Chosen so that half of
+/// the ground is below plants, together with the larger ones: a test in the game counts that.
+const LEAST_GREEN: f32 = 0.58;
+const ALL_GREEN: f32 = 0.68;
+
 /// A number from 0 to 1 for every square. Must match `luck` in ground.wgsl.
 fn luck([x, z]: [i32; 2]) -> f32 {
     let mixed = (x as u32).wrapping_mul(1_664_525).wrapping_add(z as u32);
@@ -35,7 +40,7 @@ pub fn low_plants(place: [f32; 2]) -> f32 {
     let middle = bumps(place.map(|at| at + 31.0), 1.0);
     // The smaller patches are 0.5 on average.
     let patches = wide * 0.45 + middle * 0.3 + 0.125;
-    ((patches + 0.03 - 0.44) / (0.58 - 0.44)).clamp(0.0, 1.0)
+    ((patches + 0.03 - LEAST_GREEN) / (ALL_GREEN - LEAST_GREEN)).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -43,11 +48,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn about_half_of_the_ground_is_green_and_in_patches() {
+    fn some_of_the_ground_is_green_and_in_patches() {
         let at = |index: i32| [index % 200, index / 200].map(|at| 7000.0 + at as f32 * 0.5);
         let all: Vec<_> = (0..40_000).map(|index| low_plants(at(index))).collect();
         let share = all.iter().sum::<f32>() / all.len() as f32;
-        assert!((0.4..0.7).contains(&share), "{share}");
+        assert!((0.1..0.4).contains(&share), "{share}");
         // Half a metre further it is mostly the same.
         let change = all
             .windows(2)

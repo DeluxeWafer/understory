@@ -2,8 +2,11 @@
 // that are made of the same. shared.wgsl goes before this file.
 
 // Linear light, not sRGB.
+const LEAST_GREEN = 0.58;
+const ALL_GREEN = 0.68;
 const LOW_PLANTS = vec3f(0.060, 0.098, 0.028);
-const TWIGS = vec3f(0.150, 0.118, 0.090);
+// Dry ones are nearly white, and wet ones dark.
+const TWIGS = vec3f(0.42, 0.40, 0.37);
 const SOIL = vec3f(0.150, 0.110, 0.075);
 // Fallen needles, twigs and scales of bark: old and new ones.
 const OLD_LITTER = vec3f(0.060, 0.040, 0.026);
@@ -112,7 +115,7 @@ fn forest_floor(place: vec2f, pixel: f32, normal: vec3f, fallen: f32) -> Floor {
     let patches = wide.x * 0.45 + middle.x * 0.3 + small.x * 0.17 + tiny.x * 0.08;
     // Plants need soil that stays where it is.
     let flat = smoothstep(0.74, 0.92, normal.y);
-    let low = smoothstep(0.44, 0.58, patches + 0.09 * flat - 0.06 - 0.42 * fallen);
+    let low = smoothstep(LEAST_GREEN, ALL_GREEN, patches + 0.09 * flat - 0.06 - 0.42 * fallen);
     let light = 0.72 + 0.32 * small.x + 0.26 * tiny.x;
     let litter = mix(OLD_LITTER, NEW_LITTER, saturate(needles * 1.15 + small.x * 0.3 - 0.38 + 0.12 * fallen));
     // Low plants: from afar only their colour, and close up single leaves of 3 cm.
@@ -130,7 +133,7 @@ fn forest_floor(place: vec2f, pixel: f32, normal: vec3f, fallen: f32) -> Floor {
         twigs = strewn(place + 3.0, 4.0, 2, vec2f(0.38, 0.018));
         twigs.y *= seen_twigs * (1.0 - low);
     }
-    let strewn_ground = mix(ground, TWIGS * (0.4 + 0.9 * twigs.x), twigs.y);
+    let strewn_ground = mix(ground, TWIGS * (0.12 + 0.95 * twigs.x * twigs.x), twigs.y);
     // Solid rock, in layers, where nothing else can stay.
     let bare = smoothstep(0.62, 0.52, normal.y + 0.12 * (middle.x - 0.5) + 0.3 * fallen);
     let rock = ROCK * (0.55 + 0.5 * small.x + 0.4 * tiny.x);

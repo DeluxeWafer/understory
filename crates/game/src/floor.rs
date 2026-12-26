@@ -53,7 +53,8 @@ mod kind {
     pub const LOGS: u8 = 10;
     /// Three of these: the second to fourth stage of decay.
     pub const LARGE_LOGS: u8 = 15;
-    pub const STICKS: u8 = 18;
+    /// Fine twigs and cones.
+    pub const TWIGS: u8 = 18;
     pub const LARGE_FERN: u8 = 19;
     pub const SMALL_FERN: u8 = 20;
     pub const SALAL: u8 = 21;
@@ -67,11 +68,13 @@ mod kind {
     pub const LEANING: u8 = 28;
     /// Three of these: low plants that cover the ground.
     pub const CARPETS: u8 = 30;
-    /// Two of these: twigs and flakes of bark.
+    /// Two of these: twigs and flakes of bark, mostly dry and mostly wet.
     pub const LITTER: u8 = 33;
-    /// Two of these: branches stacked up to 26 and 40 cm.
+    /// Two of these: old branches stacked up to 26 cm, and newer ones up to 40 cm.
     pub const PILES: u8 = 35;
-    pub const COUNT: usize = 37;
+    /// Two of these: a large branch, and the trunk of a small tree.
+    pub const LIMBS: u8 = 37;
+    pub const COUNT: usize = 39;
 }
 
 /// A plant, and where it likes to be. Ranges are like those in forest.rs.
@@ -137,11 +140,30 @@ const PLANTS: [Plant; 7] = [
     },
 ];
 
+/// How much ground a carpet of low plants covers, like `Plant::covers`.
+#[cfg(test)]
+const CARPET: i32 = 200;
+
 /// How thick the trunks are that the two sizes of `kind::MOUND` and `kind::LEANING` are made
 /// for: half of that, in centimetres. Must match `shapes` in the baker's floor.rs.
 const MOUND_TRUNKS: [i32; 2] = [40, 100];
 /// Trunks thinner than this have nothing around them.
 const THIN_TRUNK: i32 = 20;
+
+/// How many metres of wood up to 6, 25, 76 and 229 mm thick are in `kind::TWIGS`, both of
+/// `kind::LITTER`, both of `kind::PILES` and both of `kind::LIMBS`. A test in the baker
+/// compares them with the models.
+pub const WOOD_METRES: [[f32; 4]; 7] = [
+    [10.3, 0.0, 0.0, 0.0],
+    [4.2, 9.7, 0.0, 0.0],
+    [4.1, 10.0, 0.0, 0.0],
+    [4.4, 40.3, 22.8, 0.0],
+    [6.5, 37.7, 21.3, 0.0],
+    [0.0, 3.2, 0.0, 5.0],
+    [0.0, 2.0, 2.0, 9.0],
+];
+/// Half of the length of the two kinds of `kind::LIMBS`, in decimetres.
+const LIMB_HALF: [i32; 2] = [25, 45];
 
 /// How much wood is in the two sizes of logs, in litres, and how thick they are, in
 /// sixteenths of a metre.
@@ -153,6 +175,11 @@ const LOG_HALF: [i32; 2] = [6, 11];
 /// Of 1000 logs, how many are in each stage of decay. Of the second stage it is known:
 /// 16 of 266 cubic metres. The others are a guess, from how long each stage takes.
 const DECAYS: [i32; 5] = [25, 60, 340, 370, 205];
+
+/// Above these, branches lie in piles and next to each other. In the steps of
+/// `Planter::cover`, chosen so that there is as much wood as in surveys.
+const MANY_BRANCHES: i32 = 56;
+const SOME_BRANCHES: i32 = 0;
 
 /// Patches in which one kind of plant takes over.
 const PATCHES: Hills = Hills {
@@ -361,6 +388,12 @@ impl Planter<'_> {
             let at = inside(&mut random, corner, 4);
             self.boulder(at, &mut random);
         }
+        for index in 0..16 {
+            let corner = [corner[0] + index % 4 * 4, corner[1] + index / 4 * 4];
+            let mut random = luck(8, corner);
+            let at = inside(&mut random, corner, 4);
+            self.limb(at, &mut random);
+        }
         for index in 0..256 {
             let corner = [corner[0] + index % 16, corner[1] + index / 16];
             let mut random = luck(5, corner);
@@ -386,8 +419,20 @@ impl Planter<'_> {
             let [chance, other] = [0; 2].map(|_: i32| random.below(1000));
             // From about -256 to 256, and mostly much closer to 0.
             let here = |noise: &Noise| noise.height(whole[0], whole[1]) / STEPS_PER_METRE;
-            let pile = (here(&self.piles) * 2 - 50).clamp(0, 140);
-            let is_pile = chance < pile;
+            // How far from the closest trunk, in radii of that and in sixteenths of a metre.
+            let sixteenths = at.map(|at| (at * 16.0) as i32);
+            let is_within = |radii: i32, more: i32, thickest: i32| {
+                near.iter().any(|trunk| {
+                    let away = [0, 1].map(|axis| trunk.at[axis] - sixteenths[axis]);
+                    let reach = trunk.radius * 16 * radii / 1000 + more;
+                    trunk.radius >= thickest
+                        && away[0] * away[0] + away[1] * away[1] < reach * reach
+                })
+            };
+            // Branches come down together, in storms and when a tree dies, and most of them
+            // below the crowns of old trees.
+            let fallen = here(&self.piles) * 2 + if is_within(0, 80, 45) { 30 } else { 0 };
+            let is_pile = chance < (fallen - MANY_BRANCHES).clamp(0, 140);
             if !is_pile && !is_near {
                 continue;
             }
@@ -395,36 +440,27 @@ impl Planter<'_> {
             if site.patch.wetness == OPEN_WATER {
                 continue;
             }
-            // How far from the closest trunk, in radii of that and in sixteenths of a metre.
-            let sixteenths = at.map(|at| (at * 16.0) as i32);
-            let is_within = |radii: i32, more: i32| {
-                near.iter().any(|trunk| {
-                    let away = [0, 1].map(|axis| trunk.at[axis] - sixteenths[axis]);
-                    let reach = trunk.radius * 16 * radii / 1000 + more;
-                    away[0] * away[0] + away[1] * away[1] < reach * reach
-                })
-            };
-            if is_within(10, 4) {
+            if is_within(10, 4, 0) {
                 continue;
             }
             let bare = i32::from(site.patch.rockiness);
             if is_pile {
                 // They need room between trunks, and slide down where it is steep.
-                if site.steep < 200 && !is_within(10, 14) {
-                    let kind = kind::PILES + u8::from(other < 400);
+                if site.steep < 200 && !is_within(10, 14, 0) {
+                    let kind = kind::PILES + u8::from(other < 500);
                     let size = 100 + random.below(56);
                     self.stone(kind, at, 0.6, &mut random, size);
                 }
                 continue;
             }
             // Little light and many needles below large trees: only litter lies there.
-            let is_foot = is_within(18, 3);
+            let is_foot = is_within(18, 3, 0);
             let green = if is_foot {
                 0
             } else {
                 (render::low_plants(at) * 1000.0) as i32 * (ALL - bare * 3 / 4) / ALL
             };
-            let kind = if chance < green * 9 / 10 {
+            let kind = if chance < green {
                 let wet = i32::from(site.patch.wetness);
                 // Broad leaves where it is moist, and thin ones where it is dry.
                 match here(&self.carpets) + (wet - 110) / 2 + other / 10 - 50 {
@@ -432,10 +468,12 @@ impl Planter<'_> {
                     ..-25 => kind::CARPETS,
                     _ => kind::CARPETS + 2,
                 }
-            } else if other < if is_foot { 950 } else { 750 } {
-                kind::LITTER + (chance % 2) as u8
+            } else if fallen > SOME_BRANCHES {
+                // Everything else is dead material. Moist ground keeps it dark.
+                kind::LITTER + u8::from(other < i32::from(site.patch.wetness) * 4)
             } else {
-                continue;
+                // Where nothing larger has fallen, fine twigs and cones are what one sees.
+                kind::TWIGS
             };
             let size = 90 + random.below(80);
             self.stone(kind, at, 0.4, &mut random, size);
@@ -576,11 +614,6 @@ impl Planter<'_> {
             return;
         }
         let ground = self.height(at);
-        left -= 45;
-        if left < 0 {
-            self.add(kind::STICKS, at, ground, turn, size, tint);
-            return;
-        }
         let whole = at.map(|at| at as i32);
         for (number, plant) in PLANTS.iter().enumerate() {
             left -= self.share(number, plant, &site, whole);
@@ -635,6 +668,32 @@ impl Planter<'_> {
             (rise.abs() * 1000.0) as i32
         };
         (0..32).min_by_key(rise).unwrap_or(0)
+    }
+
+    /// Up to one for every 16 square metres. Like logs, but thinner.
+    fn limb(&mut self, at: [f32; 2], random: &mut Random) {
+        let large = random.below(ALL) < 128;
+        if random.below(ALL) >= 170 || self.site(at).patch.wetness == OPEN_WATER {
+            return;
+        }
+        let half = LIMB_HALF[usize::from(large)];
+        let Some((turn, slope)) = self.lie(at, half / 10, random) else {
+            return;
+        };
+        let towards = self.turns[turn as usize];
+        let is_free = (-half / 5..=half / 5).all(|far| {
+            let there = [0, 1].map(|axis| at[axis] + towards[axis] * far as f32 * 0.5);
+            !self.is_at_trunk(there, 9)
+        });
+        if !is_free {
+            return;
+        }
+        let ground = self.height(at);
+        let [size, tint] = [104 + random.below(48), 90 + random.below(70)];
+        self.add(kind::LIMBS + u8::from(large), at, ground, turn, size, tint);
+        if let Some(limb) = self.things.last_mut() {
+            limb.pull = tilt(slope);
+        }
     }
 
     /// Returns whether there was room for it.
@@ -851,8 +910,17 @@ mod tests {
 
     /// Of the area that `grow` fills, in square metres.
     fn area() -> f64 {
+        within(REACH)
+    }
+
+    /// The same for low plants and litter.
+    fn low_area() -> f64 {
+        within(LOW_REACH)
+    }
+
+    fn within(reach: i32) -> f64 {
         let squares = (-8..8).flat_map(|z| (-8..8).map(move |x| [x * 16 + 8, z * 16 + 8]));
-        let inside = squares.filter(|[x, z]| x * x + z * z < (REACH + 8).pow(2));
+        let inside = squares.filter(|[x, z]| x * x + z * z < (reach + 8).pow(2));
         inside.count() as f64 * 256.0
     }
 
@@ -886,7 +954,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x45DF_01E5_E35C_619A;
+    const EXPECTED_HASH: u64 = 0xE4B8_2E97_C49D_969D;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -946,7 +1014,7 @@ mod tests {
                     let reach = match tree.model {
                         kind::CARPETS..kind::PILES => 0.95,
                         kind::PILES.. => 0.9,
-                        kind::STICKS..kind::MOUND => 0.7,
+                        kind::TWIGS..kind::MOUND => 0.7,
                         _ => return false,
                     };
                     (tree.at[0] - at[0]).hypot(tree.at[1] - at[1]) < reach * size
@@ -964,7 +1032,7 @@ mod tests {
                 if away[0].hypot(away[1]) < 40.0 {
                     low += usize::from((kind::CARPETS..kind::LITTER).contains(&thing.model));
                     litter += usize::from((kind::LITTER..kind::PILES).contains(&thing.model));
-                    piles += usize::from(thing.model >= kind::PILES);
+                    piles += usize::from((kind::PILES..kind::LIMBS).contains(&thing.model));
                 }
             }
         }
@@ -975,7 +1043,6 @@ mod tests {
             "bare {share:.3}; on 100 m2: {low:.1} carpets, {litter:.1} litter, {piles:.2} piles"
         );
         assert!(share < 0.12, "{share}");
-        assert!(low > 25.0 && litter > 20.0, "{low} {litter}");
         assert!((0.5..4.0).contains(&piles), "{piles}");
     }
 
@@ -1004,6 +1071,80 @@ mod tests {
         assert!((0.43..0.62).contains(&share), "{share}");
     }
 
+    /// All plants together, so that what grows below others counts once. Same study.
+    #[test]
+    fn half_of_the_ground_is_below_plants() {
+        let share = on(|things| {
+            let discs: Vec<_> = (things.iter())
+                .filter_map(|thing| {
+                    let plant = PLANTS.iter().find(|plant| plant.kind == thing.model);
+                    let is_carpet = (kind::CARPETS..kind::LITTER).contains(&thing.model);
+                    let covers = plant
+                        .map(|plant| plant.covers)
+                        .or(is_carpet.then_some(CARPET))?;
+                    let size = 0.5 + f32::from(thing.size) / 255.0;
+                    Some((
+                        thing.at,
+                        covers as f32 / 100.0 / std::f32::consts::PI * size * size,
+                    ))
+                })
+                .collect();
+            // Around the middle of what was planted.
+            let middle = [0, 1].map(|axis| {
+                things
+                    .iter()
+                    .map(|thing| f64::from(thing.at[axis]))
+                    .sum::<f64>()
+                    / things.len() as f64
+            });
+            let is_below = |index: &i32| {
+                let at = [index % 30, index / 30].map(|at| at as f32 * 2.3 - 34.0);
+                let at = [0, 1].map(|axis| at[axis] + middle[axis] as f32);
+                discs.iter().any(|(there, reach)| {
+                    let away = [0, 1].map(|axis| there[axis] - at[axis]);
+                    away[0] * away[0] + away[1] * away[1] < *reach
+                })
+            };
+            (0..900).filter(is_below).count() as f64 / 900.0
+        });
+        println!("{share:.3} of the ground is below plants");
+        assert!((0.47..0.57).contains(&share), "{share}");
+    }
+
+    /// Wright and others 2012, plots 04 to 06 and 09 to 13: old forests of the western
+    /// Cascades. From tons to metres with the usual thickness and weight of each class: see
+    /// docs/GROUND.md.
+    #[test]
+    fn there_are_as_many_branches_as_in_real_forests() {
+        const SURVEY: [(f32, [f32; 2]); 3] =
+            [(4.5, [1.9, 7.3]), (0.9, [0.3, 1.3]), (0.25, [0.04, 0.44])];
+        let mut metres = [0.0; 4];
+        for (class, metres) in metres.iter_mut().enumerate() {
+            *metres = on(|things| {
+                let wood = things.iter().map(|thing| {
+                    let number = match thing.model {
+                        kind::TWIGS => 0,
+                        kind::LITTER.. => usize::from(thing.model - kind::LITTER) + 1,
+                        _ => return 0.0,
+                    };
+                    // Low things are only planted closer to the camera.
+                    let all = if number < 3 { low_area() } else { area() };
+                    let size = 0.5 + f64::from(thing.size) / 255.0;
+                    f64::from(WOOD_METRES[number][class]) * size / all
+                });
+                wood.sum()
+            }) as f32;
+        }
+        println!("metres of wood on a square metre: {metres:.2?}");
+        for (metres, (middle, [least, most])) in metres[1..].iter().zip(SURVEY) {
+            assert!((least..most).contains(metres), "{metres:?}");
+            assert!(
+                (middle * 0.75..middle * 1.25).contains(metres),
+                "{metres} and not {middle}"
+            );
+        }
+    }
+
     /// The same study: 219 to 324 cubic metres of logs per hectare.
     #[test]
     fn there_is_as_much_fallen_wood_as_in_real_forests() {
@@ -1011,7 +1152,7 @@ mod tests {
             let logs = things.iter().map(|thing| {
                 let size = (0.5 + f64::from(thing.size) / 255.0).powi(3);
                 size * match thing.model {
-                    kind::LARGE_LOGS..kind::STICKS => f64::from(LOG_LITRES[1]),
+                    kind::LARGE_LOGS..kind::TWIGS => f64::from(LOG_LITRES[1]),
                     kind::LOGS..kind::LARGE_LOGS => f64::from(LOG_LITRES[0]),
                     _ => 0.0,
                 }

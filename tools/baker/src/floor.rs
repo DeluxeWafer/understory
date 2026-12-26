@@ -96,7 +96,7 @@ fn shapes() -> Vec<TreeShape> {
         };
         shapes.push(log.shape(40 + u64::from(decay)));
     }
-    shapes.push(sticks(50));
+    shapes.push(wooden(50, twigs));
     shapes.extend([
         // Fronds: 23 of 87 cm on moist ground, and 14 of 60 cm on dry ground.
         plant(60, &fern(23, 0.87)),
@@ -114,10 +114,12 @@ fn shapes() -> Vec<TreeShape> {
         carpet(80, &TRAILING),
         carpet(81, &WHORLS),
         carpet(82, &SPROUTS),
-        litter(84),
-        litter(85),
-        pile(86, 0.26),
-        pile(87, 0.40),
+        wooden(84, |wood, detailed| litter(wood, detailed, 0.3)),
+        wooden(85, |wood, detailed| litter(wood, detailed, 0.8)),
+        wooden(86, |wood, detailed| pile(wood, detailed, 0.26, 0.95)),
+        wooden(87, |wood, detailed| pile(wood, detailed, 0.40, 0.6)),
+        wooden(88, |wood, detailed| limb(wood, detailed, [5.0, 0.11])),
+        wooden(89, |wood, detailed| limb(wood, detailed, [9.0, 0.15])),
     ]);
     shapes
 }
@@ -794,29 +796,6 @@ fn tube(mesh: &mut TreeMesh, path: &[(Vector, f32)], sides: u32, color: [u8; 3])
     }
 }
 
-/// Branches that storms have brought down.
-fn sticks(seed: u64) -> TreeShape {
-    both(|mesh, detailed| {
-        let mut random = Random(seed);
-        for _ in 0..11 {
-            let from = [0, 1].map(|_| random.between(-0.9, 0.9));
-            let turn = random.between(0.0, TAU);
-            let long = random.between(0.3, 1.5);
-            let thick = random.between(0.006, 0.02);
-            let mut path = Vec::new();
-            let mut place = [from[0], thick, from[1]];
-            let mut heading = turn;
-            for piece in 0..4 {
-                path.push((place, thick * (1.0 - piece as f32 * 0.27)));
-                heading += random.between(-0.3, 0.3);
-                let up = random.between(-0.02, 0.09);
-                place = add(place, [heading.cos(), up, heading.sin()], long / 3.0);
-            }
-            tube(mesh, &path, if detailed { 5 } else { 3 }, [235, 222, 208]);
-        }
-    })
-}
-
 /// Low plants that cover the ground, 3 to 15 cm tall.
 struct Carpet {
     /// Leaves that lie nearly flat, seen from above.
@@ -917,153 +896,297 @@ fn carpet(seed: u64, carpet: &Carpet) -> TreeShape {
     })
 }
 
-/// A crooked piece of wood that starts at `from`. `up` is how much it rises for each metre.
-fn stick(
-    mesh: &mut TreeMesh,
-    random: &mut Random,
-    from: Vector,
-    [heading, up]: [f32; 2],
-    [long, thick]: [f32; 2],
-    [pieces, sides]: [u32; 2],
-) -> Vector {
-    let mut place = from;
-    let mut heading = heading;
-    let mut path = vec![(place, thick)];
-    for piece in 1..=pieces {
-        let part = piece as f32 / pieces as f32;
-        place = add(
-            place,
-            [heading.cos(), up, heading.sin()],
-            long / pieces as f32,
-        );
-        path.push((place, thick * (1.0 - 0.6 * part)));
-        heading += random.between(-0.3, 0.3);
+/// What state dead wood is in, which decides its colour. Rain washes the bark off dead twigs
+/// and the sun bleaches them, so dry ones are nearly white. Water makes wood darker, and on the
+/// ground it stays wet and rots. What has lain there for long is lumpy, with things growing
+/// on it.
+#[derive(Clone, Copy, PartialEq)]
+enum State {
+    Dry,
+    Wet,
+    Grown,
+}
+
+/// Dead wood on the ground, and how much of it there is.
+struct Wood<'a> {
+    mesh: &'a mut TreeMesh,
+    random: Random,
+    /// Metres of wood up to 6, 25, 76 and 229 mm thick: the classes of surveys.
+    lengths: [f32; 4],
+}
+
+impl Wood<'_> {
+    /// Whether a piece is wet: more likely close to the ground, where it doesn't dry, and in
+    /// wet places. `wet` goes from 0 to 1.
+    fn state(&mut self, up: f32, wet: f32) -> State {
+        // Air reaches it from below at about 10 cm.
+        let likely = mix(wet, wet * 0.3, step(0.02, 0.12, up));
+        if self.random.between(0.0, 1.0) >= likely {
+            State::Dry
+        } else if self.random.between(0.0, 1.0) < 0.3 {
+            State::Grown
+        } else {
+            State::Wet
+        }
     }
-    // The picture of bark is dark, and dead twigs are gray.
-    let gray = random.between(195.0, 255.0);
-    let color = [gray, gray * 0.93, gray * 0.86].map(|part| part as u8);
-    tube(mesh, &path, sides, color);
-    place
+
+    /// A crooked piece that starts at `from`, and where it ends. `up` is how much it rises for
+    /// each metre, and `thick` is half of its thickness at the start.
+    fn stick(
+        &mut self,
+        from: Vector,
+        [heading, up]: [f32; 2],
+        [long, thick]: [f32; 2],
+        [pieces, sides]: [u32; 2],
+        state: State,
+    ) -> Vector {
+        let mut place = from;
+        let mut heading = heading;
+        let mut path = vec![(place, thick)];
+        for piece in 1..=pieces {
+            let part = piece as f32 / pieces as f32;
+            let ahead = [heading.cos(), up, heading.sin()];
+            place = add(place, ahead, long / pieces as f32);
+            let mut half = thick * (1.0 - 0.6 * part);
+            // Thickness between the two ends, in millimetres.
+            let wide = (path[path.len() - 1].1 + half) * 1000.0;
+            let class = [6.4, 25.4, 76.2].iter().position(|most| wide < *most);
+            self.lengths[class.unwrap_or(3)] += long / pieces as f32;
+            if state == State::Grown && piece < pieces {
+                half *= self.random.between(0.8, 1.5);
+            }
+            path.push((place, half));
+            heading += self.random.between(-0.5, 0.5);
+        }
+        let first = self.mesh.vertices.len();
+        tube(self.mesh, &path, sides, [255; 3]);
+        let light = match state {
+            State::Dry => self.random.between(180.0, 250.0),
+            State::Wet => self.random.between(95.0, 135.0),
+            State::Grown => self.random.between(80.0, 115.0),
+        };
+        for vertex in &mut self.mesh.vertices[first..] {
+            let mut color = [light, light * 0.985, light * 0.96];
+            if state == State::Grown {
+                // Crusts of lichen in patches, on wood that has gone brown.
+                let crust = step(0.55, 0.75, bumps(scaled(vertex.position, 9.0), 5));
+                let brown = [light, light * 0.93, light * 0.85];
+                color = [0, 1, 2].map(|part| mix(brown[part], [150.0, 156.0, 140.0][part], crust));
+            }
+            vertex.color = color.map(|part| part.min(255.0) as u8);
+            vertex.material = Picture::BareWood as u8;
+        }
+        place
+    }
 }
 
-/// Twigs and flakes of bark, spread over the ground.
-fn litter(seed: u64) -> TreeShape {
+/// Makes both meshes of something with wood in it.
+fn wooden(seed: u64, make: impl Fn(&mut Wood, bool)) -> TreeShape {
     both(|mesh, detailed| {
-        let mut random = Random(seed);
-        for number in 0..44 {
-            let around = random.between(0.0, TAU);
-            let far = 1.0 * random.between(0.0, 1.0f32).sqrt();
-            // Many short and thin ones, and few long ones.
-            let large = random.between(0.0, 1.0).powi(3);
-            let long = mix(0.12, 0.9, large);
-            let thick = mix(0.0025, 0.011, large);
-            let heading = random.between(0.0, TAU);
-            let up = random.between(0.0, 0.12);
-            // Its middle is at that place, and not its end.
-            let from = [
-                around.cos() * far - heading.cos() * long * 0.5,
-                thick * 0.6 + random.between(0.0, 0.02),
-                around.sin() * far - heading.sin() * long * 0.5,
-            ];
-            if detailed {
-                let end = stick(
-                    mesh,
-                    &mut random,
-                    from,
-                    [heading, up],
-                    [long, thick],
-                    [2, 3],
-                );
-                if number % 5 == 0 {
-                    let to = [heading + 0.7, 0.1];
-                    let middle = scaled(add(from, end, 1.0), 0.5);
-                    stick(
-                        mesh,
-                        &mut random,
-                        middle,
-                        to,
-                        [long * 0.4, thick * 0.6],
-                        [1, 3],
-                    );
-                }
-            } else if number % 3 == 0 {
-                // Fewer and thicker, to look as dense.
-                stick(
-                    mesh,
-                    &mut random,
-                    from,
-                    [heading, up],
-                    [long, thick * 1.7],
-                    [1, 3],
-                );
-            }
-        }
-        for number in 0..if detailed { 6 } else { 2 } {
-            let around = number as f32 * 2.399_963 + 0.5;
-            let far = 0.9 * random.between(0.0, 1.0f32).sqrt();
-            let from = [around.cos() * far, 0.012, around.sin() * far];
-            let heading = random.between(0.0, TAU);
-            let long = random.between(0.05, 0.14);
-            let to = add(
-                from,
-                [heading.cos(), random.between(0.0, 0.2), heading.sin()],
-                long,
-            );
-            slab(mesh, from, to, [long * 0.8, 0.004], &mut random);
-        }
-    })
-}
-
-/// Fallen branches that lie across each other, up to `high` metres.
-fn pile(seed: u64, high: f32) -> TreeShape {
-    both(|mesh, detailed| {
-        let mut random = Random(seed);
-        // Most of them came down the same way.
-        let main = random.between(0.0, TAU);
-        const COUNT: u32 = 26;
-        for number in 0..COUNT {
-            let part = number as f32 / COUNT as f32;
-            let large = random.between(0.0, 1.0f32).powi(2);
-            let long = mix(0.7, 2.3, large);
-            let thick = mix(0.007, 0.032, large);
-            let heading = main + random.between(-0.9, 0.9) + (number % 3 / 2) as f32 * 1.5;
-            let [x, z] = [0, 1].map(|_| random.between(-0.6, 0.6) * (1.1 - part));
-            // Later ones lie on top, and lean down to one side.
-            let middle = high * 0.8 * part.sqrt() * random.between(0.5, 1.0);
-            let lean = random.between(0.0, 1.0) * middle.min(0.3) / (long * 0.5);
-            let from = [
-                x - heading.cos() * long * 0.5,
-                (middle - lean * long * 0.5).max(thick),
-                z - heading.sin() * long * 0.5,
-            ];
-            // Nothing sticks out above the pile.
-            let up = lean.min((high - 0.03 - from[1]) / long);
-            if !detailed && number % 2 == 1 {
-                continue;
-            }
-            let (wider, shape) = if detailed {
-                (1.0, [3, 4])
-            } else {
-                (1.4, [1, 3])
-            };
-            let end = stick(
+        make(
+            &mut Wood {
                 mesh,
-                &mut random,
-                from,
-                [heading, up],
-                [long, thick * wider],
-                shape,
-            );
-            for twig in 0..if detailed { 4 } else { 1 } {
-                let along = 0.35 + twig as f32 * 0.17;
-                let start = add(from, add(end, from, -1.0), along);
-                let side = if twig % 2 == 0 { 0.8 } else { -0.8 };
-                let to = [heading + side, random.between(-0.1, 0.15)];
-                let size = [long * random.between(0.15, 0.35), thick * 0.35 * wider];
-                stick(mesh, &mut random, start, to, size, [1, 3]);
-            }
-        }
+                random: Random(seed),
+                lengths: [0.0; 4],
+            },
+            detailed,
+        );
     })
+}
+
+/// Twigs of 1 to 4 mm and cones, close together: what lies where no larger piece has fallen.
+fn twigs(wood: &mut Wood, detailed: bool) {
+    for number in 0..70 {
+        let around = wood.random.between(0.0, TAU);
+        let far = 1.05 * wood.random.between(0.0, 1.0f32).sqrt();
+        let large = wood.random.between(0.0, 1.0).powi(2);
+        let long = mix(0.06, 0.32, large);
+        let thick = mix(0.0009, 0.0026, large);
+        let heading = wood.random.between(0.0, TAU);
+        let from = [
+            around.cos() * far - heading.cos() * long * 0.5,
+            thick + wood.random.between(0.0, 0.012),
+            around.sin() * far - heading.sin() * long * 0.5,
+        ];
+        let up = wood.random.between(0.0, 0.1);
+        let state = wood.state(0.0, 0.45);
+        if detailed {
+            wood.stick(from, [heading, up], [long, thick], [1, 3], state);
+        } else if number % 7 == 0 {
+            wood.stick(from, [heading, up], [long, thick * 2.0], [1, 3], state);
+        }
+    }
+    // Cones of Douglas-fir are 5 to 9 cm long, and those of hemlock 2 cm.
+    for number in 0..if detailed { 9 } else { 4 } {
+        let around = number as f32 * 2.399_963 + 0.9;
+        let far = 0.95 * wood.random.between(0.0, 1.0f32).sqrt();
+        let long = if number % 3 == 0 {
+            wood.random.between(0.05, 0.085)
+        } else {
+            0.024
+        };
+        let heading = wood.random.between(0.0, TAU);
+        let thick = long * 0.24;
+        let at = |along: f32| {
+            let out = long * along;
+            [
+                around.cos() * far + heading.cos() * out,
+                thick * 0.8,
+                around.sin() * far + heading.sin() * out,
+            ]
+        };
+        let path = [
+            (at(0.0), thick * 0.5),
+            (at(0.35), thick),
+            (at(1.0), thick * 0.25),
+        ];
+        tube(
+            wood.mesh,
+            &path,
+            if detailed { 5 } else { 3 },
+            [225, 175, 135],
+        );
+    }
+}
+
+/// Twigs up to 2.5 cm thick with flakes of bark. `wet` is the share of pieces that are.
+fn litter(wood: &mut Wood, detailed: bool, wet: f32) {
+    for number in 0..34 {
+        let around = wood.random.between(0.0, TAU);
+        let far = 1.0 * wood.random.between(0.0, 1.0f32).sqrt();
+        // Many short and thin ones, and few long ones.
+        let large = wood.random.between(0.0, 1.0).powi(2);
+        let long = mix(0.12, 0.95, large);
+        let thick = mix(0.0025, 0.013, large);
+        let heading = wood.random.between(0.0, TAU);
+        let up = wood.random.between(0.0, 0.12);
+        // Its middle is at that place, and not its end.
+        let from = [
+            around.cos() * far - heading.cos() * long * 0.5,
+            thick * 0.6 + wood.random.between(0.0, 0.02),
+            around.sin() * far - heading.sin() * long * 0.5,
+        ];
+        let state = wood.state(from[1] + up * long * 0.5, wet);
+        if detailed {
+            let end = wood.stick(from, [heading, up], [long, thick], [2, 3], state);
+            if number % 4 == 0 {
+                let middle = scaled(add(from, end, 1.0), 0.5);
+                let size = [long * 0.4, thick * 0.6];
+                wood.stick(middle, [heading + 0.7, 0.1], size, [1, 3], state);
+            }
+        } else if number % 3 == 0 {
+            // Fewer and thicker, to look as dense.
+            wood.stick(from, [heading, up], [long, thick * 1.7], [1, 3], state);
+        }
+    }
+    for number in 0..if detailed { 6 } else { 2 } {
+        let around = number as f32 * 2.399_963 + 0.5;
+        let far = 0.9 * wood.random.between(0.0, 1.0f32).sqrt();
+        let from = [around.cos() * far, 0.012, around.sin() * far];
+        let heading = wood.random.between(0.0, TAU);
+        let long = wood.random.between(0.05, 0.14);
+        let ahead = [heading.cos(), wood.random.between(0.0, 0.2), heading.sin()];
+        let to = add(from, ahead, long);
+        slab(wood.mesh, from, to, [long * 0.8, 0.004], &mut wood.random);
+    }
+}
+
+/// Fallen branches that lie across each other, up to `high` metres. Old piles have sunk down
+/// and stay wet, and in new ones the air dries what lies on top.
+fn pile(wood: &mut Wood, detailed: bool, high: f32, wet: f32) {
+    // Most of them came down the same way.
+    let main = wood.random.between(0.0, TAU);
+    const COUNT: u32 = 26;
+    for number in 0..COUNT {
+        let part = number as f32 / COUNT as f32;
+        let large = wood.random.between(0.0, 1.0f32).powf(1.1);
+        let long = mix(0.7, 2.3, large);
+        let thick = mix(0.007, 0.032, large);
+        let heading = main + wood.random.between(-1.3, 1.3) + (number % 4 / 3) as f32 * 1.5;
+        let [x, z] = [0, 1].map(|_| wood.random.between(-0.6, 0.6) * (1.1 - part));
+        // Later ones lie on top, and lean down to one side.
+        let middle = high * 0.8 * part.sqrt() * wood.random.between(0.5, 1.0);
+        let lean = wood.random.between(0.0, 1.0) * middle.min(0.3) / (long * 0.5);
+        let from = [
+            x - heading.cos() * long * 0.5,
+            (middle - lean * long * 0.5).max(thick),
+            z - heading.sin() * long * 0.5,
+        ];
+        // Nothing sticks out above the pile.
+        let up = lean.min((high - 0.05 - from[1]) / long);
+        let state = wood.state(middle, wet);
+        if !detailed && number % 2 == 1 {
+            continue;
+        }
+        let (wider, shape) = if detailed {
+            (1.0, [4, 4])
+        } else {
+            (1.4, [1, 3])
+        };
+        let end = wood.stick(from, [heading, up], [long, thick * wider], shape, state);
+        for twig in 0..if detailed { 3 } else { 1 } {
+            let along = 0.35 + twig as f32 * 0.17;
+            let start = add(from, add(end, from, -1.0), along);
+            let side = if twig % 2 == 0 { 0.8 } else { -0.8 };
+            let to = [heading + side, wood.random.between(-0.1, 0.15)];
+            let size = [long * wood.random.between(0.15, 0.35), thick * 0.35 * wider];
+            wood.stick(start, to, size, [1, 3], state);
+        }
+    }
+}
+
+/// A large branch or the trunk of a small tree, along x. `long` and `wide` in metres. Most of
+/// these are rotten: two thirds of their weight in surveys.
+fn limb(wood: &mut Wood, detailed: bool, [long, wide]: [f32; 2]) {
+    let pieces = if detailed { 14 } else { 5 };
+    let half = wide * 0.5;
+    let from = [-long * 0.5, half * 0.55, 0.0];
+    let first = wood.mesh.vertices.len();
+    wood.stick(
+        from,
+        [0.0, 0.0],
+        [long, half * 1.4],
+        [pieces, if detailed { 8 } else { 4 }],
+        State::Grown,
+    );
+    for vertex in &mut wood.mesh.vertices[first..] {
+        // Rotten wood, darker in places and with crusts of lichen.
+        let [x, _, z] = vertex.position;
+        let patch = bumps([x * 1.4, 0.0, z * 9.0], 6);
+        let light = mix(
+            105.0,
+            185.0,
+            bumps([x * 5.0, vertex.normal[1] * 2.0, vertex.normal[2] * 2.0], 7),
+        );
+        vertex.material = Picture::RottenWood as u8;
+        if patch > 0.72 {
+            vertex.color = [150, 160, 135];
+        } else {
+            vertex.color = [light, light * 0.95, light * 0.9].map(|part| part as u8);
+        }
+        // It has to stay near its line, where the game has looked for level ground.
+        let along = vertex.position[0] / long;
+        vertex.position[2] = vertex.position[2].clamp(-0.9, 0.9) * mix(1.0, 0.6, along.abs() * 2.0);
+    }
+    for number in 0..if detailed { 11 } else { 4 } {
+        let along = wood.random.between(-0.42, 0.45);
+        let side = if number % 2 == 0 { 1.0 } else { -1.0 };
+        // Only stubs are left of most of them.
+        let size = [
+            wood.random.between(0.0, 1.0f32).powi(2) * 0.9 + 0.08,
+            half * 0.22,
+        ];
+        let to = [
+            side * wood.random.between(0.7, 1.3),
+            wood.random.between(-0.1, 0.6),
+        ];
+        let state = wood.state(0.1, 0.5);
+        let middle = &wood.mesh.vertices[first..];
+        let near = |corner: &&TreeVertex| (corner.position[0] - along * long).abs();
+        let start = middle.iter().min_by(|a, b| near(a).total_cmp(&near(b)));
+        let z = start.map_or(0.0, |corner| corner.position[2]);
+        wood.stick([along * long, half * 0.7, z], to, size, [2, 3], state);
+    }
 }
 
 /// Soil and litter that have piled up around a trunk with this radius. Uphill, at +x, the
@@ -1161,7 +1284,13 @@ fn leaning(seed: u64, trunk: f32) -> TreeShape {
                     thick * (1.0 - 0.7 * part),
                 ));
             }
-            tube(mesh, &path, if detailed { 6 } else { 3 }, [225, 212, 198]);
+            // It stands in the air, so it is dry.
+            let light = random.between(195.0, 250.0) as u8;
+            let first = mesh.vertices.len();
+            tube(mesh, &path, if detailed { 6 } else { 3 }, [light; 3]);
+            for vertex in &mut mesh.vertices[first..] {
+                vertex.material = Picture::BareWood as u8;
+            }
         }
     })
 }
@@ -1553,11 +1682,46 @@ mod tests {
             assert!((0.06..0.22).contains(&tall), "{seed}: {tall}");
         }
         for (seed, high) in [(86, 0.26), (87, 0.40)] {
-            let tall = top(&pile(seed, high));
+            let tall = top(&wooden(seed, |wood, detailed| {
+                pile(wood, detailed, high, 0.6)
+            }));
             assert!((high * 0.75..high + 0.06).contains(&tall), "{seed}: {tall}");
         }
-        let tall = top(&litter(84));
+        let tall = top(&wooden(84, |wood, detailed| litter(wood, detailed, 0.3)));
         assert!((0.03..0.2).contains(&tall), "{tall}");
+    }
+
+    /// The game counts on these when it compares its forest with surveys.
+    #[test]
+    fn models_have_as_much_wood_as_the_game_thinks() {
+        let lengths = |seed: u64, make: &dyn Fn(&mut Wood)| {
+            let mut mesh = TreeMesh::default();
+            let mut wood = Wood {
+                mesh: &mut mesh,
+                random: Random(seed),
+                lengths: [0.0; 4],
+            };
+            make(&mut wood);
+            wood.lengths
+        };
+        let models = [
+            lengths(50, &|wood| twigs(wood, true)),
+            lengths(84, &|wood| litter(wood, true, 0.3)),
+            lengths(85, &|wood| litter(wood, true, 0.8)),
+            lengths(86, &|wood| pile(wood, true, 0.26, 0.95)),
+            lengths(87, &|wood| pile(wood, true, 0.40, 0.6)),
+            lengths(88, &|wood| limb(wood, true, [5.0, 0.11])),
+            lengths(89, &|wood| limb(wood, true, [9.0, 0.15])),
+        ];
+        println!("{models:.1?}");
+        for (model, expected) in models.iter().zip(game::WOOD_METRES) {
+            for (metres, expected) in model.iter().zip(expected) {
+                assert!(
+                    (metres - expected).abs() < 0.1 + expected * 0.05,
+                    "{model:?}"
+                );
+            }
+        }
     }
 
     /// There are thousands of these around the camera.
@@ -1566,7 +1730,8 @@ mod tests {
         let mut shapes = [(80, &TRAILING), (81, &WHORLS), (82, &SPROUTS)]
             .map(|(seed, plants)| carpet(seed, plants))
             .to_vec();
-        shapes.push(litter(84));
+        shapes.push(wooden(84, |wood, detailed| litter(wood, detailed, 0.3)));
+        shapes.push(wooden(50, twigs));
         for shape in shapes {
             let [near, far] = [0, 1].map(|mesh| shape.meshes[mesh].indices.len() / 3);
             assert!(near < 900 && far < 140, "{near} {far}");
@@ -1617,7 +1782,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 37);
+        assert_eq!(shapes.len(), 39);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

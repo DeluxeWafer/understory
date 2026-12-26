@@ -25,6 +25,7 @@ pub enum Picture {
     Huckleberry,
     Trailing,
     Whorls,
+    BareWood,
 }
 
 pub fn all() -> Vec<Image> {
@@ -42,6 +43,7 @@ pub fn all() -> Vec<Image> {
         huckleberry(),
         trailing(),
         whorls(),
+        bare_wood(),
     ]
 }
 
@@ -486,6 +488,24 @@ fn huckleberry() -> Image {
     shoot.branched(13, 0.4)
 }
 
+/// Dry wood without bark, bleached by sun and rain: light grey fibres with fine dark cracks
+/// along them. Wet wood is the same, multiplied with a darker colour.
+fn bare_wood() -> Image {
+    solid(|[across, along]| {
+        let bend = 0.04 * (rough([across, along], 3, 3, 790) - 0.5);
+        let fibre = bumps([across + bend, along], [64, 3], 791) * 0.6
+            + bumps([across + bend, along], [160, 6], 792) * 0.4;
+        let crack = step(0.0, 0.10, cells([across + bend, along * 0.15], 14, 793)[1]);
+        let stain = rough([across, along], 4, 4, 794);
+        let color = blend(
+            [172.0, 166.0, 156.0],
+            [214.0, 211.0, 203.0],
+            stain * 1.6 - 0.3,
+        );
+        color.map(|part| part * mix(0.86, 1.08, fibre) * mix(0.55, 1.0, crack))
+    })
+}
+
 /// Twinflower and others like it: thin stems that creep over the ground, with pairs of round
 /// leaves about 1 cm long. On a card of about 40 cm.
 fn trailing() -> Image {
@@ -563,11 +583,11 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::Whorls as usize + 1);
+        assert_eq!(images.len(), Picture::BareWood as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;
-            if number < Picture::SwordFern as usize {
+            if number < Picture::SwordFern as usize || number == Picture::BareWood as usize {
                 assert_eq!(share, 1.0, "picture {number}");
             } else {
                 assert!((0.2..0.8).contains(&share), "picture {number}: {share}");
