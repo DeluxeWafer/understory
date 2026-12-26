@@ -1209,7 +1209,7 @@ Known issues: The formula was measured on trees younger than 22 years. Trunk thi
 Concepts: site index, epicormic branch
 Unsafe / new dependencies: none
 
-## 2026-12-26: Uneven crowns, brown needles, and roots (feat/branch-growth)
+## 2026-12-25: Uneven crowns, brown needles, and roots (feat/branch-growth)
 What changed: Crowns of conifers follow age and crowding. Low limbs of crowded trees have died, and old trees have lost limbs all the way up, so they are sparse and uneven, with some limbs longer than the rest. New limbs point up and old ones hang. Old limbs are bare near the trunk, with twigs in tufts. Some needles are brown, mostly low and near the trunk. Trunks over 0.4 m have buttresses, and five roots that go into the ground. The largest trees have longer limbs: 8.2 instead of 6.4 m on the 64 m fir.
 Why: Ales asked for it. The rules and their sources are in `GROWTH.md`.
 Measured: RX 6600 XT, 1920 x 1080, one run each. The whole forest from inside, foliage of 4.0 ms: 2.02, before 1.93. With fast shadows 2.29, before 2.19. The view over the treetops was not measured. 18 m firs at 6, 1.3 and 0.6 m: Better 1.38, 3.37, 3.61, Potato 1.36, 0.74, 0.80, now 1.92, 1.60, 1.63. **Best is over budget: 4.33 and 4.65.** 5 m firs got slower close up: Best 2.91, before 2.29. Shadows of 2.5 ms: at most 1.87.

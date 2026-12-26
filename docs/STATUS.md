@@ -36,7 +36,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
    - Done: `baker branches assets/experiments` cuts the 5 m and 18 m Douglas-firs into 16 shared branches each. All levels come from those, and a test compares their outlines from 24 directions. See "The forest's own trees with shared branches" in `TREES.md`.
    - Done: the same two trees with twigs from the tree lab on their own limbs, in three settings: Best, Better and Potato. Better and Potato stay within budget on the reference PC. Best doesn't on the 18 m tree. See "Twigs from the lab on the forest's trees" in `TREES.md`.
    - **Ales judges them now:** "Trees", then "Lab twigs", "Shared" and "Now" for the same trees in the same places. "Detail" switches between the settings.
-   - Branches are as thick as their age and growth make them, on all conifers: new on 2026-12-25, from studies in `GROWTH.md`. Crowns, brown needles, buttresses and roots followed on 2026-12-26.
+   - Branches are as thick as their age and growth make them, on all conifers: new on 2026-12-25, from studies in `GROWTH.md`. Crowns, brown needles, buttresses and roots followed on 2026-12-25.
    - The laptop has to say whether Potato is low enough for the Deck: there is no log of these trees from it yet. `package_benchmark.ps1 branch` makes one program for it.
    - Next: put them into the forest. The renderer can only have one model with shared branches at a time, and it doesn't bend their branches by wind and shade (`pull`). Both have to change. Then the files become part of the `.trees` files.
    - Then the other Douglas-firs and species. Tops that hang down aren't cut yet.
