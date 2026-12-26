@@ -1286,3 +1286,17 @@ Tests: Bare ground at 100 places is below 12% (it is about 1%). Heights of the n
 Known issues: Nothing compares the patches of the shader with those of the CPU but the eye. In total there are more plants than in the survey of old forests, see GROUND.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: ground cover, the same maths in two places
 Unsafe / new dependencies: none
+
+## 2026-12-26: Mist and shafts of light (feat/light-shafts)
+What changed: A panel "Mist" turns on mist, and with it shafts of light where the sun gets through gaps between trees. It is off by default. "visibility here" sets how far one can see at the height of the camera, from 200 m to 35 km, and "depth" how fast the mist gets thinner on the way up. At 35 km only today's haze is left. Mist stays at its height when the camera moves, so valleys have more of it.
+How:
+- **The light of all mist along the way to a pixel is added up,** in ten steps that get longer with distance. Each step looks up whether the sun gets there: first on the shadow maps, further away in the light below crowns, which also knows the shade of hills. Droplets send most light nearly straight on, so shafts are bright towards the sun and weak away from it.
+- **Only a share is worked out at half the resolution.** How much mist is in the way has an exact formula, so that part is done for every pixel and trunks stay sharp. The share of it that is lit is blended from nine neighbours, but only those about as far away.
+- **The haze isn't counted twice.** While mist is on, the ground and trees leave out their haze, and the mist adds both.
+Why: Ales asked for god rays. They were planned for P4, and this is an early version. Drawing blurred streaks around the sun would be cheaper, but only works while the sun is in the picture, and doesn't follow the real gaps.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan, shadow benchmark, one run, visibility 1000 m. Lighting, sky and fog of 2.0 ms: low forest 0.46 with "Soft" and 0.42 with "Slow" shadows, beside a stream 0.51 and 0.43, dense firs 0.40 and 0.39. Before, and with mist off, 0.01. The goal was 0.5. Steam Deck: about 1.1 of 4.0 ms (estimated from the number of pixels and the factor of 8 used before, not from the laptop). Memory, calculated: 4 MB at 1080p.
+Benchmark: The shadow benchmark has two new ways per view, "soft" and "slow shadows and mist". The other ways are the same as before.
+Tests: Light is only sent elsewhere and none is lost, 2% of the contrast is left at the visibility, the formula for mist equals adding it up in small steps, the steps add up to exactly the haze, and at the end of the slider it is the haze from before. These use a copy of the shader's formulas in Rust. The test that counts the steps of the shadow benchmark expects the new ones too.
+Known issues: See "What is simplified" in `LIGHT.md`. Without smooth edges, shafts have a slight grain. Mist needs shadows for its shafts, and says so. Very bright mist near the sun turns white, because the picture doesn't adapt to brightness yet. Not run on the laptop.
+Concepts: phase function, single scattering
+Unsafe / new dependencies: none

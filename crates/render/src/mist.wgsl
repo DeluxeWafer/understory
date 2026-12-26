@@ -61,10 +61,11 @@ fn scattered(cosine: f32) -> f32 {
 fn in_the_way(away: f32, rise: f32) -> vec2f {
     let up = max(away * rise / mist.thins_out, -50.0);
     // Mist gets thinner evenly on the way up, so its sum has a formula.
-    var average = 1.0 - up * 0.5;
-    if abs(up) > 0.001 {
-        average = (1.0 - exp(-up)) / up;
-    }
+    // On a level way that would be 0 / 0. Never divide by 0, even in the unused half: the
+    // graphics driver may work out both, and that made single black pixels at the horizon.
+    let is_level = abs(up) < 0.001;
+    let divisor = select(up, 1.0, is_level);
+    let average = select((1.0 - exp(-up)) / divisor, 1.0 - up * 0.5, is_level);
     let all = min(mist.density * away * average, 1e6);
     return vec2f(all, all + away / HAZE_DISTANCE);
 }
@@ -95,7 +96,8 @@ fn crowns_in_air(position: vec3f) -> vec2f {
 fn light_in_air(position: vec3f, below_crowns: vec2f, luck: f32) -> vec2f {
     var share = below_crowns;
     let at = vec2f(dot(position, shadows.right), dot(position, shadows.up));
-    for (var number = 0u; number < shadows.count; number++) {
+    // The nearest map is finer than half a picture can show, and skipping it is faster.
+    for (var number = select(0u, 1u, shadows.count > 2u); number < shadows.count; number++) {
         let map = shadows.maps[number];
         let clip = at * map.x + map.yz;
         let out = max(abs(clip.x), abs(clip.y));
