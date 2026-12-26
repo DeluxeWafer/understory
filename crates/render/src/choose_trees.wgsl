@@ -28,8 +28,8 @@ struct Dispatch {
 
 const LEVELS = 3u;
 const BLOCK = 64u;
-// LEVELS for each of 40 models.
-const LISTS = 120u;
+// LEVELS for each of 64 models.
+const LISTS = 192u;
 // The level is in the highest two bits of what is chosen. Must match trees.wgsl.
 const LEVEL_BIT = 30u;
 

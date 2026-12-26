@@ -56,7 +56,7 @@ Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 t
 
 Sizes and heights come from the Forest Service's plant reviews [9]. The upper limits in the game are lower than the highest finds on purpose, because plants get rare long before they stop. How they are divided by wetness is a judgement.
 
-**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), deer fern, vanilla leaf, twinflower, bunchberry, beargrass on high ridges, devil's club at streams, and mushrooms.
+**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), devil's club at streams, and mushrooms.
 
 ## Low plants, twigs and piles of branches
 
@@ -64,11 +64,11 @@ Decided by Ales on 2026-12-26, from pictures of many places: a mix of plants 3 t
 
 | | How many on 100 m² | |
 | --- | --- | --- |
-| Carpets of low plants | about 40 | Three kinds: small creeping leaves where it is dry, broad leaves in whorls where it is moist, young ferns between |
+| Low plants | about 40 | 15 species, each where it grows in real forests: see [GROUND_PLANTS.md](GROUND_PLANTS.md) |
 | Twigs and flakes of bark | about 40 | Where the ground isn't green, and at the foot of trunks |
 | Piles of branches | about 4, in groups | 26 or 40 cm tall, up to a fifth more or less |
 
-Each covers about 1 m or more around its middle, so about 1% of the ground has none of them on it. Carpets grow where the ground itself is green: `low_plants` in `crates/render/src/ground.rs` gives the same patches as the shader. They end about 30 m away, and the green of the ground goes on.
+A low plant covers about 0.6 m around its middle, and the others 1 m or more. About 5% of the ground has none of them on it. Low plants grow where the ground itself is green: `low_plants` in `crates/render/src/ground.rs` gives the same patches as the shader. They end 30 to 40 m away, and the green of the ground goes on.
 
 ## The bare ground
 
