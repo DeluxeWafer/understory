@@ -10,10 +10,6 @@ use crate::{camera::Camera, scene::NEAR};
 /// Colours of many frames together need more steps than a screen has.
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// Parts of a pixel count: what is off by a tenth of one in every frame is off by a whole
-/// one after ten.
-pub(crate) const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
-
 /// Must match `Motion` in smooth.wgsl.
 const MOTION_BYTES: usize = 7 * 16;
 
@@ -171,24 +167,23 @@ impl Smoother {
         (offset, (self.frame % 64) as f32)
     }
 
-    /// `seen` is what the new picture is made of: colours, depths, and how far everything
-    /// has moved by itself.
     pub fn history(
         &self,
         device: &wgpu::Device,
         views: [wgpu::TextureView; 2],
-        seen: [&wgpu::TextureView; 3],
+        scene: &wgpu::TextureView,
+        depth: &wgpu::TextureView,
         sampler: &wgpu::Sampler,
     ) -> History {
         let bind = |other: &wgpu::TextureView| {
-            let [scene, depth, motion] = seen.map(wgpu::BindingResource::TextureView);
+            let views = [scene, depth, other].map(wgpu::BindingResource::TextureView);
+            let [scene, depth, other] = views;
             let resources = [
                 self.motion.as_entire_binding(),
                 scene,
                 depth,
-                wgpu::BindingResource::TextureView(other),
+                other,
                 wgpu::BindingResource::Sampler(sampler),
-                motion,
             ];
             let mut binding = 0;
             let entries = resources.map(|resource| {
@@ -276,13 +271,20 @@ mod tests {
     }
 
     /// As `before` in smooth.wgsl.
-    fn before(motion: &Motion, [u, v]: [f32; 2], depth: f32) -> [f32; 2] {
+    fn before(motion: &Motion, uv: [f32; 2], depth: f32) -> [f32; 2] {
+        before_wind(motion, uv, depth, 0.0)
+    }
+
+    /// The same for something that has risen by so many metres for each metre of distance.
+    fn before_wind(motion: &Motion, [u, v]: [f32; 2], depth: f32, risen: f32) -> [f32; 2] {
         let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let at = [u * 2.0 - 1.0, 1.0 - v * 2.0];
         let far = NEAR / depth.max(1e-7);
         let [forward, right, up] = motion.axes;
+        let rise = [0.0, risen, 0.0];
         let place = [0, 1, 2].map(|axis| {
-            (forward[axis] + right[axis] * at[0] + up[axis] * at[1]) * far + motion.moved[axis]
+            let towards = forward[axis] + right[axis] * at[0] + up[axis] * at[1];
+            (towards - rise[axis]) * far + motion.moved[axis]
         });
         let [last_right, last_up, last_forward] = motion.last;
         let ahead = dot(place, last_forward).max(1e-4);
@@ -331,16 +333,42 @@ mod tests {
         wind * out * 0.035 * (turns * time + 1.0).sin()
     }
 
-    /// As `motion` in trees.wgsl. `place` is seen from the camera.
-    fn own_motion(camera: &Camera, place: [f32; 3], blown: [f32; 3]) -> [f32; 2] {
-        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        let axes = camera.axes();
-        let to_top = (camera.vertical_fov * 0.5).tan();
-        let ahead = dot(place, axes.forward);
-        [(axes.right, 0.5), (axes.up, -0.5)].map(|(axis, half)| {
-            let at = dot(place, axis) / ahead;
-            (dot(blown, axis) - at * dot(blown, axes.forward)) / ahead / to_top * half
-        })
+    /// Must match trees.wgsl and smooth.wgsl.
+    const MOST_RISEN: f32 = 0.03;
+
+    /// As `with_risen` in trees.wgsl, on a picture with 256 steps. `risen` is per metre of
+    /// distance.
+    fn stored(risen: f32) -> u8 {
+        let part = (risen / MOST_RISEN).clamp(-1.0, 1.0);
+        let step = part.signum() * part.abs().sqrt() * 126.0;
+        let stored = if risen == 0.0 { 255.0 } else { 127.0 + step };
+        stored.round() as u8
+    }
+
+    /// As `risen` in smooth.wgsl.
+    fn restored(stored: u8) -> f32 {
+        if stored > 253 {
+            return 0.0;
+        }
+        let step = (f32::from(stored) - 127.0) / 126.0;
+        step * step.abs() * MOST_RISEN
+    }
+
+    #[test]
+    fn rounding_how_far_leaves_rise_is_too_small_to_see() {
+        assert_eq!(stored(0.0), 255);
+        assert_eq!([restored(255), restored(127)], [0.0; 2]);
+        // 1 m at 1 m away, on a picture 1080 pixels tall that shows 60 degrees.
+        let pixels = 540.0 / 30.0f32.to_radians().tan();
+        for step in -280..=280 {
+            let risen = step as f32 * 0.1 / pixels;
+            let off = (restored(stored(risen)) - risen) * pixels;
+            // The blend is on average four frames behind where things move fast, and nine
+            // where they are slow. So this puts slow things half a pixel off at most, and
+            // fast ones a seventh of what they move in a frame.
+            let most = 0.05f32.max((step as f32 * 0.1).abs() * 0.035);
+            assert!(off.abs() < most, "{off} of {step} tenths of a pixel");
+        }
     }
 
     /// Where the camera sees something on a square picture, from 0 to 1, and its depth.
@@ -357,7 +385,7 @@ mod tests {
     fn leaves_in_the_wind_are_found_where_they_were() {
         // One step to the side while turning, as when someone walks.
         let last = camera([0.0; 3], 0.0, 0.0);
-        let now = camera([0.023, 0.0, 0.0], 0.008, 0.0);
+        let now = camera([0.023, 0.0, 0.0], 0.008, -0.01);
         let motion = Motion::new(&last, &now, 1.0);
         let mut worst_without: f32 = 0.0;
         for seconds in 0..20 {
@@ -369,14 +397,14 @@ mod tests {
             let leaf = |height: f32, x: f32| [0.4 - x, height + 0.2, -1.5];
             let (uv, depth) = on_picture(&now, leaf(height, 0.023));
             let (there, _) = on_picture(&last, leaf(height_before, 0.0));
-            let blown = [0.0, height - height_before, 0.0];
-            let own = own_motion(&now, leaf(height, 0.023), blown);
-            let found = before(&motion, uv, depth);
+            let risen = (height - height_before) * depth / NEAR;
+            let without = before(&motion, uv, depth);
+            let found = before_wind(&motion, uv, depth, restored(stored(risen)));
             // In pixels of a picture 1080 pixels tall.
             let off = |place: [f32; 2]| (place[0] - there[0]).hypot(place[1] - there[1]) * 1080.0;
-            worst_without = worst_without.max(off(found));
-            let off = off([found[0] - own[0], found[1] - own[1]]);
-            assert!(off < 0.1, "{off} pixels at {time} s");
+            worst_without = worst_without.max(off(without));
+            let off = off(found);
+            assert!(off < 0.15, "{off} pixels at {time} s");
         }
         assert!(worst_without > 2.0, "{worst_without}");
     }

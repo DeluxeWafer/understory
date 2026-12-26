@@ -19,7 +19,6 @@ use crate::{
     impostor::Cards,
     outline,
     scene::DEPTH_FORMAT,
-    smooth::MOTION_FORMAT,
     terrain::EYES,
     trees::{DRAW_BYTES, buffers_group},
 };
@@ -576,7 +575,7 @@ impl Branches {
         };
         let layout = layout(device);
         let all = [Some(trees), Some(&layout), Some(shadows)];
-        let targets = [Some(format.into()), Some(MOTION_FORMAT.into())];
+        let targets = [Some(format.into())];
         let pipeline = |vertex, fragment, has_color: bool| {
             let used = if has_color { &all } else { &all[..2] };
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

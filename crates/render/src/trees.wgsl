@@ -44,18 +44,9 @@ struct Corner {
     // Which part of the tree this level of detail draws, from 0 to 1.
     @location(5) @interpolate(flat) share: vec2f,
     @location(6) leaf_tint: vec3f,
-    // How many barks after the first one a trunk has here.
-    @location(7) bark: f32,
-    // See `blown_since`.
-    @location(8) blown: vec3f,
-}
-
-// What the camera sees in a pixel.
-struct Seen {
-    @location(0) color: vec4f,
-    // How far the wind has moved it since the frame before, as a part of the picture's
-    // width and height, to the right and down. For smooth.wgsl.
-    @location(1) motion: vec2f,
+    // How many barks after the first one a trunk has here, and `risen`. Together, because
+    // passing on one more thing for each corner takes longer.
+    @location(7) bark_and_risen: vec2f,
 }
 
 // A number from 0 to 1 for every pixel, without a visible pattern. While a tree
@@ -129,24 +120,28 @@ fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
 // in it, so that nothing jumps when the time starts again.
 const WIND_CYCLE = 600.0;
 
-fn swing(period: f32, phase: f32, time: f32) -> f32 {
+fn swing(period: f32, phase: f32) -> f32 {
+    return swing_at(period, phase, forest.time);
+}
+
+fn swing_at(period: f32, phase: f32, time: f32) -> f32 {
     return sin(round(WIND_CYCLE / period) * TURN / WIND_CYCLE * time + phase);
 }
 
 // How far the wind moves a part of a tree. `part` is its place in the tree, in
 // metres and already turned. The same for meshes and pictures, so that they
 // stay together while a tree fades from one to the other.
-fn bend(tree: Tree, part: vec3f, tall: f32, time: f32) -> vec3f {
+fn bend(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     // Gusts are waves that travel with the wind, 300 to 800 m apart.
     let downwind = dot(tree.place.xz, normalize(forest.wind + vec2f(1e-5, 0.0)));
     let beside = dot(tree.place.xz, vec2f(0.007, -0.004));
-    let gust = 0.55 + 0.25 * swing(29.0, -downwind * 0.016 + beside, time)
-        + 0.2 * swing(17.0, -downwind * 0.021 - beside * 1.7, time);
+    let gust = 0.55 + 0.25 * swing(29.0, -downwind * 0.016 + beside)
+        + 0.2 * swing(17.0, -downwind * 0.021 - beside * 1.7);
     // Tall trees swing slowly, and every tree at its own moment.
     let luck = turn(tree) * 0.7;
     let period = 1.5 + tall * 0.06;
-    let sway = 0.6 + 0.4 * swing(period, luck, time);
-    let aside = 0.25 * swing(period * 1.3, luck * 1.9, time);
+    let sway = 0.6 + 0.4 * swing(period, luck);
+    let aside = 0.25 * swing(period * 1.3, luck * 1.9);
     let up = saturate(part.y / tall);
     let far = tall * 0.022 * gust * up * up;
     let along = forest.wind * sway + vec2f(-forest.wind.y, forest.wind.x) * aside;
@@ -158,33 +153,31 @@ fn bend(tree: Tree, part: vec3f, tall: f32, time: f32) -> vec3f {
 // far away that is in metres, and `moment` is the same for the whole branch.
 // Trunks have an `out` of 0, so their bark keeps still.
 fn bob(tree: Tree, out: f32, moment: f32, time: f32) -> f32 {
-    return length(forest.wind) * out * 0.035 * swing(1.9, turn(tree) + moment * TURN, time);
+    return length(forest.wind) * out * 0.035 * swing_at(1.9, turn(tree) + moment * TURN, time);
 }
 
-// Both together, at a time.
-fn blown(tree: Tree, part: vec3f, tall: f32, out: f32, moment: f32, time: f32) -> vec3f {
-    return bend(tree, part, tall, time) + vec3f(0.0, bob(tree, out, moment, time), 0.0);
-}
-
-// Metres. Further away, the wind moves nothing by more than a few hundredths of a pixel
-// from frame to frame. Must match smooth.rs.
-const WIND_SEEN = 40.0;
-
-// How far the wind has moved a part of a tree since the frame before. `now` is what `blown`
-// says for this one, and `far` how far away it is.
-fn blown_since(tree: Tree, part: vec3f, tall: f32, out: f32, moment: f32, now: vec3f, far: f32) -> vec3f {
-    if far > WIND_SEEN || forest.time == forest.time_before {
-        return vec3f();
+// How many metres a part of a branch has risen since the frame before, given how far up it
+// is now. Swaying to the side is left out: close to the camera it is much less, except in
+// the tops of the smallest trees.
+fn risen(tree: Tree, out: f32, moment: f32, now: f32) -> f32 {
+    // Always the same for shadows, and without smooth edges.
+    if forest.time == forest.time_before {
+        return 0.0;
     }
-    return now - blown(tree, part, tall, out, moment, forest.time_before);
+    return now - bob(tree, out, moment, forest.time_before);
 }
 
-// The same on the picture, for something at this place from the camera.
-fn motion(position: vec3f, blown: vec3f) -> vec2f {
-    let ahead = dot(position, view.forward);
-    let at = vec2f(dot(position, view.right), dot(position, view.up)) / ahead;
-    let moved = vec2f(dot(blown, view.right), dot(blown, view.up)) - at * dot(blown, view.forward);
-    return moved / ahead * vec2f(0.5, -0.5);
+// Metres that something 1 m away can rise in one frame, at most: about 28 pixels of 1080.
+// Must match smooth.wgsl and smooth.rs.
+const MOST_RISEN = 0.03;
+
+// A colour, with how far its place has risen as its fourth number, for smooth.wgsl. Nothing
+// else needs that one, and a picture of its own took 0.1 to 0.3 ms. It has room for 256
+// steps, so slow movement gets finer ones. 1 means that nothing moves, as on the ground.
+fn with_risen(light: vec3f, position: vec3f, risen: f32) -> vec4f {
+    let part = clamp(risen / dot(position, view.forward) / MOST_RISEN, -1.0, 1.0);
+    let step = sign(part) * sqrt(abs(part)) * 126.0;
+    return vec4f(light, select((127.0 + step) / 255.0, 1.0, risen == 0.0));
 }
 
 @vertex
@@ -221,13 +214,14 @@ fn mesh_corner(
     let facing = vec3f(normal.x - tilt(tree) * normal.y, normal.yz);
     let tall = measure(tree).x;
     let out = branch.x * LONGEST_BRANCH * size(tree);
-    let moved = blown(tree, part, tall, out, branch.y, forest.time);
+    let up_down = bob(tree, out, branch.y, forest.time);
+    let moved = bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
     let place = relative_place(tree) + part + moved;
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(facing, angle), shade, uv * REPEATS,
         u32(color.a * 255.0 + 0.5), share,
-        leaf_tint(tree, uv.y * REPEATS, part.y / tall), branch.y * BARK_STEPS,
-        blown_since(tree, part, tall, out, branch.y, moved, length(place)));
+        leaf_tint(tree, uv.y * REPEATS, part.y / tall),
+        vec2f(branch.y * BARK_STEPS, risen(tree, out, branch.y, up_down)));
 }
 
 fn material(corner: Corner) -> vec4f {
@@ -244,8 +238,8 @@ fn material(corner: Corner) -> vec4f {
     }
     // The wood is younger higher up, so its bark changes from one image to the
     // next. Must match `older` in impostor.rs.
-    let first = corner.material - GROWN_BARK + u32(corner.bark);
-    let part = fract(corner.bark);
+    let first = corner.material - GROWN_BARK + u32(corner.bark_and_risen.x);
+    let part = fract(corner.bark_and_risen.x);
     let young = textureSampleGrad(barks, material_sampler, corner.uv, first, x, y);
     if part < 0.001 {
         return young;
@@ -285,33 +279,30 @@ fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
     let leaf = select(LARGE_LEAF, NEEDLES, forest.are_trees > 0.0);
     let surface = select(SMOOTH, leaf, is_leaf);
     let sun = sun_share(corner.position, normal, 0.0, surface, corner.clip.xy);
-    return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
-}
-
-fn mesh_seen(corner: Corner, material: vec4f) -> Seen {
-    return Seen(mesh_light(corner, material), motion(corner.position, corner.blown));
+    let light = lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
+        sky_share(corner.position));
+    return with_risen(light, corner.position, corner.bark_and_risen.y);
 }
 
 @fragment
-fn solid_fragment(corner: Corner) -> Seen {
-    return mesh_seen(corner, material(corner));
+fn solid_fragment(corner: Corner) -> @location(0) vec4f {
+    return mesh_light(corner, material(corner));
 }
 
 @fragment
-fn card_fragment(corner: Corner) -> Seen {
+fn card_fragment(corner: Corner) -> @location(0) vec4f {
     let material = material(corner);
     if is_hole(corner, material.a) {
         discard;
-        return Seen();
+        return vec4f();
     }
-    return mesh_seen(corner, material);
+    return mesh_light(corner, material);
 }
 
 // After a depth prepass, only pixels with a needle are left.
 @fragment
-fn card_after_depth(corner: Corner) -> Seen {
-    return mesh_seen(corner, material(corner));
+fn card_after_depth(corner: Corner) -> @location(0) vec4f {
+    return mesh_light(corner, material(corner));
 }
 
 @fragment
@@ -372,7 +363,7 @@ fn picture_vertex(
         // Through the middle of the tree, not through its foot.
         + ahead * measure.x * 0.5 * up;
     let position = relative_place(tree) + part + lean(pull, part.y, measure.x)
-        + bend(tree, part, measure.x, forest.time);
+        + bend(tree, part, measure.x);
     let angle = turn(tree) / 256.0 * TURN;
     let side = fract((atan2(around.x, around.y) - angle) / TURN + 1.0) * SIDES;
     let row = clamp(asin(up) / ROW_ANGLE + LEVEL_ROW, 0.0, ROWS - 1.0);

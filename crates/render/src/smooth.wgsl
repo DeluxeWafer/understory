@@ -27,8 +27,6 @@ struct Motion {
 @group(0) @binding(2) var depths: texture_depth_2d;
 @group(0) @binding(3) var history: texture_2d<f32>;
 @group(0) @binding(4) var history_sampler: sampler;
-// How far things have moved by themselves: see `Seen` in trees.wgsl.
-@group(0) @binding(5) var motions: texture_2d<f32>;
 
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
@@ -48,13 +46,24 @@ fn joined(parts: vec3f) -> vec3f {
     return vec3f(rest + parts.y, parts.x + parts.z, rest - parts.y);
 }
 
-// Where on the picture before this one the same thing was, from 0 to 1. Must match
-// `Motion::before` in smooth.rs.
-fn before(uv: vec2f, depth: f32) -> vec2f {
+// Must match trees.wgsl.
+const MOST_RISEN = 0.03;
+
+// How far the wind has moved something up since the picture before, for each metre between it
+// and the camera. See `with_risen` in trees.wgsl.
+fn risen(stored: f32) -> f32 {
+    let step = (stored * 255.0 - 127.0) / 126.0;
+    return select(step * abs(step) * MOST_RISEN, 0.0, stored > 0.995);
+}
+
+// Where on the picture before this one the same thing was, from 0 to 1. Must match `before`
+// in smooth.rs.
+fn before(uv: vec2f, depth: f32, risen: f32) -> vec2f {
     let at = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     // The sky is as far away as it gets.
     let far = motion.near / max(depth, 1e-7);
-    let place = (motion.forward + motion.right * at.x + motion.up * at.y) * far + motion.moved;
+    let towards = motion.forward + motion.right * at.x + motion.up * at.y;
+    let place = (towards - vec3f(0.0, risen, 0.0)) * far + motion.moved;
     let ahead = max(dot(place, motion.last_forward), 1e-4);
     let last = vec2f(dot(place, motion.last_right), dot(place, motion.last_up)) / ahead;
     return vec2f(last.x + 1.0, 1.0 - last.y) * 0.5;
@@ -87,8 +96,9 @@ fn sharp_history(uv: vec2f, size: vec2f) -> vec3f {
 
 // How much of the new picture to take where things move by a pixel or more in each frame.
 // There, every look at the history falls between its pixels and blurs it a little. With 0.1,
-// about ten such looks add up. With this it is three, and walking keeps more detail.
-const MOVING_SHARE = 0.3;
+// about ten such looks add up. With this it is five, and walking keeps more detail. With 0.3
+// even more, but then the dots of trees that fade show.
+const MOVING_SHARE = 0.2;
 // How many times the usual spread of colours an old one may be off, where things stand still
 // and where they move. Still pictures can trust the past more.
 const STILL_ROOM = 2.0;
@@ -105,23 +115,24 @@ fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
     var sum = vec3f();
     var squares = vec3f();
     var nearest = 0.0;
-    var nearest_place = pixel;
+    var stored = 1.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let place = clamp(pixel + vec2i(x, y), vec2i(), size - 1);
-            let color = split(textureLoad(scene, place, 0).rgb);
+            let texel = textureLoad(scene, place, 0);
+            let color = split(texel.rgb);
             sum += color;
             squares += color * color;
             // Edges move with what is in front.
             let depth = textureLoad(depths, place, 0);
             if depth > nearest {
                 nearest = depth;
-                nearest_place = place;
+                stored = texel.a;
             }
         }
     }
     let uv = position.xy / vec2f(size);
-    let last_uv = before(uv, nearest) - textureLoad(motions, nearest_place, 0).xy;
+    let last_uv = before(uv, nearest, risen(stored));
     if any(last_uv < vec2f()) || any(last_uv > vec2f(1.0)) {
         return vec4f(joined(now), 1.0);
     }

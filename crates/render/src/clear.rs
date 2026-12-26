@@ -30,7 +30,7 @@ impl LinearColor {
     }
 }
 
-/// Fills the image with `color`, and empties its depth buffer and its motion. Counted as sky,
+/// Fills the image with `color` and empties its depth buffer. Counted as sky,
 /// because the sky is what will fill the background later.
 pub(crate) fn clear(
     encoder: &mut wgpu::CommandEncoder,
@@ -41,30 +41,22 @@ pub(crate) fn clear(
     let _zone = profiler::zone!("clear");
     // The clear happens as the pass begins, so the pass needs no draw calls.
     // It ends when the returned value is dropped, which is straight away here.
-    let sky = wgpu::Color {
-        r: color.r,
-        g: color.g,
-        b: color.b,
-        a: 1.0,
-    };
-    let images = [
-        (target.color, sky),
-        (target.motion, wgpu::Color::TRANSPARENT),
-    ];
-    let attachments = images.map(|(view, color)| {
-        Some(wgpu::RenderPassColorAttachment {
-            view,
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("clear"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target.color,
             depth_slice: None,
             resolve_target: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(color),
+                load: wgpu::LoadOp::Clear(wgpu::Color {
+                    r: color.r,
+                    g: color.g,
+                    b: color.b,
+                    a: 1.0,
+                }),
                 store: wgpu::StoreOp::Store,
             },
-        })
-    });
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("clear"),
-        color_attachments: &attachments,
+        })],
         depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
             view: target.depth,
             depth_ops: Some(wgpu::Operations {

@@ -16,7 +16,6 @@ use crate::{
     forest_data::{Detail, ForestData, Images, Lists, Part, Seen, Shapes},
     impostor::Pictures,
     scene::{DEPTH_FORMAT, Target},
-    smooth::MOTION_FORMAT,
     terrain::{EYES, View},
 };
 
@@ -273,7 +272,8 @@ pub(crate) struct Trees {
     /// For the camera, and for every map of shadows.
     forests: [wgpu::Buffer; EYES],
     planted: Option<Planted>,
-    /// The time of the wind, in the frame before and in this one.
+    /// The time of the wind, in the frame before and in this one. `None` if nobody needs to
+    /// know how far leaves have moved.
     seconds: Option<[f32; 2]>,
 }
 
@@ -337,18 +337,7 @@ impl Trees {
             let buffers = [Some(chosen), Some(mesh_vertices)];
             // Without a colour, only depths are drawn.
             let has_color = fragment.is_some_and(|name| !name.ends_with("_depth")) || depth_done;
-            // Pictures are too far away for anyone to see the wind move them. Everything is
-            // still where they are, so they needn't draw that.
-            let motion = wgpu::ColorTargetState {
-                format: MOTION_FORMAT,
-                blend: None,
-                write_mask: if is_picture {
-                    wgpu::ColorWrites::empty()
-                } else {
-                    wgpu::ColorWrites::ALL
-                },
-            };
-            let targets = [Some(format.into()), Some(motion)];
+            let targets = [Some(format.into())];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment.unwrap_or("tree depths")),
                 layout: Some(if has_color {
@@ -445,16 +434,17 @@ impl Trees {
     }
 
     /// Call once per frame. Sends the next part of the forest to the GPU, until it is all
-    /// there.
+    /// there. `is_smooth` is whether frames are blended.
     pub fn plant(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         views: &[wgpu::Buffer; EYES],
         forest: Option<&Forest>,
+        is_smooth: bool,
     ) {
         let forest = forest.filter(|forest| forest.data.count > 0);
-        self.seconds = forest.map(|forest| {
+        self.seconds = forest.filter(|_| is_smooth).map(|forest| {
             let now = forest.wind.seconds;
             [self.seconds.map_or(now, |[_, before]| before), now]
         });
@@ -825,20 +815,18 @@ impl Planted {
         has_color: bool,
         profiler: &mut Profiler,
     ) -> wgpu::RenderPass<'a> {
-        let colors = [target.color, target.motion].map(|view| {
-            Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })
-        });
+        let color = [Some(wgpu::RenderPassColorAttachment {
+            view: target.color,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            },
+        })];
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("trees"),
-            color_attachments: if has_color { &colors } else { &[] },
+            color_attachments: if has_color { &color } else { &[] },
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: target.depth,
                 depth_ops: Some(wgpu::Operations {
