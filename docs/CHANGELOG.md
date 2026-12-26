@@ -1394,4 +1394,33 @@ Measured: RX 6600 XT, 1920 x 1080, branch benchmark, before, at the default and 
 Tests: The zones follow each other from the ground up. Moss and leafy lichen are rare in a typical place. Lengths of strands have the distribution that growth and breaking give. Young trees have next to nothing. Hair hangs straight down and starts outside of the trunk. Moss stays outside of the wood on steep limbs, and the mat on its side begins further up than the roof ends. The dead limbs that the baker lists are where their wood gets drawn. Only tufts for the dampest tree are drawn. Baking twice gives the same file. One old test now expects the six new pictures.
 Known issues: Old models have to be baked again: `cargo run --release -p baker branches assets/experiments`, about a minute. Older files still load, without moss and lichen. Small flecks of bare wood still show along the ridge of the moss. Mats differ in thickness, so there are steps between them, and they are very dark in shade. Far limbs are pictures that follow the real limb only roughly, so moss may not fit them exactly. Tufts throw no shadows, and pictures of far trees don't have them. Only the firs with lab twigs have any. The amounts, and how they rise with dampness, are guesses: see EPIPHYTES.md. Real old forests nearby have more than our default.
 Concepts: epiphyte, exponential distribution
+
+## 2026-12-26: Needles, soil and leaves one can see (feat/ground-texture)
+What changed: Close to the camera, the ground shows single needles, crumbs of soil and small leaves instead of blurry noise. It gets coarser with the distance on purpose, and ends 8 to 14 m away. Further away it looks as before.
+How: When the game starts, it lets thousands of simple shapes fall on a square of 1.6 m, for three pictures. Heights, shade in gaps and slopes follow from how they come to rest. The shader moves the pictures differently in every winding patch, so they don't visibly repeat, and the higher of two materials is on top. Mounds at trunks have their own shader now, with the same look. `GROUND.md` has the reasons for the sizes.
+Why: Ales asked for a fine texture of the forest floor that gets coarser fast with the distance. The noise was coarse up close and slow.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after. Terrain of 1.0 ms:
+
+| Shadows | Low forest | Beside a stream | Dense firs |
+| --- | --- | --- | --- |
+| None | 0.53, now 0.41 | 0.47, now 0.39 | 0.24, now 0.23 |
+| Fast | 0.54, now 0.46 | 0.51, now 0.43 | 0.25, now 0.25 |
+| Sharp | 0.55, now 0.47 | 0.52, now 0.45 | 0.26, now 0.25 |
+| Soft | 0.61, now 0.59 | 0.61, now 0.57 | 0.28, now 0.29 |
+| Real sun | 0.96, now 0.93 | 0.96, now 0.94 | 0.33, now 0.34 |
+| Slow | 0.55, now 0.46 | 0.51, now 0.44 | 0.26, now 0.25 |
+
+Looking straight at the ground without shadows: 0.71, now 0.36. Foliage of 4.0 ms, for the version before this branch, for this branch at first, and now:
+
+| Shadows | Low forest | Beside a stream | Dense firs |
+| --- | --- | --- | --- |
+| None | 1.62, 1.64, now 1.60 | 1.51, 1.54, now 1.53 | 0.99, 0.99, now 1.00 |
+| Soft | 2.41, 2.66, now 2.34 | 2.13, 2.31, now 2.11 | 1.25, 1.26, now 1.27 |
+| Real sun | 3.91, **4.21**, now 3.77 | 3.16, 3.36, now 3.05 | 1.60, 1.59, now 1.59 |
+
+At first "Real sun" was over the budget in low forest, because the graphics driver made a slower program of the leaves' shader once the ground was no longer part of it. Why exactly is not known. Two changes make up for it: sides of leaves and wood that the sun can't light no longer look at its shadows, and leaves and wood now each have their own look at the shadows, so that the driver can leave out what leaves don't need. With Fast, Sharp and Slow shadows, foliage takes at most 0.02 ms more than before the branch, and up to 0.08 less. Memory, calculated: 24 MB on the GPU. Making the pictures: 5.4 s in the background. Not measured on the laptop, so nothing is known about the Steam Deck.
+Tests: The same pictures come out with any number of threads. Things come to rest on what is highest, and what falls over an edge comes in on the other side. Pictures are as bright as the colours for far away at every size, and fit into 32 MB. Only models made of ground get its shader. No limit was changed.
+Pictures of the forest before and after the faster leaves differ no more than two pictures of the same version, with "Soft" and "Real sun", at two places.
+Known issues: At two fuller spots than those of the benchmark, with everything on the floor, "Real sun" is still over budget: foliage 4.29 (before the faster leaves 4.78) and 4.14 ms (before 4.48) of 4.0, and terrain 1.06 of 1.0 at the second. With "Soft" both spots fit: 2.76 and 2.61. The faster leaves were only measured with AMD's Vulkan driver on Windows. Pictures are stretched on very steep ground, as the noise was. Graphics cards that can't read compressed pictures were not tried.
+Concepts: height blending, texel
 Unsafe / new dependencies: none

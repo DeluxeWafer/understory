@@ -271,6 +271,9 @@ pub(crate) struct Trees {
     solid: Pipelines,
     cards: Pipelines,
     pictures: Pipelines,
+    /// Things made of the forest floor, instead of the first two. Their long shader would
+    /// make the others slower, even where it isn't used.
+    ground: Pipelines,
     branches: Branches,
     draw_layout: wgpu::BindGroupLayout,
     material_sampler: wgpu::Sampler,
@@ -284,11 +287,13 @@ pub(crate) struct Trees {
 }
 
 impl Trees {
-    /// `shadows` is the layout of what looking at shadows needs.
+    /// `shadows` is the layout of what looking at shadows needs, and `ground` of what the
+    /// look of the ground needs.
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         shadows: &wgpu::BindGroupLayout,
+        ground: &wgpu::BindGroupLayout,
     ) -> Self {
         let module = |label, code: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -315,7 +320,7 @@ impl Trees {
             ),
         );
         let draw_layout = draw_layout(device);
-        let with_shadows = [Some(&draw_layout), None, Some(shadows)];
+        let with_shadows = [Some(&draw_layout), None, Some(shadows), Some(ground)];
         let layout = |bind_group_layouts| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("trees"),
@@ -324,7 +329,8 @@ impl Trees {
             })
         };
         // While shadows are drawn, they can't be looked at.
-        let [color_layout, depth_layout] = [layout(&with_shadows), layout(&with_shadows[..1])];
+        let [color_layout, depth_layout] = [layout(&with_shadows[..3]), layout(&with_shadows[..1])];
+        let ground_layout = layout(&with_shadows);
         let pipeline = |vertex, fragment: Option<&'static str>, depth_done: bool| {
             let is_picture = vertex == "picture_vertex";
             let mesh_vertices = wgpu::VertexBufferLayout {
@@ -346,7 +352,9 @@ impl Trees {
             let targets = [Some(format.into())];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment.unwrap_or("tree depths")),
-                layout: Some(if has_color {
+                layout: Some(if fragment == Some("ground_fragment") {
+                    &ground_layout
+                } else if has_color {
                     &color_layout
                 } else {
                     &depth_layout
@@ -419,6 +427,7 @@ impl Trees {
                 ["picture_fragment", "picture_after_depth"],
                 Some("picture_depth"),
             ),
+            ground: pipelines("mesh_vertex", ["ground_fragment"; 2], Some("card_depth")),
             branches: Branches::new(device, format, &draw_layout, shadows),
             draw_layout,
             // Sharper where bark and twigs are seen at a slant.
@@ -696,7 +705,8 @@ impl Trees {
         forest: &Forest,
     ) {
         let Some(planted) = self.ready() else { return };
-        let pipelines = [&self.leaves(forest).depth, &self.pictures.depth];
+        let meshes = &self.leaves(forest).depth;
+        let pipelines = [meshes, &self.pictures.depth, meshes];
         if let Some(branches) = &planted.branches
             && shapes != Detail::Pictures
         {
@@ -720,12 +730,16 @@ impl Trees {
         let leaves = self.leaves(forest);
         // Branches are never drawn in two passes: that took longer for small cards.
         if forest.depth_first && planted.branches.is_none() {
-            let pipelines = [&leaves.depth, &self.pictures.depth];
+            let pipelines = [&leaves.depth, &self.pictures.depth, &self.ground.depth];
             planted.pass(encoder, target, data, pipelines, false, profiler);
-            let pipelines = [&leaves.after_depth, &self.pictures.after_depth];
+            let pipelines = [
+                &leaves.after_depth,
+                &self.pictures.after_depth,
+                &self.ground.after_depth,
+            ];
             planted.pass(encoder, target, data, pipelines, true, profiler);
         } else {
-            let pipelines = [&leaves.alone, &self.pictures.alone];
+            let pipelines = [&leaves.alone, &self.pictures.alone, &self.ground.alone];
             let mut pass = planted.start(encoder, target, true, profiler);
             // The nearest things first: they hide others.
             if let Some(branches) = &planted.branches {
@@ -759,55 +773,20 @@ impl Planted {
                     let Some(images) = data.images().nth(number) else {
                         continue;
                     };
-                    let image = &images.layers[layer][level];
-                    sent += image.len();
-                    let texture = &self.textures[number];
-                    let size = images.size.map(|side| side >> level);
-                    let restored;
-                    let (bytes, row_bytes, size) = if texture.format().is_compressed() {
-                        // Only whole blocks.
-                        let row_bytes = size[0].div_ceil(4) * images.blocks.bytes();
-                        let size = size.map(|side| side.next_multiple_of(4));
-                        (image.as_slice(), row_bytes, size)
-                    } else {
-                        restored = images.blocks.restore(image, size);
-                        (restored.as_flattened(), size[0] * 4, size)
-                    };
-                    queue.write_texture(
-                        wgpu::TexelCopyTextureInfo {
-                            texture,
-                            mip_level: level as u32,
-                            origin: wgpu::Origin3d {
-                                x: 0,
-                                y: 0,
-                                z: layer as u32,
-                            },
-                            aspect: wgpu::TextureAspect::All,
-                        },
-                        bytes,
-                        wgpu::TexelCopyBufferLayout {
-                            offset: 0,
-                            bytes_per_row: Some(row_bytes as u32),
-                            rows_per_image: None,
-                        },
-                        wgpu::Extent3d {
-                            width: size[0] as u32,
-                            height: size[1] as u32,
-                            depth_or_array_layers: 1,
-                        },
-                    );
+                    sent += images.layers[layer][level].len();
+                    send_image(queue, &self.textures[number], images, layer, level);
                 }
             }
         }
     }
 
-    /// Draws all lists. `pipelines` are for meshes and for pictures.
+    /// Draws all lists. `pipelines` are for meshes, for pictures, and for meshes of ground.
     fn pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target: &Target,
         data: &ForestData,
-        pipelines: [&wgpu::RenderPipeline; 2],
+        pipelines: [&wgpu::RenderPipeline; 3],
         has_color: bool,
         profiler: &mut Profiler,
     ) {
@@ -848,6 +827,7 @@ impl Planted {
         });
         if has_color {
             pass.set_bind_group(2, target.shadows, &[]);
+            pass.set_bind_group(3, target.ground, &[]);
         }
         pass
     }
@@ -858,7 +838,7 @@ impl Planted {
         eye: usize,
         shapes: Detail,
         data: &ForestData,
-        [meshes, pictures]: [&wgpu::RenderPipeline; 2],
+        [meshes, pictures, ground]: [&wgpu::RenderPipeline; 3],
     ) {
         pass.set_bind_group(0, &self.eyes[eye].draw_group, &[]);
         pass.set_vertex_buffer(1, self.buffers[0].slice(..));
@@ -869,9 +849,15 @@ impl Planted {
         for level in shapes.levels() {
             let is_picture = level == LEVELS - 1;
             pass.set_pipeline(if is_picture { pictures } else { meshes });
+            let mut was_ground = false;
             for (model, Lists { first, room }) in data.lists[..models].iter().enumerate() {
                 if *room == 0 {
                     continue;
+                }
+                let is_ground = data.are_ground[model] && !is_picture;
+                if is_ground != was_ground {
+                    pass.set_pipeline(if is_ground { ground } else { meshes });
+                    was_ground = is_ground;
                 }
                 let start = u64::from(first + room * level as u32) * 4;
                 let end = start + u64::from(*room) * 4;
@@ -963,8 +949,53 @@ pub(crate) fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
     bytes
 }
 
+/// Fills one level of one layer of a [`texture`].
+pub(crate) fn send_image(
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    images: &Images,
+    layer: usize,
+    level: usize,
+) {
+    let image = &images.layers[layer][level];
+    let size = images.size.map(|side| side >> level);
+    let restored;
+    let (bytes, row_bytes, size) = if texture.format().is_compressed() {
+        // Only whole blocks.
+        let row_bytes = size[0].div_ceil(4) * images.blocks.bytes();
+        let size = size.map(|side| side.next_multiple_of(4));
+        (image.as_slice(), row_bytes, size)
+    } else {
+        restored = images.blocks.restore(image, size);
+        (restored.as_flattened(), size[0] * 4, size)
+    };
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: level as u32,
+            origin: wgpu::Origin3d {
+                x: 0,
+                y: 0,
+                z: layer as u32,
+            },
+            aspect: wgpu::TextureAspect::All,
+        },
+        bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(row_bytes as u32),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width: size[0] as u32,
+            height: size[1] as u32,
+            depth_or_array_layers: 1,
+        },
+    );
+}
+
 /// Room for images with one or more layers, and smaller versions of each.
-fn texture(device: &wgpu::Device, images: &Images) -> wgpu::Texture {
+pub(crate) fn texture(device: &wgpu::Device, images: &Images) -> wgpu::Texture {
     let [width, height] = images.size;
     let small = (device.features()).contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
     device.create_texture(&wgpu::TextureDescriptor {

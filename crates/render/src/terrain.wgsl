@@ -95,8 +95,8 @@ fn lines(position: vec2f, footprint: vec2f, spacing: f32, width: f32) -> f32 {
 @fragment
 fn fragment(corner: Corner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
-    let covers = max(length(dpdx(corner.position.xz)), length(dpdy(corner.position.xz)));
-    let ground = forest_floor(on_floor(corner.position), covers, wide_normal, 0.0);
+    let ground = forest_floor(on_floor(corner.position), dpdx(corner.position.xz),
+        dpdy(corner.position.xz), wide_normal, 0.0);
     let normal = normalize(wide_normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     var color = ground.color;
 

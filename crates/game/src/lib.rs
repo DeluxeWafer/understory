@@ -7,6 +7,7 @@ mod floor;
 mod fly_camera;
 mod forest;
 mod ground;
+mod ground_pictures;
 mod leaf_colors;
 mod low_plants;
 mod mist;
@@ -64,6 +65,7 @@ struct Game {
     /// Whether edges are smoothed. Changed by the debug panel.
     smooth: bool,
     overlay: MapOverlay,
+    ground_pictures: ground_pictures::Making,
     trees: PlantedTrees,
     floor: floor::Floor,
     shadows: shadows::ShadowTest,
@@ -142,6 +144,7 @@ impl App for Game {
             grid_lines: self.grid_lines,
             smooth: self.smooth,
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
+            ground_pictures: self.ground_pictures.get(),
             forest: self.trees.for_renderer(),
             floor: (self.floor).for_renderer(self.trees.wind()),
             shadows: self.shadows.for_renderer(),
@@ -317,6 +320,7 @@ pub fn run() -> Result<(), Error> {
             grid_lines: false,
             smooth: true,
             overlay: MapOverlay::default(),
+            ground_pictures: ground_pictures::Making::start(),
             trees: PlantedTrees::default(),
             floor: floor::Floor::default(),
             shadows: shadows::ShadowTest::default(),

@@ -236,6 +236,7 @@ impl Terrain {
         format: wgpu::TextureFormat,
         side: usize,
         shadows: &wgpu::BindGroupLayout,
+        pictures: &wgpu::BindGroupLayout,
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("terrain"),
@@ -250,7 +251,7 @@ impl Terrain {
             ),
         });
         let layout = layout(device);
-        let with_shadows = [Some(&layout), None, Some(shadows)];
+        let with_shadows = [Some(&layout), None, Some(shadows), Some(pictures)];
         let targets = [Some(format.into())];
         // While shadows are drawn, they can't be looked at.
         let pipeline = |label, has_color: bool| {
@@ -497,6 +498,7 @@ impl Terrain {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(2, target.shadows, &[]);
+        pass.set_bind_group(3, target.ground, &[]);
         self.draw_blocks(&mut pass, 0);
     }
 
