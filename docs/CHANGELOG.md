@@ -1297,7 +1297,7 @@ Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and aft
 - **Terrain of 1.0 and shadows of 2.5:** the averages differ by 0.04 or less.
 - **Render prep on the CPU of 1.0:** over budget in low forest with sharp, soft and real sun shadows, at 1.07 to 1.10 before 0.88 to 0.90. Beside a stream it was between 0.95 and 1.05 in both runs with real sun and soft shadows. The compiling may be the reason, so this needs another run on a quiet PC.
 - **Memory, calculated:** about 14 MB more on the GPU. About 9 MB of that are pictures for far away, which are never drawn for low plants.
-After these runs, only the bend of beargrass leaves changed, not the number of triangles. Not measured on the laptop yet.
+After these runs, beargrass leaves got another bend, and beadlily leaves got flatter and wider. The number of triangles is the same. Not measured on the laptop yet.
 Tests: Heights of the models against the sources, their triangles, and that patches get thinner at the edge. Species grow at their heights and wetness, and neighbours are mostly of one kind. The hash of the floor is new on purpose. The test for bare ground now uses a reach of 0.6 m for the new mats, because they are wider than the old ones, and the limit of 12% is the same. Bare ground is 5.5%, before about 1%.
 Known issues: Mats don't follow bumps and float a little on steep ground. Blackberry and twinflower hardly stand out from the green ground. The full list is in GROUND_PLANTS.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: rhizome, plant association

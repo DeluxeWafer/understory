@@ -646,14 +646,14 @@ fn beadlily(seed: u64) -> TreeShape {
                 let heading =
                     first + leaf as f32 * TAU / leaves as f32 + random.between(-0.35, 0.35);
                 let long = random.between(0.11, 0.18);
-                let rise = random.between(0.6, 1.1);
+                let rise = random.between(0.4, 0.8);
                 let ribbon = Ribbon {
                     from: [x, 0.0, z],
                     heading,
                     rise,
-                    bend: rise + random.between(-0.2, 0.15),
+                    bend: rise * random.between(0.5, 1.0),
                     long,
-                    wide: long * if detailed { 0.36 } else { 0.5 },
+                    wide: long * if detailed { 0.46 } else { 0.62 },
                     picture: Picture::Beadlily,
                     color: shaded(&mut random, 0.9, 1.05),
                     sky: 1.0,
@@ -1371,7 +1371,7 @@ fn beadlily_picture() -> Image {
             ends: [1.05, 0.62],
             veins: Veins::Bow(3.0),
             color: varied(green, random),
-            shine: 0.16,
+            shine: 0.07,
             ..BLADE
         });
     })
