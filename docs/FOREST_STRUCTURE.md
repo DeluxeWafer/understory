@@ -53,6 +53,23 @@ The rows of thickness were put back in order from the text of the PDF, whose lab
 
 [Shaw and others 2004](https://research.fs.usda.gov/treesearch/24798) counted 427 conifers per hectare on the 4 hectares around the crane there: firs are 52 m tall on average, hemlocks 19 m.
 
+**Bagby itself**: stand BRNA in the Bagby Research Natural Area, at about 44.942 N, 122.173 W, inside our map. 16 plots of 625 m2, exactly one hectare together, begun in 1977. Every tree over 5 cm was measured eight times up to 2016 ([Franklin and others 2026](https://doi.org/10.6073/pasta/c8b0d6c4aeab713111039bdeedd12cb9), data set TV010, CC BY 4.0). Worked out from the tables of single trees and plots.
+
+| Living trees per hectare | 1977 | 2016 | of those 5 to 15 cm | 15 to 51 | 51 to 100 | over 100 |
+| --- | --- | --- | --- | --- | --- | --- |
+| All | 412 | 367 | 116 | 125 | 74 | 52 |
+| Western hemlock | 266 | 257 | 114 | 119 | 22 | 2 |
+| Douglas-fir | 127 | 94 | 0 | 1 | 46 | 47 |
+| Western redcedar | 16 | 13 | 0 | 4 | 6 | 3 |
+| Pacific silver fir | 2 | 2 | 1 | 1 | 0 | 0 |
+| Pacific yew | 1 | 1 | 1 | 0 | 0 | 0 |
+
+- **Thickness in 2016**, and how much two of three are off: all 45 cm, 39. Firs 100 cm, 19, up to 140. Hemlocks 24 cm, 19. In 1977 the firs had 87 cm, 16.
+- 7 of the 412 trees of 1977 were just under 5 cm.
+- **Changes:** 101 trees died and 56 grew past 5 cm in 39 years.
+- **Bare lower trunks:** in 1995, the last time all crowns were judged, hemlocks of 5 to 15 cm had living branches on only 15% of their height, and those of 15 to 50 cm on 25% (medians of 102 and 135 trees). Small ones that had just grown past 5 cm in 2016 had 50%.
+- **How far to trust it:** it is one hectare. From how the 16 plots differ, chance alone allows about 340 to 390 trees in 2016. Many plots of this study were placed by choice, in even forest. Other stands of a hectare or more in it have 186 to 794, at different ages and heights.
+
 **Photo series of owl habitat**, [Wright and others 2012](https://research.fs.usda.gov/treesearch/43073) (PNW-GTR-878), the places between 43 and 47 degrees north. Living trees, turned from stems per acre into trees per hectare. Every place is one plot, so they differ a lot.
 
 | Place | Height | under 10 cm | 10 to 23 | 23 to 51 | 51 to 102 | over 102 |
@@ -68,7 +85,7 @@ Seedlings under 1.37 m aren't in here: there are hundreds to hundreds of thousan
 
 Which species: at 600 m hemlock 65%, Douglas-fir 24%, yew and redcedar. At 1,030 m hemlock 52%, silver fir 40%, Douglas-fir 8%. At 1,460 m silver fir 51%, mountain hemlock 23%, Douglas-fir 19%, white pine 7%.
 
-**Not read:** Van Pelt and Nadkarni 2004 (its PDF is gone from the web, and no copy with the tables was found), Franklin and others 2002 (its file couldn't be downloaded), and the tables of the reference stands of the H.J. Andrews Forest. Tepley's stands lie in and around that forest.
+**Not read:** Van Pelt and Nadkarni 2004 (its PDF is gone from the web, and no copy with the tables was found), Franklin and others 2002 (its file couldn't be downloaded), and the single reference stands of the H.J. Andrews Forest, which are in the same data set as Bagby. Tepley's stands lie in and around that forest.
 
 ## Where they stand
 
@@ -113,6 +130,8 @@ Shaw and others name 300 to 650 years between great fires. Then a tenth to a qua
 | Pairs of small trees up to 5 m | 1.30 | above 1 |
 
 Tests in `forest.rs` check these. Old stands are thicker on average than those of Spies and Franklin, because Tepley's firs are: more giants, and more like the land around our map.
+
+**Against Bagby:** old forest in the game has 468 trees per hectare, Bagby 367. The firs of the game's never burned forest are thicker (128 cm, Bagby 100 cm), with about as many over 1 m (44, Bagby 47). Nothing was changed for this: one hectare is too little to thin the whole map. Proposed, not built: about 370 trees around the hot springs, with more and thinner firs.
 
 **Guesses, and what is missing:** how much small trees avoid big ones, how wide gaps are, and how many of each age stand on bad ground. The layers are ours: studies only name thickness. There is no yew in the game yet, although it is a fifth of all trees at Wind River: small hemlocks and cedars take its place. Trees under 5 cm are missing. Hemlocks don't stand in rows on fallen logs, because logs are planted after the trees.
 

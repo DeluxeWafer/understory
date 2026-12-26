@@ -1296,3 +1296,11 @@ Tests: Trees per hectare in young, mature and old stands lie within the 95% limi
 Known issues: Too slow for the detailed shadows. Hemlocks and silver firs have branches down to the ground even in deep shade, so they fill much of the view at eye level. Real ones lose the lowest, but there are no such models yet. With shadows on, it is very dark inside, because the shade was tuned for the thinner forest. `DENSITY` in `forest.rs` thins the whole forest, and is at 100%. The undergrowth ends 640 m away. The smooth shade far away ignores it. There is no yew, and hemlocks don't grow in rows on logs.
 Concepts: stand, shade tolerance, thinning, pair correlation
 Unsafe / new dependencies: none
+
+## 2026-12-26: The real trees at Bagby, on paper (feat/denser-forest)
+What changed: FOREST_STRUCTURE.md has the trees of a measured hectare at Bagby, inside our map, and compares the game with it. Only documents: the forest is the same.
+Why: Ales asked for a survey of Bagby before deciding how dense the forest should be. It had 367 living trees per hectare in 2016. Old forest in the game has 468.
+Measured: Nothing in the game. The numbers were worked out from the study's own tables, whose checksum matches.
+Known issues: Real small hemlocks there have living branches on only 15% of their height. Ours have them down to the ground.
+Concepts: none
+Unsafe / new dependencies: none. The data is CC BY 4.0: whoever uses it must credit Franklin and others 2026.
