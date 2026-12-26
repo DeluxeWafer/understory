@@ -75,10 +75,12 @@ Terms are added the first time they come up in a change.
 - **Penumbra:** the blurred edge of a shadow, where only a part of the sun is hidden. The sun is about 0.5 degrees wide, so the edge gets about 1 cm wider for each metre between a thing and its shadow.
 - **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
+- **Plant association:** plants that are usually found together, because they like the same warmth, wetness and soil. Foresters name one after its most typical members, such as "western hemlock / sword fern - Oregon oxalis".
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **`Result` and `?`:** a `Result` is a Rust value that is either what you wanted (`Ok`) or what went wrong (`Err`). A `?` behind it takes the value out, or leaves the function at once and hands the error to the caller.
 - **Reprojection:** working out where on the last picture something was, from its distance and the movement of the camera.
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
+- **Rhizome:** a stem that creeps through the soil and sends up new shoots. That is why many forest herbs grow in patches of a single kind.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.
 - **Scanline fill:** colouring in an outline row by row. Go along a row and note where it crosses the outline: after the first crossing you are inside, after the second outside again.
@@ -116,6 +118,6 @@ Terms are added the first time they come up in a change.
 - **Vertex pulling:** the shader that places corners looks them up in GPU memory itself, instead of being handed each one. A flat card then needs one entry for all four corners, and one draw call can mix things of different kinds.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
 - **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.
-- **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year.
+- **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year. Leaves can stand in whorls too, as in bunchberry.
 - **Workspace:** a group of packages that share one lock file, one build folder and common settings.
 - **Zone:** a named stretch of code that Tracy shows as a bar on its timeline.

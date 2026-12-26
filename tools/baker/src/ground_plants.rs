@@ -639,19 +639,19 @@ fn beadlily(seed: u64) -> TreeShape {
     both(|mesh, detailed| {
         let mut random = Random(seed);
         let mut number = 0;
-        for [x, z] in spread(&mut random, 40, 0.56, 0.12) {
+        for [x, z] in spread(&mut random, 28, 0.56, 0.145) {
             let first = random.between(0.0, TAU);
             let leaves = 2 + random.below(2);
             for leaf in 0..leaves {
                 let heading =
                     first + leaf as f32 * TAU / leaves as f32 + random.between(-0.35, 0.35);
-                let long = random.between(0.1, 0.175);
-                let rise = random.between(0.7, 1.15);
+                let long = random.between(0.11, 0.18);
+                let rise = random.between(0.6, 1.1);
                 let ribbon = Ribbon {
                     from: [x, 0.0, z],
                     heading,
                     rise,
-                    bend: rise + random.between(-0.15, 0.35),
+                    bend: rise + random.between(-0.2, 0.15),
                     long,
                     wide: long * if detailed { 0.36 } else { 0.5 },
                     picture: Picture::Beadlily,
@@ -660,8 +660,8 @@ fn beadlily(seed: u64) -> TreeShape {
                 };
                 let cell = column(random.below(4) as u32, 4);
                 number += 1;
-                if detailed || number % 3 == 0 {
-                    bent(mesh, &ribbon, cell, if detailed { 2 } else { 1 });
+                if detailed || number % 2 == 0 {
+                    bent(mesh, &ribbon, cell, if detailed { 3 } else { 1 });
                 }
             }
         }
@@ -713,7 +713,7 @@ fn blackberry(seed: u64) -> TreeShape {
             let mut path = Vec::new();
             for number in 0..13 {
                 let up = 0.012 + 0.03 * random.between(0.0, 1.0f32).powi(2);
-                path.push(([at[0], up, at[1]], 0.0016));
+                path.push(([at[0], up, at[1]], 0.0022));
                 let step = 0.115;
                 let out = if number % 2 == 0 { 1.0 } else { -1.0 } * random.between(0.6, 1.2);
                 let long = random.between(0.03, 0.07);
@@ -763,7 +763,7 @@ fn beargrass(seed: u64) -> TreeShape {
             };
             let long = random.between(0.38, 0.78);
             let color = if is_dead {
-                [230, 192, 160]
+                [215, 190, 168]
             } else {
                 shaded(&mut random, 0.88, 1.05)
             };
@@ -1042,7 +1042,7 @@ fn twinflower_picture() -> Image {
                 if next.iter().any(|at| !(0.06..0.94).contains(at)) {
                     break;
                 }
-                canvas.line(at, next, 0.012, [112.0, 82.0, 54.0]);
+                canvas.line(at, next, 0.009, [104.0, 84.0, 54.0]);
                 for side in [-1.3, 1.3] {
                     // 9 to 16 mm.
                     let long = random.between(0.05, 0.082);
@@ -1120,7 +1120,7 @@ fn vanilla_leaf_picture() -> Image {
 
 /// Two parts with a single leaf, and two with several.
 pub fn oxalis_picture() -> Image {
-    let green = [82.0, 115.0, 50.0];
+    let green = [76.0, 108.0, 50.0];
     let leaf = |canvas: &mut Canvas, random: &mut Random, at: Point, size: f32, light: f32| {
         let first = random.between(0.0, TAU);
         let color = varied(green, random).map(|part| part * light);
@@ -1249,7 +1249,7 @@ fn deer_fern_picture() -> Image {
                     from: [0.5, y],
                     angle: side * (1.4 - 0.45 * part),
                     long: long.max(0.03),
-                    wide: if is_upright { 0.02 } else { 0.04 },
+                    wide: if is_upright { 0.02 } else { 0.035 },
                     widest: 0.2,
                     ends: [0.2, 0.5],
                     veins: Veins::None,
@@ -1272,7 +1272,7 @@ fn deer_fern_picture() -> Image {
 /// Two parts with three leaflets, and two with one leaf of five lobes: both kinds grow in
 /// the Cascades.
 fn foamflower_picture() -> Image {
-    let green = [84.0, 113.0, 54.0];
+    let green = [79.0, 108.0, 54.0];
     drawn(870, green, &QUARTERS, |canvas, random, number| {
         let color = varied(green, random);
         let blade = Blade {
@@ -1360,7 +1360,7 @@ fn princes_pine_picture() -> Image {
 
 /// One leaf in each column: long, smooth and shining, with veins along it.
 fn beadlily_picture() -> Image {
-    let green = [84.0, 120.0, 54.0];
+    let green = [74.0, 107.0, 52.0];
     drawn(900, green, &COLUMNS, |canvas, random, _| {
         canvas.blade(&Blade {
             from: [0.5, 0.02],

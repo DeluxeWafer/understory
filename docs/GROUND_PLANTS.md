@@ -22,7 +22,7 @@ Sizes without another number come from Dyrness and Acker [1]. "Drawn" is what th
 | Foamflower or coolwort, *Tiarella trifoliata* and *unifoliata* | Leaves 1.5 to 7 cm long and up to 9 cm wide (12 for the second kind), on stalks two to three times as long | Leaves from the ground around short rootstocks: small clumps | 18 clumps of six leaves, 7 to 11 cm wide. Half have three leaflets, half have five lobes |
 | Western trillium, *Trillium ovatum* | 10 to 40 cm tall. Three leaves of 5 to 15 cm, often as wide as long | Hardly spreads, mostly from seed: alone or a few together | Three stems of 13, 22 and 29 cm |
 | Prince's pine, *Chimaphila umbellata* | 10 to 30 cm. Leathery leaves 3 to 7 cm long and 0.5 to 2.5 cm wide, sharp teeth, in whorls | Rhizomes, slowly: scattered stems | 40 stems of 9 to 23 cm with one to three whorls, dark and shining |
-| Queencup beadlily, *Clintonia uniflora* | Two or three leaves of 7 to 15 cm, a third as wide | Rhizomes: patches | 40 plants with leaves of 10 to 17 cm that bend over |
+| Queencup beadlily, *Clintonia uniflora* | Two or three leaves of 7 to 15 cm, a third as wide | Rhizomes: patches | 28 plants with leaves of 11 to 18 cm that bend over |
 | Evergreen violet, *Viola sempervirens* | Heart-shaped leaves of 1 to 3 cm [5]. Thin runners | Mat | Mat 1 m wide, 2 to 7 cm high |
 | Starry Solomon's seal, *Maianthemum (Smilacina) stellatum* | 20 to 70 cm. Leaves 5 to 17 cm long and 1.5 to 5 cm wide in two rows. Stem bends at each leaf | Rhizomes: open groups | 34 arching stems, 28 to 50 cm long |
 | Trailing blackberry, *Rubus ursinus* | Stems to 6 m. Three leaflets of 3 to 10 cm with two sizes of teeth | Runs over the ground, wood and stones, roots at its tip | Six stems of 1.4 m side by side |
@@ -55,6 +55,16 @@ Dyrness and Acker [1] name the plant associations in which each species has most
 | Deer fern | Very moist to wet, typical of old forest | up to 1400 | 160 to 240 | 6 of 100 plants |
 
 **How one is chosen.** Creeping plants make patches of a single species, several metres wide. So each species has its own smooth noise. At every place the strength from the table is multiplied by the noise, and the plant with the highest result wins. A little luck lets patches grow into each other at their edges. Trillium and deer fern don't creep: they stand between the others with a fixed chance. The number of low plants is the same as before.
+
+## What still looks wrong
+
+- **Flat on slopes.** A model tilts along one direction only, and isn't bent. On steep ground, one side of a patch or of a beargrass tussock floats a little, and the other goes into the soil.
+- **Ends of patches.** Low plants fade out 30 to 40 m away. The ground there is only green, not in the colour of the species. The tall ones (beargrass, Solomon's seal, deer fern) could be seen from further.
+- **Deer fern** looks a little stiff, and its narrow leaflets blur into a smooth blade from 3 m on.
+- **Trailing blackberry and twinflower** nearly disappear on green ground, because the ground shows small green leaves of its own.
+- **All leaves are perfect:** no holes, no brown edges, no old leaves, no wet shine.
+- **Light doesn't come through leaves**, so patches in the sun look a bit solid.
+- **Plants ignore each other:** a patch can grow through a log or into a sword fern.
 
 ## What is a guess
 
