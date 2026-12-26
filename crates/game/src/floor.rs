@@ -260,6 +260,19 @@ fn suits(value: i32, range: [i32; 4]) -> i32 {
     forest::suits(value, range)
 }
 
+/// Whether a stone has grown a layer of moss. That is rare, except where it is wet.
+fn is_mossy(wetness: u8, random: &mut Random) -> bool {
+    /// Of 100, on the driest and wettest ground, and in streams, where floods scour them.
+    const MOSSY: [i32; 3] = [3, 85, 60];
+    let likely = match wetness {
+        OPEN_WATER => MOSSY[2],
+        _ => {
+            MOSSY[0] + (MOSSY[1] - MOSSY[0]) * suits(i32::from(wetness), [80, 220, 255, 256]) / ALL
+        }
+    };
+    random.below(100) < likely
+}
+
 /// Another number for every square and use.
 fn luck(use_for: u64, [x, z]: [i32; 2]) -> Random {
     let mut random = Random((SEED << 56) ^ (use_for << 48) ^ ((z as u64) << 24) ^ x as u64);
@@ -580,7 +593,7 @@ impl Planter<'_> {
         let kind = match random.below(10) {
             0..=3 if is_stream => kind::COBBLES,
             0..=2 if steep > 170 && !is_stream => kind::RUBBLE,
-            0..=5 => kind::MOSSY_BOULDER,
+            _ if is_mossy(site.patch.wetness, random) => kind::MOSSY_BOULDER,
             _ if ground::is_basalt(rock) => kind::BASALT,
             _ => kind::BOULDER,
         };
@@ -603,8 +616,8 @@ impl Planter<'_> {
         if left < 0 {
             let kind = match random.below(4) {
                 0 if is_stream => kind::COBBLES,
-                0 | 1 => kind::STONE,
-                _ => kind::MOSSY_STONE,
+                _ if is_mossy(site.patch.wetness, random) => kind::MOSSY_STONE,
+                _ => kind::STONE,
             };
             let size = 70 + random.below(170);
             self.stone(kind, at, 0.2, random, size);
@@ -954,7 +967,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0xE4B8_2E97_C49D_969D;
+    const EXPECTED_HASH: u64 = 0x17B6_D362_130E_213A;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -1170,6 +1183,29 @@ mod tests {
         let most = places().map(|place| grow(map, ground, place).len()).max();
         println!("{most:?} at most");
         assert!(most.is_some_and(|most| most < 40_000), "{most:?}");
+    }
+
+    #[test]
+    fn stones_have_moss_where_it_is_wet() {
+        let (map, ground) = land();
+        // Those without and with moss, on dry and wet ground.
+        let mut counts = [[0; 2]; 2];
+        for thing in places().flat_map(|place| grow(map, ground, place)) {
+            if thing.model > kind::MOSSY_BOULDER {
+                continue;
+            }
+            let [x, z] = thing.at.map(|at| at as usize / sim::PATCH as usize);
+            let is_wet = match ground.patches()[z * ground.side() + x].wetness {
+                OPEN_WATER => continue,
+                ..100 => 0,
+                180.. => 1,
+                _ => continue,
+            };
+            counts[is_wet][usize::from(thing.model % 2)] += 1;
+        }
+        let [dry, wet] = counts.map(|[bare, mossy]| mossy as f32 / (bare + mossy) as f32);
+        println!("{dry:.2} of the stones on dry ground have moss, and {wet:.2} on wet ground");
+        assert!(dry < 0.15 && wet > 0.55, "{counts:?}");
     }
 
     #[test]

@@ -1292,6 +1292,15 @@ What changed: Plants now cover 53% of the ground, and dead material fills the re
 Why: Ales wants every amount to have a reason. The version before had 73% below plants, and no wood at all between 8 and 23 cm.
 Measured: see the entry of the branch that joins all of tonight's work.
 Tests: Cover of all plants together, counted once where they overlap: 47 to 57%. Metres of wood in each class: within a quarter of the average of the plots, and within their range. The baker's models have as much wood as the game thinks. The test for bare ground stays, but its two lower limits for the number of low plants and litter are gone: they stood for the denser version, and the new tests replace them. The hash of the floor is new on purpose. Plants moved a little, because the old sticks are gone.
-Known issues: Rain doesn't make wood darker yet. The thickness and density used for the survey's classes are from memory.
+Known issues: Rain doesn't make wood darker yet.
 Concepts: size classes of dead wood, calibration
+Unsafe / new dependencies: none
+
+## 2026-12-26: Moss on stones only where it is wet (feat/moss-by-wetness)
+What changed: How many stones have moss follows the wetness of the map: 3% on dry ground, up to 85% on the wettest, 60% in streams. Before, it was about half everywhere.
+Why: Ales's rule: large moss is rare, except in very wet places.
+Measured: nothing new to draw, so no change is expected.
+Tests: Less than 15% of the stones on dry ground have moss, and more than 55% on wet ground. The hash of the floor is new on purpose.
+Known issues: Old logs still have the same moss everywhere. That needs models of dry logs.
+Concepts: none
 Unsafe / new dependencies: none

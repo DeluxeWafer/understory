@@ -41,6 +41,8 @@ Two sizes: 13 m long and 0.55 m thick, and 22 m long and 1.0 m thick. A log lies
 - **How steep loose rock can lie.** Crushed stone holds to about 45 degrees, natural gravel with sand 25 to 30 [8]. No scree slopes are built yet.
 - **On our map** very rocky ground is rare: about 5% of andesite and 8% of basalt. Outcrops are something one finds now and then.
 
+**Moss on stones** follows the wetness of the place (2026-12-26): 3 of 100 stones on the driest ground, 85 on the wettest, and 60 in streams, where floods scour some of them. Before, about half of all stones had it everywhere. The rule is Ales's: large moss is rare, except where it is very wet. The numbers are a guess. For comparison, within about 50 m of streams in the H.J. Andrews Forest, mosses and liverworts cover 32% of valley floors and 45% of slopes, on all surfaces together [12].
+
 ## Plants
 
 Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12%. The larger plants of this table have 48% in the game. The low plants below come on top of that, so in total there is **more than in the survey**.
@@ -73,7 +75,7 @@ Decided by Ales on 2026-12-26: 52% of the ground is below plants, as in old fore
 | 25 to 76 mm | 2.25 (0.8 to 3.3) | 0.9 | 0.9 |
 | 76 to 229 mm | 5.9 (1.0 to 10.4) | 0.25 | 0.26 |
 
-From weight to metres: 1 ton per acre is 0.224 kg per m². A round piece of 1 m weighs pi / 4 x thickness² x density. Used are 3.1, 13.7, 42 and 140 mm, and 480, 480, 400 and 350 kg per m³. **These thicknesses and densities are from memory of the usual method (Brown 1974), so check them before relying on them.** The last class was missing in the game until now.
+From weight to metres: 1 ton per acre is 0.224 kg per m². A round piece of 1 m weighs pi / 4 x thickness² x density. Used are 3.1, 13.7, 42 and 140 mm, and 480, 480, 400 and 350 kg per m³. The first three thicknesses and all densities are the averages in Brown's handbook [11], with the last density between sound and rotten wood; the last thickness is a guess. The last class was missing in the game until now.
 
 **Where it lies.** One smooth number says how many branches have come down at a place: random patches, and more within 5 m of thick trunks, because old crowns shed most. From high to low it gives piles, then twigs with bark, then only fine twigs and cones. So every place has one of them, and the fine ones are where nothing larger is. That sorting is Ales's rule, and the patches are a guess.
 
@@ -110,3 +112,5 @@ Low plants, fresh and old needles, soil and rock, mixed by random patches from 4
 8. Wikipedia, "Angle of repose".
 9. Fire Effects Information System, USDA Forest Service: reviews of sword fern, salal, Oregon grape, Pacific rhododendron and thinleaf huckleberry.
 10. Wright, C. S., and others. 2012. [Photo series for quantifying natural fuels, volume XI](https://research.fs.usda.gov/treesearch/43073). USDA Forest Service, PNW-GTR-878. Plots SONH 04 to 06 and 09 to 13.
+11. Brown, J. K. 1974. [Handbook for inventorying downed woody material](https://research.fs.usda.gov/treesearch/28647). USDA Forest Service, INT-16, table 2 and page 16.
+12. Jonsson, B. G. 1997. [Riparian bryophytes of the H.J. Andrews Experimental Forest](https://andrewsforest.oregonstate.edu/node/14152). *Canadian Journal of Botany* 75, table 2.
