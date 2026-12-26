@@ -11,7 +11,7 @@ Updated on 2026-12-26. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Soft shadows are on when the game starts.
-- **Not merged:** `feat/tonight` joins everything that is finished: `feat/ground-cover` and all older tree branches in it, then `ground-by-survey`, `moss-by-wetness`, `settings-parity`, `moving-leaves`, `light-shafts` and `ground-plants`. Not in it: `feat/denser-forest` (waits for a decision), `feat/ground-texture` and `feat/hanging-lichen` (being finished), `feat/rock-kinds` (another session) and `feat/story-docs`.
+- **Not merged:** `feat/tonight` joins everything that is finished: `feat/ground-cover` and all older tree branches in it, then `ground-by-survey`, `moss-by-wetness`, `settings-parity`, `moving-leaves`, `light-shafts`, `ground-plants`, `nurse-logs`, `hanging-lichen` and `ground-texture`. Not in it: `feat/denser-forest` (approved, waits for bare lower trunks and shadows that fit), `feat/rock-kinds` (another session) and `feat/story-docs`.
 - **To go on with this work in a new session:** read `C:\dev\understory-handoff\HANDOFF.md`.
 
 ## Decide
@@ -27,7 +27,7 @@ These hold up the most work:
 | Merge `feat/tonight`? It contains `feat/ground-cover` and everything before it | After judging the firs and walking through the new floor | A `main` that is up to date |
 
 **Forest floor** (background in `GROUND.md`)
-- Does the new ground stay? It is always on, and costs up to 0.46 of 1.0 ms. Suggested: yes.
+- Does the new ground stay? It is always on, and costs 0.41 of 1.0 ms without shadows. Suggested: yes.
 - Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
 - Do logs and boulders block the player? Suggested: large ones yes, small ones no. Then they need shapes for physics, and trails need gaps.
@@ -101,7 +101,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 
 **Trees, in the agreed order**
 
-1. **Finish the ground texture and the hanging lichen**, and join them into `feat/tonight`: see `C:\dev\understory-handoff`.
+1. **27% plant cover, and dead material that follows what the plants around it shed:** see [Decide](#decide). The ground texture is joined, so nothing is in the way.
 2. **Put the ten Douglas-firs into the forest**, once Ales has judged them. The renderer can't draw them next to other species and dead trees yet, and doesn't bend their branches by wind and shade (`pull`). Their files become part of the `.trees` files. Then delete the lab fir.
 3. **The other species** with shared branches and lab twigs. Suggested order: western hemlock and silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
 4. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches already make theirs from their closest level.
@@ -110,15 +110,15 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 7. **Wind from the land:** often calm, strong on ridges, weak in valleys. `exposure` in `forest.rs` is a start. The wind that moves trees is the same everywhere now, from the southwest.
 
 **Asked for by Ales, without a place in that order**
-- **Fewer plants, more dead material:** 27% cover, see [Decide](#decide). Join `feat/ground-texture` first: it changes the same green.
-- **Big nurse logs:** built on `feat/nurse-logs`. Still missing: young hemlocks in rows on them, and a softer edge of the moss, which follows the triangles of the model.
+- **Big nurse logs:** built. Still missing: young hemlocks in rows on them, and a softer edge of the moss, which follows the triangles of the model.
 - **Moss:** stones follow the wetness of the place now. Old logs still have the same moss everywhere, which needs models of dry logs.
 - **Rain** should darken all dead wood, once there is weather.
 - **More old trees.** This changes the world.
 - **More litter under old trees:** soil and leaning debris at the trunks are there now (2026-12-26), as part of "Stones, logs and plants". Still missing: more fallen branches and shed bark under the whole crown of old trees, and mounds in the test stands of "Trees", which only the real forest has.
-- **Moss and lichen that hang** from old dead branches: nearly done, on `feat/hanging-lichen`.
+- **Moss and lichen that hang** from old dead branches: built, for the ten Douglas-firs with lab twigs. Still open: moss is very dark in shade, and mats of different thickness make steps. The slider "Moss and lichen" in "Trees" shows wetter places.
 
 **Over budget**
+- **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Slightly over is accepted for foliage there.
 - **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0 with "Soft". "Slow" takes 29% of that on the reference PC, which would be about 4 ms. The laptop has to confirm it: P2 ends with a decision about Deck performance.
 - **Best** is over the foliage budget right beside an 18 m fir on the reference PC (4.53 of 4.0 ms). It is meant for faster PCs. Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
 - **Render preparation with shadows on:** single frames take up to 1.35 of 1.0 ms of CPU time. The average is 0.8.

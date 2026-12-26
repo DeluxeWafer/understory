@@ -1424,3 +1424,11 @@ Pictures of the forest before and after the faster leaves differ no more than tw
 Known issues: At two fuller spots than those of the benchmark, with everything on the floor, "Real sun" is still over budget: foliage 4.29 (before the faster leaves 4.78) and 4.14 ms (before 4.48) of 4.0, and terrain 1.06 of 1.0 at the second. With "Soft" both spots fit: 2.76 and 2.61. The faster leaves were only measured with AMD's Vulkan driver on Windows. Pictures are stretched on very steep ground, as the noise was. Graphics cards that can't read compressed pictures were not tried.
 Concepts: height blending, texel
 Unsafe / new dependencies: none
+
+## 2026-12-26: Nurse logs, hanging moss and the ground texture joined (feat/tonight)
+What changed: `feat/nurse-logs`, `feat/hanging-lichen` and `feat/ground-texture` are part of `feat/tonight`. Two things needed more than putting lines together. Moss on branches tells the smoothing how far it rose with its branch, like leaves do, so that it stays sharp in the wind. The parity test draws the new ground, and waits for its pictures.
+Why: Ales asked for it.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before the three joins and after, averages. Low forest with soft shadows: foliage 2.51 before 2.42 of 4.0 ms, terrain 0.61 before 0.59 of 1.0, shadows 1.83 and 1.84 of 2.5. With "Real sun": foliage 4.02 before 3.88, terrain 0.96 before 0.94. No GPU stage is over budget on average in any of the 26 cases. CPU render prep is 1.00 to 1.03 of 1.0 ms in four cases, all in low forest or with mist: slightly over. Not measured on the laptop, so there is no estimate for the Deck.
+Known issues: Both model files have to be baked again: `floor.trees` and `douglas_firs_twigs.branches`.
+Concepts: none
+Unsafe / new dependencies: none
