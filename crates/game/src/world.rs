@@ -10,6 +10,7 @@ use crate::{
     fly_camera::WORLD_METRES,
     ground,
     sites::{self, Sites},
+    undergrowth::{self, Undergrowth},
 };
 
 /// Enough tiles to cover the world. The last ones stick out by 104 m, so there
@@ -77,6 +78,8 @@ pub struct Land {
     pub map: Arc<HeightMap>,
     /// Rock, water, sunlight and soil.
     pub patches: Arc<GroundMaps>,
+    /// How well shrubs and herbs grow.
+    pub undergrowth: Arc<Undergrowth>,
     /// Where a vault or its power station could stand.
     pub sites: Sites,
     /// The same, averaged for the renderer. See [`render::coarser_heights`].
@@ -99,6 +102,7 @@ impl World {
             let start = Instant::now();
             let map = make(jobs::background());
             let patches = ground::make(&map, jobs::background());
+            let undergrowth = undergrowth::make(&map, &patches, jobs::background());
             let sites = sites::find(&map, &patches, jobs::background());
             for site in sites.places() {
                 log::info!("{}", site.describe());
@@ -111,6 +115,7 @@ impl World {
             Land {
                 map: Arc::new(map),
                 patches: Arc::new(patches),
+                undergrowth: Arc::new(undergrowth),
                 sites,
                 coarser,
                 normals,
@@ -150,6 +155,7 @@ pub fn for_renderer(land: &Land) -> Ground<'_> {
         side: map.side(),
         spacing: sim::SPACING,
         range: map.range(),
+        growth: land.undergrowth.low_plants(),
     }
 }
 

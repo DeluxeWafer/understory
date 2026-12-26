@@ -22,6 +22,7 @@ mod sites;
 mod stand_ins;
 mod tree_panel;
 mod trees;
+mod undergrowth;
 mod world;
 
 /// For the baker, so that it wears down the same rock that the game shows.
@@ -34,7 +35,7 @@ use debug_ui::DebugUi;
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
-use sim::{GroundMaps, Simulation};
+use sim::Simulation;
 
 use benchmark::Kind;
 use fly_camera::FlyCamera;
@@ -87,15 +88,14 @@ struct MapOverlay {
 
 impl MapOverlay {
     /// Makes the colours if another map was chosen.
-    fn update(&mut self, maps: &GroundMaps) {
+    fn update(&mut self, land: &world::Land) {
         if let Some(shown) = self.shown
             && self.made != self.shown
         {
             self.colors.clear();
-            let colors = maps
-                .patches()
-                .iter()
-                .map(|patch| ground::color(shown, patch));
+            let colors = (land.patches.patches().iter())
+                .zip(land.undergrowth.patches())
+                .map(|(patch, undergrowth)| ground::color(shown, patch, *undergrowth));
             self.colors.extend(colors);
             self.made = self.shown;
             self.version += 1;
@@ -125,10 +125,10 @@ impl App for Game {
         self.trees.update(seconds);
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
-            self.overlay.update(&land.patches);
+            self.overlay.update(land);
             let camera = self.camera.position();
             let pool = jobs::background();
-            (self.floor).update(&land.map, &land.patches, &camera, pool);
+            (self.floor).update(land, &camera, pool);
         }
     }
 

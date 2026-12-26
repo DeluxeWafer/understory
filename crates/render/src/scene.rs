@@ -223,6 +223,9 @@ impl SceneRenderer {
                 }
             });
         (self.ground).load(frame.device, frame.queue, scene.ground_pictures);
+        if let Some(ground) = &scene.ground {
+            (self.ground).load_growth(frame.device, frame.queue, ground.growth);
+        }
         // The floor is closest to the camera, so it hides parts of the trees.
         let mut forests = [
             (&mut self.floor, &scene.floor),

@@ -147,7 +147,11 @@ const KINDS: usize = 3;
 /// The pictures on the GPU.
 pub(crate) struct GroundTextures {
     pub layout: wgpu::BindGroupLayout,
-    sampler: wgpu::Sampler,
+    samplers: [wgpu::Sampler; 2],
+    /// What `bind_group` shows, and the map of how well low plants grow.
+    shown: [wgpu::Texture; 2],
+    growth: wgpu::Texture,
+    has_growth: bool,
     /// Shows nothing special until all pictures are there.
     bind_group: wgpu::BindGroup,
     loading: Loading,
@@ -169,14 +173,26 @@ impl GroundTextures {
             multisampled: false,
         };
         let sampler_type = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
+        let map_type = wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        };
         let mut binding = 0..;
-        let entries =
-            [texture_type, texture_type, sampler_type].map(|ty| wgpu::BindGroupLayoutEntry {
-                binding: binding.next().unwrap_or(0),
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty,
-                count: None,
-            });
+        let entries = [
+            texture_type,
+            texture_type,
+            sampler_type,
+            map_type,
+            sampler_type,
+        ]
+        .map(|ty| wgpu::BindGroupLayoutEntry {
+            binding: binding.next().unwrap_or(0),
+            // The terrain looks at the map for every corner.
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty,
+            count: None,
+        });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("pictures of the ground"),
             entries: &entries,
@@ -192,6 +208,14 @@ impl GroundTextures {
             anisotropy_clamp: 4,
             ..Default::default()
         });
+        let edges = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("growth of low plants"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let samplers = [sampler, edges];
+        let growth = growth_map(device, queue, &[]);
         // Average colours, and level.
         let half = byte((1.0 / BRIGHTEST).sqrt());
         let plain = [[half, half, half, 128], [128, 128, 128, 255]].map(|pixel| {
@@ -208,15 +232,36 @@ impl GroundTextures {
             texture
         });
         Self {
-            bind_group: bind(device, &layout, &sampler, &plain),
+            bind_group: bind(device, &layout, &samplers, &plain, &growth),
             layout,
-            sampler,
+            samplers,
+            shown: plain,
+            growth,
+            has_growth: false,
             loading: Loading::Waiting,
         }
     }
 
     pub fn bind_group(&self) -> &wgpu::BindGroup {
         &self.bind_group
+    }
+
+    /// Sends the map of [`Ground::growth`] to the GPU, once. It has less than 1 MB.
+    ///
+    /// [`Ground::growth`]: crate::Ground::growth
+    pub fn load_growth(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, growth: &[u8]) {
+        if self.has_growth || growth.is_empty() {
+            return;
+        }
+        self.has_growth = true;
+        self.growth = growth_map(device, queue, growth);
+        self.bind_group = bind(
+            device,
+            &self.layout,
+            &self.samplers,
+            &self.shown,
+            &self.growth,
+        );
     }
 
     /// Sends the next image to the GPU, until all are there. The largest has 4 MB. The
@@ -250,17 +295,54 @@ impl GroundTextures {
         send_image(queue, &textures[kind], &images[kind], layer, level);
         *sent += 1;
         if *sent == images.len() * KINDS * count {
-            self.bind_group = bind(device, &self.layout, &self.sampler, textures);
+            self.shown = textures.clone();
+            self.bind_group = bind(
+                device,
+                &self.layout,
+                &self.samplers,
+                &self.shown,
+                &self.growth,
+            );
             self.loading = Loading::Done;
         }
     }
 }
 
+/// One pixel for each patch. Without any, a single one that says "as usual".
+fn growth_map(device: &wgpu::Device, queue: &wgpu::Queue, growth: &[u8]) -> wgpu::Texture {
+    let growth = if growth.is_empty() { &[128] } else { growth };
+    let side = growth.len().isqrt() as u32;
+    let size = wgpu::Extent3d {
+        width: side,
+        height: side,
+        depth_or_array_layers: 1,
+    };
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("growth of low plants"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::R8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let layout = wgpu::TexelCopyBufferLayout {
+        offset: 0,
+        bytes_per_row: Some(side),
+        rows_per_image: None,
+    };
+    queue.write_texture(texture.as_image_copy(), growth, layout, size);
+    texture
+}
+
 fn bind(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    sampler: &wgpu::Sampler,
+    samplers: &[wgpu::Sampler; 2],
     textures: &[wgpu::Texture; 2],
+    growth: &wgpu::Texture,
 ) -> wgpu::BindGroup {
     let views = textures.each_ref().map(|texture| {
         texture.create_view(&wgpu::TextureViewDescriptor {
@@ -268,10 +350,13 @@ fn bind(
             ..Default::default()
         })
     });
+    let growth = growth.create_view(&Default::default());
     let resources = [
         wgpu::BindingResource::TextureView(&views[0]),
         wgpu::BindingResource::TextureView(&views[1]),
-        wgpu::BindingResource::Sampler(sampler),
+        wgpu::BindingResource::Sampler(&samplers[0]),
+        wgpu::BindingResource::TextureView(&growth),
+        wgpu::BindingResource::Sampler(&samplers[1]),
     ];
     let mut binding = 0..;
     let entries = resources.map(|resource| wgpu::BindGroupEntry {

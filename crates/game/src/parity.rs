@@ -469,7 +469,7 @@ impl App for Test {
         }
         if let (Some(land), Some(camera)) = (self.world.land(), &self.camera) {
             let pool = jobs::background();
-            (self.floor).update(&land.map, &land.patches, &camera.position, pool);
+            (self.floor).update(land, &camera.position, pool);
             if let Some(error) = &self.floor.error {
                 self.error = Some(format!("can't use the forest floor: {error}"));
             }

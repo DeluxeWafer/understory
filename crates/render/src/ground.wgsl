@@ -5,6 +5,8 @@
 const LEAST_GREEN = 0.62;
 const ALL_GREEN = 0.72;
 const LUSH = 0.3;
+const GROWTH = 0.5;
+const USUAL_GROWTH = 128.0 / 255.0;
 const LOW_PLANTS = vec3f(0.060, 0.098, 0.028);
 // Dry ones are nearly white, and wet ones dark.
 const TWIGS = vec3f(0.42, 0.40, 0.37);
@@ -99,6 +101,9 @@ fn on_floor(position: vec3f) -> vec2f {
 @group(3) @binding(0) var ground_colors: texture_2d_array<f32>;
 @group(3) @binding(1) var ground_slopes: texture_2d_array<f32>;
 @group(3) @binding(2) var ground_sampler: sampler;
+// How well low plants grow in every patch of the world: see `Ground::growth` in terrain.rs.
+@group(3) @binding(3) var growth_map: texture_2d<f32>;
+@group(3) @binding(4) var growth_sampler: sampler;
 
 // These three must match ground_pictures.rs. Metres that a picture covers:
 const PICTURE = 1.6;
@@ -171,9 +176,15 @@ fn detail(picture: i32, look: Look, seen: f32) -> Detail {
     return result;
 }
 
-// How well plants grow in this part of the forest, from 0 to 1. Must match ground.rs.
-fn lushness_at(place: vec2f) -> f32 {
-    return bumps(place + 77.0, 1.0 / 64.0).x;
+// How well plants grow in this part of the forest, compared to what is usual: more than 0
+// is better. `position` is relative to the camera. Must match ground.rs.
+fn lushness_at(position: vec3f) -> f32 {
+    let luck = bumps(on_floor(position) + 77.0, 1.0 / 64.0).x;
+    // The map covers the whole world.
+    let place = vec2f(view.camera_index) * view.spacing + view.camera_past + position.xz;
+    let uv = place / (f32(view.last_index) * view.spacing);
+    let growth = textureSampleLevel(growth_map, growth_sampler, uv, 0.0).r;
+    return (luck - 0.5) * LUSH + (growth - USUAL_GROWTH) * GROWTH;
 }
 
 // Low plants, needles and soil. `place` is in metres, and `right` and `down` are how far the
@@ -194,7 +205,7 @@ fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: 
     }
     // Must match ground.rs.
     let patches = wide.x * 0.45 + middle.x * 0.3 + small.x * 0.17 + 0.04
-        + (lushness - 0.5) * LUSH;
+        + lushness;
     // Plants need soil that stays where it is.
     let flat = smoothstep(0.74, 0.92, normal.y);
     var low = smoothstep(LEAST_GREEN, ALL_GREEN, patches + 0.09 * flat - 0.06 - 0.42 * fallen);

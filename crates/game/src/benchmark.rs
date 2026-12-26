@@ -641,7 +641,7 @@ impl App for Benchmark {
         let step = *self.step();
         if let (Some(land), Some(view)) = (self.world.land(), self.views.get(step.view)) {
             let pool = jobs::background();
-            (self.floor).update(&land.map, &land.patches, &view.position, pool);
+            (self.floor).update(land, &view.position, pool);
             if let Some(error) = &self.floor.error {
                 // Caught in `run`, which writes it into the log.
                 panic!("can't use the forest floor: {error}");

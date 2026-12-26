@@ -54,13 +54,8 @@ fn normal_at(position: vec2f) -> vec3f {
     return normalize(stored * 1023.0 - 512.0);
 }
 
-@vertex
-fn vertex(
-    @builtin(vertex_index) number: u32,
-    // The block's first corner in the map, and its level of detail.
-    @location(0) origin: vec2i,
-    @location(1) level: u32,
-) -> Corner {
+// Where a corner of a block is, relative to the camera.
+fn corner_at(number: u32, origin: vec2i, level: u32) -> vec3f {
     let step = 1i << level;
     let corner = vec2i(vec2u(number % BLOCK_CORNERS, number / BLOCK_CORNERS));
     let fine = point(origin + corner * step, level);
@@ -75,9 +70,29 @@ fn vertex(
         morph = 0.0;
     }
     let coarse = point(origin + (corner & vec2i(~1)) * step, min(level + 1u, view.last_level));
-    let position = mix(fine, coarse, morph);
+    return mix(fine, coarse, morph);
+}
 
-    return Corner(to_clip(position, view), position, lushness_at(on_floor(position)));
+@vertex
+fn vertex(
+    @builtin(vertex_index) number: u32,
+    // The block's first corner in the map, and its level of detail.
+    @location(0) origin: vec2i,
+    @location(1) level: u32,
+) -> Corner {
+    let position = corner_at(number, origin, level);
+    return Corner(to_clip(position, view), position, lushness_at(position));
+}
+
+// For maps of shadows. They only know the shape of the ground, and nothing in the other
+// groups.
+@vertex
+fn depth_vertex(
+    @builtin(vertex_index) number: u32,
+    @location(0) origin: vec2i,
+    @location(1) level: u32,
+) -> @builtin(position) vec4f {
+    return to_clip(corner_at(number, origin, level), view);
 }
 
 // How strongly lines `spacing` metres apart cover a pixel, from 0 to 1.

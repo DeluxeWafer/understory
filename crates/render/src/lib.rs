@@ -54,6 +54,34 @@ mod tests {
 
     /// Compilers and other tests don't read shaders. A mistake in one would only
     /// show when the game starts.
+    /// Maps of shadows are drawn with the first group only. The game would stop at its start
+    /// if the ground's shader looked at anything else for them.
+    #[test]
+    fn shadows_of_the_ground_need_only_its_shape() {
+        let source = [
+            include_str!("shared.wgsl"),
+            include_str!("shadows.wgsl"),
+            include_str!("ground.wgsl"),
+            include_str!("terrain.wgsl"),
+        ]
+        .concat();
+        let module = wgsl::parse_str(&source).expect("see `shaders_are_correct`");
+        let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
+            .validate(&module)
+            .expect("see `shaders_are_correct`");
+        let groups = |name| {
+            let is_it = |entry: &wgpu::naga::EntryPoint| entry.name == name;
+            let number = module.entry_points.iter().position(is_it);
+            let uses = info.get_entry_point(number.expect("it exists"));
+            (module.global_variables.iter())
+                .filter(|(handle, _)| !uses[*handle].is_empty())
+                .filter_map(|(_, global)| Some(global.binding.as_ref()?.group))
+                .max()
+        };
+        assert_eq!(groups("depth_vertex"), Some(0));
+        assert_eq!(groups("vertex"), Some(3));
+    }
+
     #[test]
     fn shaders_are_correct() {
         let shared = include_str!("shared.wgsl");

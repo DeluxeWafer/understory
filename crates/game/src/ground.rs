@@ -7,6 +7,8 @@ use sim::{
     OPEN_WATER, ORDINARY_COLD, Patch, Rock, Sun, Unit,
 };
 
+use crate::undergrowth;
+
 /// How hard and how fertile each kind is are estimates. The map only says which
 /// kind it is.
 const ROCKS: [Rock; 9] = [
@@ -342,9 +344,11 @@ pub enum Layers {
     Soil,
     Fertility,
     Cold,
+    Shrubs,
+    Herbs,
 }
 
-pub const LAYERS: [(Layers, &str); 8] = [
+pub const LAYERS: [(Layers, &str); 10] = [
     (Layers::Rock, "Rock: lava grey, slides yellow, till blue"),
     (Layers::Rockiness, "Bare rock: white is most"),
     (Layers::Wetness, "Wetness: blue is wet, white is open water"),
@@ -356,6 +360,8 @@ pub const LAYERS: [(Layers, &str); 8] = [
     (Layers::Soil, "Soil depth: dark brown is deep"),
     (Layers::Fertility, "Fertility: green is best"),
     (Layers::Cold, "Night cold: blue is a frost hollow"),
+    (Layers::Shrubs, "Shrubs: bright is twice the usual"),
+    (Layers::Herbs, "Herbs and ferns: bright is twice the usual"),
 ];
 
 /// Red, green and blue as in a colour picker.
@@ -373,8 +379,8 @@ const ROCK_COLORS: [Color; ROCKS.len()] = [
     [0xF0, 0xF0, 0xE0],
 ];
 
-/// The colour of a patch on a map.
-pub fn color(map: Layers, patch: &Patch) -> [u8; 4] {
+/// The colour of a patch on a map. `undergrowth` is that of the patch.
+pub fn color(map: Layers, patch: &Patch, [shrubs, herbs]: [u8; 2]) -> [u8; 4] {
     let [r, g, b] = match map {
         Layers::Rock => ROCK_COLORS[usize::from(patch.rock)],
         Layers::Rockiness => blend([0x20, 0x30, 0x20], [0xFF; 3], patch.rockiness),
@@ -390,8 +396,15 @@ pub fn color(map: Layers, patch: &Patch) -> [u8; 4] {
         Layers::Soil => blend([0xF0, 0xE8, 0xD8], [0x40, 0x1C, 0x08], patch.soil),
         Layers::Fertility => blend([0x90, 0x50, 0x30], [0x20, 0xC0, 0x30], patch.fertility),
         Layers::Cold => blend([0xD0, 0x60, 0x30], [0x60, 0xD0, 0xFF], patch.cold),
+        Layers::Shrubs => blend([0x28, 0x18, 0x30], [0xFF, 0xD0, 0x40], twice(shrubs)),
+        Layers::Herbs => blend([0x30, 0x20, 0x18], [0x60, 0xFF, 0x60], twice(herbs)),
     };
     [r, g, b, 255]
+}
+
+/// 255 for twice the usual undergrowth.
+fn twice(growth: u8) -> u8 {
+    (i32::from(growth) * 255 / (2 * undergrowth::USUAL)).min(255) as u8
 }
 
 fn blend(from: Color, to: Color, amount: u8) -> Color {
@@ -607,7 +620,11 @@ mod tests {
             speed: 90,
         };
         for (map, name) in LAYERS {
-            assert_ne!(color(map, &dry), color(map, &full), "{name}");
+            assert_ne!(
+                color(map, &dry, [20; 2]),
+                color(map, &full, [90; 2]),
+                "{name}"
+            );
         }
         assert!(describe(&full)[0].starts_with("basalt lava, 100%"));
     }

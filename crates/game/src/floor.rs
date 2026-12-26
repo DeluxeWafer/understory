@@ -20,6 +20,8 @@ use crate::{
     low_plants::LowPlants,
     random::Random,
     trees::read_experiment,
+    undergrowth::{self, Layer, Undergrowth},
+    world::Land,
 };
 
 /// Made by the baker, and not in the repository while it is an experiment.
@@ -100,6 +102,8 @@ pub(crate) mod kind {
 /// A plant, and where it likes to be. Ranges are like those in forest.rs.
 struct Plant {
     kind: u8,
+    /// Which part of the undergrowth map it follows.
+    layer: Layer,
     /// How much ground one covers, in hundredths of a square metre.
     covers: i32,
     /// How much of the ground it covers where everything is right, in thousandths.
@@ -111,6 +115,7 @@ struct Plant {
 const PLANTS: [Plant; 7] = [
     Plant {
         kind: kind::LARGE_FERN,
+        layer: Layer::Herbs,
         covers: 150,
         cover: 340,
         height: [-1, 0, 750, 1200],
@@ -118,6 +123,7 @@ const PLANTS: [Plant; 7] = [
     },
     Plant {
         kind: kind::SMALL_FERN,
+        layer: Layer::Herbs,
         covers: 70,
         cover: 70,
         height: [-1, 0, 1000, 1350],
@@ -125,6 +131,7 @@ const PLANTS: [Plant; 7] = [
     },
     Plant {
         kind: kind::SALAL,
+        layer: Layer::Shrubs,
         covers: 150,
         cover: 210,
         height: [-1, 0, 700, 1000],
@@ -132,6 +139,7 @@ const PLANTS: [Plant; 7] = [
     },
     Plant {
         kind: kind::OREGON_GRAPE,
+        layer: Layer::Shrubs,
         covers: 42,
         cover: 130,
         height: [-1, 0, 1050, 1400],
@@ -139,6 +147,7 @@ const PLANTS: [Plant; 7] = [
     },
     Plant {
         kind: kind::OXALIS,
+        layer: Layer::Herbs,
         covers: 110,
         cover: 230,
         height: [-1, 0, 650, 950],
@@ -146,6 +155,7 @@ const PLANTS: [Plant; 7] = [
     },
     Plant {
         kind: kind::RHODODENDRON,
+        layer: Layer::Shrubs,
         covers: 320,
         cover: 200,
         height: [300, 550, 1250, 1500],
@@ -153,6 +163,7 @@ const PLANTS: [Plant; 7] = [
     },
     Plant {
         kind: kind::HUCKLEBERRY,
+        layer: Layer::Shrubs,
         covers: 150,
         cover: 170,
         height: [200, 800, 1650, 2000],
@@ -248,6 +259,7 @@ struct Site<'a> {
 struct Planter<'a> {
     map: &'a HeightMap,
     ground: &'a GroundMaps,
+    undergrowth: &'a Undergrowth,
     patches: [Noise; PLANTS.len()],
     /// Where branches have piled up.
     piles: Noise,
@@ -259,12 +271,18 @@ struct Planter<'a> {
 }
 
 /// Plants everything around a place. Always the same for the same place.
-pub fn grow(map: &HeightMap, ground: &GroundMaps, around: [i32; 2]) -> Vec<Tree> {
+pub fn grow(
+    map: &HeightMap,
+    ground: &GroundMaps,
+    undergrowth: &Undergrowth,
+    around: [i32; 2],
+) -> Vec<Tree> {
     let from = around.map(|at| (at - REACH).div_euclid(16) * 16);
     let to = around.map(|at| (at + REACH).div_euclid(16) * 16 + 15);
     let mut planter = Planter {
         map,
         ground,
+        undergrowth,
         patches: std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES)),
         piles: Noise::new(SEED + 20, &PATCHES),
         low_plants: LowPlants::new(),
@@ -544,7 +562,9 @@ impl Planter<'_> {
             let green = if is_foot {
                 0
             } else {
-                (render::low_plants(at) * 1000.0) as i32 * (ALL - bare * 3 / 4) / ALL
+                (render::low_plants(at, self.undergrowth.growth_at(whole)) * 1000.0) as i32
+                    * (ALL - bare * 3 / 4)
+                    / ALL
             };
             let kind = if chance < green {
                 let wet = i32::from(site.patch.wetness);
@@ -720,6 +740,7 @@ impl Planter<'_> {
             // Some parts of the forest have hardly any plants, and others are full of them.
             (lush - NO_PLANTS).max(0) * MOST_PLANTS * ALL / (1000 - NO_PLANTS),
             ALL - i32::from(site.patch.rockiness) * 3 / 4,
+            self.undergrowth.at(plant.layer, [x, z]) * ALL / undergrowth::USUAL,
         ];
         let all = plant.cover * 100 / plant.covers;
         (factors.iter()).fold(all * 16, |all, factor| all * factor / ALL) / 16
@@ -869,13 +890,7 @@ impl Floor {
     }
 
     /// Plants a new one if the camera has moved. Call every frame.
-    pub fn update(
-        &mut self,
-        map: &Arc<HeightMap>,
-        ground: &Arc<GroundMaps>,
-        camera: &WorldPosition,
-        pool: &'static Pool,
-    ) {
+    pub fn update(&mut self, land: &Land, camera: &WorldPosition, pool: &'static Pool) {
         if let Some(planted) = self.task.as_mut().and_then(Task::take) {
             self.task = None;
             match planted {
@@ -900,13 +915,14 @@ impl Floor {
         if self.data.is_some() && away[0].hypot(away[1]) < MOVED {
             return;
         }
-        let (map, ground, models) = (map.clone(), ground.clone(), self.models.clone());
+        let (map, ground) = (land.map.clone(), land.patches.clone());
+        let (undergrowth, models) = (land.undergrowth.clone(), self.models.clone());
         self.task = Some(pool.start(move || {
             let models = match models {
                 Some(models) => models,
                 None => Arc::new(load(pool)?),
             };
-            let things = grow(&map, &ground, here);
+            let things = grow(&map, &ground, &undergrowth, here);
             let data = models.with_trees(&things);
             Ok(Planted {
                 models,
@@ -992,12 +1008,13 @@ mod tests {
     use super::*;
     use crate::world;
 
-    fn land() -> &'static (HeightMap, GroundMaps) {
-        static LAND: OnceLock<(HeightMap, GroundMaps)> = OnceLock::new();
+    fn land() -> &'static (HeightMap, GroundMaps, Undergrowth) {
+        static LAND: OnceLock<(HeightMap, GroundMaps, Undergrowth)> = OnceLock::new();
         LAND.get_or_init(|| {
             let map = world::make(jobs::background());
             let ground = ground::make(&map, jobs::background());
-            (map, ground)
+            let undergrowth = undergrowth::make(&map, &ground, jobs::background());
+            (map, ground, undergrowth)
         })
     }
 
@@ -1008,10 +1025,10 @@ mod tests {
 
     /// Something about each of those places.
     fn on_each<T: Default + Send>(share: impl Fn([i32; 2], &[Tree]) -> T + Sync) -> Vec<T> {
-        let (map, ground) = land();
+        let (map, ground, undergrowth) = land();
         let mut all: Vec<_> = places().map(|place| (place, T::default())).collect();
         jobs::background().for_each_chunk(&mut all, 1, |_, place| {
-            place[0].1 = share(place[0].0, &grow(map, ground, place[0].0));
+            place[0].1 = share(place[0].0, &grow(map, ground, undergrowth, place[0].0));
         });
         all.into_iter().map(|place| place.1).collect()
     }
@@ -1047,11 +1064,11 @@ mod tests {
 
     #[test]
     fn the_same_things_every_time_and_from_everywhere() {
-        let (map, ground) = land();
-        let here = grow(map, ground, [7000, 8400]);
-        assert!(here == grow(map, ground, [7000, 8400]));
+        let (map, ground, undergrowth) = land();
+        let here = grow(map, ground, undergrowth, [7000, 8400]);
+        assert!(here == grow(map, ground, undergrowth, [7000, 8400]));
         // From 30 m away, everything in between is still the same.
-        let there = grow(map, ground, [7030, 8400]);
+        let there = grow(map, ground, undergrowth, [7030, 8400]);
         let between = |things: &[Tree]| {
             let near = |tree: &&Tree| (tree.at[0] - 7015.0).hypot(tree.at[1] - 8400.0) < 35.0;
             let mut near: Vec<_> = things.iter().filter(near).copied().collect();
@@ -1064,15 +1081,15 @@ mod tests {
 
     #[test]
     fn the_hash_of_the_floor_stays_the_same() {
-        let (map, ground) = land();
-        let hash = forest::hash(&grow(map, ground, [7000, 8400]));
+        let (map, ground, undergrowth) = land();
+        let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x85DF_486A_DC55_FAE0;
+    const EXPECTED_HASH: u64 = 0x42A1_EE98_CF95_5416;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
-        let (map, ground) = land();
+        let (map, ground, undergrowth) = land();
         let (mut thick, mut mounds, mut leaning, mut steep) = (0, 0, 0, 0);
         for place in places() {
             let near = |at: [f32; 2]| {
@@ -1085,7 +1102,7 @@ mod tests {
                 trunk.radius >= THIN_TRUNK && near(trunk.at.map(|at| at as f32 / 16.0))
             };
             thick += trunks.iter().filter(is_thick).count();
-            for thing in grow(map, ground, place) {
+            for thing in grow(map, ground, undergrowth, place) {
                 if !near(thing.at) || !(kind::MOUND..kind::LEANING + 2).contains(&thing.model) {
                     continue;
                 }
@@ -1119,10 +1136,10 @@ mod tests {
     /// branches are stacked up to 40 cm, and only at the foot of large trunks is it bare.
     #[test]
     fn hardly_any_ground_is_bare() {
-        let (map, ground) = land();
+        let (map, ground, undergrowth) = land();
         let (mut all, mut bare, mut low, mut litter, mut piles) = (0, 0, 0, 0, 0);
         for place in places() {
-            let things = grow(map, ground, place);
+            let things = grow(map, ground, undergrowth, place);
             // A grid of 20 cm would take long. These are enough places.
             for index in 0..200 {
                 let at = [index % 20, index / 20 * 2].map(|at| at as f32 - 10.0);
@@ -1214,7 +1231,7 @@ mod tests {
     /// Ales: the dead material follows how much the plants around it shed.
     #[test]
     fn more_lies_where_more_is_shed() {
-        let (map, ground) = land();
+        let (map, ground, _) = land();
         let mut all: Vec<_> = on_each(|place, things| {
             let corners = [-60, 60].map(|far| place.map(|at| at + far));
             let trunks = forest::trunks(map, ground, corners[0], corners[1]);
@@ -1300,6 +1317,37 @@ mod tests {
         assert!((0.45..0.60).contains(&many), "{many}");
     }
 
+    /// The map only says how much there is on average: chance and patches are much stronger
+    /// on any one square metre.
+    #[test]
+    fn plants_follow_the_undergrowth_map() {
+        let (_, _, undergrowth) = land();
+        for layer in [Layer::Shrubs, Layer::Herbs] {
+            let mut all = on_each(|place, things| {
+                let covers = things.iter().filter_map(|thing| {
+                    let is_it = |plant: &&Plant| plant.kind == thing.model && plant.layer == layer;
+                    PLANTS.iter().find(is_it).map(|plant| plant.covers)
+                });
+                let cover = f64::from(covers.sum::<i32>()) / 100.0 / area();
+                (undergrowth.at(layer, place), cover)
+            });
+            all.sort_by_key(|place| place.0);
+            let thirds: Vec<_> = (all.chunks(34))
+                .map(|places| {
+                    let map: i32 = places.iter().map(|place| place.0).sum();
+                    let cover: f64 = places.iter().map(|place| place.1).sum();
+                    let count = places.len() as f64;
+                    (
+                        f64::from(map) / count / f64::from(undergrowth::USUAL),
+                        cover / count,
+                    )
+                })
+                .collect();
+            println!("{layer:?}, the map and what grows: {thirds:.3?}");
+            assert!(thirds[2].1 > thirds[0].1 * 1.2, "{layer:?}: {thirds:?}");
+        }
+    }
+
     /// Wright and others 2012, plots 04 to 06 and 09 to 13: old forests of the western
     /// Cascades. From tons to metres with the usual thickness and weight of each class: see
     /// docs/GROUND.md.
@@ -1371,11 +1419,11 @@ mod tests {
 
     #[test]
     fn long_logs_lie_the_same_from_everywhere() {
-        let (map, ground) = land();
+        let (map, ground, undergrowth) = land();
         let mut found = 0;
         for place in places().step_by(7) {
             let [here, there] = [0, 30].map(|east| {
-                let things = grow(map, ground, [place[0] + east, place[1]]);
+                let things = grow(map, ground, undergrowth, [place[0] + east, place[1]]);
                 let is_near = |thing: &Tree| {
                     let away = [0, 1].map(|axis| thing.at[axis] - place[axis] as f32);
                     (kind::LARGE_LOGS..kind::TWIGS).contains(&thing.model)
@@ -1393,18 +1441,20 @@ mod tests {
 
     #[test]
     fn there_is_room_for_everything() {
-        let (map, ground) = land();
-        let most = places().map(|place| grow(map, ground, place).len()).max();
+        let (map, ground, undergrowth) = land();
+        let most = places()
+            .map(|place| grow(map, ground, undergrowth, place).len())
+            .max();
         println!("{most:?} at most");
         assert!(most.is_some_and(|most| most < 40_000), "{most:?}");
     }
 
     #[test]
     fn stones_have_moss_where_it_is_wet() {
-        let (map, ground) = land();
+        let (map, ground, undergrowth) = land();
         // Those without and with moss, on dry and wet ground.
         let mut counts = [[0; 2]; 2];
-        for thing in places().flat_map(|place| grow(map, ground, place)) {
+        for thing in places().flat_map(|place| grow(map, ground, undergrowth, place)) {
             if thing.model > kind::MOSSY_BOULDER {
                 continue;
             }
