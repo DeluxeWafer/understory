@@ -44,9 +44,10 @@ struct Corner {
     // Which part of the tree this level of detail draws, from 0 to 1.
     @location(5) @interpolate(flat) share: vec2f,
     @location(6) leaf_tint: vec3f,
-    // How many barks after the first one a trunk has here, and `risen`. Together, because
-    // passing on one more thing for each corner takes longer.
-    @location(7) bark_and_risen: vec2f,
+    // How many barks after the first one a trunk has here.
+    @location(7) bark: f32,
+    // See `risen`.
+    @location(8) risen: f32,
 }
 
 // A number from 0 to 1 for every pixel, without a visible pattern. While a tree
@@ -220,8 +221,8 @@ fn mesh_corner(
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(facing, angle), shade, uv * REPEATS,
         u32(color.a * 255.0 + 0.5), share,
-        leaf_tint(tree, uv.y * REPEATS, part.y / tall),
-        vec2f(branch.y * BARK_STEPS, risen(tree, out, branch.y, up_down)));
+        leaf_tint(tree, uv.y * REPEATS, part.y / tall), branch.y * BARK_STEPS,
+        risen(tree, out, branch.y, up_down));
 }
 
 fn material(corner: Corner) -> vec4f {
@@ -238,8 +239,8 @@ fn material(corner: Corner) -> vec4f {
     }
     // The wood is younger higher up, so its bark changes from one image to the
     // next. Must match `older` in impostor.rs.
-    let first = corner.material - GROWN_BARK + u32(corner.bark_and_risen.x);
-    let part = fract(corner.bark_and_risen.x);
+    let first = corner.material - GROWN_BARK + u32(corner.bark);
+    let part = fract(corner.bark);
     let young = textureSampleGrad(barks, material_sampler, corner.uv, first, x, y);
     if part < 0.001 {
         return young;
@@ -281,7 +282,7 @@ fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
     let sun = sun_share(corner.position, normal, 0.0, surface, corner.clip.xy);
     let light = lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
         sky_share(corner.position));
-    return with_risen(light, corner.position, corner.bark_and_risen.y);
+    return with_risen(light, corner.position, corner.risen);
 }
 
 @fragment

@@ -1286,3 +1286,28 @@ Tests: Bare ground at 100 places is below 12% (it is about 1%). Heights of the n
 Known issues: Nothing compares the patches of the shader with those of the CPU but the eye. In total there are more plants than in the survey of old forests, see GROUND.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: ground cover, the same maths in two places
 Unsafe / new dependencies: none
+
+## 2026-12-26: Leaves in the wind stay sharp (feat/moving-leaves)
+What changed: With smooth edges on, branches that sway close to the camera are no longer smeared. Everything is also sharper while walking and turning, and a little sharper when standing still.
+Why: The blend finds a leaf on the last picture from its distance and the movement of the camera. It didn't know that the wind had moved the leaf too. In a breeze, the end of a 3 m branch moves by 1.6 pixels per frame at 1 m, and by 0.16 at 10 m (1080p, 60 fps). Nine frames of the past count on average, so even 0.05 pixels per frame, which is at about 30 m, blur by half a pixel.
+How:
+- **Wind:** the shader of trees and floor works out where the wind had the branch one frame ago. How far it rose goes to the blend in the fourth number of the colour, which nothing else used. So it needs no memory. It covers up and down only: sideways swaying is much less close to the camera, except in the tops of the smallest trees.
+- **Walking and turning:** looking between the pixels of the old picture blurs it a little every time. Where things move by a pixel or more per frame, the new picture counts 20% and not 10%, so fewer of these looks add up.
+- **Standing still:** old colours may be further from those around them before they are pulled back.
+Alternatives, measured: an image of its own for motion in all directions was as sharp, but foliage took up to 0.31 ms longer instead of up to 0.17. Trusting the past less where leaves move, without knowing how far, helped less (error 8.09 in a breeze, against 7.77 with their motion and 8.86 before). Counting the new picture 30% was sharper still, but trees that fade in showed dots, and a slow turn flickered more than it should.
+Measured, sharpness: the truth is the average of 256 frames of the same frozen moment. Average error of 255 steps, and in brackets how much of the fine detail is left. Two places in the forest, before and after:
+
+| | Beside a conifer | In front of a fir |
+| --- | --- | --- |
+| Breeze | 8.86 (81%), now 7.58 (89%) | 8.26 (78%), now 7.01 (87%) |
+| Storm | 11.93 (65%), now 9.40 (75%) | 11.45 (59%), now 9.17 (70%) |
+| Walking sideways | 13.12 (45%), now 11.35 (57%) | 11.38 (56%), now 9.97 (69%) |
+| Walking ahead | 11.52 (53%), now 9.93 (63%) | 11.36 (51%), now 10.16 (60%) |
+| Turning, 0.5 rad/s | 9.36 (54%), now 8.01 (73%) | 8.90 (53%), now 7.19 (71%) |
+| Standing still, no wind | 6.27 (93%), now 6.09 (97%) | 5.37 (92%), now 5.22 (96%) |
+
+Measured, time: RX 6600 XT, 1920 x 1080, shadow benchmark, two runs each that agree. Foliage of 4.0 ms takes 0.03 to 0.17 ms longer: 2.56 before 2.42 in low forest with soft shadows, 1.34 before 1.27 in dense firs. **Over budget: 4.07 before 3.93 in low forest with "Real sun" shadows.** Post-processing of 1.5 ms: 0.49 to 0.52, before 0.46 to 0.51. Not measured on the laptop, so there is no estimate for the Steam Deck.
+Tests: While the camera walks and turns in a storm, a leaf is found on the last picture within 0.15 pixels, with a copy of the shader's formulas in Rust. Rounding the motion to 256 steps is too small to see.
+Known issues: Walking still costs a third or more of the fine detail. Trees that fade show slightly more dots while the camera moves slowly. New movement in the wind that isn't up and down, such as hanging lichen, needs more than this one number.
+Concepts: motion vector, resampling
+Unsafe / new dependencies: none

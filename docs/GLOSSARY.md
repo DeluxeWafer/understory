@@ -64,6 +64,7 @@ Terms are added the first time they come up in a change.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.
 - **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
 - **Mipmaps:** smaller and smaller versions of an image, each half as wide as the one before. The GPU reads the one that fits how large something is in the picture, which is faster and doesn't flicker.
+- **Motion vector:** how far something on the picture has moved since the frame before. Smooth edges need it to find the same leaf on the last picture. Here it is only one number, because branches close to the camera move almost only up and down.
 - **Normal:** the direction a surface faces. Comparing it with the direction to the sun says how brightly the surface is lit.
 - **Normal map:** a texture that stores which way a surface faces at every point, so that light can show more detail than the triangles have.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
@@ -78,6 +79,7 @@ Terms are added the first time they come up in a change.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **`Result` and `?`:** a `Result` is a Rust value that is either what you wanted (`Ok`) or what went wrong (`Err`). A `?` behind it takes the value out, or leaves the function at once and hands the error to the caller.
 - **Reprojection:** working out where on the last picture something was, from its distance and the movement of the camera.
+- **Resampling:** reading a picture at places between its pixels. That mixes neighbours, so doing it again and again makes a picture blurry.
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.

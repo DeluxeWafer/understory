@@ -34,11 +34,12 @@ struct BranchCorner {
     @location(5) @interpolate(flat) share: vec2f,
     // The place on the tree without wind.
     @location(6) still: vec3f,
-    // How much it goes from dark to light, and `risen` in trees.wgsl.
-    @location(7) uneven_and_risen: vec2f,
+    @location(7) uneven: f32,
     // For whole branches: to its side. For groups: the corner of their picture on the
     // image, and its size. For small cards: whether it is the tip of a twig.
     @location(8) @interpolate(flat) side: vec3f,
+    // See `risen` in trees.wgsl.
+    @location(9) risen: f32,
 }
 
 // A branch on a tree.
@@ -102,8 +103,8 @@ fn branch_corner(
         clip = vec4f(2.0, 2.0, 2.0, 1.0);
     }
     return BranchCorner(clip, position, turned(normal, branch.angle),
-        vec4f(color * tint(tree), light), uv, u32(layer), share, part,
-        vec2f(0.0, risen(tree, along, moment, up_down)), vec3f(0.0));
+        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0),
+        risen(tree, along, moment, up_down));
 }
 
 // The colour of leaves at a corner, given how far along their twig they are. Thin wood
@@ -206,7 +207,7 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     result.color = with_leaves(result, branch, 0.55, on_branch.x);
     result.side = vec3f(f32(picture % 2));
     // Pieces of a twig that follow each other agree where they meet.
-    result.uneven_and_risen.x = settings.uneven * mix(dice(start.xyz + plane), dice(end.xyz + plane), corner.y);
+    result.uneven = settings.uneven * mix(dice(start.xyz + plane), dice(end.xyz + plane), corner.y);
     return result;
 }
 
@@ -386,7 +387,7 @@ fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
     let light = lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
         corner.position, view.haze, sun, sky_share(corner.position));
-    return with_risen(light, corner.position, corner.uneven_and_risen.y);
+    return with_risen(light, corner.position, corner.risen);
 }
 
 // How fast something changes from pixel to pixel has to be known before an "if", so all
@@ -405,7 +406,7 @@ fn small_fragment(corner: BranchCorner) -> @location(0) vec4f {
         return vec4f();
     }
     let across = abs(corner.uv.x - 0.5) * 3.2 - 0.8;
-    let color = max(picture.rgb * (1.0 + corner.uneven_and_risen.x * across), vec3f(0.0));
+    let color = max(picture.rgb * (1.0 + corner.uneven * across), vec3f(0.0));
     return branch_light(corner, color, corner.normal);
 }
 
