@@ -248,7 +248,7 @@ fn branch_steps() -> Vec<Step> {
 }
 
 /// What to call the numbers in `shadows::WAYS` in the log.
-const SHADED: [&str; shadows::WAYS.len()] = [
+pub const SHADED: [&str; shadows::WAYS.len()] = [
     "no shadows",
     "fast shadows",
     "sharp shadows",
@@ -319,7 +319,7 @@ fn small_trees(map: &HeightMap, stand: &WorldPosition, one_of: Option<usize>) ->
 
 /// So many metres from the nearest trunk of a stand, on the open side, and looking at it.
 /// Also where to plant the stand: see `trees::stand_of`.
-fn trunk_view(map: &HeightMap, one_of: Option<usize>, away: f32) -> (Camera, WorldPosition) {
+pub fn trunk_view(map: &HeightMap, one_of: Option<usize>, away: f32) -> (Camera, WorldPosition) {
     let [x, z] = HILLS_VIEW;
     let stand = WorldPosition::from_metres(x, 0.0, z);
     let nearest = (small_trees(map, &stand, one_of).iter())
@@ -349,7 +349,7 @@ fn outside_view(map: &HeightMap, stand: &WorldPosition) -> Camera {
 }
 
 /// The second view's place in metres: a slope with a view over many ridges.
-const HILLS_VIEW: [i32; 2] = [5250, 5250];
+pub const HILLS_VIEW: [i32; 2] = [5250, 5250];
 /// High enough for the narrower side of the picture to show all of the world.
 const TOP_DOWN_HEIGHT: f32 = 16_000.0;
 

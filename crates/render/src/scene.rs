@@ -158,6 +158,11 @@ impl SceneRenderer {
         self.terrain.is_loaded()
     }
 
+    /// How far away everything is on the picture drawn last. See `NEAR`.
+    pub(crate) fn depths(&self) -> Option<&wgpu::TextureView> {
+        self.images.as_ref().map(|images| &images.depth)
+    }
+
     pub fn draw(&mut self, frame: &mut Frame, scene: &Scene, profiler: &mut Profiler) {
         let resolution = scene.resolution;
         let size = match resolution {

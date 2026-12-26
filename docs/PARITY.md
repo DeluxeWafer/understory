@@ -1,0 +1,66 @@
+# Settings parity test
+
+Lower settings may look simpler. They must not change the game: nobody may see through a bush on "Potato" that hides an animal on "Best", and the forest must not get emptier or darker. This test draws the same views in every setting and compares them.
+
+## Running it
+
+```
+powershell -ExecutionPolicy Bypass -File tools/harness/parity_test.ps1
+```
+
+or `game.exe --parity-test`. It takes about four minutes on the reference PC. The window stays dark apart from its messages, has to stay visible, and Escape cancels. It needs `floor.trees` and `douglas_firs_twigs.branches` in `assets/experiments`, from the baker.
+
+Beside the program there is then a log, `parity-<date>.txt`, and a folder of the same name with pictures. The program ends with exit code 1 if anything fails.
+
+Run it after every change to trees, plants, shadows, resolutions or settings.
+
+## What it compares
+
+**Nine views**, all near eye level: five of the real forest with stones, logs and plants, and four stands of lab firs. "Best", "Better" and "Potato" only change trees with shared branches, so only the stands are compared in those. The wind stands still.
+
+**The reference** is the best of everything: Best, "Real sun" shadows, smooth edges, 1920 x 1080. Against that, every setting is changed on its own. There are also two combinations: "Slow" shadows without smooth edges, and a weak PC (Potato, "Slow" shadows, 960 x 600). Not all 72 combinations are drawn. Shadows never move a leaf, and the other settings don't change the light, so together they do what they do alone.
+
+**Noise.** Smooth edges and fading branches differ a little from picture to picture. So every result is the average of 16 pictures, after a warm-up. At the end of every view, the reference is drawn again and compared with itself. If that takes up more than half of a limit, the log says "TOO MUCH NOISE", and the test fails.
+
+## Reading the log
+
+| Column | What it is | Limit | Where the limit is from |
+| --- | --- | --- | --- |
+| light | How much lighter the picture is on average, from 0 for black to 100 for white (CIE L*) | 2.3 | About the smallest difference people notice, see below |
+| light, blocks | 95 of 100 blocks of 16 x 16 pixels differ by less than this | 10 | Guess. Edges of shade may move a little, but whole patches may not |
+| colour | The same as light, for red to green and yellow to blue (a* and b*) | 2.3 | As for light |
+| contr. | Contrast between light and dark blocks | 20% | Guess |
+| cover | How much more of the picture is covered by something closer than 10, 25, 50 and 100 m | 5% | Guess |
+| cover, blocks | 95 of 100 blocks differ by less than this | 25% | Guess |
+| figures | How much more of all imaginary people at those distances is hidden | 5% | Guess |
+| out/in | How many people come out of hiding, and how many get hidden | none | The rule itself |
+| moved | Pixels whose distance changed by more than a tenth | no limit | Leaves that move by a pixel count here too, but change nothing |
+
+**The imaginary people** are 1.8 m tall and 0.5 m wide. Up to 24 stand side by side on the ground at each distance, and nobody draws them: the test only looks up what is in front of each. Somebody counts as hidden if at least 80% of them is. In a study of people on photos, "over 80% occlusion typically indicates full occlusion" ([Dollár and others, 2009](https://pdollar.github.io/files/papers/DollarCVPR09peds.pdf)). They only count as revealed or newly hidden if at least 10% of them changes, which is a guess. The log says who changed, and by how much.
+
+**2.3 steps** is the usual number for a "just noticeable difference" in this colour space ([Colour library](https://colour.readthedocs.io/en/latest/generated/colour.difference.JND_CIE1976.html)). Some people [say](https://en.wikipedia.org/wiki/Talk:Color_difference) that the study behind it is misread. It is for two patches side by side. Nobody sees two settings that way, so it is a strict limit.
+
+**Never loosen a limit because something fails.** The guesses may change if Ales finds that a limit doesn't fit what one sees.
+
+**Pictures:** `view-1.png` to `view-9.png` show the reference. `worst-<setting>.png` is the view in which a setting that failed is furthest off. Above are the reference and the setting, with yellow frames around people who changed. Below on the left is cover, on the right light. Red is less than in the reference and blue more, and full colour means that a block is at its limit.
+
+## First results, 2026-12-26
+
+RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
+
+- **Detail** (Better, Potato): passes everywhere. Potato changes 95 of 100 blocks by at most 12% of cover, of 25.
+- **No shadows** fails in all nine views. The forest is up to 24 steps lighter, of 2.3, and in six views loses about half of its contrast.
+- **Fast and Slow shadows** pass on average, within 1.4 steps. In two views, "Beside a big trunk" and "On a slope", patches of light differ too much: 13 to 14 steps, of 10. "Real sun" blurs small patches of light that the others show, and sharp shade is in other places.
+- **Sharp and Soft shadows** pass everywhere.
+- **Smooth edges off** passes everywhere. With Slow shadows it fails where those do alone.
+- **960 x 600** hides one more person: beside the stream, 72 to 74% of somebody at 50 m is hidden in the reference, and 94% at 960 x 600. Trunks at that distance stand a few pixels further to the side. The likely reason, not checked: with fewer pixels, trees change to pictures closer to the camera, and those don't fit the models exactly.
+- **The weak PC** adds both up: it fails in four of nine views, the three above and "Low forest". There, patches of light differ by 13 steps, while Slow shadows alone stay just below 10.
+
+**Does it notice missing cover?** As a trial, one setting left out all stones, logs and plants. 48 people came out of hiding in the five views of the real forest, and every one of those views failed. So the checkbox "Stones, logs and plants" can never become a setting for weak PCs.
+
+## What it can't tell
+
+- Whether an animal stands out: that depends on its colours and on how it moves. There are none yet. Once there are, they should be drawn in these views.
+- Anything that moves: wind, fading branches, and smooth edges behind a moving camera.
+- Other times of day and weather.
+- At 100 m, the forest hides nearly everybody in every setting, so those columns say little.

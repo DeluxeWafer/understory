@@ -20,6 +20,7 @@ Terms are added the first time they come up in a change.
 - **Canopy light map:** for every 4 m of ground, how much sun and sky gets through the crowns above. Too coarse for the shadow of a branch, but it covers 2 km and costs almost nothing while it stays the same.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.
 - **Chemical weathering:** rock crumbling into soil because water dissolves it, rather than because frost or roots break it apart. It is many times faster in wet ground than in dry.
+- **CIE L\*a\*b\*:** three numbers for a colour: how light it is, how red or green, and how yellow or blue. Equal steps look about equally large to people, which isn't so with red, green and blue.
 - **Closure:** a small function written in place, such as `|context| ...`, that can use the variables around it. Handing one to another function says what to do at the right moment.
 - **Cold-air pooling:** on a still, clear night the ground cools the air touching it, that heavier air slides downhill, and it gathers in hollows and valley floors, which end up several degrees colder than the slopes above them.
 - **Compute shader:** a program on the GPU that calculates something instead of drawing it, for example which trees are in view.
@@ -85,6 +86,7 @@ Terms are added the first time they come up in a change.
 - **Screen-space error:** how many pixels of the picture are wrong when a simpler model stands in for a detailed one. The same mistake counts less the further away it is, so it says when a simpler model is good enough.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.
 - **Seamless texture:** a picture whose left edge continues at its right edge, and its top at its bottom, so copies side by side show no line.
+- **Settings parity:** every graphics setting shows the same game. Lower ones look simpler, but hide and reveal the same things.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
