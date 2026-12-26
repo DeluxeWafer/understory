@@ -20,7 +20,7 @@ struct View {
     last_index: i32,
     // 1 to draw grid lines, 0 not to.
     lines: f32,
-    // The colour far away things fade to.
+    // The colour far away things fade to. Below 0 if mist.wgsl adds the haze later.
     haze: vec3f,
     // The coarsest level of detail.
     last_level: u32,
@@ -57,7 +57,7 @@ fn lit(
 ) -> vec3f {
     let sun = sun_share * SUNLIGHT * saturate((dot(normal, TO_SUN) + soft) / (1.0 + soft));
     let sky = sky_share * SKYLIGHT * mix(0.5 + 0.5 * normal.y, 1.0, soft);
-    let clear = exp(-length(position) / HAZE_DISTANCE);
+    let clear = select(exp(-length(position) / HAZE_DISTANCE), 1.0, haze.r < 0.0);
     return mix(haze, color * (sun + sky) * open_sky, clear);
 }
 

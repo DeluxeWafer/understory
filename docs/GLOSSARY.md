@@ -28,6 +28,7 @@ Terms are added the first time they come up in a change.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
 - **Depth prepass:** drawing only the depths first, and then the colours of just the pixels in front. It saves work where many things overlap, but everything is drawn twice.
+- **Depth-aware upsampling:** making a small picture larger, but blending only pixels that are about as far away. Otherwise light from behind a trunk would spill over its edge.
 - **Dithering:** choosing for each pixel separately, with a pattern that looks random, which of two things to show. From a distance it looks like a blend, but costs much less.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
@@ -35,6 +36,7 @@ Terms are added the first time they come up in a change.
 - **Epicormic branch:** a branch that sprouts late from the trunk of an old tree, often where an older one died. It is thinner and shorter than its neighbours.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
+- **Extinction:** how much light mist takes away per metre. How far one can see is 3.912 divided by it.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
 - **Fixed point:** storing a fraction as a whole number of small steps, for example 1.5 m as 1536 steps of 1/1024 m. Whole numbers give the same results on every machine.
 - **Flagging:** how trees grow on windy ridges: the wind kills the buds on its side, so that the crown points away like a flag.
@@ -59,6 +61,7 @@ Terms are added the first time they come up in a change.
 - **Level of detail (LOD):** drawing far away things with fewer, larger triangles, because the difference is too small to see.
 - **Library crate:** a crate that other crates use. It can't be run by itself. Its code starts in `src/lib.rs`.
 - **Lidar:** measuring distance with laser light. From a plane, some of the pulses slip between the leaves and hit the ground, which gives its height even below thick forest.
+- **Light shaft:** mist that the sun reaches, beside mist in the shade. Also called god ray.
 - **Lock file (`Cargo.lock`):** the record of the exact version of every dependency, so all machines build the same thing.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.
@@ -74,6 +77,7 @@ Terms are added the first time they come up in a change.
 - **Package:** a folder with a `Cargo.toml` that describes one or more crates. Here each package holds exactly one crate, so the two words are used interchangeably.
 - **Penumbra:** the blurred edge of a shadow, where only a part of the sun is hidden. The sun is about 0.5 degrees wide, so the edge gets about 1 cm wider for each metre between a thing and its shadow.
 - **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
+- **Phase function:** how much of the light that hits a droplet goes on in each direction. Mist sends most of it nearly straight on, so it is bright towards the sun and dim away from it.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **`Result` and `?`:** a `Result` is a Rust value that is either what you wanted (`Ok`) or what went wrong (`Err`). A `?` behind it takes the value out, or leaves the function at once and hands the error to the caller.
@@ -88,6 +92,7 @@ Terms are added the first time they come up in a change.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
+- **Single scattering:** counting only light that changed its direction once on its way to the eye. That is enough for thin mist. In thick fog, light changes direction many times.
 - **Site index:** how good the ground is for trees, as the height a tree reaches at a certain age. Here that is 100 years at breast height.
 - **Spray:** a small branch with all its twigs, spread out flat. Here also one card with a picture of that, about 1 m long.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
