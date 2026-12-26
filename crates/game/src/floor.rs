@@ -27,6 +27,8 @@ pub const COMMAND: &str = "cargo run --release -p baker floor assets/experiments
 
 /// Things are planted this far around the camera, in metres.
 const REACH: i32 = 88;
+/// The same for low plants and litter, which can't be seen from as far.
+const LOW_REACH: i32 = 56;
 /// Once the camera has moved this far, they are planted anew.
 const MOVED: f32 = 8.0;
 /// Up to which distances things are drawn in full detail and in the simpler one. Past the
@@ -63,7 +65,13 @@ mod kind {
     pub const MOUND: u8 = 26;
     /// Two of these too: what leans on them.
     pub const LEANING: u8 = 28;
-    pub const COUNT: usize = 30;
+    /// Three of these: low plants that cover the ground.
+    pub const CARPETS: u8 = 30;
+    /// Two of these: twigs and flakes of bark.
+    pub const LITTER: u8 = 33;
+    /// Two of these: branches stacked up to 26 and 40 cm.
+    pub const PILES: u8 = 35;
+    pub const COUNT: usize = 37;
 }
 
 /// A plant, and where it likes to be. Ranges are like those in forest.rs.
@@ -166,6 +174,9 @@ struct Planter<'a> {
     map: &'a HeightMap,
     ground: &'a GroundMaps,
     patches: [Noise; PLANTS.len()],
+    /// Where branches have piled up, and which low plants grow where.
+    piles: Noise,
+    carpets: Noise,
     trunks: Vec<Trunk>,
     /// Which way a model points after each of the 64 turns that there are.
     turns: [[f32; 2]; 64],
@@ -180,6 +191,8 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, around: [i32; 2]) -> Vec<Tree>
         map,
         ground,
         patches: std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES)),
+        piles: Noise::new(SEED + 20, &PATCHES),
+        carpets: Noise::new(SEED + 21, &PATCHES),
         trunks: forest::trunks(map, ground, from, to),
         turns: turns(),
         things: Vec::new(),
@@ -192,6 +205,8 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, around: [i32; 2]) -> Vec<Tree>
             let [dx, dz] = [x + 8 - around[0], z + 8 - around[1]];
             if is_inside(x) && is_inside(z) && dx * dx + dz * dz < (REACH + 8).pow(2) {
                 planter.square([x, z]);
+                let is_near = dx * dx + dz * dz < (LOW_REACH + 8).pow(2);
+                planter.cover([x, z], is_near);
             }
         }
     }
@@ -295,7 +310,13 @@ impl Planter<'_> {
         }
         let slope = along(turn);
         let tint = 90 + random.below(80);
-        let ground = self.height(at) - reach * 0.12;
+        // What is flat lies on the ground, and not in it.
+        let deep = if kind < kind::CARPETS {
+            reach * 0.12
+        } else {
+            0.0
+        };
+        let ground = self.height(at) - deep;
         self.add(kind, at, ground, turn, size, tint);
         if let Some(stone) = self.things.last_mut() {
             stone.pull = tilt(slope);
@@ -345,6 +366,79 @@ impl Planter<'_> {
             let mut random = luck(5, corner);
             let at = inside(&mut random, corner, 1);
             self.small_thing(at, &mut random);
+        }
+    }
+
+    /// What covers the ground between everything else in a square of 16 m: low plants, twigs
+    /// and piles of branches. Far away, only the piles.
+    fn cover(&mut self, corner: [i32; 2], is_near: bool) {
+        // Looking through all trunks for every square metre would take long.
+        let near: Vec<_> = (self.trunks.iter().copied())
+            .filter(|trunk| {
+                let away = [0, 1].map(|axis| trunk.at[axis] - (corner[axis] + 8) * 16);
+                away.iter().all(|away| away.abs() < 14 * 16)
+            })
+            .collect();
+        for index in 0..256 {
+            let whole = [corner[0] + index % 16, corner[1] + index / 16];
+            let mut random = luck(7, whole);
+            let at = whole.map(|at| at as f32 + random.below(16) as f32 / 16.0);
+            let [chance, other] = [0; 2].map(|_: i32| random.below(1000));
+            // From about -256 to 256, and mostly much closer to 0.
+            let here = |noise: &Noise| noise.height(whole[0], whole[1]) / STEPS_PER_METRE;
+            let pile = (here(&self.piles) * 2 - 50).clamp(0, 140);
+            let is_pile = chance < pile;
+            if !is_pile && !is_near {
+                continue;
+            }
+            let site = self.site(at);
+            if site.patch.wetness == OPEN_WATER {
+                continue;
+            }
+            // How far from the closest trunk, in radii of that and in sixteenths of a metre.
+            let sixteenths = at.map(|at| (at * 16.0) as i32);
+            let is_within = |radii: i32, more: i32| {
+                near.iter().any(|trunk| {
+                    let away = [0, 1].map(|axis| trunk.at[axis] - sixteenths[axis]);
+                    let reach = trunk.radius * 16 * radii / 1000 + more;
+                    away[0] * away[0] + away[1] * away[1] < reach * reach
+                })
+            };
+            if is_within(10, 4) {
+                continue;
+            }
+            let bare = i32::from(site.patch.rockiness);
+            if is_pile {
+                // They need room between trunks, and slide down where it is steep.
+                if site.steep < 200 && !is_within(10, 14) {
+                    let kind = kind::PILES + u8::from(other < 400);
+                    let size = 100 + random.below(56);
+                    self.stone(kind, at, 0.6, &mut random, size);
+                }
+                continue;
+            }
+            // Little light and many needles below large trees: only litter lies there.
+            let is_foot = is_within(18, 3);
+            let green = if is_foot {
+                0
+            } else {
+                (render::low_plants(at) * 1000.0) as i32 * (ALL - bare * 3 / 4) / ALL
+            };
+            let kind = if chance < green * 9 / 10 {
+                let wet = i32::from(site.patch.wetness);
+                // Broad leaves where it is moist, and thin ones where it is dry.
+                match here(&self.carpets) + (wet - 110) / 2 + other / 10 - 50 {
+                    35.. => kind::CARPETS + 1,
+                    ..-25 => kind::CARPETS,
+                    _ => kind::CARPETS + 2,
+                }
+            } else if other < if is_foot { 950 } else { 750 } {
+                kind::LITTER + (chance % 2) as u8
+            } else {
+                continue;
+            };
+            let size = 90 + random.below(80);
+            self.stone(kind, at, 0.4, &mut random, size);
         }
     }
 
@@ -792,7 +886,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x5437_5B18_345A_A5E1;
+    const EXPECTED_HASH: u64 = 0x45DF_01E5_E35C_619A;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -833,6 +927,64 @@ mod tests {
         assert!(thick > 1000 && steep > thick / 3);
         // Some, and not most.
         assert!((thick / 8..thick / 2).contains(&leaning), "{leaning}");
+    }
+
+    /// Ales, from pictures of many places: low plants and litter are nearly everywhere, some
+    /// branches are stacked up to 40 cm, and only at the foot of large trunks is it bare.
+    #[test]
+    fn hardly_any_ground_is_bare() {
+        let (map, ground) = land();
+        let (mut all, mut bare, mut low, mut litter, mut piles) = (0, 0, 0, 0, 0);
+        for place in places() {
+            let things = grow(map, ground, place);
+            // A grid of 20 cm would take long. These are enough places.
+            for index in 0..200 {
+                let at = [index % 20, index / 20 * 2].map(|at| at as f32 - 10.0);
+                let at = [0, 1].map(|axis| place[axis] as f32 + at[axis]);
+                let covers = |tree: &&Tree| {
+                    let size = 0.5 + f32::from(tree.size) / 255.0;
+                    let reach = match tree.model {
+                        kind::CARPETS..kind::PILES => 0.95,
+                        kind::PILES.. => 0.9,
+                        kind::STICKS..kind::MOUND => 0.7,
+                        _ => return false,
+                    };
+                    (tree.at[0] - at[0]).hypot(tree.at[1] - at[1]) < reach * size
+                };
+                let [x, z] = at.map(|at| at as usize / sim::PATCH as usize);
+                let patch = &ground.patches()[z * ground.side() + x];
+                if patch.wetness == OPEN_WATER {
+                    continue;
+                }
+                all += 1;
+                bare += usize::from(!things.iter().any(|thing| covers(&thing)));
+            }
+            for thing in &things {
+                let away = [0, 1].map(|axis| thing.at[axis] - place[axis] as f32);
+                if away[0].hypot(away[1]) < 40.0 {
+                    low += usize::from((kind::CARPETS..kind::LITTER).contains(&thing.model));
+                    litter += usize::from((kind::LITTER..kind::PILES).contains(&thing.model));
+                    piles += usize::from(thing.model >= kind::PILES);
+                }
+            }
+        }
+        let share = bare as f32 / all as f32;
+        let area = std::f32::consts::PI * 40.0 * 40.0 * 100.0;
+        let [low, litter, piles] = [low, litter, piles].map(|count| count as f32 / area * 100.0);
+        println!(
+            "bare {share:.3}; on 100 m2: {low:.1} carpets, {litter:.1} litter, {piles:.2} piles"
+        );
+        assert!(share < 0.12, "{share}");
+        assert!(low > 25.0 && litter > 20.0, "{low} {litter}");
+        assert!((0.5..4.0).contains(&piles), "{piles}");
+    }
+
+    #[test]
+    fn low_things_are_gone_where_their_planting_may_end() {
+        // Must match `shares` in the renderer's tree_data.wgsl. The largest one is a third
+        // larger than its model.
+        let gone = (render::LOW_ENDS + 50.0 * 0.22 * 1.2) / (1.0 - render::FADE);
+        assert!(gone < LOW_REACH as f32 - MOVED, "{gone}");
     }
 
     /// Spies, Franklin and Thomas 1988: plants cover 43 to 62% of the ground in old

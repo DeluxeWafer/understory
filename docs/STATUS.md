@@ -11,7 +11,7 @@ Updated on 2026-12-25. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Ground cover and shadows exist, but are off by default.
-- **Not merged:** `feat/root-soil`, which contains `feat/slow-shadows`, `feat/antialiasing`, `feat/twig-tree-set` and with them all newer tree branches (`blended-trees`, `benchmark-package`, `branch-ages`, `branch-growth`, `tree-plan`), and `feat/story-docs`.
+- **Not merged:** `feat/ground-cover`, which contains `feat/root-soil`, `feat/slow-shadows`, `feat/antialiasing`, `feat/twig-tree-set` and with them all newer tree branches (`blended-trees`, `benchmark-package`, `branch-ages`, `branch-growth`, `tree-plan`), and `feat/story-docs`.
 
 ## Decide
 
@@ -23,7 +23,7 @@ These hold up the most work:
 | Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
 | Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
-| Merge `feat/root-soil`? It includes `feat/slow-shadows`, `feat/antialiasing` and `feat/twig-tree-set` | After judging the firs | A `main` that is up to date |
+| Merge `feat/ground-cover`? It includes `feat/root-soil`, `feat/slow-shadows`, `feat/antialiasing` and `feat/twig-tree-set` | After judging the firs | A `main` that is up to date |
 
 **Forest floor** (background in `GROUND.md`)
 - Does the new ground stay? It is always on, and costs up to 0.46 of 1.0 ms. Suggested: yes.
@@ -52,7 +52,7 @@ These hold up the most work:
 - [ ] **Douglas-firs with lab twigs:** "Trees", then "All sizes", and compare "Lab twigs", "Own twigs" and "As now". "Detail" switches between Best, Better and Potato.
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Six draft conifers:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
-- [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor". New: soil around the roots, and debris on some trunks. Is it enough, or too much?
+- [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor". New: soil around the roots, debris on some trunks, low plants, twigs and piles of branches. Is it enough, or too much?
 - [ ] **Bark of Douglas-fir:** does the pale lichen repeat too visibly, every 8 m?
 - [ ] **Overlapping branches at the trunk:** are they good enough up close?
 - [ ] **Newest shapes.** Each has a number to turn. The [levers page](https://claude.ai/artifact/XwgWVHLsekgPdPWsHra1wo) has sliders for many others.

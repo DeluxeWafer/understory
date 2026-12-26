@@ -4,7 +4,7 @@ What lies and grows on the ground: what the sources say, what the game does with
 
 To see it: `cargo run --release -p baker floor assets/experiments`, start the game, open "Forest floor" in the debug panels, and turn on "Stones, logs and plants". The new look of the bare ground is always on.
 
-Numbers in brackets like [1] are the sources at the end. Rules are in `crates/game/src/floor.rs`, shapes in `tools/baker/src/floor.rs`, pictures in `tools/baker/src/floor_images.rs`, and the bare ground in `crates/render/src/terrain.wgsl`.
+Numbers in brackets like [1] are the sources at the end. Rules are in `crates/game/src/floor.rs`, shapes in `tools/baker/src/floor.rs`, pictures in `tools/baker/src/floor_images.rs`, and the bare ground in `crates/render/src/ground.wgsl`.
 
 ## Fallen logs
 
@@ -30,7 +30,7 @@ Two sizes: 13 m long and 0.55 m thick, and 22 m long and 1.0 m thick. A log lies
 
 **How long they last.** Old Douglas-fir logs lie for up to nearly 200 years. No hemlock or redcedar logs older than 100 were found [2], so long-dead logs in the game should mostly be Douglas-fir.
 
-**Nurse logs.** In the Hoh rain forest, seedlings stood 4.6 times as densely on logs as on the ground [3]. Western hemlock is known for it [4]. Moss covers 53 to 78% of logs, but only 11 to 14% of the forest floor in one survey of the Cascades [5]. **The new ground shows clearly more moss than that.** It looks good, but it is closer to a coastal rain forest than to ours.
+**Nurse logs.** In the Hoh rain forest, seedlings stood 4.6 times as densely on logs as on the ground [3]. Western hemlock is known for it [4]. Moss covers 53 to 78% of logs, but only 11 to 14% of the forest floor in one survey of the Cascades [5]. Since 2026-12-26 the green of the ground is low leafy plants and not moss.
 
 ## Rock and rubble
 
@@ -43,7 +43,7 @@ Two sizes: 13 m long and 0.55 m thick, and 22 m long and 1.0 m thick. A log lies
 
 ## Plants
 
-Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12%. The game has 48%.
+Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12%. The larger plants of this table have 48% in the game. The low plants below come on top of that, so in total there is **more than in the survey**.
 
 | Plant | Size | Where in the sources | Rule in the game |
 | --- | --- | --- | --- |
@@ -58,9 +58,21 @@ Sizes and heights come from the Forest Service's plant reviews [9]. The upper li
 
 **Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), deer fern, vanilla leaf, twinflower, bunchberry, beargrass on high ridges, devil's club at streams, and mushrooms.
 
+## Low plants, twigs and piles of branches
+
+Decided by Ales on 2026-12-26, from pictures of many places: a mix of plants 3 to 15 cm tall, with twigs and branches stacked up to 40 cm in some places. Only the foot of large trees is bare, with twigs on it. No measurements for this were found, so all numbers here come from that description.
+
+| | How many on 100 m² | |
+| --- | --- | --- |
+| Carpets of low plants | about 40 | Three kinds: small creeping leaves where it is dry, broad leaves in whorls where it is moist, young ferns between |
+| Twigs and flakes of bark | about 40 | Where the ground isn't green, and at the foot of trunks |
+| Piles of branches | about 4, in groups | 26 or 40 cm tall, up to a fifth more or less |
+
+Each covers about 1 m or more around its middle, so about 1% of the ground has none of them on it. Carpets grow where the ground itself is green: `low_plants` in `crates/render/src/ground.rs` gives the same patches as the shader. They end about 30 m away, and the green of the ground goes on.
+
 ## The bare ground
 
-Moss, fresh and old needles, soil and rock, mixed by random patches from 4 m down to 1.5 cm. Close to the camera, single needles lie across each other. Each layer fades out where it would be finer than a pixel, so it doesn't flicker. The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
+Low plants, fresh and old needles, soil and rock, mixed by random patches from 4 m down to 1.5 cm. Close to the camera, single needles lie across each other. Each layer fades out where it would be finer than a pixel, so it doesn't flicker. The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
 
 ## Next, without a decision
 
@@ -71,8 +83,8 @@ Moss, fresh and old needles, soil and rock, mixed by random patches from 4 m dow
 ## Decisions for Ales
 
 1. **Does the new ground stay?** It is always on now, and costs up to 0.46 of 1.0 ms.
-2. **More or less moss?** Less would be closer to the surveys, more looks like a rain forest.
-3. **Is the undergrowth as dense as you want it?** It is as dense as in surveys. In a game that means slow walking, or walking through leaves.
+2. **More or less moss?** Answered: moss only on stone and large wood. The ground has low plants now.
+3. **Is the undergrowth as dense as you want it?** The larger plants are as dense as in surveys, and low plants cover most of the rest. In a game that means slow walking, or walking through leaves.
 4. **Do logs and boulders block the player?** If they do, they need shapes for physics, and trails need gaps in them. Then they are part of the world and not only decoration.
 5. **Today's plants, or evolved ones?** 300,000 years are long for people and short for ferns, so today's plants are the cautious choice.
 6. **Shadows first?** Without them everything seems to float a little. They have a budget of 2.5 ms, and nothing uses it yet.

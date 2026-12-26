@@ -201,6 +201,9 @@ pub(crate) const NEAR_PIXELS: f32 = 700.0;
 pub(crate) const MIDDLE_PIXELS: f32 = 180.0;
 /// Around those sizes, over this part of them, trees fade to the next level.
 pub const FADE: f32 = 0.16;
+/// Things on the ground end at this many metres, and 50 more for each metre of their height.
+/// Must match tree_data.wgsl.
+pub const LOW_ENDS: f32 = 25.0;
 /// Must match `BLOCK` in choose_trees.wgsl.
 pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.

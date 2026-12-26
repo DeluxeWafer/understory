@@ -1,8 +1,9 @@
-// What the ground looks like: moss, needles, soil and rock. For the terrain, and for things
+// What the ground looks like: low plants, needles, soil and rock. For the terrain, and for things
 // that are made of the same. shared.wgsl goes before this file.
 
 // Linear light, not sRGB.
-const MOSS = vec3f(0.074, 0.104, 0.027);
+const LOW_PLANTS = vec3f(0.060, 0.098, 0.028);
+const TWIGS = vec3f(0.150, 0.118, 0.090);
 const SOIL = vec3f(0.150, 0.110, 0.075);
 // Fallen needles, twigs and scales of bark: old and new ones.
 const OLD_LITTER = vec3f(0.060, 0.040, 0.026);
@@ -42,14 +43,19 @@ fn bumps(place: vec2f, squares: f32) -> vec3f {
     );
 }
 
-const LAYERS = 5;
-
-// How light the needles are that lie at a place, from 0 to 1. Every layer is a grid of
-// squares with one needle in each, which lies in any direction.
-fn fallen_needles(place: vec2f) -> f32 {
+// Many of the same thing, lying in any direction: how light it is at a place, from 0 to 1,
+// and how much of the ground there is covered. Every layer is a grid of squares with one
+// thing in each, and lies at another angle than the last. There are `squares` for each metre, and `half` is half of the length and
+// the width of a thing, in squares.
+fn strewn(place: vec2f, squares: f32, layers: i32, half: vec2f) -> vec2f {
+    // How far things can be from the middle of their square without leaving it.
+    let loose = max(1.0 - 2.0 * (half.x + half.y * 1.3), 0.25);
     var light = 0.12;
-    for (var layer = 0; layer < LAYERS; layer++) {
-        let at = place * 40.0 + f32(layer) * vec2f(0.37, 0.61);
+    var covered = 0.0;
+    for (var layer = 0; layer < layers; layer++) {
+        let turn = f32(layer) * 0.7;
+        let grid = mat2x2f(cos(turn), sin(turn), -sin(turn), cos(turn));
+        let at = grid * place * squares + f32(layer) * vec2f(0.37, 0.61);
         let square = vec2i(floor(at)) & vec2i(0xFFFF);
         let first = luck(square + vec2i(layer * 65536, 0));
         // More digits of the same number.
@@ -57,15 +63,16 @@ fn fallen_needles(place: vec2f) -> f32 {
         let third = fract(first * 7919.0);
         let angle = first * 3.1415927;
         let along = vec2f(cos(angle), sin(angle));
-        let offset = fract(at) - 0.5 - (vec2f(second, third) - 0.5) * 0.3;
-        let far = max(abs(dot(offset, along)) - 0.30, 0.0);
+        let offset = fract(at) - 0.5 - (vec2f(second, third) - 0.5) * loose;
+        let far = max(abs(dot(offset, along)) - half.x, 0.0);
         let beside = dot(offset, vec2f(-along.y, along.x));
         let away = length(vec2f(far, beside));
-        let cover = smoothstep(0.075, 0.04, away);
+        let cover = smoothstep(half.y * 1.3, half.y * 0.7, away);
         // One side is in the shade.
-        light = mix(light, 0.3 + 0.7 * third - beside * 3.0, cover);
+        light = mix(light, 0.3 + 0.7 * third - beside * 0.17 / half.y, cover);
+        covered = max(covered, cover);
     }
-    return light;
+    return vec2f(light, covered);
 }
 
 struct Floor {
@@ -81,7 +88,7 @@ fn on_floor(position: vec3f) -> vec2f {
     return vec2f(steps) * view.spacing + view.camera_past + position.xz;
 }
 
-// Moss, needles and soil. `place` is in metres, and `pixel` is how many of those a
+// Low plants, needles and soil. `place` is in metres, and `pixel` is how many of those a
 // pixel covers: bumps that are too small for it are left out before they flicker.
 // `fallen` is how much more has fallen here than elsewhere, from 0 to 1.
 fn forest_floor(place: vec2f, pixel: f32, normal: vec3f, fallen: f32) -> Floor {
@@ -99,23 +106,38 @@ fn forest_floor(place: vec2f, pixel: f32, normal: vec3f, fallen: f32) -> Floor {
         tiny = mix(tiny, bumps(place, 16.0), seen.y);
     }
     if seen.z > 0.0 {
-        needles = mix(needles, fallen_needles(place), seen.z);
+        needles = mix(needles, strewn(place, 40.0, 5, vec2f(0.30, 0.058)).x, seen.z);
     }
+    // Must match ground.rs.
     let patches = wide.x * 0.45 + middle.x * 0.3 + small.x * 0.17 + tiny.x * 0.08;
-    // Moss needs soil that stays where it is.
+    // Plants need soil that stays where it is.
     let flat = smoothstep(0.74, 0.92, normal.y);
-    let moss = smoothstep(0.44, 0.58, patches + 0.09 * flat - 0.06 - 0.2 * fallen);
+    let low = smoothstep(0.44, 0.58, patches + 0.09 * flat - 0.06 - 0.42 * fallen);
     let light = 0.72 + 0.32 * small.x + 0.26 * tiny.x;
     let litter = mix(OLD_LITTER, NEW_LITTER, saturate(needles * 1.15 + small.x * 0.3 - 0.38 + 0.12 * fallen));
-    let green = MOSS * (0.5 + 1.0 * tiny.x);
+    // Low plants: from afar only their colour, and close up single leaves of 3 cm.
+    var leaves = 0.5;
+    let seen_leaves = 1.0 - smoothstep(0.008, 0.018, pixel);
+    if seen_leaves > 0.0 && low > 0.0 {
+        leaves = mix(leaves, strewn(place + 7.0, 20.0, 5, vec2f(0.10, 0.17)).x, seen_leaves);
+    }
+    let green = LOW_PLANTS * (0.3 + 0.6 * tiny.x + 0.8 * leaves);
     let ground = mix(SOIL * (0.7 + 0.6 * tiny.x), litter, smoothstep(0.6, 0.85, normal.y + 0.25 * fallen));
+    // Twigs of 12 to 25 cm lie on everything but the plants.
+    var twigs = vec2f(0.0);
+    let seen_twigs = 1.0 - smoothstep(0.005, 0.012, pixel);
+    if seen_twigs > 0.0 && low < 1.0 {
+        twigs = strewn(place + 3.0, 4.0, 2, vec2f(0.38, 0.018));
+        twigs.y *= seen_twigs * (1.0 - low);
+    }
+    let strewn_ground = mix(ground, TWIGS * (0.4 + 0.9 * twigs.x), twigs.y);
     // Solid rock, in layers, where nothing else can stay.
     let bare = smoothstep(0.62, 0.52, normal.y + 0.12 * (middle.x - 0.5) + 0.3 * fallen);
     let rock = ROCK * (0.55 + 0.5 * small.x + 0.4 * tiny.x);
     var result: Floor;
-    result.color = mix(mix(ground, green, moss) * light, rock, bare);
-    // Moss makes cushions, and litter is flatter.
-    result.slope = middle.yz * 0.10 + small.yz * mix(0.035, 0.06, moss)
-        + tiny.yz * mix(0.006, 0.014, moss);
+    result.color = mix(mix(strewn_ground, green, low) * light, rock, bare);
+    // Plants make cushions, and litter is flatter.
+    result.slope = middle.yz * 0.10 + small.yz * mix(0.035, 0.06, low)
+        + tiny.yz * mix(0.006, 0.014, low);
     return result;
 }

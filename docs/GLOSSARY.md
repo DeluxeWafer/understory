@@ -43,6 +43,7 @@ Terms are added the first time they come up in a change.
 - **Formation:** a body of rock that formed together and can be recognised across the land, with a name of its own, such as the Rhododendron Formation.
 - **Frame capture:** a recording of everything sent to the GPU for one frame, which RenderDoc can replay step by step.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
+- **Ground cover:** low plants that grow so close together that they hide the soil.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
 - **Height map:** a grid of numbers that says how high the ground is at each point. Also a grey picture of a small surface such as bark: bright is high, dark is low.
 - **Hexadecimal:** a way to write numbers with 16 digits, 0 to 9 and then A to F. In Rust they begin with `0x`: `0x35` is 3 x 16 + 5 = 53. Two digits go from 0 to 255, so colours are often written that way. Ordinary numbers work just as well.

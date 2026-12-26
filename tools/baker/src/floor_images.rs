@@ -23,6 +23,8 @@ pub enum Picture {
     Oxalis,
     Rhododendron,
     Huckleberry,
+    Trailing,
+    Whorls,
 }
 
 pub fn all() -> Vec<Image> {
@@ -38,6 +40,8 @@ pub fn all() -> Vec<Image> {
         oxalis(),
         rhododendron(),
         huckleberry(),
+        trailing(),
+        whorls(),
     ]
 }
 
@@ -482,6 +486,76 @@ fn huckleberry() -> Image {
     shoot.branched(13, 0.4)
 }
 
+/// Twinflower and others like it: thin stems that creep over the ground, with pairs of round
+/// leaves about 1 cm long. On a card of about 40 cm.
+fn trailing() -> Image {
+    let mut painter = Painter::new([72.0, 104.0, 46.0], false);
+    let mut random = Random(760);
+    for _ in 0..34 {
+        let mut place = [0, 1].map(|_| random.between(0.12, 0.88));
+        let mut angle = random.between(0.0, std::f32::consts::TAU);
+        let green = blend(
+            [56.0, 84.0, 38.0],
+            [104.0, 140.0, 62.0],
+            random.between(0.0, 1.0),
+        );
+        for _ in 0..9 {
+            angle += random.between(-0.35, 0.35);
+            let next = [
+                place[0] + angle.sin() * 0.034,
+                place[1] + angle.cos() * 0.034,
+            ];
+            if next.iter().any(|at| !(0.04..0.96).contains(at)) {
+                break;
+            }
+            painter.strip(place, next, 0.005, [112.0, 84.0, 54.0]);
+            for side in [-1.2, 1.2] {
+                let long = random.between(0.028, 0.042);
+                painter.leaf(&LeafShape {
+                    from: next,
+                    angle: angle + side,
+                    long,
+                    wide: long * 0.8,
+                    pointed: 0.4,
+                    color: varied(green, &mut random),
+                    rib: 0.15,
+                });
+            }
+            place = next;
+        }
+    }
+    painter.image
+}
+
+/// Bunchberry and others like it: four to six leaves of 4 to 7 cm around each stem. On a
+/// card of about 50 cm.
+fn whorls() -> Image {
+    let mut painter = Painter::new([80.0, 116.0, 52.0], false);
+    let mut random = Random(770);
+    for index in 0..30 {
+        let far = 0.4 * random.between(0.0, 1.0).sqrt();
+        let around = random.between(0.0, std::f32::consts::TAU);
+        let place = [0.5 + around.cos() * far, 0.5 + around.sin() * far];
+        let depth = index as f32 / 30.0;
+        let green = blend([54.0, 82.0, 36.0], [100.0, 140.0, 64.0], depth);
+        let green = varied(green, &mut random);
+        let leaves = 4 + index % 3;
+        for leaf in 0..leaves {
+            let long = random.between(0.075, 0.11);
+            painter.leaf(&LeafShape {
+                from: place,
+                angle: around + leaf as f32 * std::f32::consts::TAU / leaves as f32,
+                long,
+                wide: long * 0.6,
+                pointed: 1.0,
+                color: varied(green, &mut random),
+                rib: 0.3,
+            });
+        }
+    }
+    painter.image
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -489,7 +563,7 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::Huckleberry as usize + 1);
+        assert_eq!(images.len(), Picture::Whorls as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;

@@ -1276,3 +1276,13 @@ Tests: Every thick trunk in 100 places has exactly one mound, and its strong sid
 Known issues: Only the real forest has mounds, not the test stands. The floor is still an experiment: run `cargo run --release -p baker floor assets/experiments` once to get the new models.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-26: Low plants, twigs and piles of branches (feat/ground-cover)
+What changed: With "Stones, logs and plants" on, nearly all of the ground is covered. There are three kinds of low plants, 3 to 15 cm tall for the most part, twigs with flakes of bark, and piles of fallen branches up to about 40 cm. Only the foot of trunks is brown, with twigs. The bare ground itself shows small leaves instead of moss, and twigs in its brown parts, also without the panel's setting.
+How: The shader decides where the ground is green. The game now does the same maths on the CPU, and plants there. So plants near the camera and the green ground further away are the same patches. Low things end at about 30 m, because one can't see them from further.
+Why: Ales compared the game with pictures of real forests: there was practically no debris.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after. Foliage without shadows 1.62 ms before 1.60 in low forest, 1.51 before 1.52 beside a stream, of 4.0. Terrain 0.49 before 0.41 and 0.46 before 0.39, of 1.0. With "Real sun" shadows the terrain takes 0.95, so there is little left. Not measured on the laptop yet.
+Tests: Bare ground at 100 places is below 12% (it is about 1%). Heights of the new models, their triangles, where low things end, and the patches on the CPU. The hash of the floor is new on purpose. What was there before stays in its place, but small stones and plants now fade out closer to the camera.
+Known issues: Nothing compares the patches of the shader with those of the CPU but the eye. In total there are more plants than in the survey of old forests, see GROUND.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
+Concepts: ground cover, the same maths in two places
+Unsafe / new dependencies: none

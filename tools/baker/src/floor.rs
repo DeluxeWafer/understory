@@ -111,6 +111,13 @@ fn shapes() -> Vec<TreeShape> {
         mound(71, 1.0),
         leaning(72, 0.4),
         leaning(73, 1.0),
+        carpet(80, &TRAILING),
+        carpet(81, &WHORLS),
+        carpet(82, &SPROUTS),
+        litter(84),
+        litter(85),
+        pile(86, 0.26),
+        pile(87, 0.40),
     ]);
     shapes
 }
@@ -805,7 +812,256 @@ fn sticks(seed: u64) -> TreeShape {
                 let up = random.between(-0.02, 0.09);
                 place = add(place, [heading.cos(), up, heading.sin()], long / 3.0);
             }
-            tube(mesh, &path, if detailed { 5 } else { 3 }, [190, 180, 170]);
+            tube(mesh, &path, if detailed { 5 } else { 3 }, [235, 222, 208]);
+        }
+    })
+}
+
+/// Low plants that cover the ground, 3 to 15 cm tall.
+struct Carpet {
+    /// Leaves that lie nearly flat, seen from above.
+    flat: Picture,
+    /// How high those are, in metres.
+    high: [f32; 2],
+    /// Shoots that stand up between them, which is what one sees from the side.
+    shoot: Picture,
+    shoots: u32,
+    long: [f32; 2],
+    rise: [f32; 2],
+}
+
+const TRAILING: Carpet = Carpet {
+    flat: Picture::Trailing,
+    high: [0.025, 0.06],
+    shoot: Picture::Huckleberry,
+    shoots: 22,
+    long: [0.07, 0.13],
+    rise: [0.3, 0.9],
+};
+
+const WHORLS: Carpet = Carpet {
+    flat: Picture::Whorls,
+    high: [0.05, 0.09],
+    shoot: Picture::Salal,
+    shoots: 18,
+    long: [0.08, 0.14],
+    rise: [0.4, 1.0],
+};
+
+/// Young ferns between creeping stems.
+const SPROUTS: Carpet = Carpet {
+    flat: Picture::Trailing,
+    high: [0.025, 0.05],
+    shoot: Picture::SwordFern,
+    shoots: 34,
+    long: [0.13, 0.24],
+    rise: [0.4, 1.0],
+};
+
+fn carpet(seed: u64, carpet: &Carpet) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        let cards = if detailed { 13 } else { 7 };
+        for number in 0..cards {
+            let around = number as f32 * 2.399_963;
+            // An uneven edge.
+            let far = 0.78 * (number as f32 / cards as f32).sqrt() * random.between(0.8, 1.1);
+            let up = random.between(carpet.high[0], carpet.high[1]);
+            let at = [around.cos() * far, up, around.sin() * far];
+            let most = up * 0.8;
+            let lean = [
+                random.between(-most, most),
+                0.0,
+                random.between(-most, most),
+            ];
+            let sky = random.between(0.7, 1.0);
+            let size = random.between(0.2, 0.27) * if detailed { 1.0 } else { 1.35 };
+            card(
+                mesh,
+                at,
+                size,
+                around,
+                lean.map(|part| part / size),
+                (carpet.flat, sky),
+            );
+        }
+        let shoots = carpet.shoots;
+        for number in 0..shoots {
+            let around = number as f32 * 2.399_963 + 1.0;
+            let far = 0.85 * (number as f32 / shoots as f32).sqrt();
+            let heading = random.between(0.0, TAU);
+            let long = random.between(carpet.long[0], carpet.long[1]);
+            let rise = random.between(carpet.rise[0], carpet.rise[1]);
+            let shade = random.between(195.0, 245.0) as u8;
+            if !detailed && number % 3 > 0 {
+                continue;
+            }
+            let ribbon = Ribbon {
+                from: [around.cos() * far, 0.0, around.sin() * far],
+                heading,
+                rise,
+                bend: 0.6,
+                long: long * if detailed { 1.0 } else { 1.2 },
+                wide: long
+                    * if carpet.shoot == Picture::SwordFern {
+                        0.3
+                    } else {
+                        0.8
+                    },
+                picture: carpet.shoot,
+                color: [shade, shade, shade - 10],
+                sky: 1.0,
+            };
+            ribbon.add(mesh, if detailed { 2 } else { 1 });
+        }
+    })
+}
+
+/// A crooked piece of wood that starts at `from`. `up` is how much it rises for each metre.
+fn stick(
+    mesh: &mut TreeMesh,
+    random: &mut Random,
+    from: Vector,
+    [heading, up]: [f32; 2],
+    [long, thick]: [f32; 2],
+    [pieces, sides]: [u32; 2],
+) -> Vector {
+    let mut place = from;
+    let mut heading = heading;
+    let mut path = vec![(place, thick)];
+    for piece in 1..=pieces {
+        let part = piece as f32 / pieces as f32;
+        place = add(
+            place,
+            [heading.cos(), up, heading.sin()],
+            long / pieces as f32,
+        );
+        path.push((place, thick * (1.0 - 0.6 * part)));
+        heading += random.between(-0.3, 0.3);
+    }
+    // The picture of bark is dark, and dead twigs are gray.
+    let gray = random.between(195.0, 255.0);
+    let color = [gray, gray * 0.93, gray * 0.86].map(|part| part as u8);
+    tube(mesh, &path, sides, color);
+    place
+}
+
+/// Twigs and flakes of bark, spread over the ground.
+fn litter(seed: u64) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        for number in 0..44 {
+            let around = random.between(0.0, TAU);
+            let far = 1.0 * random.between(0.0, 1.0f32).sqrt();
+            // Many short and thin ones, and few long ones.
+            let large = random.between(0.0, 1.0).powi(3);
+            let long = mix(0.12, 0.9, large);
+            let thick = mix(0.0025, 0.011, large);
+            let heading = random.between(0.0, TAU);
+            let up = random.between(0.0, 0.12);
+            // Its middle is at that place, and not its end.
+            let from = [
+                around.cos() * far - heading.cos() * long * 0.5,
+                thick * 0.6 + random.between(0.0, 0.02),
+                around.sin() * far - heading.sin() * long * 0.5,
+            ];
+            if detailed {
+                let end = stick(
+                    mesh,
+                    &mut random,
+                    from,
+                    [heading, up],
+                    [long, thick],
+                    [2, 3],
+                );
+                if number % 5 == 0 {
+                    let to = [heading + 0.7, 0.1];
+                    let middle = scaled(add(from, end, 1.0), 0.5);
+                    stick(
+                        mesh,
+                        &mut random,
+                        middle,
+                        to,
+                        [long * 0.4, thick * 0.6],
+                        [1, 3],
+                    );
+                }
+            } else if number % 3 == 0 {
+                // Fewer and thicker, to look as dense.
+                stick(
+                    mesh,
+                    &mut random,
+                    from,
+                    [heading, up],
+                    [long, thick * 1.7],
+                    [1, 3],
+                );
+            }
+        }
+        for number in 0..if detailed { 6 } else { 2 } {
+            let around = number as f32 * 2.399_963 + 0.5;
+            let far = 0.9 * random.between(0.0, 1.0f32).sqrt();
+            let from = [around.cos() * far, 0.012, around.sin() * far];
+            let heading = random.between(0.0, TAU);
+            let long = random.between(0.05, 0.14);
+            let to = add(
+                from,
+                [heading.cos(), random.between(0.0, 0.2), heading.sin()],
+                long,
+            );
+            slab(mesh, from, to, [long * 0.8, 0.004], &mut random);
+        }
+    })
+}
+
+/// Fallen branches that lie across each other, up to `high` metres.
+fn pile(seed: u64, high: f32) -> TreeShape {
+    both(|mesh, detailed| {
+        let mut random = Random(seed);
+        // Most of them came down the same way.
+        let main = random.between(0.0, TAU);
+        const COUNT: u32 = 26;
+        for number in 0..COUNT {
+            let part = number as f32 / COUNT as f32;
+            let large = random.between(0.0, 1.0f32).powi(2);
+            let long = mix(0.7, 2.3, large);
+            let thick = mix(0.007, 0.032, large);
+            let heading = main + random.between(-0.9, 0.9) + (number % 3 / 2) as f32 * 1.5;
+            let [x, z] = [0, 1].map(|_| random.between(-0.6, 0.6) * (1.1 - part));
+            // Later ones lie on top, and lean down to one side.
+            let middle = high * 0.8 * part.sqrt() * random.between(0.5, 1.0);
+            let lean = random.between(0.0, 1.0) * middle.min(0.3) / (long * 0.5);
+            let from = [
+                x - heading.cos() * long * 0.5,
+                (middle - lean * long * 0.5).max(thick),
+                z - heading.sin() * long * 0.5,
+            ];
+            // Nothing sticks out above the pile.
+            let up = lean.min((high - 0.03 - from[1]) / long);
+            if !detailed && number % 2 == 1 {
+                continue;
+            }
+            let (wider, shape) = if detailed {
+                (1.0, [3, 4])
+            } else {
+                (1.4, [1, 3])
+            };
+            let end = stick(
+                mesh,
+                &mut random,
+                from,
+                [heading, up],
+                [long, thick * wider],
+                shape,
+            );
+            for twig in 0..if detailed { 4 } else { 1 } {
+                let along = 0.35 + twig as f32 * 0.17;
+                let start = add(from, add(end, from, -1.0), along);
+                let side = if twig % 2 == 0 { 0.8 } else { -0.8 };
+                let to = [heading + side, random.between(-0.1, 0.15)];
+                let size = [long * random.between(0.15, 0.35), thick * 0.35 * wider];
+                stick(mesh, &mut random, start, to, size, [1, 3]);
+            }
         }
     })
 }
@@ -883,11 +1139,12 @@ fn leaning(seed: u64, trunk: f32) -> TreeShape {
             // Some have slid further down, and some stick out above.
             let along = |part: f32| add(from, add(to, from, -1.0), part);
             if number < 3 {
+                let size = [trunk * 0.3, 0.012 + trunk * 0.015];
                 slab(
                     mesh,
                     along(0.0),
                     along(random.between(0.6, 1.0)),
-                    trunk * 0.3,
+                    size,
                     &mut random,
                 );
                 continue;
@@ -904,18 +1161,23 @@ fn leaning(seed: u64, trunk: f32) -> TreeShape {
                     thick * (1.0 - 0.7 * part),
                 ));
             }
-            tube(mesh, &path, if detailed { 6 } else { 3 }, [175, 165, 155]);
+            tube(mesh, &path, if detailed { 6 } else { 3 }, [225, 212, 198]);
         }
     })
 }
 
-/// A flat piece of bark between two places.
-fn slab(mesh: &mut TreeMesh, from: Vector, to: Vector, wide: f32, random: &mut Random) {
+/// A flat piece of bark between two places. `thick` is half of its thickness.
+fn slab(
+    mesh: &mut TreeMesh,
+    from: Vector,
+    to: Vector,
+    [wide, thick]: [f32; 2],
+    random: &mut Random,
+) {
     let ahead = unit(add(to, from, -1.0));
     let side = unit(cross(ahead, [0.0, 1.0, 0.0]));
     let up = cross(side, ahead);
     let half = wide * random.between(0.3, 0.6);
-    let thick = 0.012 + wide * 0.05;
     let ends = [
         (from, 0.7),
         (add(from, add(to, from, -1.0), 0.5), 1.0),
@@ -935,7 +1197,7 @@ fn slab(mesh: &mut TreeMesh, from: Vector, to: Vector, wide: f32, random: &mut R
                     position,
                     normal,
                     open_sky: mix(0.5, 0.9, step(-0.05, 0.5, position[1])),
-                    color: [190, 170, 155],
+                    color: [235, 215, 195],
                     material: Picture::Bark as u8,
                     uv: [0.2 + edge as f32 * half, 0.2 + number as f32 * 0.4],
                     along_branch: 0.0,
@@ -1279,6 +1541,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn what_covers_the_ground_is_as_tall_as_it_should_be() {
+        let top = |shape: &TreeShape| {
+            let corners = shape.meshes.iter().flat_map(|mesh| &mesh.vertices);
+            corners.map(|corner| corner.position[1]).fold(0.0, f32::max)
+        };
+        // The game makes them up to a third larger or smaller.
+        for (seed, plants) in [(80, &TRAILING), (81, &WHORLS), (82, &SPROUTS)] {
+            let tall = top(&carpet(seed, plants));
+            assert!((0.06..0.22).contains(&tall), "{seed}: {tall}");
+        }
+        for (seed, high) in [(86, 0.26), (87, 0.40)] {
+            let tall = top(&pile(seed, high));
+            assert!((high * 0.75..high + 0.06).contains(&tall), "{seed}: {tall}");
+        }
+        let tall = top(&litter(84));
+        assert!((0.03..0.2).contains(&tall), "{tall}");
+    }
+
+    /// There are thousands of these around the camera.
+    #[test]
+    fn what_covers_the_ground_is_cheap() {
+        let mut shapes = [(80, &TRAILING), (81, &WHORLS), (82, &SPROUTS)]
+            .map(|(seed, plants)| carpet(seed, plants))
+            .to_vec();
+        shapes.push(litter(84));
+        for shape in shapes {
+            let [near, far] = [0, 1].map(|mesh| shape.meshes[mesh].indices.len() / 3);
+            assert!(near < 900 && far < 140, "{near} {far}");
+        }
+    }
+
     /// Verdian and others 2021: andesite blocks below cliffs are 0.26 of their length
     /// thick on average, and basalt ones 0.36.
     #[test]
@@ -1323,7 +1617,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 30);
+        assert_eq!(shapes.len(), 37);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

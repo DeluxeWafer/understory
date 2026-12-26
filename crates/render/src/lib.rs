@@ -7,6 +7,7 @@ mod canopy;
 mod clear;
 mod compress;
 mod forest_data;
+mod ground;
 mod impostor;
 mod outline;
 mod scene;
@@ -23,6 +24,7 @@ pub use branch_file::{
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
+pub use ground::low_plants;
 pub use impostor::{
     BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
     fill_holes, pictures,
@@ -32,8 +34,8 @@ pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{
-    FADE, Forest, LONGEST_BRANCH, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree, TreeMesh,
-    TreeModel, TreeVertex, Wind, leaf_color, tilt,
+    FADE, Forest, LONGEST_BRANCH, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree,
+    TreeMesh, TreeModel, TreeVertex, Wind, leaf_color, tilt,
 };
 
 /// This crate's name, filled in by Cargo at compile time.
