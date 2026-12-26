@@ -77,6 +77,7 @@ Terms are added the first time they come up in a change.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **`Result` and `?`:** a `Result` is a Rust value that is either what you wanted (`Ok`) or what went wrong (`Err`). A `?` behind it takes the value out, or leaves the function at once and hands the error to the caller.
+- **Pair correlation:** how many pairs of trees stand a certain distance apart, compared to trees that stand anywhere. Below 1 they avoid each other, above 1 they stand in clumps.
 - **Reprojection:** working out where on the last picture something was, from its distance and the movement of the camera.
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
@@ -85,12 +86,14 @@ Terms are added the first time they come up in a change.
 - **Screen-space error:** how many pixels of the picture are wrong when a simpler model stands in for a detailed one. The same mistake counts less the further away it is, so it says when a simpler model is good enough.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.
 - **Seamless texture:** a picture whose left edge continues at its right edge, and its top at its bottom, so copies side by side show no line.
+- **Shade tolerance:** how well a tree can grow up below others. Hemlocks can, Douglas-firs need a gap or a burned slope.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
 - **Site index:** how good the ground is for trees, as the height a tree reaches at a certain age. Here that is 100 years at breast height.
 - **Spray:** a small branch with all its twigs, spread out flat. Here also one card with a picture of that, about 1 m long.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
+- **Stand:** a piece of forest whose trees have the same history, such as the same fire.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
@@ -98,6 +101,7 @@ Terms are added the first time they come up in a change.
 - **Texture array:** many images of the same size and format in one GPU object. A shader picks one by number, so trees with different bark can be drawn in one go.
 - **Texture atlas:** one image with many small ones next to each other, so that things with different pictures can be drawn together.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.
+- **Thinning (of random points):** scattering more points than needed, and then removing those that are too close to a stronger one. It gives an uneven pattern that still keeps distances, and each point only depends on its neighbours.
 - **Thread pool:** a group of threads that are started once and then wait for work, because starting a thread for every piece of work would be slow.
 - **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.
 - **Tile:** a 256 x 256 m square of the world. A position is a tile plus an offset inside it.
@@ -107,6 +111,7 @@ Terms are added the first time they come up in a change.
 - **Tracy:** a separate program that connects to the running game and shows where each frame's time went.
 - **Trait:** a list of functions a type promises to provide. Code can then work with any type that keeps the promise, without knowing which one it is.
 - **Transmittance:** the part of the light that gets through something. Two equal layers of leaves that each let half through leave a quarter, so it shrinks by multiplying and never quite reaches zero.
+- **Undergrowth:** in this game, all trees below the canopy.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
 - **Uplift:** the slow rise of land, pushed up from below. Where it is as fast as erosion, mountains keep their height while their rock is replaced.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.

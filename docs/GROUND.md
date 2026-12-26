@@ -10,7 +10,7 @@ Numbers in brackets like [1] are the sources at the end. Rules are in `crates/ga
 
 | | Young forest | Mature | Old | In the game |
 | --- | --- | --- | --- | --- |
-| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 298 |
+| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 236 |
 | Of that, decay stage 2 | 2.0 | 8.3 | 16 | about the old share |
 | Dead standing trees, m³ per hectare | 132 | 85 | 159 | placed with the forest, volume not compared |
 

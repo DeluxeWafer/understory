@@ -84,7 +84,7 @@ From Tepley and others 2013, in the central western Cascades:
 - 84% of stands had Douglas-firs of over 400 years, at 30 or more per hectare in 89% of those.
 - In 73% of those stands, weaker fires had burned since. They killed most thin-barked trees, and left the old firs.
 - 27% of all stands had an old and a young generation of firs, and 10% three or more. 12% began with a great fire after 1780.
-- Whether a stand is at the foot, middle or top of a slope explains only 4 to 15% of how it differs from others. What burned explains up to 65%.
+- Whether a stand is at the foot, middle or top of a slope explains, with the area it lies in, only 2 to 15% of how it differs from others. When its trees came, after which fires, explains 13 to 65%.
 
 Shaw and others name 300 to 650 years between great fires. Then a tenth to a quarter of the land would have burned less than 80 years ago, if fires come by chance.
 
