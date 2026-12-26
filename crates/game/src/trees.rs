@@ -12,7 +12,7 @@ use render::{
 use sim::{GroundMaps, HeightMap};
 
 use crate::{
-    forest as natural,
+    damp, forest as natural,
     leaf_colors::{Color, Palette},
     package,
     random::Random,
@@ -316,7 +316,8 @@ impl Grown {
         let mut data =
             ForestData::new(&models.models, &materials, &trees, pool).with_canopy(&trees);
         if let Some(shared) = &branched {
-            data = data.with_branches(shared, pool);
+            let damper = |tree: &Tree| (*tree, damp::at(ground, tree.at) - damp::TYPICAL);
+            data = data.with_branches(shared, trees.iter().map(damper), pool);
         }
         let has_own_colors = branched
             .as_ref()
@@ -366,6 +367,7 @@ impl Grown {
             depth_first,
             near_metres: self.near_metres,
             branch_change: self.branch_change,
+            tufts: damp::TYPICAL,
             wind: Wind::default(),
             are_trees: true,
             leaf_colors: &self.leaf_colors,

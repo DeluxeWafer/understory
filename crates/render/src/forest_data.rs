@@ -222,8 +222,14 @@ impl ForestData {
 
     /// Adds branches to trees that have none in their meshes, only a trunk. The models have
     /// to be the same as those here. The last images of the materials are those of small
-    /// cards.
-    pub fn with_branches(mut self, shared: &BranchedTrees, pool: &Pool) -> Self {
+    /// cards. `trees` are the same as those here, each with how much damper it stands than
+    /// [`Forest::tufts`] says, and less than 0 if it is drier.
+    pub fn with_branches(
+        mut self,
+        shared: &BranchedTrees,
+        trees: impl Iterator<Item = (Tree, f32)>,
+        pool: &Pool,
+    ) -> Self {
         assert!(
             self.empty_draws.len() == shared.trees.len() * LEVELS * DRAW_BYTES,
             "other models"
@@ -231,7 +237,9 @@ impl ForestData {
         // Pictures of small cards come last, if they are there.
         let small_first = (self.shapes.materials.layers.len()).saturating_sub(shared.small.len());
         let counts = self.lists.each_ref().map(|lists| lists.room);
-        self.branches = Some(BranchData::new(shared, &counts, small_first, pool));
+        let own: Vec<_> = trees.map(|(tree, damper)| (tree.model, damper)).collect();
+        assert!(own.len() == self.count as usize, "other trees");
+        self.branches = Some(BranchData::new(shared, &counts, &own, small_first, pool));
         self
     }
 

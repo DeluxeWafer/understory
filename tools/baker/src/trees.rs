@@ -77,6 +77,9 @@ pub struct Cut {
     pub wood: Vec<(Vector, f32)>,
     /// The part of its needles that is brown, near the trunk and at the tip: see `browned`.
     pub brown: [f32; 2],
+    /// How old it is, and how high up in the crown, from 0 to 1.
+    pub years: f32,
+    pub up: f32,
     /// Whether it is on the folded part of the trunk. All places here are where they were
     /// before that: see `Tree::folded_place`.
     pub hanging: bool,
@@ -103,6 +106,23 @@ pub fn cut_apart(kind: &Kind, tree: &Tree) -> (TreeMesh, Vec<Cut>) {
     maker.cuts = Some(Vec::new());
     maker.grow();
     (maker.mesh, maker.cuts.unwrap_or_default())
+}
+
+/// A dead branch, or what is left of it.
+#[derive(Clone, Debug)]
+pub struct DeadLimb {
+    /// The middle and radius of its wood, from inside the trunk to its end.
+    pub wood: Vec<(Vector, f32)>,
+    /// Where it grew from the trunk, before a top was folded over.
+    pub height: f32,
+}
+
+/// All dead branches of the near mesh.
+pub fn dead_limbs(kind: &Kind, tree: &Tree) -> Vec<DeadLimb> {
+    let mut maker = Maker::new(kind, tree, true);
+    maker.dead = Some(Vec::new());
+    maker.grow();
+    maker.dead.unwrap_or_default()
 }
 
 /// The colour of a living branch, to multiply its bark with.
@@ -292,6 +312,26 @@ impl Tree {
         let over = ((height - self.height) / nod.max(0.01) + 1.0).max(0.0);
         let aside = add(place, outwards(seed * 0.37), nod * 0.6 * over * over);
         add(aside, [0.0, -1.0, 0.0], nod * 0.5 * over * over)
+    }
+
+    /// Its age. The height curve gives it.
+    pub fn years(&self) -> f32 {
+        self.grown().years(self.height)
+    }
+
+    /// How long ago the lower end of the crown went past a height, and killed the limbs there
+    /// with its shade. 0 in the crown.
+    pub fn years_below_crown(&self, height: f32) -> f32 {
+        let dies = self.grown().years(height / self.crown.max(0.01));
+        (self.years() - dies).max(0.0)
+    }
+
+    /// How long ago a limb lost its needles at a part of its length: `bare` the other way
+    /// around. 0 where there still are some.
+    pub fn bare_years(&self, years: f32, up: f32, part: f32) -> f32 {
+        let lost = (part / (1.0 - up * 0.8) - 0.05) / 0.4;
+        let bare_at = -70.0 * (1.0 - lost.clamp(0.0, 0.999)).ln();
+        (years - bare_at).max(0.0)
     }
 
     fn grown(&self) -> Height {
@@ -515,6 +555,8 @@ struct Maker<'a> {
     cards: Vec<CutCard>,
     /// Living branches go here instead of into the mesh, if this is there.
     cuts: Option<Vec<Cut>>,
+    /// Dead ones are listed here, if this is there.
+    dead: Option<Vec<DeadLimb>>,
 }
 
 /// How bright the living branches of a species are.
@@ -686,6 +728,7 @@ impl<'a> Maker<'a> {
             moment: 0.0,
             cards: Vec::new(),
             cuts: None,
+            dead: None,
         }
     }
 
@@ -800,8 +843,20 @@ impl<'a> Maker<'a> {
                 let end = add(from, unit(add(out, [0.0, 1.0, 0.0], -0.2)), radius + long);
                 let path = [(add(from, out, radius * 0.7), thick), (end, thick * 0.6)];
                 self.tube(&path, 4, Material::YoungBark, self.wood[1], 1.0);
+                self.list_dead(&path, height);
             }
         }
+    }
+
+    fn list_dead(&mut self, path: &[(Vector, f32)], height: f32) {
+        let Some(dead) = &mut self.dead else { return };
+        let mut wood = path.to_vec();
+        if self.hanging {
+            for (place, _) in &mut wood {
+                *place = self.tree.folded_place(*place);
+            }
+        }
+        dead.push(DeadLimb { wood, height });
     }
 
     fn trunk(&mut self) {
@@ -1056,6 +1111,7 @@ impl<'a> Maker<'a> {
             let tip = add(end, unit(add(along, [0.0, 1.0, 0.0], 0.5)), radius * 2.0);
             let path = [(from, thick), (end, radius), (tip, 0.003)];
             self.tube(&path, sides, Material::YoungBark, self.wood[1], 1.0);
+            self.list_dead(&path, height);
             return;
         }
         // Only the thick ones are left on a dead tree.
@@ -1084,6 +1140,7 @@ impl<'a> Maker<'a> {
             })
             .collect();
         self.tube(&path, 3, Material::YoungBark, self.wood[1], 1.0);
+        self.list_dead(&path, height);
         if long > 1.0 {
             let across = unit(cross(along, [0.0, 1.0, 0.0]));
             let start = add(from, along, long * 0.4);
@@ -1245,6 +1302,8 @@ impl<'a> Maker<'a> {
                     cards: std::mem::take(&mut self.cards),
                     wood: path,
                     brown: [0.0, 1.0].map(|part| tree.browned(up, part)),
+                    years,
+                    up,
                     hanging: self.hanging,
                 });
             }

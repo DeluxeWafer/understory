@@ -2,6 +2,7 @@
 
 mod benchmark;
 mod compare;
+mod damp;
 mod floor;
 mod fly_camera;
 mod forest;

@@ -7,6 +7,7 @@ use jobs::Task;
 use render::{Forest, Wind};
 
 use crate::{
+    damp,
     leaf_colors::{Color, Leaves, Palette},
     stand_ins::{LARGE_STAND, STAND, STYLES, StandIns, Style},
     trees::{self, Grown, Layout, Quality},
@@ -26,6 +27,8 @@ pub struct PlantedTrees {
     /// Whether near trees have every twig, whatever their size in the picture.
     /// Changed by the debug panel.
     near: bool,
+    /// How damp the air is, for moss and lichen. Changed by the debug panel.
+    damp: f32,
     grove: GroveTest,
     leaves: LeafTest,
     version: u32,
@@ -40,6 +43,7 @@ impl Default for PlantedTrees {
             wind: trees::BREEZE,
             seconds: 0.0,
             near: true,
+            damp: damp::TYPICAL,
             grove: GroveTest::default(),
             leaves: LeafTest::default(),
             version: 0,
@@ -161,6 +165,12 @@ impl PlantedTrees {
                     [0.0; 2]
                 },
                 wind: self.wind(),
+                // Less than 0 for trees without any.
+                tufts: if forest.tufts < 0.0 {
+                    forest.tufts
+                } else {
+                    self.damp
+                },
                 ..forest
             })
     }
@@ -226,6 +236,9 @@ pub fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Optio
                     if let Some(layout) = grove_controls(ui, planted) {
                         plant = Some(Choice::Grown(layout));
                     }
+                    ui.separator();
+                    ui.label("Moss and lichen, on firs with lab twigs: from dry to very wet");
+                    ui.add(egui::Slider::new(&mut planted.damp, 0.0..=1.0));
                     ui.separator();
                     ui.label("Wind");
                     ui.add(egui::Slider::new(&mut planted.wind, 0.0..=1.0));

@@ -879,6 +879,7 @@ impl Floor {
             depth_first: false,
             near_metres: NEAR_METRES,
             branch_change: None,
+            tufts: -1.0,
             // It is much weaker between the trees.
             wind: Wind {
                 towards: wind.towards.map(|part| part * FRAC_1_SQRT_2),

@@ -117,6 +117,11 @@ pub struct Forest<'a> {
     /// For trees that share their branches: when those change. `None` for the way their
     /// file says.
     pub branch_change: Option<BranchChange>,
+    /// How damp the air is, from 0 for the driest places to 1 for the wettest. Tufts on
+    /// branches grow where it is damp enough for them: see [`crate::Tuft`]. Less than 0 for
+    /// none at all. Trees can stand in damper or drier places than this: see
+    /// [`ForestData::with_branches`].
+    pub tufts: f32,
     pub wind: Wind,
     /// If not, they are things on the ground: only their leaves move in the wind, and
     /// [`Tree::pull`] comes from [`tilt`].
@@ -648,7 +653,8 @@ impl Trees {
         encoder.copy_buffer_to_buffer(none, no_blocks, &planted.draws, 0, no_draws);
         if let (Some(branches), Some(data)) = (&planted.branches, &data.branches) {
             let change = forest.branch_change.unwrap_or(data.change);
-            branches.start(queue, data, change, camera.view.pixels_per_metre(1080));
+            let pixels = camera.view.pixels_per_metre(1080);
+            branches.start(queue, data, change, pixels, forest.tufts);
             branches.reset(encoder);
         }
         let stage = if number == 0 {
