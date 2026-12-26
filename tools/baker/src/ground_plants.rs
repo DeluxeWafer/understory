@@ -771,7 +771,8 @@ fn beargrass(seed: u64) -> TreeShape {
                 from: [heading.cos() * foot, 0.0, heading.sin() * foot],
                 heading,
                 rise,
-                bend: rise * random.between(0.75, 1.25) + 0.2,
+                // Those in the middle hide where all of them come from.
+                bend: rise * mix(1.2, 0.5, part.min(1.0)) * random.between(0.8, 1.2) + 0.2,
                 long,
                 wide: random.between(0.09, 0.16) * if detailed { 1.0 } else { 1.7 },
                 picture: Picture::Beargrass,

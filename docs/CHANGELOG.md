@@ -1286,3 +1286,19 @@ Tests: Bare ground at 100 places is below 12% (it is about 1%). Heights of the n
 Known issues: Nothing compares the patches of the shader with those of the CPU but the eye. In total there are more plants than in the survey of old forests, see GROUND.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: ground cover, the same maths in two places
 Unsafe / new dependencies: none
+
+## 2026-12-26: Low plants of real species (feat/ground-plants)
+What changed: With "Stones, logs and plants" on, the low plants are 15 real species of old forests in the western Oregon Cascades, instead of three general kinds of leaves. Among them are Oregon oxalis, vanilla leaf, twinflower, bunchberry, inside-out flower, deer fern and beargrass. Each has its own leaves, height and way of growing. Most of them grow in patches of one kind, and each prefers certain heights above the sea and a certain wetness.
+How: The baker draws 14 new leaf pictures and builds 18 models from them. Creeping plants are mats of many shoots, tussocks are single plants. In the game, a table says for each species where it grows and how common it is. Every species has its own smooth noise, and at each spot the one that suits best wins. Trillium and deer fern stand singly between the others. The sizes, sources and guesses are in GROUND_PLANTS.md. There is room for 64 models now, before 40.
+Why: Plants on the forest floor should be recognisable, and grow where they really grow.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, while other programs were compiling. Averages in ms:
+- **Foliage of 4.0:** without shadows 1.65 before 1.62 in low forest, 1.52 before 1.51 beside a stream, 0.99 in both runs in dense firs. With "Real sun" shadows in low forest 4.00 before 3.91, so that setting is right at its budget.
+- **Culling of 0.5:** at most 0.110 before 0.104.
+- **Terrain of 1.0 and shadows of 2.5:** the averages differ by 0.04 or less.
+- **Render prep on the CPU of 1.0:** over budget in low forest with sharp, soft and real sun shadows, at 1.07 to 1.10 before 0.88 to 0.90. Beside a stream it was between 0.95 and 1.05 in both runs with real sun and soft shadows. The compiling may be the reason, so this needs another run on a quiet PC.
+- **Memory, calculated:** about 14 MB more on the GPU. About 9 MB of that are pictures for far away, which are never drawn for low plants.
+After these runs, only the bend of beargrass leaves changed, not the number of triangles. Not measured on the laptop yet.
+Tests: Heights of the models against the sources, their triangles, and that patches get thinner at the edge. Species grow at their heights and wetness, and neighbours are mostly of one kind. The hash of the floor is new on purpose. The test for bare ground now uses a reach of 0.6 m for the new mats, because they are wider than the old ones, and the limit of 12% is the same. Bare ground is 5.5%, before about 1%.
+Known issues: Mats don't follow bumps and float a little on steep ground. Blackberry and twinflower hardly stand out from the green ground. The full list is in GROUND_PLANTS.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
+Concepts: rhizome, plant association
+Unsafe / new dependencies: none

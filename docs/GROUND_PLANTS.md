@@ -26,7 +26,7 @@ Sizes without another number come from Dyrness and Acker [1]. "Drawn" is what th
 | Evergreen violet, *Viola sempervirens* | Heart-shaped leaves of 1 to 3 cm [5]. Thin runners | Mat | Mat 1 m wide, 2 to 7 cm high |
 | Starry Solomon's seal, *Maianthemum (Smilacina) stellatum* | 20 to 70 cm. Leaves 5 to 17 cm long and 1.5 to 5 cm wide in two rows. Stem bends at each leaf | Rhizomes: open groups | 34 arching stems, 28 to 50 cm long |
 | Trailing blackberry, *Rubus ursinus* | Stems to 6 m. Three leaflets of 3 to 10 cm with two sizes of teeth | Runs over the ground, wood and stones, roots at its tip | Six stems of 1.4 m side by side |
-| Beargrass, *Xerophyllum tenax* | Leaves 30 to 100 cm long and 2 to 6 mm wide, tough and olive green [6] | Dense tussocks | One tussock of about 440 leaves, 40 to 75 cm long, 40 cm high |
+| Beargrass, *Xerophyllum tenax* | Leaves 30 to 100 cm long and 2 to 6 mm wide, tough and olive green [6] | Dense tussocks | One tussock of about 440 leaves, 40 to 75 cm long, 50 cm high |
 
 No plant has flowers or fruit, because the game has no seasons for them yet.
 
