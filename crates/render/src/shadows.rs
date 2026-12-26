@@ -2,12 +2,14 @@
 //! around the camera, each larger and coarser than the one before ("cascades"). When a
 //! pixel is lit, it looks up on a map whether something is closer to the sun.
 
-use crate::{camera::Camera, forest_data::Detail, scene::DEPTH_FORMAT, terrain::View};
+use crate::{
+    camera::Camera, canopy::CanopyLight, forest_data::Detail, scene::DEPTH_FORMAT, terrain::View,
+};
 
 /// Must match `maps` in shadows.wgsl.
 pub const MAX_MAPS: usize = 4;
 /// Must match `Shadows` in shadows.wgsl.
-pub(crate) const SHADOWS_BYTES: usize = 48 + MAX_MAPS * 16;
+pub(crate) const SHADOWS_BYTES: usize = 48 + MAX_MAPS * 16 + 32;
 
 /// Must match `TO_SUN` in shared.wgsl.
 pub(crate) const TO_SUN: [f32; 3] = [0.6396, 0.5330, 0.5543];
@@ -29,6 +31,22 @@ pub enum Edges {
     Soft = 1,
     /// Wider with the distance to what throws the shadow, as the real sun does.
     RealSun = 2,
+    /// One look at another spot in every frame. Only looks soft with `Scene::smooth`, which
+    /// blends them, and costs as little as `Sharp`.
+    Blended = 3,
+}
+
+/// How often maps are drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turns {
+    /// All of them in every frame.
+    All,
+    /// The nearest one and one other per frame.
+    NearestAndOne,
+    /// One per frame. The nearest gets every second turn. The camera is in the middle of
+    /// all maps, so that it can turn around without new ones. That needs larger and
+    /// coarser ones.
+    One,
 }
 
 /// How to draw shadows. All of these can change from frame to frame, but another size or
@@ -50,8 +68,11 @@ pub struct Shadows {
     pub meshes: usize,
     /// How bright the sky is, which is all the light there is in the shade. 1 for normal.
     pub skylight: f32,
-    /// Whether each frame only draws the nearest map and one other.
-    pub take_turns: bool,
+    pub turns: Turns,
+    /// How much the crowns of the whole forest shade: 0 for not at all, and 1 for as much as
+    /// is worked out from how dense they are. This dims the sky everywhere, and the sun
+    /// where no map reaches. See canopy.rs.
+    pub canopy: f32,
 }
 
 impl Shadows {
@@ -101,10 +122,14 @@ fn axes() -> [[f32; 3]; 2] {
 
 /// The smallest ball around everything in view up to a distance: its middle from the
 /// camera, and its radius.
-fn ball(camera: &Camera, aspect: f32, reach: f32) -> ([f32; 3], f32) {
+/// If `all_around`, the camera is the middle, and it can look anywhere.
+fn ball(camera: &Camera, aspect: f32, reach: f32, all_around: bool) -> ([f32; 3], f32) {
     let to_top = (camera.vertical_fov * 0.5).tan();
     // From the middle of the picture to its corner, 1 m away.
     let corner = to_top * aspect.hypot(1.0);
+    if all_around {
+        return ([0.0; 3], reach * corner.hypot(1.0));
+    }
     let (ahead, radius) = if corner >= 1.0 {
         (reach, reach * corner)
     } else {
@@ -115,8 +140,8 @@ fn ball(camera: &Camera, aspect: f32, reach: f32) -> ([f32; 3], f32) {
 }
 
 impl Map {
-    fn new(camera: Camera, aspect: f32, reach: f32, size: u32) -> Self {
-        let (middle, radius) = ball(&camera, aspect, reach);
+    fn new(camera: Camera, aspect: f32, reach: f32, size: u32, all_around: bool) -> Self {
+        let (middle, radius) = ball(&camera, aspect, reach, all_around);
         let radius = radius * SPARE;
         let scale = 1.0 / radius;
         let texel = f64::from(2.0 * radius) / f64::from(size);
@@ -156,23 +181,31 @@ impl Map {
     }
 }
 
-/// Which map besides the nearest one a frame draws. The next one changes most.
-fn turn(frame: u32, count: usize) -> usize {
-    let order = [1, 2, 1, 3];
-    order[frame as usize % order.len()].min(count - 1)
+/// Whether it is a map's turn. Nearer ones change more, so they get more turns.
+fn is_turn(turns: Turns, number: usize, frame: u32, count: usize) -> bool {
+    let in_order = |order: &[usize]| order[frame as usize % order.len()].min(count - 1) == number;
+    match turns {
+        Turns::All => true,
+        Turns::NearestAndOne => number == 0 || in_order(&[1, 2, 1, 3]),
+        Turns::One => in_order(&[0, 1, 0, 2, 0, 1, 0, 3]),
+    }
 }
 
 /// The maps on the GPU.
 struct Images {
     size: u32,
     maps: Vec<wgpu::TextureView>,
-    bind_group: wgpu::BindGroup,
+    /// One for each result of `CanopyLight`.
+    bind_groups: [wgpu::BindGroup; 2],
 }
 
 pub(crate) struct ShadowMaps {
     pub layout: wgpu::BindGroupLayout,
     settings: wgpu::Buffer,
-    samplers: [wgpu::Sampler; 2],
+    samplers: [wgpu::Sampler; 3],
+    pub canopy: CanopyLight,
+    /// Which of its results to look at.
+    light: usize,
     images: Images,
     maps: [Option<Map>; MAX_MAPS],
     frame: u32,
@@ -213,6 +246,18 @@ impl ShadowMaps {
                     3,
                     wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
                 ),
+                entry(
+                    4,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                ),
+                entry(
+                    5,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
             ],
         });
         let settings = device.create_buffer(&wgpu::BufferDescriptor {
@@ -234,13 +279,22 @@ impl ShadowMaps {
                 label: Some("shadow depths"),
                 ..Default::default()
             }),
+            device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("light below crowns"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            }),
         ];
         // Shaders always need something to look at, even without shadows.
-        let images = create_images(device, &layout, &settings, &samplers, 1, 1);
+        let canopy = CanopyLight::new(device);
+        let images = create_images(device, &layout, &settings, &samplers, &canopy, 1, 1);
         Self {
             layout,
             settings,
             samplers,
+            canopy,
+            light: 0,
             images,
             maps: [None; MAX_MAPS],
             frame: 0,
@@ -249,7 +303,7 @@ impl ShadowMaps {
 
     /// What shaders read as group 2.
     pub fn bind_group(&self) -> &wgpu::BindGroup {
-        &self.images.bind_group
+        &self.images.bind_groups[self.light]
     }
 
     pub fn map(&self, number: usize) -> &wgpu::TextureView {
@@ -274,6 +328,7 @@ impl ShadowMaps {
                 &self.layout,
                 &self.settings,
                 &self.samplers,
+                &self.canopy,
                 size,
                 count.max(1),
             );
@@ -283,10 +338,9 @@ impl ShadowMaps {
         if let Some(shadows) = shadows.filter(|_| count > 0) {
             self.frame = self.frame.wrapping_add(1);
             for number in 0..count {
-                let new = Map::new(*camera, aspect, shadows.reach[number], size);
-                let is_due = !shadows.take_turns
-                    || number == 0
-                    || number == turn(self.frame, count)
+                let all_around = shadows.turns == Turns::One;
+                let new = Map::new(*camera, aspect, shadows.reach[number], size, all_around);
+                let is_due = is_turn(shadows.turns, number, self.frame, count)
                     || !self.maps[number].is_some_and(|old| old.still_covers(camera, &new));
                 if is_due {
                     self.maps[number] = Some(new);
@@ -296,7 +350,16 @@ impl ShadowMaps {
                 }
             }
         }
-        queue.write_buffer(&self.settings, 0, &self.bytes(shadows, count, camera));
+        let canopy = self.canopy.look_up(camera).zip(shadows);
+        let canopy = canopy.map_or([0.0; 8], |((number, [scale, x, z, height]), shadows)| {
+            self.light = number;
+            [scale, x, z, shadows.canopy, height, 0.0, 0.0, 0.0]
+        });
+        queue.write_buffer(
+            &self.settings,
+            0,
+            &self.bytes(shadows, count, camera, canopy),
+        );
         views
     }
 
@@ -305,6 +368,7 @@ impl ShadowMaps {
         shadows: Option<&Shadows>,
         count: usize,
         camera: &Camera,
+        canopy: [f32; 8],
     ) -> [u8; SHADOWS_BYTES] {
         let [right, up] = axes();
         let edges = shadows.map_or(0, |shadows| shadows.edges as u32);
@@ -323,6 +387,8 @@ impl ShadowMaps {
             let [x, y, depth] = map.shift_for(camera);
             *row = [map.scale, x, y, depth].map(float);
         }
+        let canopy = canopy.map(float);
+        numbers[3 + MAX_MAPS..].copy_from_slice(canopy.as_chunks::<4>().0);
         let mut bytes = [0; SHADOWS_BYTES];
         bytes.copy_from_slice(numbers.as_flattened().as_flattened());
         bytes
@@ -333,7 +399,8 @@ fn create_images(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     settings: &wgpu::Buffer,
-    [compare, depths]: &[wgpu::Sampler; 2],
+    [compare, depths, smooth]: &[wgpu::Sampler; 3],
+    canopy: &CanopyLight,
     size: u32,
     count: usize,
 ) -> Images {
@@ -364,25 +431,30 @@ fn create_images(
         dimension: Some(wgpu::TextureViewDimension::D2Array),
         ..Default::default()
     });
-    let resources = [
-        settings.as_entire_binding(),
-        wgpu::BindingResource::TextureView(&all),
-        wgpu::BindingResource::Sampler(compare),
-        wgpu::BindingResource::Sampler(depths),
-    ];
-    let mut binding = 0..;
-    let entries = resources.map(|resource| wgpu::BindGroupEntry {
-        binding: binding.next().unwrap_or(0),
-        resource,
+    let bind_groups = canopy.results().each_ref().map(|light| {
+        let resources = [
+            settings.as_entire_binding(),
+            wgpu::BindingResource::TextureView(&all),
+            wgpu::BindingResource::Sampler(compare),
+            wgpu::BindingResource::Sampler(depths),
+            wgpu::BindingResource::TextureView(light),
+            wgpu::BindingResource::Sampler(smooth),
+        ];
+        let mut binding = 0..;
+        let entries = resources.map(|resource| wgpu::BindGroupEntry {
+            binding: binding.next().unwrap_or(0),
+            resource,
+        });
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shadows"),
+            layout,
+            entries: &entries,
+        })
     });
     Images {
         size,
         maps: maps.collect(),
-        bind_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("shadows"),
-            layout,
-            entries: &entries,
-        }),
+        bind_groups,
     }
 }
 
@@ -436,8 +508,8 @@ mod tests {
             let aspect = 16.0 / 9.0;
             let axes = camera.axes();
             let top = (camera.vertical_fov * 0.5).tan();
-            for reach in REACH {
-                let map = Map::new(camera, aspect, reach, 2048);
+            for (reach, all_around) in REACH.into_iter().flat_map(|r| [(r, false), (r, true)]) {
+                let map = Map::new(camera, aspect, reach, 2048, all_around);
                 for [x, y] in [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0], [0.0; 2]] {
                     let place = std::array::from_fn(|i| {
                         let aside = axes.right[i] * x * top * aspect + axes.up[i] * y * top;
@@ -455,7 +527,7 @@ mod tests {
     fn maps_move_by_whole_pixels() {
         // The same stone, seen from two places.
         let size = 1024;
-        let [a, b] = [0.0, 0.37].map(|x| Map::new(camera(x, 0.5, 0.0), 1.7, 30.0, size));
+        let [a, b] = [0.0, 0.37].map(|x| Map::new(camera(x, 0.5, 0.0), 1.7, 30.0, size, false));
         let moved = b.camera.position.relative_to(&a.camera.position);
         let stone = [3.0, -1.0, 5.0];
         let from_b = std::array::from_fn(|i| stone[i] - moved[i]);
@@ -469,7 +541,7 @@ mod tests {
     #[test]
     fn an_older_map_still_shows_the_same_place() {
         let [then, now] = [0.0, 1.3].map(|x| camera(x, 0.5, 0.0));
-        let map = Map::new(then, 1.7, 110.0, 2048);
+        let map = Map::new(then, 1.7, 110.0, 2048, false);
         let moved = now.position.relative_to(&then.position);
         let stone = [30.0, -2.0, -40.0];
         let from_now = std::array::from_fn(|i| stone[i] - moved[i]);
@@ -481,16 +553,29 @@ mod tests {
         for axis in 0..3 {
             assert!((a[axis] - b[axis]).abs() < 1e-5, "{a:?} {b:?}");
         }
-        assert!(map.still_covers(&now, &Map::new(now, 1.7, 110.0, 2048)));
+        assert!(map.still_covers(&now, &Map::new(now, 1.7, 110.0, 2048, false)));
         let turned = camera(0.0, 2.0, 0.0);
-        assert!(!map.still_covers(&turned, &Map::new(turned, 1.7, 110.0, 2048)));
+        assert!(!map.still_covers(&turned, &Map::new(turned, 1.7, 110.0, 2048, false)));
+        // Unless the camera is in the middle.
+        let [then, now] = [then, turned].map(|camera| Map::new(camera, 1.7, 110.0, 2048, true));
+        assert!(then.still_covers(&turned, &now));
     }
 
     #[test]
     fn every_map_gets_its_turn() {
-        for count in 2..=MAX_MAPS {
-            for number in 1..count {
-                assert!((0..4).any(|frame| turn(frame, count) == number));
+        for count in 1..=MAX_MAPS {
+            let drawn = |turns, frame| {
+                let maps = (0..count).filter(move |map| is_turn(turns, *map, frame, count));
+                maps.collect::<Vec<_>>()
+            };
+            for turns in [Turns::All, Turns::NearestAndOne, Turns::One] {
+                for number in 0..count {
+                    assert!((0..8).any(|frame| drawn(turns, frame).contains(&number)));
+                }
+            }
+            for frame in 0..8 {
+                assert_eq!(drawn(Turns::One, frame).len(), 1);
+                assert!(drawn(Turns::NearestAndOne, frame).len() <= 2);
             }
         }
     }

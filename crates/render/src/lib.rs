@@ -3,6 +3,7 @@
 mod branch_file;
 mod branches;
 mod camera;
+mod canopy;
 mod clear;
 mod compress;
 mod forest_data;
@@ -27,7 +28,7 @@ pub use impostor::{
     pictures,
 };
 pub use scene::{Resolution, Scene, SceneRenderer};
-pub use shadows::{Edges, MAX_MAPS, Shadows};
+pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{

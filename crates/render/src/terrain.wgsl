@@ -227,5 +227,6 @@ fn fragment(corner: Corner) -> @location(0) vec4f {
     color = mix(color, LARGE_LINE, view.lines * lines(on_grid, footprint, 100.0, 0.2));
 
     let sun = sun_share(corner.position, wide_normal, 0.0, SMOOTH, corner.clip.xy);
-    return vec4f(lit(color, normal, 1.0, 0.0, corner.position, view.haze, sun, shadows.sky), 1.0);
+    return vec4f(lit(color, normal, 1.0, 0.0, corner.position, view.haze, sun,
+        sky_share(corner.position)), 1.0);
 }

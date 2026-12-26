@@ -224,7 +224,8 @@ fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
     let leaf = select(LARGE_LEAF, NEEDLES, forest.are_trees > 0.0);
     let surface = select(SMOOTH, leaf, is_leaf);
     let sun = sun_share(corner.position, normal, 0.0, surface, corner.clip.xy);
-    return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun, shadows.sky), 1.0);
+    return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
+        sky_share(corner.position)), 1.0);
 }
 
 @fragment
@@ -371,7 +372,8 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     let shade = with_leaf_tint(color.rgb * color.rgb, corner.leaf_tint) * corner.tint;
     // The picture is flat and goes through the trunk, but what it shows is around that.
     let sun = sun_share(corner.position, turned_normal, corner.front, NEEDLES, corner.clip.xy);
-    return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun, shadows.sky),
+    return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun,
+        sky_share(corner.position)),
         1.0);
 }
 

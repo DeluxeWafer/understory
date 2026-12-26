@@ -17,6 +17,7 @@ Terms are added the first time they come up in a change.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
 - **Buttress:** a ridge at the foot of a trunk that runs down into a large root. It holds up old, heavy trees.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
+- **Canopy light map:** for every 4 m of ground, how much sun and sky gets through the crowns above. Too coarse for the shadow of a branch, but it covers 2 km and costs almost nothing while it stays the same.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.
 - **Chemical weathering:** rock crumbling into soil because water dissolves it, rather than because frost or roots break it apart. It is many times faster in wet ground than in dry.
 - **Closure:** a small function written in place, such as `|context| ...`, that can use the variables around it. Handing one to another function says what to do at the right moment.
@@ -104,6 +105,7 @@ Terms are added the first time they come up in a change.
 - **Topographic wetness index:** a guess at how wet ground is, from its shape alone: wet where a lot of water arrives and the slope is too gentle to carry it off.
 - **Tracy:** a separate program that connects to the running game and shows where each frame's time went.
 - **Trait:** a list of functions a type promises to provide. Code can then work with any type that keeps the promise, without knowing which one it is.
+- **Transmittance:** the part of the light that gets through something. Two equal layers of leaves that each let half through leave a quarter, so it shrinks by multiplying and never quite reaches zero.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
 - **Uplift:** the slow rise of land, pushed up from below. Where it is as fast as erosion, mountains keep their height while their rock is replaced.
 - **Validation layer:** an optional developer tool that sits between a program and the graphics driver and reports misuse.

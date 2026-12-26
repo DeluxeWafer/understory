@@ -313,7 +313,8 @@ impl Grown {
             bark_size: models.bark_size,
             small_cards: models.small_cards,
         };
-        let mut data = ForestData::new(&models.models, &materials, &trees, pool);
+        let mut data =
+            ForestData::new(&models.models, &materials, &trees, pool).with_canopy(&trees);
         if let Some(shared) = &branched {
             data = data.with_branches(shared, pool);
         }

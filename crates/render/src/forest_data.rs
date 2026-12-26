@@ -8,6 +8,7 @@ use jobs::Pool;
 use crate::{
     branch_file::BranchedTrees,
     branches::BranchData,
+    canopy::{Canopy, covers},
     compress::Blocks,
     impostor::{
         ALL_SIDES, Cards, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
@@ -31,6 +32,10 @@ pub struct ForestData {
     blocks: Vec<u8>,
     /// Only for trees that share their branches.
     pub(crate) branches: Option<BranchData>,
+    /// How much of the picture of every model is tree.
+    covers: [f32; MAX_MODELS],
+    /// Only for trees that shade each other: see `with_canopy`.
+    pub(crate) canopy: Option<Canopy>,
 }
 
 /// What models look like. By far the most bytes, so forests can share it.
@@ -179,6 +184,8 @@ impl ForestData {
             trees: Vec::new(),
             blocks: Vec::new(),
             branches: None,
+            covers: covers(models),
+            canopy: None,
         }
         .with_trees(trees)
     }
@@ -201,7 +208,16 @@ impl ForestData {
                 .as_flattened()
                 .to_vec(),
             branches: None,
+            covers: self.covers,
+            canopy: None,
         }
+    }
+
+    /// Adds a coarse map of all crowns, for `Shadows::canopy`. `trees` have to be the same
+    /// as those here.
+    pub fn with_canopy(mut self, trees: &[Tree]) -> Self {
+        self.canopy = Some(Canopy::new(trees, &self.measures, &self.covers));
+        self
     }
 
     /// Adds branches to trees that have none in their meshes, only a trunk. The models have
@@ -460,6 +476,8 @@ mod tests {
             trees: vec![0; 1],
             blocks: Vec::new(),
             branches: None,
+            covers: [0.0; MAX_MODELS],
+            canopy: None,
         };
         let mut next = [0; 8];
         let mut images = 0;

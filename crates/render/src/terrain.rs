@@ -171,7 +171,7 @@ const BLOCK_INDICES: usize = (BLOCK_SQUARES * BLOCK_SQUARES) as usize * 6;
 /// finer levels are.
 const LEVEL_BLOCKS: i32 = 8;
 /// Enough to see across a 15 km world from any place in it.
-const LEVELS: u32 = 6;
+pub(crate) const LEVELS: u32 = 6;
 /// All of level 0, and the other levels without their holes.
 const MAX_BLOCKS: usize = 64 + 48 * (LEVELS as usize - 1);
 
@@ -195,6 +195,7 @@ struct Block {
 /// The heights and normals on the GPU.
 struct Shape {
     heights: wgpu::Texture,
+    heights_view: wgpu::TextureView,
     normals: wgpu::Texture,
     /// How many heights there are along each side at level 0.
     side: usize,
@@ -354,6 +355,11 @@ impl Terrain {
     /// shared.wgsl. Written by [`Terrain::draw`] and [`Terrain::draw_depths`].
     pub fn view_buffers(&self) -> &[wgpu::Buffer; EYES] {
         &self.views
+    }
+
+    /// The heights on the GPU, and how many there are along each side.
+    pub fn for_canopy(&self) -> (&wgpu::TextureView, usize) {
+        (&self.shape.heights_view, self.shape.side)
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -585,8 +591,10 @@ fn create_shape(device: &wgpu::Device, side: usize) -> Shape {
             texture_binding_view_dimension: None,
         })
     };
+    let heights = texture("heights", wgpu::TextureFormat::R32Float);
     Shape {
-        heights: texture("heights", wgpu::TextureFormat::R32Float),
+        heights_view: heights.create_view(&Default::default()),
+        heights,
         normals: texture("normals", wgpu::TextureFormat::Rgb10a2Unorm),
         side,
         level: 0,
@@ -775,6 +783,11 @@ impl View {
             shift: [shift[0], shift[1], shift[2], 1.0],
             ..self.clone()
         }
+    }
+
+    /// Metres between neighbouring heights.
+    pub fn spacing(&self) -> i32 {
+        self.spacing
     }
 
     fn is_parallel(&self) -> bool {

@@ -20,6 +20,11 @@ struct Shadows {
     sky: f32,
     // What to multiply metres with, and what to add, along x, y and depth.
     maps: array<vec4f, 4>,
+    // What to multiply metres with to get places in `crown_light`, and what to add along x
+    // and z. The last number is how much crowns shade, and 0 if that isn't known.
+    crowns: vec4f,
+    // How high the camera is above the height that others count from. Then nothing.
+    crowns_height: vec4f,
 }
 
 @group(2) @binding(0) var<uniform> shadows: Shadows;
@@ -27,10 +32,16 @@ struct Shadows {
 // Says which part of the four nearest pixels let light through.
 @group(2) @binding(2) var shadow_sampler: sampler_comparison;
 @group(2) @binding(3) var depth_sampler: sampler;
+// From canopy.wgsl, for every 4 m. First: the logarithms of how much sun gets to the ground
+// and to the tops of the trees and how much sky to the ground, and whether hills let the sun
+// through. Second: the height of the ground, and how tall the trees are.
+@group(2) @binding(4) var crown_light: texture_2d_array<f32>;
+@group(2) @binding(5) var crown_sampler: sampler;
 
 const SHARP = 0u;
 const SOFT = 1u;
 const REAL_SUN = 2u;
+const BLENDED = 3u;
 
 const SEARCHES = 6;
 const LOOKS = 12;
@@ -78,6 +89,13 @@ fn light_on_map(
     let uv = clip * vec2f(0.5, -0.5) + 0.5;
     let depth = dot(place, TO_SUN) / shadows.depth + map.w;
     let step = 1.0 / shadows.size;
+    if shadows.edges == BLENDED {
+        // As wide as for something 8 m above. The next frames look at other spots.
+        let radius = max(shadows.blur * 8.0, texel * 0.9);
+        let angle = luck * 6.2831853;
+        let away = sqrt(fract(luck * 37.0)) * radius;
+        return light_at(number, uv + vec2f(cos(angle), sin(angle)) * away * map.x * 0.5, depth);
+    }
     if shadows.edges == SHARP || (surface != SMOOTH && shadows.edges == SOFT) {
         return light_at(number, uv, depth);
     }
@@ -133,6 +151,33 @@ fn light_on_map(
     return sum / f32(LOOKS);
 }
 
+// Leaves pass light on to each other and to the ground, and eyes get used to the dark. So
+// this much of the sky's light is left below the densest crowns.
+const SCATTERED = 0.4;
+
+// How much sun (x) and sky (y) get through the crowns to a place, from 0 to 1.
+fn through_crowns(position: vec3f) -> vec2f {
+    if shadows.crowns.w == 0.0 {
+        return vec2f(1.0);
+    }
+    let uv = position.xz * shadows.crowns.x + shadows.crowns.yz;
+    let edge = max(abs(uv.x - 0.5), abs(uv.y - 0.5));
+    if edge >= 0.5 {
+        return vec2f(1.0);
+    }
+    let light = textureSampleLevel(crown_light, crown_sampler, uv, 0, 0.0);
+    let trees = textureSampleLevel(crown_light, crown_sampler, uv, 1, 0.0).xy;
+    // From 0 on the ground to 1 at the top.
+    let up = saturate((position.y + shadows.crowns_height.x - trees.x) / trees.y);
+    let share = vec2f(exp2(mix(light.x, light.y, up)) * light.a, mix(SCATTERED, 1.0, exp2(light.z * (1.0 - up))));
+    return mix(share, vec2f(1.0), max(smoothstep(0.42, 0.5, edge), 1.0 - shadows.crowns.w));
+}
+
+// How bright the sky is at a place, compared to normal.
+fn sky_share(position: vec3f) -> f32 {
+    return shadows.sky * through_crowns(position).y;
+}
+
 // How much of the sun reaches a place, from 0 to 1.
 fn sun_share(position: vec3f, normal: vec3f, lift: f32, surface: u32, pixel: vec2f) -> f32 {
     let at = vec2f(dot(position, shadows.right), dot(position, shadows.up));
@@ -145,8 +190,11 @@ fn sun_share(position: vec3f, normal: vec3f, lift: f32, surface: u32, pixel: vec
         // One map ends in the next one's pixels, so that there is no line.
         if out < 0.97 - select(0.1 * luck, 0.0, is_last) {
             let light = light_on_map(number, position, normal, lift, surface, luck);
-            return select(light, mix(light, 1.0, smoothstep(0.75, 0.97, out)), is_last);
+            if !is_last || out < 0.75 {
+                return light;
+            }
+            return mix(light, through_crowns(position).x, smoothstep(0.75, 0.97, out));
         }
     }
-    return 1.0;
+    return through_crowns(position).x;
 }

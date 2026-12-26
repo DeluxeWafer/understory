@@ -1249,3 +1249,19 @@ Tests: What a moving or turning camera finds on the last picture, checked with a
 Known issues: Leaves in the wind have no motion of their own in the calculation. The colour check hides that, but fast sway may look a little soft.
 Concepts: antialiasing, temporal antialiasing (TAA), reprojection
 Unsafe / new dependencies: none
+
+## 2026-12-25: Slow shadows, and shade from the crowns (feat/slow-shadows)
+What changed: A fifth way to draw shadows, "Slow", for weak PCs. It draws one map per frame instead of two, and only up to 50 m. Further away, the forest shades as a whole. That shade is new in all ways: under dense crowns, the light of the sky is weaker too, where it was as bright as in the open. The slider "shade of crowns" sets how much.
+How:
+- **One map per frame.** The nearest gets every second turn. The camera is in the middle of the maps, so turning around needs no new ones. Because the sun moves during the day, shadows can't be baked for good.
+- **A compute shader for the crowns.** A map says for every 4 m how tall and dense the trees are. From that, the GPU works out how much sun and sky reaches the ground and the tops, for 2 x 2 km, and whether hills are in the way. It takes 32 frames, and then nothing until the camera has moved about 200 m.
+- **Edges blended over time.** One look per pixel, at another spot in each frame. The smooth edges from the entry before make a soft shadow of it, so this way needs them.
+- **Pictures on the second map** instead of tree meshes.
+40% of the sky's light always stays, for the light that leaves scatter and because eyes adapt. Without it, a dense stand was almost black.
+Why: Shadows in a dense stand were an estimated 14 ms of 5.0 on the Steam Deck. Ales asked for shadows that are drawn less often, for compute, and for shade where it belongs.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run, shadows of 2.5 ms, average and high: dense firs, Slow 0.45 and 0.73, Soft 1.55 and 2.27. Low forest 0.55 and 0.58, Soft 1.81 and 2.34. Beside a stream 0.49 and 0.74, Soft 1.69 and 2.21. The shade of the crowns adds 0.08 to 0.17 ms to foliage and about 0.02 to terrain. If the Deck gains as much, it needs about 4 ms of 5.0 (estimated). Memory, calculated: 28 MB for the map of crowns, on the GPU and in RAM, and 8 MB for the result. The maps of "Slow" take 19 MB, those of "Soft" 67.
+Tests: Crowns are where trees are, bare trunks let more light through, and what is in the way doesn't depend on where in a square a tree stands. All maps get their turn, and with "Slow" only one per frame. Maps around the camera cover every view.
+Benchmarks: The shadow benchmark has a dense stand of 18 m firs instead of the old lab fir. Run from the source code, it takes 50 seconds and not four minutes. Older logs of it can't be compared.
+Known issues: With "Slow", plants and stones beyond 12 m throw no shadows. Dead trees and leaves of all species count only by how solid their pictures are. The forest is not in this map beyond 1 km from the camera, where full light fades in.
+Concepts: compute shader, transmittance, canopy light map
+Unsafe / new dependencies: none

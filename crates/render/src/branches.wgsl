@@ -382,7 +382,8 @@ fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     // Shadows come from whole branches, which are a little beside the twigs.
     let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
     return vec4f(lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
-        corner.position, view.haze, sun, shadows.sky), 1.0);
+        corner.position, view.haze, sun,
+        sky_share(corner.position)), 1.0);
 }
 
 // How fast something changes from pixel to pixel has to be known before an "if", so all

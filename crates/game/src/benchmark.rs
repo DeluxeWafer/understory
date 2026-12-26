@@ -4,8 +4,8 @@
 //! `--tree-benchmark` does the same with 200,000 trees, drawn in several
 //! ways, to find out which is fastest.
 //!
-//! `--shadow-benchmark` measures the forest with everything on its floor, and trees from
-//! the lab, with every kind of shadows. Its files aren't part of the program yet: see
+//! `--shadow-benchmark` measures the forest with everything on its floor, and a dense stand
+//! of firs, with every kind of shadows. Its files aren't part of the program yet: see
 //! `trees::experiment`.
 //!
 //! `--branch-benchmark` compares models of the forest with shared branches to the same
@@ -85,7 +85,7 @@ impl Kind {
     pub fn files(self) -> Vec<String> {
         match self {
             Self::Ground | Self::Trees => Vec::new(),
-            Self::Shadows => vec![floor::FILE.to_owned(), trees::lab_file(0)],
+            Self::Shadows => vec![floor::FILE.to_owned(), trees::LAB_TWIGS_FILE.to_owned()],
             Self::Branches => vec![trees::LAB_TWIGS_FILE.to_owned()],
         }
     }
@@ -94,9 +94,13 @@ impl Kind {
     fn times(self) -> [Duration; 2] {
         match self {
             // Slow PCs draw few frames in a moment, and take longer to get up to speed.
-            Kind::Branches if package::own().is_some() => [WARM_UP, Duration::from_secs(4)],
+            Kind::Branches | Kind::Shadows if package::own().is_some() => {
+                [WARM_UP, Duration::from_secs(4)]
+            }
             // Many views, to run again after every change.
-            Kind::Branches => [Duration::from_millis(1000), Duration::from_millis(1500)],
+            Kind::Branches | Kind::Shadows => {
+                [Duration::from_millis(1000), Duration::from_millis(1500)]
+            }
             _ => [WARM_UP, MEASURE],
         }
     }
@@ -126,13 +130,13 @@ enum Way {
     Shaded(usize),
     /// The same, together with the forest floor.
     WithFloor(usize),
-    /// Douglas-firs from the tree lab, with shadows.
-    Lab(usize),
+    /// A dense stand of 18 m firs, with shadows.
+    Dense(usize),
     /// One of the `STANDS` with soft shadows, and which of the `WAYS`.
     Model(usize, usize),
 }
 
-const GROWN_WAYS: [(Way, &str); 7] = [
+const GROWN_WAYS: [(Way, &str); 8] = [
     (Way::Firs { depth_first: false }, "Douglas-firs"),
     (
         Way::Firs { depth_first: true },
@@ -143,6 +147,7 @@ const GROWN_WAYS: [(Way, &str); 7] = [
     (Way::Shaded(2), "the whole forest - sharp shadows"),
     (Way::Shaded(3), "the whole forest - soft shadows"),
     (Way::Shaded(4), "the whole forest - real sun shadows"),
+    (Way::Shaded(5), "the whole forest - slow shadows"),
 ];
 
 fn steps(kind: Kind) -> Vec<Step> {
@@ -249,15 +254,19 @@ const SHADED: [&str; shadows::WAYS.len()] = [
     "sharp shadows",
     "soft shadows",
     "real sun shadows",
+    "slow shadows",
 ];
 
-/// Views of the shadow benchmark. The last one has the trees from the lab.
-const SHADOW_VIEW_NAMES: [&str; 3] = ["Low forest", "Beside a stream", "Beside a lab fir"];
+/// Views of the shadow benchmark. The last one has other trees.
+const SHADOW_VIEW_NAMES: [&str; 3] = ["Low forest", "Beside a stream", "Dense firs"];
 /// Their places in metres, and where they look: yaw and pitch.
 const SHADOW_VIEWS: [([f32; 2], [f32; 2]); 2] = [
     ([7208.0, 8312.0], [1.898, -0.32]),
     ([6968.0, 8360.0], [-0.061, -0.108]),
 ];
+
+/// Which of `trees::MODELS` stands there.
+const DENSE: Option<usize> = Some(1);
 
 fn shadow_steps() -> Vec<Step> {
     let last = SHADOW_VIEW_NAMES.len() - 1;
@@ -268,7 +277,7 @@ fn shadow_steps() -> Vec<Step> {
             let way = if view < last {
                 Way::WithFloor(number)
             } else {
-                Way::Lab(number)
+                Way::Dense(number)
             };
             (way, *name)
         });
@@ -282,7 +291,7 @@ fn shadow_steps() -> Vec<Step> {
     steps.collect()
 }
 
-/// The cameras of the shadow benchmark, and where the trees from the lab stand around.
+/// The cameras of the shadow benchmark, and where the dense stand is.
 fn shadow_views(map: &HeightMap) -> (Vec<Camera>, WorldPosition) {
     let eye = |place: WorldPosition| place.at_height(map.height_at(&place) + EYE_HEIGHT);
     let mut cameras: Vec<Camera> = (SHADOW_VIEWS.iter())
@@ -293,7 +302,7 @@ fn shadow_views(map: &HeightMap) -> (Vec<Camera>, WorldPosition) {
             vertical_fov: VERTICAL_FOV,
         })
         .collect();
-    let (camera, stand) = trunk_view(map, Some(0), 2.0);
+    let (camera, stand) = trunk_view(map, DENSE, 6.0);
     cameras.push(camera);
     (cameras, stand)
 }
@@ -470,7 +479,7 @@ struct Benchmark {
     views: Vec<Camera>,
     /// Planted once the world has been made, for the tree benchmark.
     trees: Option<(StandIns, Grown, Grown)>,
-    /// The forest and the trees from the lab, for the shadow benchmark.
+    /// The forest and the dense stand, for the shadow benchmark.
     forests: Option<[Grown; 2]>,
     /// For the branch benchmark, every one of the `PLANTED` for every model.
     models: Vec<[Grown; PLANTED.len()]>,
@@ -576,7 +585,7 @@ impl App for Benchmark {
                     let pool = jobs::background();
                     Grown::plant(map, ground, &stand, 0.0, layout, version, pool)
                 };
-                self.forests = Some([grown(Layout::World, 1), grown(Layout::Branches(0), 2)]);
+                self.forests = Some([grown(Layout::World, 1), grown(Layout::LabTwigs(DENSE), 2)]);
                 self.views = views;
             } else if matches!(self.steps[0].trees, Some((Way::Model(..), _))) {
                 let (_, stand) = trunk_view(&land.map, Some(0), 1.0);
@@ -686,7 +695,7 @@ impl App for Benchmark {
                 .filter(|(way, _)| matches!(way, Way::WithFloor(_)))
                 .and_then(|_| (self.floor).for_renderer(trees::wind(trees::BREEZE, self.seconds))),
             shadows: step.trees.and_then(|(way, _)| match way {
-                Way::Shaded(number) | Way::WithFloor(number) | Way::Lab(number) => {
+                Way::Shaded(number) | Way::WithFloor(number) | Way::Dense(number) => {
                     shadows::WAYS[number].2
                 }
                 Way::Model(..) => shadows::WAYS[SOFT_SHADOWS].2,
@@ -703,9 +712,9 @@ impl App for Benchmark {
                         }
                         return Some(forest);
                     }
-                    if let Some([world, lab]) = &self.forests {
-                        let is_lab = matches!(way, Way::Lab(_));
-                        return Some(if is_lab { lab } else { world }.for_renderer(false));
+                    if let Some([world, dense]) = &self.forests {
+                        let is_dense = matches!(way, Way::Dense(_));
+                        return Some(if is_dense { dense } else { world }.for_renderer(false));
                     }
                     let (crude, firs, world) = self.trees.as_ref()?;
                     Some(match way {

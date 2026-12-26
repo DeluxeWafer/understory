@@ -208,6 +208,19 @@ impl SceneRenderer {
                 trees.plant(frame.device, frame.queue, views, forest.as_ref());
             }
             let _zone = profiler::zone!("shadows");
+            if scene.shadows.is_some_and(|shadows| shadows.canopy > 0.0) {
+                let forest = scene.forest.as_ref();
+                self.shadows.canopy.update(
+                    frame.device,
+                    frame.queue,
+                    &mut frame.encoder,
+                    forest.and_then(|forest| Some((forest.data.canopy.as_ref()?, forest.version))),
+                    self.terrain.for_canopy(),
+                    view,
+                    &scene.camera,
+                    profiler,
+                );
+            }
             let maps = self.shadows.start(
                 frame.device,
                 frame.queue,

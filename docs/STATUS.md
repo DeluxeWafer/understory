@@ -11,7 +11,7 @@ Updated on 2026-12-25. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Ground cover and shadows exist, but are off by default.
-- **Not merged:** `feat/antialiasing`, which contains `feat/twig-tree-set` and with it all newer tree branches (`blended-trees`, `benchmark-package`, `branch-ages`, `branch-growth`, `tree-plan`), and `feat/story-docs`.
+- **Not merged:** `feat/slow-shadows`, which contains `feat/antialiasing`, `feat/twig-tree-set` and with them all newer tree branches (`blended-trees`, `benchmark-package`, `branch-ages`, `branch-growth`, `tree-plan`), and `feat/story-docs`.
 
 ## Decide
 
@@ -19,11 +19,11 @@ These hold up the most work:
 
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
-| Which shadows, and how dark is the shade? | Soft on the PC. Fast is the candidate for the Deck | Shadows on by default |
+| Which shadows, and how dark is the shade? | Soft on the PC, Slow on the Deck | Shadows on by default |
 | Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
 | Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
-| Merge `feat/antialiasing`? It includes `feat/twig-tree-set` | After judging the firs | A `main` that is up to date |
+| Merge `feat/slow-shadows`? It includes `feat/antialiasing` and `feat/twig-tree-set` | After judging the firs | A `main` that is up to date |
 
 **Forest floor** (background in `GROUND.md`)
 - Does the new ground stay? It is always on, and costs up to 0.46 of 1.0 ms. Suggested: yes.
@@ -50,7 +50,7 @@ These hold up the most work:
 - [ ] **Smooth edges:** the checkbox in the panel "Camera". Walk and turn: do any leaves smear or flicker?
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
 - [ ] **Douglas-firs with lab twigs:** "Trees", then "All sizes", and compare "Lab twigs", "Own twigs" and "As now". "Detail" switches between Best, Better and Potato.
-- [ ] **Shadows:** the four versions in the panel "Shadows". Do they stay steady while walking?
+- [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Six draft conifers:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
 - [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor".
 - [ ] **Bark of Douglas-fir:** does the pale lichen repeat too visibly, every 8 m?
@@ -70,7 +70,7 @@ These hold up the most work:
 Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED` change the world, so `EXPECTED_HASH` in `forest.rs` changes too: only on purpose, and say so in the changelog.
 
 **On the laptop**
-- [ ] **Shadow benchmark:** `understory-shadow-benchmark-4f46748c7a9c.zip` in `understory-builds`, with a .bat to start it. It says which shadows and how much forest floor a Steam Deck can afford. Its views of the lab fir no longer matter.
+- [ ] **Shadow benchmark:** needs a new package, because the old one lacks "Slow" shadows and the dense stand. It says which shadows and how much forest floor a Steam Deck can afford.
 - [ ] **Tree benchmark:** decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. Make a new one with `package_benchmark.ps1 tree`.
 
 The branch benchmark is done (2026-12-25): Potato is low enough for foliage on the Deck, Better isn't.
@@ -99,7 +99,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 - **Dead branches, shed bark and litter** below old trees, with a mound at the foot of large trunks. That also hides the hard edge between trunk and ground.
 
 **Over budget**
-- **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0, in every setting. Nobody has worked on this yet, and P2 ends with a decision about Deck performance.
+- **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0 with "Soft". "Slow" takes 29% of that on the reference PC, which would be about 4 ms. The laptop has to confirm it: P2 ends with a decision about Deck performance.
 - **Best** is over the foliage budget right beside an 18 m fir on the reference PC (4.53 of 4.0 ms). It is meant for faster PCs. Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
 - **Render preparation with shadows on:** single frames take up to 1.35 of 1.0 ms of CPU time. The average is 0.8.
 

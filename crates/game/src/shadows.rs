@@ -1,10 +1,10 @@
 //! The ways to draw shadows that can be compared in the game.
 
 use debug_ui::egui;
-use render::{Edges, Shadows};
+use render::{Edges, Shadows, Turns};
 
-/// All ways, with their names, from the cheapest to the most expensive.
-pub const WAYS: [(&str, &str, Option<Shadows>); 5] = [
+/// All ways, with their names.
+pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
     ("Off", "The sun shines through everything.", None),
     (
         "Fast",
@@ -17,7 +17,8 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 5] = [
             skylight: 1.0,
             every_twig: 0,
             meshes: 2,
-            take_turns: true,
+            turns: Turns::NearestAndOne,
+            canopy: 1.0,
         }),
     ),
     (
@@ -41,6 +42,22 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 5] = [
             ..DETAILED
         }),
     ),
+    (
+        "Slow",
+        "For weak PCs. One small map per frame, only near the camera. Further away, crowns \
+         shade as a whole. Needs smooth edges.",
+        Some(Shadows {
+            reach: [12.0, 50.0, 0.0, 0.0],
+            size: 1536,
+            edges: Edges::Blended,
+            sun_size: 1.0,
+            skylight: 1.0,
+            every_twig: 0,
+            meshes: 1,
+            turns: Turns::One,
+            canopy: 1.0,
+        }),
+    ),
 ];
 
 const DETAILED: Shadows = Shadows {
@@ -51,7 +68,8 @@ const DETAILED: Shadows = Shadows {
     skylight: 1.0,
     every_twig: 1,
     meshes: 2,
-    take_turns: true,
+    turns: Turns::NearestAndOne,
+    canopy: 1.0,
 };
 
 /// Changed by the debug panel.
@@ -96,7 +114,12 @@ pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
             let mut every_twig = new.every_twig > 0;
             ui.checkbox(&mut every_twig, "Every twig nearby");
             new.every_twig = usize::from(every_twig);
-            ui.checkbox(&mut new.take_turns, "Far maps take turns");
+            ui.horizontal(|ui| {
+                ui.label("Per frame");
+                ui.radio_value(&mut new.turns, Turns::All, "all maps");
+                ui.radio_value(&mut new.turns, Turns::NearestAndOne, "two");
+                ui.radio_value(&mut new.turns, Turns::One, "one");
+            });
             ui.horizontal(|ui| {
                 ui.label("Pixels");
                 for size in [1024, 2048, 4096] {
@@ -109,6 +132,8 @@ pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
             }
             let slider = egui::Slider::new(&mut new.skylight, 0.5..=3.0);
             ui.add(slider.text("light in the shade"));
+            let slider = egui::Slider::new(&mut new.canopy, 0.0..=1.0);
+            ui.add(slider.text("shade of crowns"));
             if new != now {
                 test.changed = Some(new);
             }
