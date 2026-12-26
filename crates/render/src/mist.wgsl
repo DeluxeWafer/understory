@@ -22,6 +22,9 @@ struct Mist {
     // The colour of haze that all of the sun and sky reaches.
     haze: vec3f,
     unused: f32,
+    // The light of the sky on something without sides.
+    sky: vec3f,
+    unused_too: f32,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -220,7 +223,10 @@ fn show(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let way = towards(position.xy / vec2f(textureDimensions(depths)));
     let stretch = length(way);
     let direction = way / stretch;
-    let clear = exp(-in_the_way(far * stretch, direction.y).y);
+    // The colour of the sky already is what haze makes of it, so only mist hides it.
+    let is_sky = textureLoad(depths, vec2i(position.xy), 0) == 0.0;
+    let hidden = in_the_way(far * stretch, direction.y);
+    let clear = exp(-select(hidden.y, hidden.x, is_sky));
     let found = around(position.xy, far);
     // On average over all directions, mist scatters a quarter of the sunlight that white
     // ground does, and as much of the sky's light. The haze has a colour of its own: there,
@@ -228,7 +234,7 @@ fn show(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let whole = SUNLIGHT * 0.25;
     let most = min(min(mist.haze.r / whole.r, mist.haze.g / whole.g), mist.haze.b / whole.b);
     let from_sun = whole * min(most, 1.0);
-    let from_sky = mix(mist.haze - from_sun, SKYLIGHT, found.z);
+    let from_sky = mix(mist.haze - from_sun, mist.sky, found.z);
     let even = (from_sun * found.x + from_sky * found.y) * (1.0 - clear);
     // More or less of the sun than that, because of the direction.
     let strength = found.z * (scattered(dot(direction, TO_SUN)) - 1.0);

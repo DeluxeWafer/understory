@@ -448,7 +448,7 @@ fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     // Shadows come from whole branches, which are a little beside the twigs.
     let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
     let light = lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
-        corner.position, view.haze, sun, sky_share(corner.position));
+        corner.position, view.haze, sun, sky_light(corner.position, facing, LEAF_SOFTNESS));
     return with_risen(light, corner.position, corner.risen);
 }
 

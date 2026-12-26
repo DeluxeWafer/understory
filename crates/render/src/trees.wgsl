@@ -271,7 +271,7 @@ fn ground_fragment(corner: Corner) -> @location(0) vec4f {
     let bumpy = normalize(normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     let sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
     return vec4f(lit(ground.color, bumpy, corner.color.a, 0.0, corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
+        sky_light(corner.position, bumpy, 0.0)), 1.0);
 }
 
 fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
@@ -293,7 +293,7 @@ fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
         }
     }
     let light = lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_share(corner.position));
+        sky_light(corner.position, normal, LEAF_SOFTNESS));
     return with_risen(light, corner.position, corner.risen);
 }
 
@@ -442,7 +442,7 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     // The picture is flat and goes through the trunk, but what it shows is around that.
     let sun = sun_share(corner.position, turned_normal, corner.front, NEEDLES, corner.clip.xy);
     return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_share(corner.position)),
+        sky_light(corner.position, turned_normal, LEAF_SOFTNESS)),
         1.0);
 }
 

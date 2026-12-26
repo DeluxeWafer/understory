@@ -1450,3 +1450,13 @@ Tests: The same map with any number of threads, and a hash. Shrubs like it warm 
 Known issues: Gaps between crowns and past fires are what makes undergrowth patchy at 10 m and from stand to stand, and noise still stands in for both. The formula for herbs is weak.
 Concepts: lookup table, moisture stress
 Unsafe / new dependencies: none
+
+## 2026-12-26: The sky lights the forest (feat/sky-light)
+What changed: The sky is a source of light. It is deep blue above, pale at the horizon and brighter around the sun, and those same colours light everything. Shade is bluish and has shape: things are brighter above and on the side of a gap between crowns, and get a little brown light from the ground. The sun's shadows take away 95% of its light instead of all. One sees the sky instead of one flat colour. The panel "Shadows" has a new slider, "strength of sun shadows", and "light in the shade" is now "light of the sky".
+How: What the sky gives to a surface is added up once and kept as four colours. The map of light below crowns, which is only made again after 192 m, now also knows from which side more sky comes. `LIGHT.md` explains it.
+Why: Ales asked for it. All shade had the same colour, whichever way it faced.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before (`feat/undergrowth-map`) and after, averages. Low forest with soft shadows: foliage 2.52, before 2.40 of 4.0 ms; terrain 0.61, before 0.60 of 1.0; shadows 1.77 both times of 2.5; light and sky 0.02 of 2.0. With "Real sun": foliage 3.97, before 3.86, which is just within the budget. No GPU stage is over budget on average. CPU render prep is up to 1.01 of 1.0 ms with soft shadows and mist, as before. No more memory: two unused numbers of the map are used now. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: Four colours are within 0.02 of the exact sum for 60 directions. The sky gives a small, blue part of all light. The horizon has the colour of the haze, so that there is no seam. Shaders and Rust have the same numbers. The parity test fails 14 of 98 comparisons, before 17.
+Known issues: Hills don't take away sky. The sun's disc isn't drawn. "Real sun" goes over the foliage budget at fuller spots than those of the benchmark, as before, and now by about 0.1 ms more.
+Concepts: irradiance
+Unsafe / new dependencies: none

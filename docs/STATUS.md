@@ -33,6 +33,7 @@ These hold up the most work:
 - Today's plants, or evolved ones? Suggested: today's.
 
 **Light and settings**
+- **The sky lights the forest now** (`feat/sky-light`). Is the shade bright and blue enough? Two sliders in the panel "Shadows": "light of the sky" and "strength of sun shadows". Suggested: walk through once before changing them.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
 - The parity test finds 20 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.

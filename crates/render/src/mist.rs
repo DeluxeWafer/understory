@@ -8,7 +8,7 @@ use crate::{camera::Camera, clear::LinearColor, scene::NEAR};
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// Must match `Mist` in mist.wgsl.
-pub(crate) const MIST_BYTES: usize = 4 * 16;
+pub(crate) const MIST_BYTES: usize = 5 * 16;
 
 /// Must match `HAZE_DISTANCE` in shared.wgsl.
 const HAZE_DISTANCE: f32 = 9000.0;
@@ -43,7 +43,13 @@ impl Mist {
         here.min(CONTRAST / SHORTEST_VIEW)
     }
 
-    fn bytes(&self, camera: &Camera, aspect: f32, haze: LinearColor) -> [u8; MIST_BYTES] {
+    fn bytes(
+        &self,
+        camera: &Camera,
+        aspect: f32,
+        haze: LinearColor,
+        sky: [f32; 3],
+    ) -> [u8; MIST_BYTES] {
         let to_top = (camera.vertical_fov * 0.5).tan();
         let axes = camera.axes();
         let [_, height, _] = camera.position.metres();
@@ -56,6 +62,7 @@ impl Mist {
             ),
             row(axes.up.map(|part| part * to_top), self.thins_out),
             row([haze.r, haze.g, haze.b].map(|part| part as f32), 0.0),
+            row(sky, 0.0),
         ];
         let mut bytes = [0; MIST_BYTES];
         bytes.copy_from_slice(rows.as_flattened().as_flattened());
@@ -243,12 +250,12 @@ impl MistRenderer {
         image: &MistImage,
         picture: &wgpu::TextureView,
         shadows: &wgpu::BindGroup,
-        (mist, haze): (&Mist, LinearColor),
+        (mist, haze, sky): (&Mist, LinearColor, [f32; 3]),
         (camera, aspect): (&Camera, f32),
         profiler: &mut Profiler,
     ) {
         let _zone = profiler::zone!("mist");
-        let bytes = mist.bytes(camera, aspect, haze);
+        let bytes = mist.bytes(camera, aspect, haze, sky);
         queue.write_buffer(&self.settings, 0, &bytes);
         let mut draw = |label, view, load, pipeline, others: [Option<&wgpu::BindGroup>; 2]| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

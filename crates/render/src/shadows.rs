@@ -9,7 +9,7 @@ use crate::{
 /// Must match `maps` in shadows.wgsl.
 pub const MAX_MAPS: usize = 4;
 /// Must match `Shadows` in shadows.wgsl.
-pub(crate) const SHADOWS_BYTES: usize = 48 + MAX_MAPS * 16 + 32;
+pub(crate) const SHADOWS_BYTES: usize = 48 + MAX_MAPS * 16 + 32 + 64;
 
 /// Must match `TO_SUN` in shared.wgsl.
 pub(crate) const TO_SUN: [f32; 3] = [0.6396, 0.5330, 0.5543];
@@ -66,7 +66,10 @@ pub struct Shadows {
     /// How many show meshes at all, and what lies and grows on the ground. The others only
     /// have the pictures of trees.
     pub meshes: usize,
-    /// How bright the sky is, which is all the light there is in the shade. 1 for normal.
+    /// How much of the sun a full shadow takes away, from 0 to 1. The rest stands for light
+    /// that gets there from everything around that the sun shines on.
+    pub strength: f32,
+    /// How bright the sky is, which lights the shade. 1 for normal.
     pub skylight: f32,
     pub turns: Turns,
     /// How much the crowns of the whole forest shade: 0 for not at all, and 1 for as much as
@@ -311,6 +314,7 @@ impl ShadowMaps {
     }
 
     /// Decides which maps to draw in this frame: for each one, how the sun sees it.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         &mut self,
         device: &wgpu::Device,
@@ -319,6 +323,7 @@ impl ShadowMaps {
         camera: &Camera,
         aspect: f32,
         view: &View,
+        sky: [[f32; 3]; 4],
     ) -> [Option<View>; MAX_MAPS] {
         let count = shadows.map_or(0, Shadows::count);
         let size = shadows.map_or(1, |shadows| shadows.size);
@@ -358,7 +363,7 @@ impl ShadowMaps {
         queue.write_buffer(
             &self.settings,
             0,
-            &self.bytes(shadows, count, camera, canopy),
+            &self.bytes(shadows, count, camera, canopy, sky),
         );
         views
     }
@@ -368,7 +373,8 @@ impl ShadowMaps {
         shadows: Option<&Shadows>,
         count: usize,
         camera: &Camera,
-        canopy: [f32; 8],
+        mut canopy: [f32; 8],
+        sky: [[f32; 3]; 4],
     ) -> [u8; SHADOWS_BYTES] {
         let [right, up] = axes();
         let edges = shadows.map_or(0, |shadows| shadows.edges as u32);
@@ -387,8 +393,13 @@ impl ShadowMaps {
             let [x, y, depth] = map.shift_for(camera);
             *row = [map.scale, x, y, depth].map(float);
         }
+        canopy[5] = shadows.map_or(1.0, |shadows| shadows.strength);
         let canopy = canopy.map(float);
-        numbers[3 + MAX_MAPS..].copy_from_slice(canopy.as_chunks::<4>().0);
+        let rest = &mut numbers[3 + MAX_MAPS..];
+        rest[..2].copy_from_slice(canopy.as_chunks::<4>().0);
+        for (row, [r, g, b]) in rest[2..].iter_mut().zip(sky) {
+            *row = [r, g, b, 0.0].map(float);
+        }
         let mut bytes = [0; SHADOWS_BYTES];
         bytes.copy_from_slice(numbers.as_flattened().as_flattened());
         bytes

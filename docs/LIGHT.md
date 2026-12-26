@@ -1,14 +1,41 @@
-# Light in the air
+# Light
 
-Haze, mist and shafts of light. The code is `mist.rs` and `mist.wgsl` in `crates/render`, and the panel "Mist" turns it on.
+First the light of the sky, then haze, mist and shafts of light.
 
-## What a shaft of light is
+## The sky as a source of light
+
+The code is `sky.rs` and `sky.wgsl` in `crates/render`, and `sky_light` in `shadows.wgsl`.
+
+One formula says which colour the sky has in every direction: deep blue above, pale at the horizon, and brighter around the sun. The visible sky is drawn with it, and the same colours light everything. The sky and the sun stand still, so most of the work is done once:
+
+| Part | How | How often |
+| --- | --- | --- |
+| What a surface gets from the whole sky and from the ground below it | Added up over 1536 directions for five ways to face, and kept as four colours. For all other ways, those are blended: at most 0.02 off, where 0.3 is usual | Only when the colour of the horizon changes |
+| How much of it gets through the crowns, and from which side more of it comes | A map with a value for every 4 m, 2 km wide: `canopy.wgsl` | When the camera has moved 192 m, over half a second |
+| Blending both for a pixel | A few multiplications | Every pixel |
+
+So a trunk in the shade is bluish and brighter above and on the side of a gap, and what faces down gets a little brown light from the ground.
+
+**The sun's shadows take away 95% of its light.** The other 5% stand for light that gets there from everything around that the sun shines on. Ales chose the number. It is the slider "strength of sun shadows" in the panel "Shadows", and "light of the sky" is beside it.
+
+**How bright:** as before within a tenth in green light, which counts most for the eye, but bluer. On level ground in the open, the sky gives 23% of all light. The colours are chosen by eye and not measured.
+
+**What is simplified**
+- Hills don't take away sky. How a slope itself faces is included, but the other side of a narrow valley isn't.
+- Below the densest crowns, 40% of the sky's light are left. Real old forests see 8 to 19% of the sky ([Van Pelt and Franklin 2000](https://andrewsforest.oregonstate.edu/pubs/pdf/pub3048.pdf), table 4). Ours is brighter because the picture can't get used to the dark, as eyes do.
+- The sun's disc isn't drawn. There are no clouds yet, which would make the light more even and less blue.
+
+## Haze and mist
+
+The code is `mist.rs` and `mist.wgsl` in `crates/render`, and the panel "Mist" turns it on.
+
+### What a shaft of light is
 
 Mist sends a small part of the sun's light towards the eye from every place that the sun reaches. Where a crown is in the way, it doesn't. So a shaft is lit mist beside shaded mist, and there is none without both mist and gaps between trees. For every pixel, the light of all the mist up to the thing behind it is added up:
 
 mist there × light that goes in this direction × whether the sun gets there × how much of it gets through to the eye
 
-## The parts
+### The parts
 
 | Part | How | Source |
 | --- | --- | --- |
@@ -22,7 +49,7 @@ mist there × light that goes in this direction × whether the sun gets there ×
 
 **Mist has the colour of its light**, a quarter of the sun's and all of the sky's. It moves the sun's part towards the sun, but adds up to the same over all directions.
 
-## What is simplified
+### What is simplified
 
 - Light is scattered once. In thick fog it is scattered many times, which softens shafts. That is also why g is at the low end: light that was scattered several times spreads out more.
 - One formula with one g is not exact for droplets. A better one exists for fog [4], but almost all of its light goes to within a few degrees of the sun, and very little to the side.

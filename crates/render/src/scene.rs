@@ -11,6 +11,7 @@ use crate::{
     ground_pictures::{GroundPictures, GroundTextures},
     mist::{Mist, MistImage, MistRenderer},
     shadows::{ShadowMaps, Shadows},
+    sky::{SkyLight, SkyRenderer, from_all_sides},
     smooth::{self, History, Smoother},
     terrain::{Ground, Look, Overlay, Terrain, View},
     trees::{Forest, Trees},
@@ -50,7 +51,8 @@ pub enum Resolution {
 /// Everything there is to draw.
 pub struct Scene<'a> {
     pub camera: Camera,
-    /// The colour of the sky, and what far away ground fades to.
+    /// The colour of the sky at the horizon, and what far away ground fades to. The rest of
+    /// the sky and its light follow from it: see sky.rs.
     pub background: LinearColor,
     pub resolution: Resolution,
     /// The picture's width divided by its height. `None` for the window's own.
@@ -115,6 +117,8 @@ pub struct SceneRenderer {
     floor: Trees,
     shadows: ShadowMaps,
     mist: MistRenderer,
+    sky: SkyRenderer,
+    sky_light: SkyLight,
     ground: GroundTextures,
     smoother: Smoother,
     upscale: wgpu::RenderPipeline,
@@ -162,6 +166,8 @@ impl SceneRenderer {
             trees: Trees::new(device, setup.format, layout, look),
             floor: Trees::new(device, setup.format, layout, look),
             mist: MistRenderer::new(device, setup.format, layout),
+            sky: SkyRenderer::new(device, setup.format),
+            sky_light: SkyLight::default(),
             shadows,
             ground,
             smoother: Smoother::new(device),
@@ -226,6 +232,7 @@ impl SceneRenderer {
         if let Some(ground) = &scene.ground {
             (self.ground).load_growth(frame.device, frame.queue, ground.growth);
         }
+        let sky_light = self.sky_light.parts(scene.background);
         // The floor is closest to the camera, so it hides parts of the trees.
         let mut forests = [
             (&mut self.floor, &scene.floor),
@@ -272,6 +279,7 @@ impl SceneRenderer {
                 &scene.camera,
                 aspect,
                 view,
+                sky_light,
             );
             for (number, map) in maps.iter().enumerate() {
                 let Some(map) = map else { continue };
@@ -335,8 +343,18 @@ impl SceneRenderer {
                     trees.draw(encoder, &target, forest, profiler);
                 }
             }
+            let camera = (&scene.camera, aspect);
+            let encoder = &mut frame.encoder;
+            (self.sky).draw(
+                frame.queue,
+                encoder,
+                &target,
+                scene.background,
+                camera,
+                profiler,
+            );
             if let Some((mist, image)) = scene.mist.as_ref().zip(images.mist.as_ref()) {
-                let (haze, camera) = ((mist, scene.background), (&scene.camera, aspect));
+                let haze = (mist, scene.background, from_all_sides(&sky_light));
                 let shadows = target.shadows;
                 (self.mist).draw(
                     frame.queue,

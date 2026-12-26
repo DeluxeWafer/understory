@@ -15,6 +15,7 @@ mod outline;
 mod read_back;
 mod scene;
 mod shadows;
+mod sky;
 mod smooth;
 mod terrain;
 mod tree_file;
@@ -91,6 +92,7 @@ mod tests {
         let shaders = [
             vec![include_str!("upscale.wgsl")],
             vec![include_str!("read_back.wgsl")],
+            vec![include_str!("sky.wgsl")],
             vec![shared, shadows, include_str!("mist.wgsl")],
             vec![shared, shadows, ground, include_str!("terrain.wgsl")],
             vec![
@@ -131,6 +133,7 @@ mod tests {
                 ("Shadows", shadows::SHADOWS_BYTES),
                 ("View", terrain::VIEW_BYTES),
                 ("Mist", mist::MIST_BYTES),
+                ("Sky", sky::SKY_BYTES),
                 ("BranchSettings", branches::SETTINGS_BYTES),
                 ("Kind", branches::KIND_BYTES),
             ];

@@ -56,6 +56,8 @@ RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
 - **960 x 600** hides one more person: beside the stream, 72 to 74% of somebody at 50 m is hidden in the reference, and 94% at 960 x 600. Trunks at that distance stand a few pixels further to the side. The likely reason, not checked: with fewer pixels, trees change to pictures closer to the camera, and those don't fit the models exactly.
 - **The weak PC** adds both up: it fails in four of nine views, the three above and "Low forest". There, patches of light differ by 13 steps, while Slow shadows alone stay just below 10.
 
+**With the sky as a source of light** (`feat/sky-light`, the same day): 14 fail, 17 just before it. Light in the shade makes the settings more alike: "Slow" and "Fast" shadows now differ by 11 to 12 steps in the one view where they fail, instead of 13 to 14.
+
 **Does it notice missing cover?** As a trial, one setting left out all stones, logs and plants. 48 people came out of hiding in the five views of the real forest, and every one of those views failed. So the checkbox "Stones, logs and plants" can never become a setting for weak PCs.
 
 ## What it can't tell

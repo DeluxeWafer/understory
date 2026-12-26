@@ -87,18 +87,22 @@ fn past_hills(start: vec3f) -> f32 {
     return saturate(open);
 }
 
-// Six directions around, two heights: where most of the light of the sky comes from.
-fn sky_through_crowns(start: vec3f) -> f32 {
+// Six directions around, two heights: where most of the light of the sky comes from. First
+// how much gets through, and then from which side more of it comes, along x and z.
+fn sky_through_crowns(start: vec3f) -> vec3f {
     var sum = 0.0;
+    var side = vec2f();
     for (var number = 0; number < 6; number++) {
         let angle = (f32(number) + 0.5) * 1.0471976;
         let around = vec2f(cos(angle), sin(angle));
         let low = vec3f(around.x * 0.766, 0.643, around.y * 0.766);
         let high = vec3f(around.x * 0.342, 0.940, around.y * 0.342);
-        sum += 0.4 * through_crowns(start, low, 8.0, 9);
-        sum += 0.6 * through_crowns(start, high, 4.0, 7);
+        let from_low = 0.4 * through_crowns(start, low, 8.0, 9);
+        let from_high = 0.6 * through_crowns(start, high, 4.0, 7);
+        sum += from_low + from_high;
+        side += from_low * low.xz + from_high * high.xz;
     }
-    return sum / 6.0;
+    return vec3f(sum / 6.0, side / max(sum, 0.001));
 }
 
 @compute @workgroup_size(8, 8)
@@ -118,6 +122,6 @@ fn let_light_through(@builtin(global_invocation_id) id: vec3u) {
     let hills = past_hills(top_place);
     // As logarithms, so that light gets less evenly on the way down through a crown.
     textureStore(result, pixel, 0, vec4f(log2(max(sun, 0.001)), log2(max(sun_on_top, 0.001)),
-        log2(max(sky, 0.001)), hills));
-    textureStore(result, pixel, 1, vec4f(ground - work.base, top, 0.0, 0.0));
+        log2(max(sky.x, 0.001)), hills));
+    textureStore(result, pixel, 1, vec4f(ground - work.base, top, sky.yz));
 }

@@ -60,6 +60,7 @@ Terms are added the first time they come up in a change.
 - **Indirect dispatch:** starting a compute shader as many times as a number in GPU memory says. An earlier shader can write that number, so the CPU never has to know it.
 - **Indirect drawing:** draw calls that read from GPU memory how much to draw. The GPU can then decide that by itself, without waiting for the CPU.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
+- **Irradiance:** all the light that arrives at a surface, from every direction it faces. A wall gets it from half of the sky, and level ground from all of it.
 - **k-medoids:** picking a few members of a group so that every other one is close to one of them. Used to choose which branches of a tree are shared.
 - **Landscape evolution model:** a simulation of how land changes over thousands of years, by repeating small steps of uplift, rivers cutting, soil creeping and landslides.
 - **Leaf card:** a flat shape with a picture of a twig on it, cut out along the needles. A few of them look like hundreds of leaves.

@@ -23,8 +23,11 @@ struct Shadows {
     // What to multiply metres with to get places in `crown_light`, and what to add along x
     // and z. The last number is how much crowns shade, and 0 if that isn't known.
     crowns: vec4f,
-    // How high the camera is above the height that others count from. Then nothing.
+    // How high the camera is above the height that others count from, and how much of the
+    // sun a full shadow takes away. Then nothing.
     crowns_height: vec4f,
+    // The light of the sky: see `parts` in sky.rs.
+    light: array<vec4f, 4>,
 }
 
 @group(2) @binding(0) var<uniform> shadows: Shadows;
@@ -34,7 +37,8 @@ struct Shadows {
 @group(2) @binding(3) var depth_sampler: sampler;
 // From canopy.wgsl, for every 4 m. First: the logarithms of how much sun gets to the ground
 // and to the tops of the trees and how much sky to the ground, and whether hills let the sun
-// through. Second: the height of the ground, and how tall the trees are.
+// through. Second: the height of the ground, how tall the trees are, and towards which side
+// along x and z the crowns are more open.
 @group(2) @binding(4) var crown_light: texture_2d_array<f32>;
 @group(2) @binding(5) var crown_sampler: sampler;
 
@@ -155,31 +159,55 @@ fn light_on_map(
 // this much of the sky's light is left below the densest crowns.
 const SCATTERED = 0.4;
 
-// How much sun (x) and sky (y) get through the crowns to a place, from 0 to 1.
-fn through_crowns(position: vec3f) -> vec2f {
+// How much sun (x) and sky (y) get through the crowns to a place, from 0 to 1. And from
+// which side more of the sky comes, along x and z: 0 for none, 1 for everything from there.
+fn through_crowns(position: vec3f) -> vec4f {
+    let open = vec4f(1.0, 1.0, 0.0, 0.0);
     if shadows.crowns.w == 0.0 {
-        return vec2f(1.0);
+        return open;
     }
     let uv = position.xz * shadows.crowns.x + shadows.crowns.yz;
     let edge = max(abs(uv.x - 0.5), abs(uv.y - 0.5));
     if edge >= 0.5 {
-        return vec2f(1.0);
+        return open;
     }
     let light = textureSampleLevel(crown_light, crown_sampler, uv, 0, 0.0);
-    let trees = textureSampleLevel(crown_light, crown_sampler, uv, 1, 0.0).xy;
+    let trees = textureSampleLevel(crown_light, crown_sampler, uv, 1, 0.0);
     // From 0 on the ground to 1 at the top.
     let up = saturate((position.y + shadows.crowns_height.x - trees.x) / trees.y);
-    let share = vec2f(exp2(mix(light.x, light.y, up)) * light.a, mix(SCATTERED, 1.0, exp2(light.z * (1.0 - up))));
-    return mix(share, vec2f(1.0), max(smoothstep(0.42, 0.5, edge), 1.0 - shadows.crowns.w));
+    let sky = exp2(light.z * (1.0 - up));
+    let all_sky = mix(SCATTERED, 1.0, sky);
+    // What leaves scatter comes from all sides.
+    let side = trees.zw * (1.0 - up) * sky / all_sky;
+    let share = vec4f(exp2(mix(light.x, light.y, up)) * light.a, all_sky, side);
+    return mix(share, open, max(smoothstep(0.42, 0.5, edge), 1.0 - shadows.crowns.w));
 }
 
-// How bright the sky is at a place, compared to normal.
-fn sky_share(position: vec3f) -> f32 {
-    return shadows.sky * through_crowns(position).y;
+// Along the ground to below the sun, 1 long.
+const SUNWARD = vec2f(0.7557, 0.6549);
+
+// What the sky, and the ground below it, give to a surface that faces `normal`. Where that is
+// `soft`, some of the light on its other side comes through: see `lit`.
+fn sky_light(position: vec3f, normal: vec3f, soft: f32) -> vec3f {
+    let crowns = through_crowns(position);
+    let parts = shadows.light;
+    // The same for both sides, and what one side has more than the other.
+    let even = parts[0].rgb + parts[2].rgb * normal.y * normal.y;
+    let turned = parts[1].rgb * normal.y + parts[3].rgb * dot(normal.xz, SUNWARD);
+    let light = even * (1.0 + soft) + turned * (1.0 - soft);
+    // Light that is stronger from one side adds twice its share to what faces that way.
+    let aside = 2.0 * dot(normal.xz, crowns.zw) * (1.0 - soft) / (1.0 + soft);
+    return max(light * (1.0 + aside), vec3f()) * shadows.sky * crowns.y;
 }
 
-// How much of the sun reaches a place, from 0 to 1.
+// How much of the sun reaches a place, from 0 to 1. Never nothing: some of its light gets
+// into every shadow, from everything around that it shines on.
 fn sun_share(position: vec3f, normal: vec3f, lift: f32, surface: u32, pixel: vec2f) -> f32 {
+    let direct = direct_sun(position, normal, lift, surface, pixel);
+    return mix(1.0, direct, shadows.crowns_height.y);
+}
+
+fn direct_sun(position: vec3f, normal: vec3f, lift: f32, surface: u32, pixel: vec2f) -> f32 {
     let at = vec2f(dot(position, shadows.right), dot(position, shadows.up));
     let luck = shadow_noise(pixel);
     for (var number = 0u; number < shadows.count; number++) {
