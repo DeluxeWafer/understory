@@ -1,0 +1,94 @@
+# Moss and lichen on trees
+
+What was measured in old Douglas-fir forests, and what the baker makes of it (`tools/baker/src/epiphytes.rs`). Plants and lichens that live on trees without feeding on them are called epiphytes. Moss on stones and logs is in `GROUND.md`.
+
+## The rule
+
+Moss only grows on hard surfaces such as large wood, and large moss and lichen are rare except in very wet places. That is a decision for the game. Real old forests of this area have more than that on average: see "How much".
+
+## How much
+
+Tonnes per hectare, from three stands (McCune 1993 [1]). The oldest is in the H.J. Andrews Forest, in the same mountains as our map, at 915 m:
+
+| | 95 years | 145 years | Over 400 years |
+| --- | --- | --- | --- |
+| Leafy lichens that take nitrogen from the air, mostly *Lobaria oregana* | 0 | 0 | 1.14 |
+| Hanging hair lichens, *Alectoria* and *Bryoria* | 0.03 | 0.12 | 0.18 |
+| Other lichens | 0.92 | 0.75 | 0.55 |
+| Mosses and liverworts | 0.18 | 0.01 | 0.78 |
+
+- Branches hold 10 to 100 times as much as trunks [1].
+- **Used:** the share at each age, compared to 400 years, in between on a straight line. Nothing before 50 years is a guess. Moss was lower at 145 years than at 95, which says more about those two stands than about age, so both use the average of 0.12.
+- **Not used:** the total weight. No picture shows grams, so the number of tufts for each metre of limb is a guess, judged by eye.
+
+## How high up
+
+From the top down: other lichens, hair lichens, leafy lichens, mosses [1]. Zones move up as a forest gets older or where it is wetter. McCune calls that the similar gradient hypothesis. In a very old, wet forest, leafy lichens reached almost to the tops [2].
+
+Limits at the Wind River canopy crane, where the canopy is 50 to 60 m tall, with the standard deviation in brackets [2]:
+
+| | From | To |
+| --- | --- | --- |
+| Mosses | The ground | 28 m (6) |
+| Leafy lichens | 9 m (6) | 34 m (6) |
+| Hair lichens | 22 m (11) | The top |
+
+**Used:** these limits as parts of a canopy of 57 m. *Bryoria* begins higher than *Alectoria*, at 36 m, which is a guess. How far zones move with moisture is a guess as well.
+
+## Where on a limb
+
+- Leafy lichens lie on the upper side of limbs, in "large lettuce-like wads 20 cm or more across" [3].
+- Mosses are thick mats on the upper side, within 1 to 2 m of the trunk [3].
+- Hair lichens hang from thin branches [3], and most of all from the inner part that has lost its needles [5].
+- **Used:** a dead limb began to be bare when the crown moved up past it, which follows from the height curve in `GROWTH.md`. For dead limbs inside the crown that is a guess of 5 to 70 years. The inner part of a living limb became bare when the baker's own rule for needles says so. The longer wood has been bare, the more there is: 63% of the most after 30 years for hair, 50 for moss and 60 for leafy lichen. Those three are guesses. Moss needs 21 years or more to form mats [8].
+- Moss only grows on limbs thicker than 5 cm. The number is a guess that follows from the rule above.
+
+## How long
+
+- *Alectoria* gets up to 110 cm long, and 30 to 50 cm is more typical. *Bryoria fremontii* reaches 20 to 40 cm, *B. pseudofuscescens* less than 15 [5].
+- Pieces that break off keep their length in check: half of what *Bryoria* grows in a year falls down [5]. Clumps in one study tripled their weight in 7 years [6].
+- Lobes of *Lobaria oregana* grow up to 9.4 mm a year [7].
+
+**Used:** something that grows at a steady speed and breaks at a chance that is always the same has lengths with an exponential distribution: many short ones and few long ones.
+
+```
+length = min(growth * years bare, -usual * ln(random))
+```
+
+| | Growth in a year | Usual length | Longest |
+| --- | --- | --- | --- |
+| *Alectoria* | 2 cm | 14 cm in the open, 34 in shelter | 110 cm |
+| *Bryoria* | 1 cm | 7 cm in the open, 15 in shelter | 40 cm |
+| *Lobaria*, whole wad | 1.2 cm | 10 cm, and 6 on top | 36 cm |
+| Fringe of moss | 4 mm | 7 cm | 22 cm |
+
+Growth in centimetres and the usual lengths are guesses that fit the numbers above. That shelter makes strands longer is a guess too: wind breaks them.
+
+## How damp
+
+The map has a wetness for every place. The game turns it into a number from 0 to 1 (`crates/game/src/damp.rs`). Half of our map is below 0.38, and a tenth is above 0.85. The typical place is 0.4. Land beside open water counts as at least 0.85, which is a guess.
+
+Each tuft has the least dampness that it needs. How many grow at a dampness *d*, compared to a very wet place, is a guess that follows the rule:
+
+| | Rises with | At 0.4 |
+| --- | --- | --- |
+| Moss | d⁵ | 1% |
+| Leafy lichen | d⁴ | 3% |
+| *Alectoria* | d³ | 6% |
+| *Bryoria* | 0.12 + 0.5 d | 52% |
+
+## Sources
+
+Read in full or in the parts that matter:
+
+1. McCune 1993, *Gradients in epiphyte biomass in three Pseudotsuga-Tsuga forests of different ages in western Oregon and Washington*, Bryologist 96:405. [PDF](https://andrewsforest.oregonstate.edu/pubs/pdf/pub1516.pdf)
+2. McCune and others 1997, *Vertical profile of epiphytes in a Pacific Northwest old-growth forest*, Northwest Science 71:145. [PDF](https://andrewsforest.oregonstate.edu/sites/default/files/lter/pubs/pdf/pub3457.pdf)
+3. Pike and others 1975, on epiphytes of a 450-year-old forest. [PDF](https://andrewsforest.oregonstate.edu/pubs/pdf/pub1958.pdf)
+4. Sillett and Rambo 2000, Northwest Science 74:44: moss rules the whole canopy in wetter forests. [Page](https://hdl.handle.net/2376/1069)
+5. *The manna effect*, a review of what decides how many hair lichens there are for caribou in Canada, The Lichenologist 2024. [Page](https://www.cambridge.org/core/product/45DFC1C026A040AFBBA6F5502902F2D5/core-reader)
+6. Stevenson and Coxson, on hair lichens in British Columbia, Rangifer. [PDF](https://septentrio.uit.no/index.php/rangifer/article/download/342/333/1305)
+
+Only the abstract or a summary by a search engine:
+
+7. Rhoades 1977, growth of *Lobaria oregana*. [Page](https://andrewsforest.oregonstate.edu/node/12437)
+8. Peck and Muir 2001, how fast moss mats grow back.

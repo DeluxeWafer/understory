@@ -1,0 +1,612 @@
+//! Moss and lichen on the limbs of old trees. What was measured, and what is a guess, is in
+//! docs/EPIPHYTES.md.
+//!
+//! Each possible tuft gets one number: how damp a place has to be for it to grow there. The
+//! game draws those that suit the place of a tree. So one model does for the whole map.
+
+use render::Tuft;
+
+use crate::{
+    species::{Kind, Tree},
+    tree_images::{Canvas, Image, bumps, mix},
+    trees::{self, Cut, Vector, add, cross, length, unit},
+};
+use game::Random;
+
+/// Canopies of the study with heights in metres were 55 to 60 m tall.
+const CANOPY: f32 = 57.0;
+
+/// What grows on trees here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kinds {
+    /// Pale green strands, *Alectoria sarmentosa*.
+    WitchsHair,
+    /// Dark brown ones, *Bryoria*.
+    Horsehair,
+    /// Furry mats, *Isothecium* and *Antitrichia*.
+    Moss,
+    /// Pale green leaves like lettuce, *Lobaria oregana*.
+    Lettuce,
+}
+
+/// The pictures, in the order of `pictures`.
+const HAIR: [usize; 2] = [0, 1];
+const HORSEHAIR: usize = 2;
+const MOSS: usize = 3;
+const CUSHION: usize = 4;
+const LETTUCE: usize = 5;
+
+/// A limb, or a part of one, as something to grow on.
+pub struct Limb {
+    /// The middle and radius of its wood on the tree.
+    wood: Vec<(Vector, f32)>,
+    /// How many years ago each of those places lost its needles. 0 if it still has some.
+    bare: Vec<f32>,
+    /// Where it begins, if it is alive and moves in the wind.
+    moves_from: Option<Vector>,
+}
+
+/// The dead limbs of a tree.
+pub fn dead(kind: &Kind, tree: &Tree) -> Vec<Limb> {
+    let mut random = Random(tree.seed + 11_000);
+    let limbs = trees::dead_limbs(kind, tree).into_iter().map(|limb| {
+        let below = tree.years_below_crown(limb.height);
+        // Nobody knows when those in the crown died. Bare twigs last some decades.
+        let years = below.max(random.between(5.0, 70.0));
+        Limb {
+            bare: vec![years; limb.wood.len()],
+            wood: limb.wood,
+            moves_from: None,
+        }
+    });
+    limbs.collect()
+}
+
+/// A living one. `wood` is what the game draws in its place, which begins at `start`.
+pub fn living(tree: &Tree, cut: &Cut, wood: Vec<(Vector, f32)>, start: Vector) -> Limb {
+    let last = wood.len().saturating_sub(1).max(1) as f32;
+    let bare = (0..wood.len()).map(|at| {
+        if cut.leafy == 0.0 {
+            cut.years * 0.3
+        } else {
+            tree.bare_years(cut.years, cut.up, at as f32 / last)
+        }
+    });
+    Limb {
+        bare: bare.collect(),
+        wood,
+        moves_from: Some(start),
+    }
+}
+
+/// How much of something there is at an age, compared to 400 years, from the three stands
+/// of McCune (1993): 95, 145 and over 400 years old.
+fn by_age(measured: [f32; 2], years: f32) -> f32 {
+    let points = [
+        (50.0, 0.0),
+        (95.0, measured[0]),
+        (145.0, measured[1]),
+        (400.0, 1.0),
+    ];
+    let after = points.partition_point(|(age, _)| *age <= years);
+    match after {
+        0 => 0.0,
+        4 => 1.0,
+        _ => {
+            let [(from, low), (to, high)] = [points[after - 1], points[after]];
+            mix(low, high, (years - from) / (to - from))
+        }
+    }
+}
+
+/// From 0 to 1 around `middle`, as if limits of height were spread like a bell curve with
+/// this standard deviation.
+fn above(at: f32, middle: f32, spread: f32) -> f32 {
+    1.0 / (1.0 + (-1.7 * (at - middle) / spread).exp())
+}
+
+impl Kinds {
+    /// How much of it there is, from 0 to 1, at a part of the height of a canopy, and in a
+    /// place that is `damp` from 0 to 1.
+    fn share(self, high: f32, damp: f32) -> f32 {
+        // The limits are those of the Wind River forest. Zones move up where it is wetter.
+        let metres = |metres: f32| metres / CANOPY;
+        let higher = damp - 0.5;
+        match self {
+            Self::WitchsHair => {
+                damp.powi(3) * above(high, metres(22.0) + 0.2 * higher, metres(11.0))
+            }
+            Self::Horsehair => (0.12 + 0.5 * damp) * above(high, metres(36.0), metres(7.0)),
+            Self::Moss => damp.powi(5) * above(-high, -metres(28.0) - 0.3 * higher, metres(6.0)),
+            Self::Lettuce => {
+                damp.powi(4)
+                    * above(high, metres(9.0), metres(6.0))
+                    * above(-high, -metres(34.0) - 0.6 * higher, metres(6.0))
+            }
+        }
+    }
+
+    /// How damp it has to be there for the luckiest `luck` of all places, if anywhere.
+    fn needs(self, high: f32, luck: f32) -> Option<f32> {
+        const STEPS: u32 = 50;
+        (0..=STEPS)
+            .map(|step| step as f32 / STEPS as f32)
+            .find(|damp| self.share(high, *damp) > luck)
+    }
+
+    /// Compared to a tree of 400 years.
+    fn on_tree(self, years: f32) -> f32 {
+        match self {
+            Self::WitchsHair | Self::Horsehair => by_age([0.17, 0.67], years),
+            // Less at 145 years than at 95 there, so the average for both.
+            Self::Moss => by_age([0.12, 0.12], years),
+            Self::Lettuce => by_age([0.0, 0.0], years),
+        }
+    }
+
+    /// The part of wood that it has reached, this many years after the needles fell.
+    fn settled(self, years: f32) -> f32 {
+        let usual = match self {
+            Self::WitchsHair | Self::Horsehair => 30.0,
+            Self::Moss => 50.0,
+            Self::Lettuce => 60.0,
+        };
+        1.0 - (-years / usual).exp()
+    }
+}
+
+/// How long something is that grows by `yearly` for `years`, and breaks off at a chance that
+/// is always the same. Then the time since it last broke has an exponential distribution, and
+/// so has its length, up to what it can have grown at all. `usual` is the average of very old
+/// ones, and all are in metres.
+fn grown(random: &mut Random, yearly: f32, usual: f32, years: f32) -> f32 {
+    let luck = random.between(1e-4, 1.0);
+    (-luck.ln() * usual).min(yearly * years)
+}
+
+/// Possible tufts for each metre of limb. What share of those there is comes on top.
+const HAIR_TUFTS: f32 = 14.0;
+const HORSEHAIR_TUFTS: f32 = 2.5;
+const LETTUCE_TUFTS: f32 = 14.0;
+/// Moss covers a limb in pieces of about this length.
+const MOSS_PIECE: f32 = 0.35;
+/// And only wood at least this thick, in metres: it isn't on twigs.
+const MOSS_WOOD: f32 = 0.05;
+
+/// Everything on the limbs of a tree. `first_picture` is the number of the first of
+/// `pictures`.
+pub fn grow(tree: &Tree, limbs: &[Limb], first_picture: usize) -> Vec<Tuft> {
+    let mut random = Random(tree.seed + 12_000);
+    let years = tree.years();
+    let mut tufts = Vec::new();
+    for limb in limbs {
+        // The same luck for all moss of a limb, or it would be in small pieces.
+        let mossy = random.between(0.0, 1.0);
+        for (ends, bare) in limb.wood.windows(2).zip(limb.bare.windows(2)) {
+            let on = Piece {
+                ends: [ends[0], ends[1]],
+                bare: [bare[0], bare[1]],
+                limb,
+                tree,
+                years,
+                first_picture,
+            };
+            on.hair(&mut random, &mut tufts);
+            on.lettuce(&mut random, &mut tufts);
+            on.moss(mossy, &mut random, &mut tufts);
+        }
+    }
+    tufts.sort_by(|a, b| a.from.total_cmp(&b.from));
+    tufts
+}
+
+/// A straight piece of a limb.
+struct Piece<'a> {
+    ends: [(Vector, f32); 2],
+    bare: [f32; 2],
+    limb: &'a Limb,
+    tree: &'a Tree,
+    /// Of the tree.
+    years: f32,
+    first_picture: usize,
+}
+
+impl Piece<'_> {
+    fn long(&self) -> f32 {
+        length(add(self.ends[1].0, self.ends[0].0, -1.0))
+    }
+
+    fn along(&self) -> Vector {
+        unit(add(self.ends[1].0, self.ends[0].0, -1.0))
+    }
+
+    /// The middle and radius of the wood, and for how long it has been bare.
+    fn at(&self, part: f32) -> (Vector, f32, f32) {
+        let [(from, thick), (to, thin)] = self.ends;
+        let place = std::array::from_fn(|axis| mix(from[axis], to[axis], part));
+        let bare = mix(self.bare[0], self.bare[1], part);
+        (place, mix(thick, thin, part), bare)
+    }
+
+    /// Limbs begin inside of the trunk.
+    fn is_inside(&self, place: Vector) -> bool {
+        let middle = self.tree.trunk_at(place[1].max(0.0));
+        let away = (place[0] - middle[0]).hypot(place[2] - middle[2]);
+        away < self.tree.trunk_radius(place[1].max(0.0)) + 0.04
+    }
+
+    /// `luck` decides whether something grows here, and how damp it has to be for that.
+    fn needs(&self, kind: Kinds, place: Vector, bare: f32, luck: f32) -> Option<f32> {
+        let chance = kind.on_tree(self.years) * kind.settled(bare);
+        if self.is_inside(place) || luck >= chance {
+            return None;
+        }
+        kind.needs(place[1] / self.tree.height, luck / chance)
+    }
+
+    /// A tuft without a shape.
+    fn tuft(&self, at: Vector, on: Vector, picture: usize, from: f32) -> Tuft {
+        let (out, moment) = self.limb.moves_from.map_or((0.0, 0.0), |start| {
+            // As the shader has it for the branch: see `branch_corner` in branches.wgsl.
+            let [x, y, z] = start;
+            let moment = (x * 3.7 + y * 7.3 + z * 5.9).rem_euclid(1.0);
+            (length(add(on, start, -1.0)), moment)
+        });
+        Tuft {
+            at,
+            picture: self.first_picture + picture,
+            from,
+            // Wood in the crown is never darker than this either.
+            light: self.tree.open_sky(at).max(0.45),
+            out,
+            moment,
+            bright: 1.0,
+            ..Tuft::default()
+        }
+    }
+
+    fn hair(&self, random: &mut Random, tufts: &mut Vec<Tuft>) {
+        for (kind, rate) in [
+            (Kinds::WitchsHair, HAIR_TUFTS),
+            (Kinds::Horsehair, HORSEHAIR_TUFTS),
+        ] {
+            let count = (self.long() * rate + random.between(0.0, 1.0)) as u32;
+            for _ in 0..count {
+                let part = random.between(0.0, 1.0);
+                let luck = random.between(0.0, 1.0);
+                let [aside, bright, wide] = [(-0.9, 0.9), (0.8, 1.1), (0.8, 1.25)]
+                    .map(|(low, high)| random.between(low, high));
+                let mut inner = Random(random.bits());
+                let (place, radius, bare) = self.at(part);
+                let Some(from) = self.needs(kind, place, bare, luck) else {
+                    continue;
+                };
+                // Wind breaks them off sooner where more of the sky is open.
+                let sheltered = 1.0 - self.tree.open_sky(place);
+                let (long, picture) = if kind == Kinds::WitchsHair {
+                    let usual = mix(0.14, 0.34, sheltered);
+                    let long = grown(&mut inner, 0.02, usual, bare).min(1.1);
+                    (long, HAIR[(inner.bits() % 2) as usize])
+                } else {
+                    let usual = mix(0.07, 0.15, sheltered);
+                    let long = grown(&mut inner, 0.01, usual, bare).min(0.4);
+                    (long, HORSEHAIR)
+                };
+                if long < 0.05 {
+                    continue;
+                }
+                // Mostly along the limb, so that neighbours make a curtain.
+                let [x, _, z] = self.along();
+                let (sin, cos) = aside.sin_cos();
+                let across = unit([x * cos - z * sin, 0.0, x * sin + z * cos + 1e-6]);
+                let wide = (0.05 + 0.4 * long) * wide;
+                let start = add(place, [0.0, 1.0, 0.0], radius * 0.3);
+                tufts.push(Tuft {
+                    along: [0.0, -long - radius, 0.0],
+                    across: across.map(|part| part * wide),
+                    bright,
+                    ..self.tuft(start, place, picture, from)
+                });
+            }
+        }
+    }
+
+    fn lettuce(&self, random: &mut Random, tufts: &mut Vec<Tuft>) {
+        let count = (self.long() * LETTUCE_TUFTS + random.between(0.0, 1.0)) as u32;
+        for number in 0..count {
+            let part = random.between(0.0, 1.0);
+            let luck = random.between(0.0, 1.0);
+            let [fall, bright, aside] =
+                [(0.5, 1.3), (0.8, 1.1), (-0.5, 0.5)].map(|(low, high)| random.between(low, high));
+            let mut inner = Random(random.bits());
+            let (place, radius, bare) = self.at(part);
+            let Some(from) = self.needs(Kinds::Lettuce, place, bare, luck) else {
+                continue;
+            };
+            // Lobes grow up to 9 mm a year, on both sides. Several make a wad.
+            let size = grown(&mut inner, 0.012, 0.1, bare).min(0.3) + 0.06;
+            // It lies over the limb and hangs down on one side.
+            let along = self.along();
+            let side = if number % 2 == 0 { 1.0 } else { -1.0 };
+            let out = unit(cross(along, [0.0, 1.0, 0.0])).map(|part| part * side);
+            let (sin, cos) = fall.sin_cos();
+            let down = add(out.map(|part| part * cos), [0.0, 1.0, 0.0], -sin);
+            // Half of them show the picture the other way around.
+            let across = unit(add(along, down, aside)).map(|part| part * side);
+            let top = add(place, [0.0, 1.0, 0.0], radius + 0.02);
+            tufts.push(Tuft {
+                along: down.map(|part| part * size),
+                across: across.map(|part| part * size),
+                flat: 0.7,
+                bright,
+                ..self.tuft(add(top, down, -size * 0.25), place, LETTUCE, from)
+            });
+        }
+    }
+
+    /// In pieces: two cards like a roof on the limb, and what hangs down on both sides.
+    fn moss(&self, mossy: f32, random: &mut Random, tufts: &mut Vec<Tuft>) {
+        let count = (self.long() / MOSS_PIECE).ceil().max(1.0);
+        let wide = self.long() / count;
+        for number in 0..count as u32 {
+            let part = (number as f32 + 0.5) / count;
+            let luck = (mossy * 0.85 + random.between(0.0, 0.15)).min(1.0);
+            let mut inner = Random(random.bits());
+            let (place, radius, bare) = self.at(part);
+            if radius * 2.0 < MOSS_WOOD {
+                continue;
+            }
+            let Some(from) = self.needs(Kinds::Moss, place, bare, luck) else {
+                continue;
+            };
+            let along = self.along();
+            let out = unit(cross(along, [0.0, 1.0, 0.0]));
+            let thick = 0.015 + grown(&mut inner, 0.001, 0.02, bare).min(0.05);
+            let around = radius + thick;
+            let at = |aside: f32, high: f32| {
+                add(
+                    add(place, out, aside * around),
+                    [0.0, 1.0, 0.0],
+                    high * around,
+                )
+            };
+            let bright = inner.between(0.85, 1.1);
+            for side in [-1.0, 1.0] {
+                let hangs = grown(&mut inner, 0.004, 0.07, bare).min(0.22);
+                // The roof touches the wood halfway down. A steeper one would be inside of it.
+                let cards = [
+                    (CUSHION, at(0.0, 1.35), at(1.25 * side, 0.1), 0.7),
+                    (
+                        MOSS,
+                        at(side, 0.45),
+                        add(at(side, -0.6), [0.0, -1.0, 0.0], hangs),
+                        0.2,
+                    ),
+                ];
+                for (picture, top, bottom, flat) in cards {
+                    tufts.push(Tuft {
+                        along: add(bottom, top, -1.0),
+                        across: along.map(|part| part * wide * 1.35 * side),
+                        flat,
+                        bright,
+                        ..self.tuft(top, place, picture, from)
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Everything there is a picture of. They hang from the first row of pixels.
+pub fn pictures() -> Vec<Image> {
+    vec![
+        hair(700, [142.0, 150.0, 104.0], 80),
+        hair(701, [136.0, 146.0, 96.0], 60),
+        hair(702, [66.0, 50.0, 38.0], 80),
+        moss([0.42, 0.72]),
+        moss([0.95, 1.1]),
+        lettuce(),
+    ]
+}
+
+/// Strands with side branches. Most are short: see `grown`.
+fn hair(seed: u64, color: Vector, strands: u32) -> Image {
+    let mut canvas = Canvas::new();
+    let mut random = Random(seed);
+    for strand in 0..strands {
+        // One goes all the way down.
+        let long = if strand == 0 {
+            0.96
+        } else {
+            grown(&mut random, 1.0, 0.42, 0.96).max(0.12)
+        };
+        // Together where they are attached, and apart further down.
+        let from = random.between(0.22, 0.78);
+        let from = if strand == 0 { 0.5 } else { from };
+        let to = 0.5 + (from - 0.5) * random.between(1.0, 1.7);
+        let color = color.map(|part| part * random.between(0.72, 1.12));
+        let waves = [(7.0, 0.02), (23.0, 0.008)].map(|(fast, much)| {
+            let start = random.between(0.0, std::f32::consts::TAU);
+            (fast * random.between(0.7, 1.4), much, start)
+        });
+        let bend = |down: f32| {
+            let wave = |(fast, much, start): (f32, f32, f32)| (down * fast + start).sin() * much;
+            let grows = (down * 6.0).min(1.0);
+            mix(from, to, down) + waves.map(wave).iter().sum::<f32>() * grows
+        };
+        let steps = (long * 40.0) as u32 + 2;
+        let at = |step: u32| {
+            let down = long * step as f32 / steps as f32;
+            [bend(down), down]
+        };
+        for step in 0..steps {
+            let thin = 1.0 - step as f32 / steps as f32;
+            let width = 0.0045 + 0.006 * thin;
+            canvas.line(at(step), at(step + 1), [width; 2], color);
+            if random.between(0.0, 1.0) < 0.35 {
+                // A side branch soon hangs down as well.
+                let from = at(step);
+                let long = random.between(0.03, 0.14) * (0.3 + thin);
+                let aside = random.between(-0.45, 0.45) * long;
+                let knee = [from[0] + aside, from[1] + long * 0.35];
+                let end = [knee[0] + aside * 0.3, (from[1] + long).min(0.98)];
+                canvas.line(from, knee, [0.004, 0.0035], color);
+                canvas.line(knee, end, [0.0035, 0.002], color);
+            }
+        }
+    }
+    canvas.finish(color.map(|part| part * 0.85))
+}
+
+/// A mat of feathery stems that hang over each other, and end between two heights.
+fn moss([least, most]: [f32; 2]) -> Image {
+    let mut canvas = Canvas::new();
+    let mut random = Random(710);
+    const STEMS: u32 = 900;
+    for stem in 0..STEMS {
+        // The upper ones lie on the lower ones.
+        let high = 1.0 - stem as f32 / STEMS as f32;
+        let x = random.between(-0.02, 1.02);
+        // It hangs further down in some places.
+        let deep = mix(least, most, bumps([x.rem_euclid(1.0), 0.3], [7, 1], 711));
+        let y = high * deep - 0.04;
+        let long = random.between(0.1, 0.24);
+        let lean = random.between(-0.35, 0.35);
+        let dry = random.between(0.0, 1.0);
+        let color = [mix(54.0, 96.0, dry), mix(78.0, 108.0, dry), 38.0];
+        // Darker deep between the stems.
+        let color = color.map(|part| part * random.between(0.6, 1.1));
+        let end = [x + lean * long, y + long];
+        canvas.line([x, y], end, [0.007, 0.004], color);
+        for number in 0..12 {
+            let part = number as f32 / 12.0;
+            let from = [mix(x, end[0], part), mix(y, end[1], part)];
+            let side = if number % 2 == 0 { 1.0 } else { -1.0 };
+            let small = 0.032 * (1.1 - part) * random.between(0.7, 1.2);
+            let to = [from[0] + side * small, from[1] + small * 0.75];
+            canvas.line(from, to, [0.006, 0.003], color.map(|part| part * 1.1));
+        }
+    }
+    canvas.finish([66.0, 84.0, 36.0])
+}
+
+/// A wad of lobes, the outer ones first.
+fn lettuce() -> Image {
+    let mut canvas = Canvas::new();
+    let mut random = Random(720);
+    const LOBES: u32 = 150;
+    for lobe in 0..LOBES {
+        let out = 1.0 - lobe as f32 / LOBES as f32;
+        let turn = lobe as f32 * 2.4 + random.between(-0.3, 0.3);
+        // Wads are ragged: they reach further out in some directions.
+        let ragged = 0.62 + 0.24 * (turn * 2.0 + 1.0).sin() + 0.14 * (turn * 5.0).sin();
+        let far = out.sqrt() * 0.4 * ragged * random.between(0.8, 1.05);
+        let middle = [0.5 + turn.cos() * far, 0.5 + turn.sin() * far];
+        let size = random.between(0.035, 0.075);
+        // Here and there an edge shows its pale underside.
+        let is_turned = random.between(0.0, 1.0) < 0.14;
+        let color = if is_turned {
+            [164.0, 158.0, 122.0]
+        } else {
+            [132.0, 150.0, 92.0].map(|part| part * random.between(0.78, 1.1))
+        };
+        canvas.lobe(middle, size, 7200 + u64::from(lobe), color);
+    }
+    canvas.finish([140.0, 150.0, 100.0])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::species::KINDS;
+
+    /// How much of something there is on average between two parts of the height.
+    fn average(kind: Kinds, [low, high]: [f32; 2], damp: f32) -> f32 {
+        let at = |step: u32| kind.share(mix(low, high, (step as f32 + 0.5) / 20.0), damp);
+        (0..20).map(at).sum::<f32>() / 20.0
+    }
+
+    /// A tree with only its dead limbs.
+    fn on(number: usize) -> Vec<Tuft> {
+        let kind = &KINDS[0];
+        let tree = &kind.trees[number];
+        grow(tree, &dead(kind, tree), 0)
+    }
+
+    #[test]
+    fn zones_follow_each_other_from_the_ground_up() {
+        let [low, middle, top] = [[0.0, 0.33], [0.33, 0.66], [0.66, 1.0]];
+        let share = |kind, zone| average(kind, zone, 1.0);
+        assert!(share(Kinds::Moss, low) > 3.0 * share(Kinds::Moss, top));
+        let lettuce = [low, middle, top].map(|zone| share(Kinds::Lettuce, zone));
+        assert!(
+            lettuce[1] > lettuce[0] && lettuce[1] > lettuce[2],
+            "{lettuce:?}"
+        );
+        assert!(share(Kinds::WitchsHair, top) > 2.0 * share(Kinds::WitchsHair, low));
+        assert!(share(Kinds::Horsehair, top) > 5.0 * share(Kinds::Horsehair, low));
+    }
+
+    #[test]
+    fn large_ones_are_rare_except_where_it_is_very_wet() {
+        for kind in [Kinds::Moss, Kinds::Lettuce] {
+            let [typical, wet] = [0.4, 1.0].map(|damp| average(kind, [0.2, 0.7], damp));
+            assert!(typical < 0.05 * wet, "{kind:?} {typical} {wet}");
+        }
+        // Whoever is there in a dry place is also there in a wetter one.
+        for luck in [0.01, 0.1, 0.4] {
+            let needs = Kinds::WitchsHair.needs(0.6, luck);
+            assert!(needs < Kinds::WitchsHair.needs(0.6, luck * 1.5) || luck > 0.3);
+        }
+        assert_eq!(Kinds::Lettuce.needs(0.5, 1.0), None);
+    }
+
+    #[test]
+    fn strands_have_the_lengths_that_growth_and_breaking_give() {
+        let mut random = Random(1);
+        let mut lengths = |years| {
+            let all = (0..4000).map(|_| grown(&mut random, 0.02, 0.3, years));
+            all.collect::<Vec<f32>>()
+        };
+        let old = lengths(1000.0);
+        let average = old.iter().sum::<f32>() / 4000.0;
+        assert!((average - 0.3).abs() < 0.02, "{average}");
+        // Half as many for every 21 cm more.
+        let longer = |than: f32| old.iter().filter(|long| **long > than).count() as f32;
+        assert!((longer(0.416) / longer(0.208) - 0.5).abs() < 0.05);
+        // Those on a limb that has been bare for 5 years can't be longer than 10 cm.
+        let young = lengths(5.0);
+        assert!(young.iter().all(|long| *long <= 0.1));
+    }
+
+    #[test]
+    fn only_old_trees_have_leafy_lichens() {
+        assert_eq!(Kinds::Lettuce.on_tree(140.0), 0.0);
+        assert!(Kinds::Lettuce.on_tree(300.0) > 0.5);
+        assert_eq!(Kinds::WitchsHair.on_tree(500.0), 1.0);
+        // A sapling and a young tree have next to nothing.
+        assert!(on(0).is_empty() && on(1).len() < 20, "{}", on(1).len());
+        let old = on(5);
+        assert!(old.iter().any(|tuft| tuft.picture == LETTUCE));
+        assert!(old.is_sorted_by(|a, b| a.from <= b.from));
+        assert_eq!(old, on(5));
+    }
+
+    #[test]
+    fn hair_hangs_straight_down_outside_of_the_trunk() {
+        let tree = &KINDS[0].trees[5];
+        let mut count = 0;
+        for tuft in on(5) {
+            let middle = tree.trunk_at(tuft.at[1]);
+            let away = (tuft.at[0] - middle[0]).hypot(tuft.at[2] - middle[2]);
+            assert!(away > tree.trunk_radius(tuft.at[1]) * 0.9, "{away}");
+            assert!((0.0..=1.0).contains(&tuft.from));
+            if HAIR.contains(&tuft.picture) {
+                count += 1;
+                assert_eq!([tuft.along[0], tuft.along[2]], [0.0; 2]);
+                assert!((0.05..1.2).contains(&-tuft.along[1]));
+            }
+        }
+        assert!(count > 100, "{count}");
+    }
+}

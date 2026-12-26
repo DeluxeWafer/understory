@@ -1,6 +1,7 @@
 //! Everything specific to this game.
 
 mod benchmark;
+mod damp;
 mod floor;
 mod fly_camera;
 mod forest;

@@ -14,7 +14,7 @@ use render::{
 };
 
 use crate::{
-    bark,
+    bark, epiphytes,
     species::{self, Tree},
     tree_images::{Image, SIDE},
     trees::{
@@ -173,18 +173,34 @@ pub fn share(
         branch_side: BRANCH_SIDE,
         facing,
     };
+    // Pictures of moss and lichen come after those of twigs.
+    let first_tuft = shared.sprays.len();
+    if lab.is_some() {
+        shared.sprays.extend(epiphytes::pictures());
+    }
     for ((tree, rest), cuts) in trees.iter().zip(rests).zip(&cuts) {
         let rest_which = which.split_off(cuts.len());
-        let places = (cuts.iter().zip(which))
+        let places: Vec<_> = (cuts.iter().zip(which))
             .map(|(cut, kind)| place_of(cut, kind, &shared.kinds[kind], tree))
             .collect();
         which = rest_which;
+        let tufts = if lab.is_some() {
+            let mut limbs = epiphytes::dead(kind, tree);
+            limbs.extend((cuts.iter().zip(&places)).map(|(cut, place)| {
+                let wood = limb_of(place, &shared.kinds[place.kind]);
+                epiphytes::living(tree, cut, wood, part(&place.at, 0))
+            }));
+            epiphytes::grow(tree, &limbs, first_tuft)
+        } else {
+            Vec::new()
+        };
         shared.trees.push(BranchedTree {
             height: tree.height,
             radius: tree.reach,
             trunk: Vec::new(),
             model: Some(rest),
             places,
+            tufts,
             far: render::Pictures {
                 colors: Default::default(),
                 normals: Default::default(),
@@ -277,6 +293,28 @@ fn place_of(cut: &Cut, number: usize, kind: &Kind, tree: &Tree) -> Place {
         side: with(side, tree.open_sky(ends[1])),
         brown: cut.brown,
     }
+}
+
+/// The middle and radius of a limb's own wood, without that of its twigs, on the tree.
+fn limb_of(place: &Place, kind: &Kind) -> Vec<(Vector, f32)> {
+    let [along, side] = [place.along, place.side].map(|row| part(&row, 0));
+    let axes = [along, cross(side, along), side];
+    let size = place.at[3];
+    let at = |row: &[f32]| add(part(&place.at, 0), on_tree(axes, part(row, 0)), size);
+    let mut wood: Vec<(Vector, f32)> = Vec::new();
+    let mut end = None;
+    for piece in &kind.wood {
+        // Its pieces come first, and each begins where the last one ended.
+        if end.is_some_and(|end| end != part(piece, 0)) {
+            break;
+        }
+        if wood.is_empty() {
+            wood.push((at(piece), piece[3] * size));
+        }
+        wood.push((at(&piece[4..]), piece[7] * size));
+        end = Some(part(piece, 4));
+    }
+    wood
 }
 
 /// When the branches of a tree with its own twigs change.
@@ -684,12 +722,15 @@ pub fn describe(
         let twigs = count(&|kind| kind.sprays.len().max(kind.groups.len()));
         let wood = count(&|kind| kind.wood.len()) * WOOD_SIDES as usize * 2;
         let model = tree.model.as_ref().map_or(0, |mesh| mesh.indices.len() / 3);
+        let tufts =
+            [0.1, 0.4, 1.0].map(|damp| tree.tufts.partition_point(|tuft| tuft.from <= damp));
         let seen = whole_pictures(shared, *number, trees[*number]);
         let [size, same] = compare_all(&bare[*number].2, &seen);
         format!(
             "  {:.1} m tall, {} branches, {twigs} twigs, {groups} groups. Triangles: about {} \
              with pictures of twigs, {} as whole branches, {model} of those the trunk. Whole \
-             branches cover {size:.2?} times as much as groups, {same:.2?} in the same place",
+             branches cover {size:.2?} times as much as groups, {same:.2?} in the same place. \
+             Tufts of moss and lichen in a dry, a typical and a very wet place: {tufts:?}",
             tree.height,
             tree.places.len(),
             twigs * 3 + wood + model,
@@ -1780,7 +1821,8 @@ mod tests {
         let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)));
         assert_eq!(twigs.trees[0].places, own.trees[0].places);
         let counts = [&twigs.sprays, &twigs.small].map(Vec::len);
-        assert_eq!((counts, twigs.twigs.len()), ([2, 4], 2));
+        // Six more are of moss and lichen.
+        assert_eq!((counts, twigs.twigs.len()), ([2 + 6, 4], 2));
         for (own, new) in own.kinds.iter().zip(&twigs.kinds) {
             assert!(new.small.is_empty() && new.groups.is_empty());
             assert_eq!(new.sprays.len(), new.twigs.len());

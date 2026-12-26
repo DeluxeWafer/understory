@@ -33,6 +33,8 @@ Terms are added the first time they come up in a change.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
 - **Epicormic branch:** a branch that grows from a sleeping bud in the bark of an old trunk, and not from the tip of a young one. Many old Douglas-firs have tufts of them below the crown.
 - **Epicormic branch:** a branch that sprouts late from the trunk of an old tree, often where an older one died. It is thinner and shorter than its neighbours.
+- **Epiphyte:** a plant or lichen that lives on another plant without feeding on it, like moss on a limb.
+- **Exponential distribution:** what lengths or waiting times look like when something ends at a chance that is always the same: many short ones and few long ones. Lichen strands that break off at random are an example.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
@@ -58,6 +60,7 @@ Terms are added the first time they come up in a change.
 - **Leaf card:** a flat shape with a picture of a twig on it, cut out along the needles. A few of them look like hundreds of leaves.
 - **Level of detail (LOD):** drawing far away things with fewer, larger triangles, because the difference is too small to see.
 - **Library crate:** a crate that other crates use. It can't be run by itself. Its code starts in `src/lib.rs`.
+- **Lichen:** a fungus and algae that live together as one body, on bark or rock. It has no roots and takes water from the air.
 - **Lidar:** measuring distance with laser light. From a plane, some of the pulses slip between the leaves and hit the ground, which gives its height even below thick forest.
 - **Lock file (`Cargo.lock`):** the record of the exact version of every dependency, so all machines build the same thing.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.

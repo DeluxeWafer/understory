@@ -164,14 +164,14 @@ fn young_bark(bark: &SmoothBark) -> Image {
 }
 
 /// An image that things are cut out of. Drawn twice as large, for smooth edges.
-struct Canvas {
+pub struct Canvas {
     pixels: Vec<[f32; 4]>,
 }
 
 const LARGE: usize = SIDE * 2;
 
 impl Canvas {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             pixels: vec![[0.0; 4]; LARGE * LARGE],
         }
@@ -179,7 +179,7 @@ impl Canvas {
 
     /// A line that gets thinner towards its end. `widths` and places go from 0
     /// to 1 across the image.
-    fn line(&mut self, from: Point, to: Point, widths: [f32; 2], color: [f32; 3]) {
+    pub fn line(&mut self, from: Point, to: Point, widths: [f32; 2], color: [f32; 3]) {
         let size = LARGE as f32;
         let along = [to[0] - from[0], to[1] - from[1]];
         let long = along[0].hypot(along[1]).max(1e-6);
@@ -244,8 +244,41 @@ impl Canvas {
         }
     }
 
+    /// A round lobe of a leafy lichen: wavy, with a net of ridges, and lighter where its edge
+    /// curls up. `size` is its radius, and `seed` its own shape.
+    pub fn lobe(&mut self, middle: Point, size: f32, seed: u64, color: [f32; 3]) {
+        let large = LARGE as f32;
+        let mut random = Random(seed);
+        let phases = [0; 3].map(|_| random.between(0.0, std::f32::consts::TAU));
+        let range = |axis: usize| {
+            let [low, high] = [-1.5, 1.5].map(|far| (middle[axis] + size * far) * large);
+            low.max(0.0) as usize..(high.max(0.0) as usize + 1).min(LARGE)
+        };
+        for y in range(1) {
+            for x in range(0) {
+                let place = [x, y].map(|at| (at as f32 + 0.5) / large);
+                let away = [0, 1].map(|axis| (place[axis] - middle[axis]) / size);
+                let turn = away[1].atan2(away[0]);
+                let wavy = (turn * 3.0 + phases[0]).sin() * 0.16
+                    + (turn * 5.0 + phases[1]).sin() * 0.1
+                    + (turn * 11.0 + phases[2]).sin() * 0.05;
+                let part = away[0].hypot(away[1]) / (1.0 + wavy);
+                if part > 1.0 {
+                    continue;
+                }
+                let net = bumps(place, [46; 2], seed % 7);
+                let ridge = 1.0 - (net - 0.5).abs() * 3.0;
+                // It is a shallow bowl: dark inside.
+                let shine = 0.62 + 0.3 * part * part + 0.14 * ridge.max(0.0);
+                let shine = shine + if part > 0.9 { 0.16 } else { 0.0 };
+                let [r, g, b] = color.map(|part| part * shine);
+                self.pixels[y * LARGE + x] = [r, g, b, 1.0];
+            }
+        }
+    }
+
     /// `behind` is mixed in along the edges when seen from far away.
-    fn finish(&self, behind: [f32; 3]) -> Image {
+    pub fn finish(&self, behind: [f32; 3]) -> Image {
         (0..SIDE * SIDE)
             .map(|index| {
                 let corner = index / SIDE * 2 * LARGE + index % SIDE * 2;

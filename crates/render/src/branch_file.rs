@@ -24,7 +24,9 @@ pub const MOST_SHARING: usize = 16;
 
 /// The first bytes, with a version at the end: from the lab, and from the baker.
 const FROM_LAB: &[u8; 8] = b"BRANCH02";
-const FROM_BAKER: &[u8; 8] = b"BRANCH05";
+const FROM_BAKER: &[u8; 8] = b"BRANCH06";
+/// From the baker before there were tufts. Everything else is the same.
+const WITHOUT_TUFTS: &[u8; 8] = b"BRANCH05";
 
 /// Trees that share their branches, and those. A branch grows along x from the origin, with
 /// y up. Images are like those in [`crate::Materials`]: the square root of the colour, and
@@ -67,8 +69,78 @@ pub struct BranchedTree {
     /// the materials of its species.
     pub model: Option<TreeMesh>,
     pub places: Vec<Place>,
+    /// What grows on its wood, in the order of [`Tuft::from`].
+    pub tufts: Vec<Tuft>,
     /// The whole tree from all around.
     pub far: Pictures,
+}
+
+/// Something that grows on the wood of a tree where it is damp enough, on one card. All
+/// places are on the tree. The same model does for dry and for wet places, because every
+/// tree draws only the tufts that suit its own: see [`crate::Forest::tufts`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tuft {
+    /// The middle of the side where it is attached.
+    pub at: [f32; 3],
+    /// Which of [`BranchedTrees::sprays`] it shows.
+    pub picture: usize,
+    /// To its other side, as long as it is in the dampest places.
+    pub along: [f32; 3],
+    /// How damp a place has to be for it, from 0 to 1.
+    pub from: f32,
+    /// Across it, as wide as it is.
+    pub across: [f32; 3],
+    /// How much of the sky's light reaches it.
+    pub light: f32,
+    /// How many metres out along a living branch it is, and at which moment that moves.
+    /// Dead wood is stiff.
+    pub out: f32,
+    pub moment: f32,
+    /// 0 if light meets it as if it hung down, and 1 if it lies on top.
+    pub flat: f32,
+    /// What its colour is multiplied with.
+    pub bright: f32,
+}
+
+impl Tuft {
+    /// As the file has it, and the shaders.
+    pub(crate) fn row(&self) -> [f32; 16] {
+        let ([x, y, z], [a, b, c], [d, e, f]) = (self.at, self.along, self.across);
+        [
+            x,
+            y,
+            z,
+            self.picture as f32,
+            a,
+            b,
+            c,
+            self.from,
+            d,
+            e,
+            f,
+            self.light,
+            self.out,
+            self.moment,
+            self.flat,
+            self.bright,
+        ]
+    }
+
+    fn from_row(row: [f32; 16]) -> Self {
+        let three = |at: usize| [row[at], row[at + 1], row[at + 2]];
+        Self {
+            at: three(0),
+            picture: row[3].max(0.0) as usize,
+            along: three(4),
+            from: row[7],
+            across: three(8),
+            light: row[11],
+            out: row[12],
+            moment: row[13],
+            flat: row[14],
+            bright: row[15],
+        }
+    }
 }
 
 /// When branches change from one level of detail to the next.
@@ -244,7 +316,12 @@ impl BranchedTrees {
             let has_model = usize::from(tree.model.is_some());
             numbers(
                 &mut bytes,
-                &[tree.trunk.len(), tree.places.len(), has_model],
+                &[
+                    tree.trunk.len(),
+                    tree.places.len(),
+                    has_model,
+                    tree.tufts.len(),
+                ],
             );
             floats(&mut bytes, tree.trunk.as_flattened().as_flattened());
             for place in &tree.places {
@@ -253,6 +330,9 @@ impl BranchedTrees {
                     floats(&mut bytes, &part);
                 }
                 floats(&mut bytes, &place.brown);
+            }
+            for tuft in &tree.tufts {
+                floats(&mut bytes, &tuft.row());
             }
             for image in tree.far.colors.iter().chain(&tree.far.normals) {
                 bytes.extend(image.as_flattened());
@@ -270,7 +350,9 @@ impl BranchedTrees {
         let trees = if start == FROM_LAB {
             Self::from_lab(&mut rest)?
         } else if start == FROM_BAKER {
-            Self::from_baker(&mut rest)?
+            Self::from_baker(&mut rest, true)?
+        } else if start == WITHOUT_TUFTS {
+            Self::from_baker(&mut rest, false)?
         } else {
             return Err("not a tree from this version of the twig lab or the baker");
         };
@@ -309,7 +391,7 @@ impl BranchedTrees {
         self
     }
 
-    fn from_baker(rest: &mut Rest) -> Result<Self, &'static str> {
+    fn from_baker(rest: &mut Rest, has_tufts: bool) -> Result<Self, &'static str> {
         let sides = rest.numbers()?;
         check_sides(&sides)?;
         let [small_side, group_side, spray_side, branch_side] = sides;
@@ -377,10 +459,13 @@ impl BranchedTrees {
             .map(|_| {
                 let [height, radius] = rest.floats()?;
                 let [trunk, places, has_model] = rest.numbers()?;
+                let tufts = if has_tufts { rest.numbers()? } else { [0] };
                 let trunk = pieces(&rest.rows(trunk)?);
                 let places = (0..places)
                     .map(|_| rest.place(true))
                     .collect::<Result<_, _>>()?;
+                let tufts = rest.rows(tufts[0])?.into_iter().map(Tuft::from_row);
+                let tufts = tufts.collect();
                 let mut rows = || rest.images(ROWS, ALL_SIDES * HEIGHT);
                 let [colors, normals] = [rows()?, rows()?].map(|rows| rows.try_into().ok());
                 let (colors, normals) = colors.zip(normals).ok_or("a tree has no pictures")?;
@@ -389,6 +474,7 @@ impl BranchedTrees {
                     radius,
                     trunk,
                     places,
+                    tufts,
                     far: Pictures { colors, normals },
                     model: if has_model > 0 {
                         Some(rest.mesh()?)
@@ -474,6 +560,7 @@ impl BranchedTrees {
                 trunk,
                 model: None,
                 places,
+                tufts: Vec::new(),
                 far: lab_pictures([&colors, &normals], [far_cover, far_light]),
             }],
             change: BranchChange {
@@ -541,6 +628,13 @@ impl BranchedTrees {
         // An entry in a list has 16 bits for each: see `entry` in choose_branches.wgsl.
         let twig_places: usize = self.kinds.iter().map(|kind| kind.twigs.len()).sum();
         let sizes = |tree: &BranchedTree| tree.height > 0.0 && tree.radius > 0.0;
+        let in_order = |tree: &BranchedTree| {
+            (tree.tufts.iter()).all(|tuft| tuft.picture < self.sprays.len())
+                && tree.tufts.is_sorted_by(|a, b| a.from <= b.from)
+        };
+        if !self.trees.iter().all(in_order) {
+            return Err("the tufts on a tree are not in order, or have no picture");
+        }
         if self.kinds.is_empty() || !self.trees.iter().all(has_all) {
             Err("a tree has no branches")
         } else if !kinds || !twigs || places().any(|place| place.kind >= self.kinds.len()) {
@@ -745,7 +839,23 @@ pub(crate) mod tests {
             along: [1.0, 0.0, 0.0, 1.0],
             side: [0.0, 0.0, 1.0, 0.01],
         }];
+        tree.trees[1].tufts = [0.2, 0.7]
+            .map(|from| Tuft {
+                at: [1.0, 2.0, 3.0],
+                along: [0.0, -0.3, 0.0],
+                from,
+                across: [0.1, 0.0, 0.0],
+                moment: 0.4,
+                ..Tuft::default()
+            })
+            .to_vec();
         assert_eq!(BranchedTrees::read(&tree.write()).as_ref(), Ok(&tree));
+        let mut broken = tree.clone();
+        broken.trees[1].tufts.swap(0, 1);
+        assert!(BranchedTrees::read(&broken.write()).is_err());
+        broken.trees[1].tufts.swap(0, 1);
+        broken.trees[1].tufts[1].picture = 1;
+        assert!(BranchedTrees::read(&broken.write()).is_err());
         // There is no second picture, and no second twig.
         let mut broken = tree.clone();
         broken.kinds[0].sprays[0][3] = 1.0;

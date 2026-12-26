@@ -252,6 +252,14 @@ Foliage in ms of 4.0, RX 6600 XT, 1920 x 1080, soft shadows. "All sizes" is a st
 
 So Potato is the setting for the Deck. Shadows of the 18 m stand are over budget there in every setting: 27 to 29 ms with shared branches and 39 to 41 now, of 10. That is an estimated 14 ms on the Deck, of 5.0.
 
+### Moss and lichen on them
+
+The firs with twigs from the lab carry hanging lichen, leafy lichen and moss on limbs that are old and bare enough. `EPIPHYTES.md` has the measurements and the guesses.
+
+- **One model for all places.** Every tuft has the least dampness that it needs. The game gives each tree the dampness of its place, and the graphics card leaves out what doesn't grow there.
+- **Slider "Moss and lichen"** in "Trees": 0 is dry, 1 is very wet. The default is 0.4, a typical place on our map.
+- **Up to 60 m away**, and only while a tuft is at least 7 pixels large. Tufts throw no shadows, and pictures of far trees don't have them.
+
 ### What needles cost
 
 Measured on 2026-12-25 on the RX 6600 XT at 1920 x 1080, in a stand of 11.5 m lab firs with soft shadows. Trees and foliage may take 4.0 ms.
