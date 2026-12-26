@@ -98,8 +98,11 @@ pub struct Tuft {
     pub moment: f32,
     /// 0 if light meets it as if it hung down, and 1 if it lies on top.
     pub flat: f32,
-    /// What its colour is multiplied with.
+    /// What its colour is multiplied with. More than 0.
     pub bright: f32,
+    /// Whether it is a part of something wrapped around wood. Others are smaller where it is
+    /// only just damp enough for them. These would leave gaps between them.
+    pub is_wrapped: bool,
 }
 
 impl Tuft {
@@ -122,7 +125,12 @@ impl Tuft {
             self.out,
             self.moment,
             self.flat,
-            self.bright,
+            // Below 0 for those that are wrapped.
+            if self.is_wrapped {
+                -self.bright
+            } else {
+                self.bright
+            },
         ]
     }
 
@@ -138,7 +146,8 @@ impl Tuft {
             out: row[12],
             moment: row[13],
             flat: row[14],
-            bright: row[15],
+            bright: row[15].abs(),
+            is_wrapped: row[15] < 0.0,
         }
     }
 }
@@ -846,6 +855,8 @@ pub(crate) mod tests {
                 from,
                 across: [0.1, 0.0, 0.0],
                 moment: 0.4,
+                bright: 0.9,
+                is_wrapped: from > 0.5,
                 ..Tuft::default()
             })
             .to_vec();

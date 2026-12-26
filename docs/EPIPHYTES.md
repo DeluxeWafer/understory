@@ -77,6 +77,8 @@ Each tuft has the least dampness that it needs. How many grow at a dampness *d*,
 | *Alectoria* | d³ | 6% |
 | *Bryoria* | 0.12 + 0.5 d | 52% |
 
+Where it is only just damp enough, lichens have 45% of their size. They have all of it where the place is damper by 0.35 than they need. Both are guesses. Moss always has its full size: its pieces have to meet around the limb, and smaller ones leave bare wood between them.
+
 ## Sources
 
 Read in full or in the parts that matter:

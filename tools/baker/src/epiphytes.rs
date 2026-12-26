@@ -170,6 +170,12 @@ const HORSEHAIR_TUFTS: f32 = 2.5;
 const LETTUCE_TUFTS: f32 = 14.0;
 /// Moss covers a limb in pieces of about this length.
 const MOSS_PIECE: f32 = 0.35;
+/// How much wider each piece is than its share of the limb, to overlap with the next.
+const MOSS_WIDE: f32 = 1.35;
+/// How far the sides of the picture can be bare, as a share of its width. Two pieces overlap
+/// by more than twice that.
+const MOSS_RAGGED: f32 = 0.11;
+const _: () = assert!(MOSS_WIDE * (1.0 - 2.0 * MOSS_RAGGED) > 1.0);
 /// And only wood at least this thick, in metres: it isn't on twigs.
 const MOSS_WOOD: f32 = 0.05;
 
@@ -383,9 +389,10 @@ impl Piece<'_> {
                 for (picture, top, bottom, flat) in cards {
                     tufts.push(Tuft {
                         along: add(bottom, top, -1.0),
-                        across: along.map(|part| part * wide * 1.35 * side),
+                        across: along.map(|part| part * wide * MOSS_WIDE * side),
                         flat,
                         bright,
+                        is_wrapped: true,
                         ..self.tuft(top, place, picture, from)
                     });
                 }
@@ -463,10 +470,13 @@ fn moss([least, most]: [f32; 2]) -> Image {
     for stem in 0..STEMS {
         // The upper ones lie on the lower ones.
         let high = 1.0 - stem as f32 / STEMS as f32;
-        let x = random.between(-0.02, 1.02);
+        let across = random.between(0.0, 1.0);
         // It hangs further down in some places.
-        let deep = mix(least, most, bumps([x.rem_euclid(1.0), 0.3], [7, 1], 711));
+        let deep = mix(least, most, bumps([across, 0.3], [7, 1], 711));
         let y = high * deep - 0.04;
+        // Its sides are ragged, or the last piece on a limb would end like a cut carpet.
+        let ragged = |seed| MOSS_RAGGED * bumps([0.3, y.rem_euclid(1.0)], [1, 6], seed);
+        let x = mix(ragged(712), 1.0 - ragged(713), across);
         let long = random.between(0.1, 0.24);
         let lean = random.between(-0.35, 0.35);
         let dry = random.between(0.0, 1.0);
@@ -590,6 +600,26 @@ mod tests {
     }
 
     #[test]
+    fn dead_limbs_are_where_their_wood_gets_drawn() {
+        let kind = &KINDS[0];
+        // One that stands, and one whose top hangs down.
+        for number in [5, 9] {
+            let tree = &kind.trees[number];
+            let mesh = &trees::shape(kind, tree).meshes[0];
+            let limbs = trees::dead_limbs(kind, tree);
+            assert!(limbs.len() > 20);
+            for (place, radius) in limbs.iter().flat_map(|limb| &limb.wood) {
+                let around = mesh.vertices.iter().filter(|vertex| {
+                    let away = length(add(vertex.position, *place, -1.0));
+                    (away - radius).abs() < 2e-3
+                });
+                let count = around.count();
+                assert!(count >= 3, "{number}: {count} corners around {place:?}");
+            }
+        }
+    }
+
+    #[test]
     fn moss_covers_the_wood_of_steep_limbs_too() {
         let tree = &KINDS[0].trees[5];
         const RADIUS: f32 = 0.08;
@@ -616,6 +646,19 @@ mod tests {
                     let away = length(cross(away, along));
                     assert!(away > RADIUS, "{steep} {part} {away}");
                 }
+                // The mat on its side begins further up than the roof ends.
+                let side = tufts
+                    .iter()
+                    .filter(|tuft| tuft.picture == MOSS)
+                    .find(|tuft| tuft.across == roof.across && tuft.from == roof.from);
+                let over = cross(unit(cross(along, [0.0, 1.0, 0.0])), along);
+                let high = |place: Vector| {
+                    let away = add(place, start, -1.0);
+                    (0..3).map(|axis| away[axis] * over[axis]).sum::<f32>()
+                };
+                let side = side.expect("both have the same width and luck");
+                assert!(high(side.at) > high(add(roof.at, roof.along, 1.0)));
+                assert!(roof.is_wrapped && side.is_wrapped);
             }
         }
     }

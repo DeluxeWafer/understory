@@ -278,7 +278,8 @@ fn tuft_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) ->
         return nothing();
     }
     let size = size(tree);
-    let grown_up = mix(0.45, 1.0, saturate(more / TUFT_GROWS));
+    // What is wrapped around wood would have gaps if it were smaller.
+    let grown_up = select(mix(0.45, 1.0, saturate(more / TUFT_GROWS)), 1.0, look.w < 0.0);
     let long = max(length(along.xyz), length(across.xyz)) * size * grown_up;
     let angle = turn(tree) / 256.0 * TURN;
     let place = relative_place(tree) + turned(start.xyz, angle) * size;
@@ -300,7 +301,7 @@ fn tuft_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) ->
     position += vec3f(forest.wind.x, 0.0, forest.wind.y) * hangs * swings;
     let normal = mix(away_from_trunk(on_tree), vec3f(0.0, 1.0, 0.0), look.z);
     return BranchCorner(to_clip(position, view), position, turned(normal, angle),
-        vec4f(vec3f(look.w) * tint(tree), across.w), corner, u32(start.w),
+        vec4f(vec3f(abs(look.w)) * tint(tree), across.w), corner, u32(start.w),
         vec2f(0.0, saturate(share)), part, 0.0, vec3f(0.0));
 }
 
