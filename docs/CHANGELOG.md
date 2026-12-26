@@ -1228,3 +1228,14 @@ Tests: One tree taken out of the set keeps only its own branches, long twigs are
 Known issues: Of the largest trees, whole branches cover up to 23% less than twigs from some sides, so crowns get a little thinner there with distance. Not run in WSL or on Android. The buttons were not clicked by hand.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-25: Flared bases that fit slopes, and gnarled old limbs (feat/twig-tree-set)
+What changed: Buttresses are much larger and uneven. Each model has a side that holds on uphill, with wide ones that begin higher up, and a side where they hug the trunk and go mostly down. On slopes of more than about 11%, trees turn that side downhill. The thin roots that stood in the air are gone. Firs from 40 m on have crooked limbs, more uneven twigs in clearer tufts, a slightly more crooked trunk, and crooked dead limbs.
+The world: **only which way trees face has changed**, so the forest has a new hash. Places, species, sizes and the number of trees are the same.
+How: Limbs share three ways to bend, or no branch could stand in for another. Pictures of whole branches got a knee halfway, because flat ones missed up to 40% of a crooked limb's outline from some sides.
+Why: Ales asked for gnarlier old firs, flared buttresses, and bases that look right on hillsides.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, one run. Foliage of 4.0 ms: Better at most 3.17, Potato 1.23. **Best is over budget at 1.3 and 0.6 m from an 18 m fir: 4.11 and 5.38**, before 3.90 and 4.53. Trees face other ways now, so other twigs are in those views. Shadows of 2.5 ms: at most 1.63 with lab twigs. In the forest's own version of the dense 18 m stand 1.95, with up to a third of its frames over. The whole forest was not measured again.
+Tests: Buttresses are stronger uphill, and get wide further down on the other side. Trees on slopes turn to within 6 degrees of uphill before luck, in all directions. No limit was changed. Two tests that wrote out the most cards of a branch now use its constant, which went from 3 to 4.
+Known issues: How crooked limbs can be is limited by how well their pictures follow them. Living ones could only get much wilder with more pictures.
+Concepts: none
+Unsafe / new dependencies: none

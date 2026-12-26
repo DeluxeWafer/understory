@@ -15,7 +15,7 @@ pub type Image = Vec<[u8; 4]>;
 /// branches.wgsl and choose_branches.wgsl.
 pub const DIRECTIONS: usize = 49;
 /// A whole branch is at most this many cards.
-pub const CARDS: usize = 3;
+pub const CARDS: usize = 4;
 /// Two for every plane of small cards. Must match branches.wgsl.
 pub(crate) const MOST_REACHES: usize = 6;
 
@@ -287,14 +287,18 @@ impl BranchedTrees {
         let mut numbers = vec![None; self.kinds.len()];
         let mut kinds = Vec::new();
         let (mut branches, mut facing) = (Vec::new(), Vec::new());
+        // Two cards of a branch can show parts of the same picture.
+        let mut pictures = vec![None; self.branches.len()];
         for place in &mut tree.places {
             place.kind = *numbers[place.kind].get_or_insert_with(|| {
                 let mut kind = std::mem::take(&mut self.kinds[place.kind]);
                 for card in &mut kind.cards {
                     let picture = card[3] as usize;
-                    card[3] = branches.len() as f32;
-                    branches.push(std::mem::take(&mut self.branches[picture]));
-                    facing.push(std::mem::take(&mut self.facing[picture]));
+                    card[3] = *pictures[picture].get_or_insert_with(|| {
+                        branches.push(std::mem::take(&mut self.branches[picture]));
+                        facing.push(std::mem::take(&mut self.facing[picture]));
+                        (branches.len() - 1) as f32
+                    });
                 }
                 kinds.push(kind);
                 kinds.len() - 1
@@ -773,6 +777,9 @@ pub(crate) mod tests {
         let picture = one.kinds[0].cards[0][3] as usize;
         assert_eq!(one.branches[picture][0], [9; 4]);
         assert_eq!(one.facing[picture][0], [8; 4]);
+        // Its cards still share that.
+        assert!((one.kinds[0].cards.iter()).all(|card| card[3] as usize == picture));
+        assert_eq!(one.branches.len(), 1);
     }
 
     #[test]

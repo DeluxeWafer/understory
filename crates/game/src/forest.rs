@@ -16,7 +16,7 @@ use crate::{ground, random::Random};
 
 /// The hash of the forest on the reference PC.
 #[cfg(test)]
-const EXPECTED_HASH: u64 = 0x9C2E_DB81_B30F_187E;
+const EXPECTED_HASH: u64 = 0xDCFB_2F58_67CF_7BCD;
 
 /// Room for one tree, in metres.
 const SQUARE: i32 = 8;
@@ -531,6 +531,42 @@ fn pull(map: &HeightMap, tree: &Tree, light: [i32; 2]) -> [i8; 2] {
     all.map(|part| ((part * MOST * 2 + part.signum() * long) / (long * 2)) as i8)
 }
 
+/// Turns a tree on a slope so that its strong roots hold on uphill and its steep ones stand
+/// downhill: see `Tree::ribs` in the baker. `luck` is any turn. It decides everything on
+/// level ground, and up to 28 degrees on a slope.
+pub fn turn_on_slope(map: &HeightMap, at: [f32; 2], luck: u8) -> u8 {
+    /// How many sixteenths of a metre up on 8 m: 11%.
+    const LEVEL: i32 = 14;
+    let height = |x: f32, z: f32| {
+        let place = WorldPosition::from_metres(0, 0.0, 0).translated([x, 0.0, z]);
+        (map.height_at(&place) * 16.0) as i32
+    };
+    let [x, z] = at;
+    let uphill = [
+        height(x + 4.0, z) - height(x - 4.0, z),
+        height(x, z + 4.0) - height(x, z - 4.0),
+    ];
+    if uphill[0].abs().max(uphill[1].abs()) < LEVEL {
+        return luck;
+    }
+    (steps_towards(uphill) + (i32::from(luck) - 128) * 20 / 128).rem_euclid(256) as u8
+}
+
+/// The [`Tree::turn`] that brings the x axis of a model to a direction in the world, at
+/// most 5 degrees off. With whole numbers, because it is part of the world.
+fn steps_towards([x, z]: [i32; 2]) -> i32 {
+    let [along, aside] = [x.abs(), z.abs()];
+    // From 0 to 64 for a quarter turn.
+    let part = if along >= aside {
+        32 * aside / along.max(1)
+    } else {
+        64 - 32 * along / aside
+    };
+    let half = if x >= 0 { part } else { 128 - part };
+    // A turn goes from x to -z.
+    if z <= 0 { half } else { 256 - half }
+}
+
 /// Gives every tree the shape that wind and light have left it.
 fn shape_all(trees: &mut [Tree], map: &HeightMap, side: i32, pool: &Pool) {
     let around = Around::new(trees, side);
@@ -602,10 +638,11 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Vec<Tree> {
                 let [x, z] = square.map(|at| at * SQUARE);
                 let place = WorldPosition::from_metres(x, 0.0, z);
                 let place = place.translated([within[0], 0.0, within[1]]);
+                let at = [x as f32 + within[0], z as f32 + within[1]];
                 trees.push(Tree {
-                    at: [x as f32 + within[0], z as f32 + within[1]],
+                    at,
                     ground: map.height_at(&place),
-                    turn,
+                    turn: turn_on_slope(map, at, turn),
                     // 128 is the size of the model: see `Tree::size`.
                     size: (size - 128).clamp(0, 255) as u8,
                     tint,
@@ -741,6 +778,31 @@ mod tests {
         assert_eq!(&grow(map, ground, &one_thread), trees);
         println!("{} trees, {:#X}", trees.len(), hash(trees));
         assert_eq!(hash(trees), EXPECTED_HASH, "the reference PC");
+    }
+
+    #[test]
+    fn strong_roots_are_uphill() {
+        for step in 0..360 {
+            let (sin, cos) = (step as f32).to_radians().sin_cos();
+            let turn = steps_towards([cos, sin].map(|part| (part * 1000.0) as i32));
+            // As `turned` in the shaders does with the x axis.
+            let (down, along) = (turn as f32 / 256.0 * std::f32::consts::TAU).sin_cos();
+            assert!(along * cos - down * sin > 0.995, "{step}: {turn}");
+        }
+        let (map, _, trees) = world();
+        let turns = |luck| {
+            trees
+                .iter()
+                .map(move |tree| turn_on_slope(map, tree.at, luck))
+        };
+        let level = turns(0)
+            .zip(turns(128))
+            .step_by(97)
+            .filter(|(a, b)| a.abs_diff(*b) == 128);
+        let all = trees.len() / 97;
+        let level = level.count();
+        println!("{level} of {all} stand on level ground");
+        assert!(level > all / 100 && level < all / 2);
     }
 
     #[test]

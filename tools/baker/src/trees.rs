@@ -192,6 +192,30 @@ const BENDS: f32 = 5.0;
 /// What dead needles are multiplied with, before the shader squares it: green gets brown.
 pub const BROWN: Vector = [255.0, 150.0, 128.0];
 
+/// How far trunks and roots go into the ground at most, in metres.
+const DEEPEST: f32 = 1.4;
+
+/// How narrow buttresses are: each is about a seventh of the way around.
+const RIDGE: f32 = 13.0;
+
+/// A buttress, and the root it goes on as.
+#[derive(Clone, Copy, Debug)]
+struct Rib {
+    /// Where around the trunk, from 0 to 1.
+    turn: f32,
+    /// From 0 for one that holds on uphill, to 1.
+    downhill: f32,
+    strong: f32,
+}
+
+impl Rib {
+    /// How much deeper it gets to its full width, in trunks. The ground is lower downhill,
+    /// and higher uphill, where this is below 0.
+    fn drop(&self) -> f32 {
+        mix(-0.4, 0.6, self.downhill)
+    }
+}
+
 /// How thick the wood of a conifer's branch is, as a radius in metres.
 #[derive(Clone, Copy, Debug)]
 pub struct Limb {
@@ -261,7 +285,7 @@ impl Tree {
             0.35
         };
         // Thick ones have straightened.
-        let much = self.trunk.min(0.9) * crooked;
+        let much = self.trunk.min(0.9) * crooked * (1.0 + 0.3 * self.gnarled);
         let place = [sway(seed, 3.0) * much, height, sway(seed * 2.0, 4.0) * much];
         // The soft tip of a hemlock nods to one side.
         let nod = self.habit.nod.min(self.height * 0.05);
@@ -342,14 +366,41 @@ impl Tree {
         (0.02 + 0.5 * low * (0.25 + inner)).min(0.8)
     }
 
+    /// The large roots at the foot of the trunk. Trees on slopes hold on with strong ones
+    /// uphill, and stand on steep ones downhill. The uphill side of a model is towards x:
+    /// the game turns trees that way.
+    fn ribs(&self) -> [Rib; ROOTS as usize] {
+        let mut random = Random(self.seed + 9000);
+        // One of them always holds on straight uphill, or nearly.
+        let first = random.between(-0.04, 0.04);
+        let one_sided = random.between(0.7, 1.0);
+        std::array::from_fn(|number| {
+            let turn = (number as f32 + random.between(-0.24, 0.24)) / ROOTS as f32 + first;
+            let downhill = (0.5 - 0.5 * (turn * TAU).cos()) * one_sided;
+            Rib {
+                turn,
+                downhill,
+                strong: random.between(0.7, 1.2) * mix(1.0, 0.4, downhill),
+            }
+        })
+    }
+
     /// How much wider the foot of a trunk is towards its roots, and narrower between them.
     /// Also how fast that changes with the turn, for the way the bark faces.
     fn buttress(&self, height: f32, turn: f32) -> [f32; 2] {
         // Not yet on young ones.
-        let old = ((self.trunk - 0.4) / 1.2).clamp(0.0, 1.0);
-        let much = self.habit.buttress * old * (-height.max(0.0) / (self.trunk * 0.9)).exp();
-        let (sin, cos) = ((turn * ROOTS as f32 + self.seed as f32 * 0.31) * TAU).sin_cos();
-        [much * (cos + 0.35), -much * ROOTS as f32 * sin]
+        let old = ((self.trunk - 0.4) / 1.0).clamp(0.0, 1.0).sqrt();
+        let much = self.habit.buttress * old;
+        let fades = |height: f32| (-height.max(0.0) / (self.trunk * 0.85)).exp();
+        let between = -0.2 * fades(height);
+        self.ribs()
+            .iter()
+            .fold([much * between, 0.0], |[wider, change], rib| {
+                let (sin, cos) = ((turn - rib.turn) * TAU).sin_cos();
+                let bulge = (RIDGE * (cos - 1.0)).exp();
+                let much = much * rib.strong * fades(height + rib.drop() * self.trunk);
+                [wider + much * bulge, change - much * RIDGE * sin * bulge]
+            })
     }
 
     /// The same for one near the top of something that only has begun to grow.
@@ -552,6 +603,52 @@ pub fn browner(shade: u8, brown: f32) -> [u8; 3] {
     BROWN.map(|part| (f32::from(shade) * mix(1.0, part / 255.0, brown)) as u8)
 }
 
+const WAYS_TO_BEND: f32 = 3.0;
+
+/// How a limb has grown crooked.
+struct Crook {
+    /// Sideways and up, as a part of its length: slow bends, and sharper ones where its
+    /// tip has died and a twig went on.
+    much: f32,
+    phases: [f32; 4],
+    /// How much the end grows up, like a small tree of its own.
+    elbow: f32,
+}
+
+impl Crook {
+    /// Always the same for one limb, and it uses no random numbers of others.
+    fn new(tree: &Tree, height: f32, turn: f32) -> Self {
+        let place = (height * 1000.0) as u64 * 1000 + (turn.rem_euclid(1.0) * 1000.0) as u64;
+        let mut random = Random(((tree.seed + 8000) << 32) ^ place);
+        let is_much = random.between(0.0, 1.0) < 0.6;
+        let is_elbow = random.between(0.0, 1.0) < 0.35 * tree.gnarled;
+        // Only a few ways to bend, so that trees can share branches.
+        let mut way = Random(8000 + (random.between(0.0, WAYS_TO_BEND) as u64));
+        Self {
+            much: tree.gnarled * if is_much { 1.0 } else { 0.5 },
+            phases: [0; 4].map(|_| way.between(0.0, 1.0)),
+            elbow: if is_elbow { 0.2 } else { 0.0 },
+        }
+    }
+
+    /// Sideways and up.
+    fn at(&self, part: f32) -> [f32; 2] {
+        // Back and forth in straight lines, from -1 to 1.
+        let zigzag = |at: f32| (at.rem_euclid(1.0) * 4.0 - 2.0).abs() - 1.0;
+        let bends = |[slow, sharp]: [f32; 2]| {
+            let at = |part: f32| {
+                ((part * 0.9 + slow) * TAU).sin() * 0.085 + zigzag(part * 2.2 + sharp) * 0.045
+            };
+            (at(part) - at(0.0)) * self.much
+        };
+        let [a, b, c, d] = self.phases;
+        [
+            bends([a, b]),
+            bends([c, d]) * 0.3 + self.elbow * part.powi(3),
+        ]
+    }
+}
+
 /// Where a branch grows from.
 #[derive(Clone, Copy)]
 struct Base {
@@ -712,7 +809,7 @@ impl<'a> Maker<'a> {
         let (sides, rings) = if self.detailed { (12, 22) } else { (6, 8) };
         // Enough corners for its buttresses.
         let is_wide = tree.trunk > 0.4 && tree.habit.buttress > 0.0;
-        let sides = if is_wide && self.detailed { 20 } else { sides };
+        let sides = if is_wide { sides * 2 } else { sides };
         let old = tree.trunk > tree.habit.old_bark;
         let around = if !self.barks.is_empty() {
             bark::AROUND
@@ -722,9 +819,15 @@ impl<'a> Maker<'a> {
         let path: Vec<_> = (0..=rings)
             .map(|ring| {
                 // Closer together near the ground, where the trunk gets wide.
-                let part = (ring as f32 / rings as f32).powf(1.6);
+                let part = ring as f32 / rings as f32;
+                let part = part.powf(if is_wide { 2.3 } else { 1.6 });
                 // The foot is below the ground, for places that slope.
-                let height = mix(-0.6 * tree.trunk - 0.15, tree.upright(), part);
+                let deep = if is_wide { 1.0 } else { 0.6 };
+                let height = mix(
+                    -(deep * tree.trunk + 0.15).min(DEEPEST),
+                    tree.upright(),
+                    part,
+                );
                 (tree.trunk_at(height), tree.trunk_radius(height))
             })
             .collect();
@@ -786,29 +889,33 @@ impl<'a> Maker<'a> {
         }
     }
 
-    /// Large roots that go on from the buttresses, and into the ground a little further
-    /// out. Steep, so that they reach it on a slope too.
+    /// Large roots that go on from the buttresses into the ground: outwards uphill, and
+    /// mostly down on the other side, so that they never stand in the air there.
     fn roots(&mut self, material: Material, color: [u8; 3]) {
         let tree = self.tree;
         // Its own random numbers, so that the rest of the tree stays the same.
         let mut random = Random(tree.seed + 6000);
-        let foot = tree.trunk_radius(0.0);
-        for number in 0..ROOTS {
-            // Where `buttress` is widest.
-            let turn = (number as f32 - tree.seed as f32 * 0.31) / ROOTS as f32;
-            let bend = random.between(-0.05, 0.05);
-            let long = tree.trunk * random.between(0.45, 0.85);
-            let wide = foot * random.between(0.2, 0.32);
-            // Where the trunk ends, out from it, and how deep.
+        for rib in tree.ribs() {
+            let bend = random.between(-0.04, 0.04);
+            let long = tree.trunk * random.between(0.4, 0.7) * mix(1.0, 0.12, rib.downhill);
+            let low = -rib.drop();
+            let edge = |high: f32| {
+                let high = high * tree.trunk;
+                tree.trunk_radius(high) * (1.0 + tree.buttress(high, rib.turn)[0])
+            };
+            let wide = tree.trunk * random.between(0.13, 0.18) * rib.strong.sqrt();
+            // How high, how far out from the edge of the trunk, and how thick.
             let path = [
-                (0.45, 0.0, 0.26, 0.8),
-                (1.0, 0.35, 0.06, 0.85),
-                (1.0, 1.0, -0.5, 0.35),
+                (low + 0.14, -wide, 0.8),
+                (low - 0.04, -0.3 * wide, 1.0),
+                (low - 0.2, long * 0.55, 0.75),
+                (low - 0.5, long, 0.35),
             ];
-            let path = path.map(|(part, out, high, thick)| {
-                let away = foot * part + long * out;
-                let place = outwards(turn + bend * out).map(|axis| axis * away);
-                (add(place, [0.0, 1.0, 0.0], high * tree.trunk), wide * thick)
+            let path = path.map(|(high, out, thick)| {
+                let away = edge(high) + out;
+                let place = outwards(rib.turn + bend * out / long).map(|axis| axis * away);
+                let deep = (high * tree.trunk).max(0.2 - DEEPEST);
+                (add(place, [0.0, 1.0, 0.0], deep), wide * thick)
             });
             let material = match material {
                 Material::YoungBark => material,
@@ -959,9 +1066,23 @@ impl<'a> Maker<'a> {
             (0.012 + long * 0.012) * much
         };
         let long = long + trunk;
-        let end = add(from, along, long);
         let tip = if self.limbs { limb.radius(1.0) } else { 0.004 };
-        let path = [(from, thick), (end, tip)];
+        let crook = Crook::new(self.tree, height, turn);
+        let aside = unit(cross(along, [0.0, 1.0, 0.0]));
+        let pieces = if self.detailed && crook.much > 0.2 {
+            6
+        } else {
+            1
+        };
+        let path: Vec<_> = (0..=pieces)
+            .map(|piece| {
+                let part = piece as f32 / pieces as f32;
+                let [side, higher] = crook.at(part).map(|much| much * long * 1.6);
+                let place = add(add(from, along, long * part), aside, side);
+                let radius = mix(thick, tip, part);
+                (add(place, [0.0, 1.0, 0.0], higher), radius)
+            })
+            .collect();
         self.tube(&path, 3, Material::YoungBark, self.wood[1], 1.0);
         if long > 1.0 {
             let across = unit(cross(along, [0.0, 1.0, 0.0]));
@@ -1019,11 +1140,14 @@ impl<'a> Maker<'a> {
         let bent = if self.limbs { tree.age } else { 1.0 };
         let sag = sag * bent;
         let inside = base.radius * 0.8;
+        let crook = Crook::new(tree, from[1], turn);
         let place = |part: f32| {
             let far = inside + long * part;
             let lift = rise * long * (part - 0.35 * bent * part * part) - sag * (part * 4.0).sin();
             let up_turn = habit.tip_up * bent * long * part.powi(3);
-            add(add(from, out, far * 0.96), [0.0, 1.0, 0.0], lift + up_turn)
+            let [aside, higher] = crook.at(part).map(|much| much * long);
+            let place = add(add(from, out, far * 0.96), across, aside);
+            add(place, [0.0, 1.0, 0.0], lift + up_turn + higher)
         };
         let limbs = self.limbs;
         let limb = match base.years {
@@ -1041,6 +1165,7 @@ impl<'a> Maker<'a> {
         let pieces = match long {
             // From afar, a bare one can have fewer bends.
             _ if limbs && !self.detailed => 2,
+            2.0.. if crook.much > 0.2 => 7,
             2.0.. => 4,
             0.8.. => 3,
             _ => 2,
@@ -1091,7 +1216,8 @@ impl<'a> Maker<'a> {
                 across,
                 [long, bare],
                 luck,
-                leafy,
+                // Crooked ones have larger gaps between their tufts.
+                leafy * (1.0 - 0.15 * tree.gnarled),
                 tree.browned(up, 0.5),
             );
         }
@@ -1241,7 +1367,7 @@ impl<'a> Maker<'a> {
         // How steeply twigs go down from the branch.
         let down = [0.75, 1.1];
         // How long and how level twigs are varies more on old trees.
-        let uneven = tree.age;
+        let uneven = tree.age + 0.2 * tree.gnarled;
         for number in 0..=count {
             let part = mix(bare, 0.9, number as f32 / count as f32);
             let start = place(part);
@@ -1287,7 +1413,8 @@ impl<'a> Maker<'a> {
             let chances = [0; 2].map(|_| self.lives.between(0.0, 1.0));
             // Twigs of old limbs stand in tufts, with bare wood between them.
             let tufts = ((part * 2.3 + self.moment * 7.0) * TAU).sin();
-            if !is_tip && chances[0] < tree.age * (0.14 - 0.28 * tufts) {
+            let gaps = tree.age * (0.14 - 0.28 * tufts) - 0.12 * tree.gnarled * tufts;
+            if !is_tip && chances[0] < gaps {
                 continue;
             }
             let brown = f32::from(u8::from(chances[1] < tree.browned(up, part)));
@@ -1775,6 +1902,18 @@ mod tests {
             assert_eq!(most > least, tree.trunk > 0.4, "{tree:?}");
             // Never as deep as the wood.
             assert!(least > -0.4, "{least}");
+            // Uphill they are strong, and downhill they get wide further down.
+            if tree.trunk > 0.4 {
+                let side = |height: f32, turn: f32| {
+                    let around = (0..50).map(|step| turn - 0.25 + step as f32 / 100.0);
+                    around
+                        .map(|turn| tree.buttress(height, turn)[0])
+                        .sum::<f32>()
+                };
+                let ground = [0.0, 0.5].map(|turn| side(0.0, turn));
+                assert!(ground[0] > ground[1] * 1.5, "{tree:?} {ground:?}");
+                assert!(side(-0.6 * tree.trunk, 0.5) > ground[1], "{tree:?}");
+            }
             // Gone where the bark is measured on large ones, or nearly.
             assert!(tree.buttress(tree.trunk * 4.0, 0.0)[0].abs() < 0.02);
         }

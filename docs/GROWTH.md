@@ -88,7 +88,8 @@ All of these are in `tools/baker/src/trees.rs`. They follow what the studies des
 | Tufts | `limb` in `Maker` | Old limbs have twigs in groups with gaps between them |
 | Brown needles | `browned` | Most low in the crown and near the trunk, more on crowded trees, 2% elsewhere |
 | Thick and thin parts of the crown | `Sides` | Slow waves on the way up, stronger on old trees. A few limbs are longer than all others |
-| Buttresses and roots | `buttress`, `roots` | On trunks thicker than 0.4 m, five. Strongest on redcedar |
+| Buttresses and roots | `ribs`, `buttress`, `roots` | On trunks thicker than 0.4 m, five, each of its own strength. Uphill they flare out and begin higher up the trunk. Downhill they hug it and go mostly down. Strongest on redcedar. How much: `buttress` in `species.rs` |
+| Crooked limbs | `Crook` | Old limbs bend to the sides, a little up and down, and some turn up at the end. Dead ones more. Three ways to bend, so that trees can share branches. How much: `gnarled` in `species.rs`, 0 to 1 |
 
 **How crowded a tree is** comes from where its crown begins: high up in a dense stand, low in the open. The game already gives firs in deep shade the model with a short crown.
 

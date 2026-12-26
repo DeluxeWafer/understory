@@ -125,9 +125,10 @@ pub fn share(
     let seen = at_once(&tilted, |(kind, tilt)| photograph(kind, *tilt, &looks));
     for (kind, halves) in kinds.iter_mut().zip(seen) {
         for half in halves {
-            let mut card = half.card;
-            card[3] = branches.len() as f32;
-            kind.cards.push(card);
+            for mut card in half.cards {
+                card[3] = branches.len() as f32;
+                kind.cards.push(card);
+            }
             branches.push(half.color);
             facing.push(half.facing);
         }
@@ -698,6 +699,25 @@ pub fn describe(
     println!("{}", lines.join("\n"));
 }
 
+/// How much it matters which way a branch is bent.
+const BENDS: f32 = 4.0;
+
+/// How far the wood is from a straight line, up and aside, a third and two thirds along:
+/// as a part of its length.
+fn bends(cut: &Cut) -> [[f32; 2]; 2] {
+    let axes = axes(cut.ends);
+    let long = length(add(cut.ends[1], cut.ends[0], -1.0));
+    let last = cut.wood.len().saturating_sub(1) as f32;
+    [1.0 / 3.0, 2.0 / 3.0].map(|part| {
+        let at = part * last;
+        let [from, to] = [at.floor(), at.ceil()].map(|at| {
+            let place = cut.wood.get(at as usize).map_or(cut.ends[0], |end| end.0);
+            on_branch(axes, add(place, cut.ends[0], -1.0))
+        });
+        [1, 2].map(|axis| (from[axis] + (to[axis] - from[axis]) * at.fract()) / long)
+    })
+}
+
 /// How badly one branch would do in the place of another.
 fn difference(wanted: &Cut, other: &Cut) -> f32 {
     let measure = |cut: &Cut| {
@@ -714,6 +734,10 @@ fn difference(wanted: &Cut, other: &Cut) -> f32 {
     };
     let (long, rise, twig, area, thick) = measure(wanted);
     let (other_long, other_rise, other_twig, other_area, other_thick) = measure(other);
+    let bends = bends(wanted)
+        .into_iter()
+        .flatten()
+        .zip(bends(other).into_iter().flatten());
     let square = |v: f32| v * v;
     // Mostly the size: twigs of a branch that is made much smaller are too small.
     let times = (long / other_long).ln().abs();
@@ -723,6 +747,8 @@ fn difference(wanted: &Cut, other: &Cut) -> f32 {
         + square(rise - other_rise) * 2.0
         + square(twig - other_twig) * 2.0
         + square(area - other_area)
+        // Crooked ones have their twigs elsewhere.
+        + bends.map(|(a, b)| square(a - b)).sum::<f32>() * BENDS
         // Limbs of different ages must not swap their wood.
         + square((thick - other_thick) / 0.0035);
     let bare = if wanted.leafy == other.leafy {
@@ -747,7 +773,7 @@ fn choose(trees: &[Vec<Cut>], most: usize) -> (Vec<usize>, Vec<usize>) {
             let all: f32 = cuts.iter().map(long).sum();
             let highest = |cut: &Cut| cut.ends[0][1];
             let top = cuts.iter().map(highest).fold(1.0, f32::max);
-            vec![(1.0 + 4.0 / top) / all; cuts.len()]
+            vec![(1.0 + 8.0 / top) / all; cuts.len()]
         })
         .collect();
     let costs: Vec<Vec<f32>> = at_once(&cuts, |other| {
@@ -875,6 +901,14 @@ fn card(row: &[f32], normal: Vector) -> [Corner; 4] {
     })
 }
 
+/// The same for one of `Kind::cards`, which can show only a part of its picture.
+fn whole_card(row: &[f32; 12]) -> [Corner; 4] {
+    card(row, [0.0; 3]).map(|corner| Corner {
+        uv: [corner.uv[0], row[7] + (row[11] - row[7]) * corner.uv[1]],
+        ..corner
+    })
+}
+
 /// The twigs and wood of a branch.
 fn close_up<'a>(kind: &Kind, look: &Look<'a>) -> Vec<Triangle<'a>> {
     let mut triangles = Vec::new();
@@ -965,47 +999,121 @@ fn seen_by(
 struct Half {
     color: Image,
     facing: Image,
-    /// Like `Kind::cards`, without the number of its picture.
-    card: [f32; 12],
+    /// Like `Kind::cards`, without the number of its picture. One, or two if it has a knee.
+    cards: Vec<[f32; 12]>,
 }
 
-/// A flat place through the twigs on one side of a limb. It begins where the limb does, and
-/// this is how fast it rises along x, and how fast it falls to the side.
+/// A place through the twigs on one side of a limb. Its ridge begins where the limb does.
+/// A long limb isn't straight, so the ridge has a knee halfway, and is flat before and
+/// after it.
 #[derive(Clone, Copy)]
 struct Roof {
-    rise: f32,
+    /// How fast the ridge rises along x, before and after the knee.
+    rise: [f32; 2],
+    /// How fast it goes to the side.
+    aside: [f32; 2],
+    /// How far out the knee is, if there is one.
+    knee: Option<f32>,
+    /// How fast the roof falls away from the ridge.
     fall: f32,
 }
+
+/// Limbs from this length on have a knee, in metres.
+const WITH_KNEE: f32 = 4.0;
 
 impl Roof {
     /// The one in the middle of the corners of all twigs, by least squares. `side` is 1 or
     /// -1.
     fn new(kind: &Kind, side: f32) -> Self {
+        let long = kind.tip[0];
+        let knee = (long >= WITH_KNEE).then_some(long / 2.0);
+        // The ridge is above the wood.
+        let aside = knee.map_or([0.0; 2], |knee| {
+            let piece = (kind.wood.iter()).find(|piece| (piece[0]..=piece[4]).contains(&knee));
+            let at = piece.map_or(0.0, |piece| {
+                let part = (knee - piece[0]) / (piece[4] - piece[0]).max(1e-6);
+                piece[2] + (piece[6] - piece[2]) * part
+            });
+            [at / knee, -at / (long - knee)]
+        });
+        let mut roof = Self {
+            rise: [0.0; 2],
+            aside,
+            knee,
+            fall: 0.0,
+        };
+        let corners = kind.groups.iter().flat_map(|row| card(row, [0.0; 3]));
+        let here: Vec<_> = (corners.map(|corner| corner.place))
+            .map(|[x, y, z]| [x, y, (z - roof.ridge(x)[2]) * side])
+            .filter(|[_, _, away]| *away >= 0.0)
+            .collect();
         let [mut xx, mut xz, mut zz, mut xy, mut zy] = [1e-3f32, 0.0, 1e-3, 0.0, 0.0];
-        for row in &kind.groups {
-            for corner in card(row, [0.0; 3]) {
-                let [x, y, z] = corner.place;
-                let down = -z.abs();
-                if z * side >= 0.0 {
-                    xx += x * x;
-                    xz += x * down;
-                    zz += down * down;
-                    xy += x * y;
-                    zy += down * y;
-                }
-            }
+        for [x, y, away] in &here {
+            let down = -away;
+            xx += x * x;
+            xz += x * down;
+            zz += down * down;
+            xy += x * y;
+            zy += down * y;
         }
         let whole = (xx * zz - xz * xz).max(1e-6);
-        Self {
-            rise: ((xy * zz - zy * xz) / whole).clamp(-1.0, 1.0),
-            // Up to 80 degrees.
-            fall: ((zy * xx - xy * xz) / whole).clamp(0.0, 5.7),
+        // Up to 80 degrees.
+        roof.fall = ((zy * xx - xy * xz) / whole).clamp(0.0, 5.7);
+        let rise = ((xy * zz - zy * xz) / whole).clamp(-1.0, 1.0);
+        roof.rise = [rise; 2];
+        if let Some(knee) = knee {
+            // The same again, for both parts of the ridge.
+            let [mut aa, mut ab, mut bb, mut ay, mut by] = [1e-3f32, 0.0, 1e-3, 0.0, 0.0];
+            for [x, y, away] in &here {
+                let [a, b] = [x.min(knee), (x - knee).max(0.0)];
+                let y = y + roof.fall * away;
+                aa += a * a;
+                ab += a * b;
+                bb += b * b;
+                ay += a * y;
+                by += b * y;
+            }
+            let whole = (aa * bb - ab * ab).max(1e-6);
+            let rise = [ay * bb - by * ab, by * aa - ay * ab];
+            roof.rise = rise.map(|rise| (rise / whole).clamp(-1.0, 1.0));
         }
+        roof
     }
 
-    /// Where it is, so far out and to the side.
-    fn at(&self, x: f32, z: f32) -> Vector {
-        [x, self.rise * x - self.fall * z.abs(), z]
+    /// Whether something so far out is before the knee, as 0, or after it, as 1.
+    fn part(&self, x: f32) -> usize {
+        usize::from(self.knee.is_some_and(|knee| x > knee))
+    }
+
+    fn ridge(&self, x: f32) -> Vector {
+        let (before, after) = match self.knee {
+            Some(knee) if x > knee => (knee, x - knee),
+            _ => (x, 0.0),
+        };
+        let at = |slopes: [f32; 2]| slopes[0] * before + slopes[1] * after;
+        [x, at(self.rise), at(self.aside)]
+    }
+
+    /// Whether a place is on this side of the ridge.
+    fn covers(&self, place: Vector, side: f32) -> bool {
+        (place[2] - self.ridge(place[0])[2]) * side >= 0.0
+    }
+
+    /// How far a place is to the side of the ridge, how far out, and how far above the
+    /// roof.
+    fn on_roof(&self, place: Vector, side: f32) -> Vector {
+        let part = self.part(place[0]);
+        let along = [1.0, self.rise[part], self.aside[part]];
+        let face = unit(cross([0.0, -self.fall, side], along)).map(|axis| axis * side);
+        let above = dot(add(place, self.ridge(place[0]), -1.0), face);
+        let on = add(place, face, -above);
+        // Never past the knee, where the other part begins.
+        let out = match (self.knee, part) {
+            (Some(knee), 0) => on[0].min(knee),
+            (Some(knee), _) => on[0].max(knee),
+            _ => on[0],
+        };
+        [(on[2] - self.ridge(on[0])[2]) * side, out, above]
     }
 }
 
@@ -1023,11 +1131,12 @@ fn photograph(kind: &Kind, tilt: f32, look: &Look) -> [Half; 2] {
         .fold(0.01, f32::max);
     let wanted = outlines(&triangles, tilt, radius);
     let mut best = (f32::MAX, middle, 1.0);
-    for rise in [0.0, 0.5, 1.0] {
+    for rise in [0.0, 0.5, 0.75, 1.0] {
         for steeper in [-0.15, 0.0, 0.12, 0.25, 0.5, 0.8, 1.2] {
             let roofs = middle.map(|roof| Roof {
-                rise: roof.rise * rise,
+                rise: roof.rise.map(|part| part * rise),
                 fall: (roof.fall + steeper).max(0.0),
+                ..roof
             });
             let halves = two_halves(kind, &triangles, roofs, BRANCH_SIDE / 8);
             let pictures = halves.each_ref().map(|half| half.color.clone());
@@ -1040,10 +1149,11 @@ fn photograph(kind: &Kind, tilt: f32, look: &Look) -> [Half; 2] {
                 .filter(|times| *times <= most)
             {
                 let cards: Vec<_> = (halves.iter().enumerate())
-                    .map(|(number, half)| {
-                        let mut card = enlarged(half.card, larger);
-                        card[3] = number as f32;
-                        card
+                    .flat_map(|(number, half)| {
+                        enlarged(&half.cards, larger).map(move |mut card| {
+                            card[3] = number as f32;
+                            card
+                        })
                     })
                     .collect();
                 let found = outlines(&whole(&cards, &pictures), tilt, radius);
@@ -1056,21 +1166,26 @@ fn photograph(kind: &Kind, tilt: f32, look: &Look) -> [Half; 2] {
     }
     let (_, roofs, larger) = best;
     two_halves(kind, &triangles, roofs, BRANCH_SIDE).map(|half| Half {
-        card: enlarged(half.card, larger),
+        cards: enlarged(&half.cards, larger).collect(),
         ..half
     })
 }
 
-/// A card that is so many times larger. It still begins at the limb, and its ends move out
-/// evenly.
-fn enlarged(mut card: [f32; 12], times: f32) -> [f32; 12] {
-    for axis in 0..3 {
-        let along = card[4 + axis];
-        card[axis] -= along * (times - 1.0) / 2.0;
-        card[4 + axis] = along * times;
-        card[8 + axis] *= times;
-    }
-    card
+/// The cards of a roof, so many times larger. It still begins at the limb, and its ends move
+/// out evenly.
+fn enlarged(cards: &[[f32; 12]], times: f32) -> impl Iterator<Item = [f32; 12]> {
+    let first = cards.first().map_or([0.0; 3], |card| part(card, 0));
+    let all = (cards.iter()).fold([0.0; 3], |all, card| add(all, part(card, 4), 1.0));
+    cards.iter().map(move |card| {
+        let mut card = *card;
+        for axis in 0..3 {
+            card[axis] = first[axis] + (card[axis] - first[axis]) * times;
+            card[axis] -= all[axis] * (times - 1.0) / 2.0;
+            card[4 + axis] *= times;
+            card[8 + axis] *= times;
+        }
+        card
+    })
 }
 
 /// From how high a branch is seen to compare its outlines, and from how many sides each.
@@ -1133,22 +1248,19 @@ fn how_wrong(wanted: &[[i32; OUTLINE * OUTLINE]], found: &[[i32; OUTLINE * OUTLI
 fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usize) -> [Half; 2] {
     let both = [(1.0f32, roofs[0]), (-1.0, roofs[1])];
     both.map(|(side, roof)| {
-        let is_here = |place: Vector| place[2] * side >= 0.0;
-        // Out of the roof.
-        let face = unit([-roof.rise, 1.0, roof.fall * side]);
-        // How far to the side and how far out it is on the roof, and how far above.
-        let on_roof = |place: Vector| {
-            let above = dot(place, face);
-            let on = add(place, face, -above);
-            [on[2] * side, on[0], above]
-        };
+        let is_here = |place: Vector| roof.covers(place, side);
+        let on_roof = |place: Vector| roof.on_roof(place, side);
         // Only as large as what is on it. Twigs from the lab have many cards.
         let steps = if kind.twigs.is_empty() { 24 } else { 6 };
         let place_on = |place: Vector| {
             let [aside, out, _] = on_roof(place);
             [aside, out]
         };
-        let [low, high] = solid_ends(triangles, steps, is_here, place_on);
+        let [mut low, high] = solid_ends(triangles, steps, is_here, place_on);
+        if roof.knee.is_some() {
+            // Twigs of long limbs hang down far, and then the empty rim matters.
+            low[0] = low[0].max(0.0);
+        }
         let fine = pixels * FINER;
         let on_picture = |place: Vector| {
             let [aside, out, above] = on_roof(place);
@@ -1167,20 +1279,31 @@ fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usi
                 [x, y, z, 255]
             })
             .collect();
-        let corner = |aside: f32, out: f32| roof.at(out, aside * side);
-        let from = corner(low[0], low[1]);
-        let along = add(corner(low[0], high[1]), from, -1.0);
-        let across = add(corner(high[0], low[1]), from, -1.0);
-        let mut card = [0.0; 12];
-        card[..3].copy_from_slice(&from);
-        card[4..7].copy_from_slice(&along);
-        card[8..11].copy_from_slice(&across);
-        // All of the picture, from its first row to its last.
-        card[11] = 1.0;
+        // One strip of the picture for each part of the ridge.
+        let knee = roof
+            .knee
+            .filter(|knee| (low[1] + 0.1..high[1] - 0.1).contains(knee));
+        let mut ends = vec![low[1]];
+        ends.extend(knee);
+        ends.push(high[1]);
+        let cards = ends.windows(2).map(|ends| {
+            // The empty rim must not rise above the ridge.
+            let aside = |away: f32| [0.0, -roof.fall * away.abs(), away * side];
+            let from = add(roof.ridge(ends[0]), aside(low[0]), 1.0);
+            let along = add(roof.ridge(ends[1]), roof.ridge(ends[0]), -1.0);
+            let across = add(aside(high[0]), aside(low[0]), -1.0);
+            let mut card = [0.0; 12];
+            card[..3].copy_from_slice(&from);
+            card[4..7].copy_from_slice(&along);
+            card[8..11].copy_from_slice(&across);
+            // From which row of the picture to which.
+            [card[7], card[11]] = [0, 1].map(|end| (ends[end] - low[1]) / (high[1] - low[1]));
+            card
+        });
         Half {
             color,
             facing,
-            card,
+            cards: cards.collect(),
         }
     })
 }
@@ -1222,7 +1345,7 @@ fn directions() -> Vec<Vector> {
 /// The pictures of a whole branch, to draw.
 fn whole<'a>(cards: &[[f32; 12]], branches: &'a [Image]) -> Vec<Triangle<'a>> {
     let cards = cards.iter().flat_map(|row| {
-        quad(card(row, [0.0; 3])).map(|corners| Triangle {
+        quad(whole_card(row)).map(|corners| Triangle {
             corners,
             image: &branches[row[3] as usize],
             color: [1.0; 3],
@@ -1344,7 +1467,7 @@ fn whole_tree(shared: &BranchedTrees, number: usize, level: Level, tree: &Tree) 
         };
         let Level::Groups { first_sheet, .. } = level else {
             for row in &kind.cards {
-                let corners = card(row, [0.0; 3]);
+                let corners = whole_card(row);
                 let uvs = corners.map(|corner| corner.uv);
                 let colors = corners.map(|corner| browner(255, brown(corner.place[0])));
                 let material = used.iter().position(|at| *at == row[3] as usize);

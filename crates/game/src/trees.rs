@@ -619,10 +619,11 @@ pub fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
         let place = around.translated([x, 0.0, z]);
         let ground = map.height_at(&place);
         let [x, _, z] = place.metres();
+        let at = [x as f32, z as f32];
         Some(Tree {
-            at: [x as f32, z as f32],
+            at,
             ground,
-            turn: turn as u8,
+            turn: natural::turn_on_slope(map, at, turn as u8),
             size: 100 + (size * 60.0) as u8,
             tint: 80 + (tint * 90.0) as u8,
             model,
@@ -662,9 +663,11 @@ pub fn stand_of(
             let from = [x as f32, z as f32];
             let past = [0, 1].map(|axis| (tree.at[axis] - from[axis]) * apart);
             let place = around.translated([past[0], 0.0, past[1]]);
+            let at = [0, 1].map(|axis| from[axis] + past[axis]);
             Tree {
                 ground: map.height_at(&place),
-                at: [0, 1].map(|axis| from[axis] + past[axis]),
+                turn: natural::turn_on_slope(map, at, tree.size.wrapping_mul(37)),
+                at,
                 ..tree
             }
         };
@@ -700,10 +703,11 @@ pub fn stand_of(
             let place = around.translated([x, 0.0, z]);
             let ground = map.height_at(&place);
             let [x, _, z] = place.metres();
+            let at = [x as f32, z as f32];
             trees.push(Tree {
-                at: [x as f32, z as f32],
+                at,
                 ground,
-                turn: turn as u8,
+                turn: natural::turn_on_slope(map, at, turn as u8),
                 size: 100 + (size * 60.0) as u8,
                 tint: 80 + (tint * 90.0) as u8,
                 model: number(which),

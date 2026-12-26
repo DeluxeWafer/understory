@@ -836,7 +836,7 @@ mod tests {
                 nothing(after),
                 nothing(after + 12),
                 wood,
-                [18, 0, 0]
+                [CARDS as u32 * 6, 0, 0]
             ]
         );
         let indices = whole_numbers(&data.indices);
@@ -940,7 +940,10 @@ mod tests {
         let draws = whole_numbers(&data.empty_draws);
         let counts: Vec<_> = draws.chunks(5).map(|draw| draw[0]).collect();
         let wood = WOOD_SIDES * 6;
-        assert_eq!(counts, [0, 0, 0, 6, wood, 6, 12, wood * 2, 0, 0, 18]);
+        assert_eq!(
+            counts,
+            [0, 0, 0, 6, wood, 6, 12, wood * 2, 0, 0, CARDS as u32 * 6]
+        );
         let settings = data.settings.map(f32::to_bits);
         assert_eq!(settings[35] as usize, count);
         assert_eq!([settings[17], settings[39]], [2, 1]);

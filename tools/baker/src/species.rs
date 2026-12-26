@@ -43,7 +43,8 @@ pub struct Habit {
     pub nod: f32,
     /// How much wider the foot is, and how far up, in trunks.
     pub foot: [f32; 2],
-    /// How far the foot of a large trunk bulges towards its roots, as a part of its radius.
+    /// How far the foot of a large trunk bulges towards its roots, as a part of its radius:
+    /// the strongest ones a little more.
     pub buttress: f32,
     /// 1 for a trunk that gets thinner evenly, less if mostly near the top.
     pub taper: f32,
@@ -75,6 +76,8 @@ pub struct Tree {
     pub reach: f32,
     /// 0 for a pointed young tree, 1 for the ragged column of an old one.
     pub age: f32,
+    /// How crooked limbs and trunk have grown in storms and changing light, from 0 to 1.
+    pub gnarled: f32,
     /// Where the top has broken off, as a part of the height.
     pub broken: Option<f32>,
     /// The top has snapped, but still hangs from the trunk.
@@ -113,7 +116,7 @@ const DOUGLAS_FIR: Habit = Habit {
     round: 0.0,
     nod: 0.0,
     foot: [0.45, 1.1],
-    buttress: 0.13,
+    buttress: 0.8,
     taper: 0.75,
     old_bark: 0.4,
     stubs: 40.0,
@@ -129,6 +132,7 @@ const FIR: Tree = Tree {
     crown: 0.04,
     reach: 1.6,
     age: 0.0,
+    gnarled: 0.0,
     broken: None,
     folded: None,
     alive: true,
@@ -180,6 +184,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         crown: 0.4,
         reach: 6.0,
         age: 0.65,
+        gnarled: 0.4,
         branches: 165,
         ..FIR
     },
@@ -190,6 +195,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         crown: 0.42,
         reach: 8.2,
         age: 0.9,
+        gnarled: 0.7,
         branches: 180,
         ..FIR
     },
@@ -200,6 +206,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         crown: 0.4,
         reach: 9.6,
         age: 1.0,
+        gnarled: 1.0,
         broken: Some(0.92),
         branches: 190,
         // Only the best ground lets one get this tall.
@@ -216,6 +223,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         crown: 0.35,
         reach: 5.0,
         age: 0.9,
+        gnarled: 0.8,
         broken: Some(0.72),
         alive: false,
         branches: 90,
@@ -228,6 +236,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         crown: 0.42,
         reach: 5.0,
         age: 0.55,
+        gnarled: 0.3,
         folded: Some(Fold {
             at: 0.86,
             angle: 2.5,
@@ -244,6 +253,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         crown: 0.42,
         reach: 4.8,
         age: 0.55,
+        gnarled: 0.6,
         folded: Some(Fold {
             at: 0.83,
             angle: 2.3,
@@ -260,6 +270,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         crown: 0.42,
         reach: 7.8,
         age: 0.85,
+        gnarled: 0.9,
         folded: Some(Fold {
             at: 0.82,
             angle: 2.55,
@@ -324,7 +335,7 @@ const HEMLOCK: Tree = Tree {
         ragged: 0.6,
         nod: 2.2,
         foot: [0.35, 1.0],
-        buttress: 0.18,
+        buttress: 0.85,
         old_bark: 0.45,
         stubs: 25.0,
         grows: [40.0, 9.0],
@@ -396,7 +407,7 @@ const SILVER_FIR: Tree = Tree {
         simple: 0.92,
         twigs: 0.95,
         foot: [0.3, 0.9],
-        buttress: 0.08,
+        buttress: 0.5,
         old_bark: 0.8,
         stubs: 25.0,
         grows: [37.0, 11.0],
@@ -470,7 +481,7 @@ const CEDAR: Tree = Tree {
         ragged: 1.0,
         nod: 0.8,
         foot: [1.1, 0.35],
-        buttress: 0.3,
+        buttress: 0.9,
         taper: 1.0,
         old_bark: 0.25,
         stubs: 20.0,
@@ -534,7 +545,7 @@ const NOBLE: Tree = Tree {
         simple: 0.96,
         twigs: 0.88,
         foot: [0.25, 0.9],
-        buttress: 0.06,
+        buttress: 0.4,
         old_bark: 0.5,
         stubs: 30.0,
         grows: [42.0, 10.0],
@@ -639,6 +650,7 @@ const ALDER: Tree = Tree {
         ragged: 3.0,
         round: 1.0,
         foot: [0.2, 0.9],
+        buttress: 0.13,
         taper: 0.65,
         old_bark: 9.0,
         stubs: 14.0,

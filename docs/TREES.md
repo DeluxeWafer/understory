@@ -217,6 +217,8 @@ This is the newest version, and replaces the four files above. `cargo run --rele
 - **Long twigs of old trees** are up to 4.4 m, but the lab's longest is 1.5 m. So several lab twigs sit along a thin branch of their own. None is stretched by more than 25%.
 - **Brown needles** belong to the place, not to the branch, so the same branch can be green on one tree and half brown on another.
 - **Folded tops** are the same branches, turned over with the trunk.
+- **A knee in long limbs:** from 4 m on, the pictures of a whole branch bend halfway, so that they follow a crooked limb. That takes two more cards but no more pictures.
+- **On slopes**, the game turns every tree so that its strong buttresses are uphill, up to 28 degrees off (`turn_on_slope` in `forest.rs`). On level ground any side can be anywhere.
 - **Whole branches** become pictures further away the longer they are, because a picture of an 8 m limb has fewer pixels for every metre.
 
 Outlines, compared as above. The two small trees keep the limits they had. The large ones have wider limits of their own, since their few long limbs are harder to replace by two flat pictures:
@@ -262,4 +264,4 @@ Measured on 2026-12-25 on the RX 6600 XT at 1920 x 1080, in a stand of 11.5 m la
 | Solid cards, only to test the speed | 0.7 ms | 1.1 ms | 1.3 ms |
 | The forest's own firs, of 5, 18 and 64 m | 1.7 ms | 1.4 ms | 1.1 ms |
 
-Groups still look good at 1.3 m and are blurry at 0.6 m. Whole branches look fine from a few metres and smear up close. So groups become the closest level, and single twigs an extra for fast PCs. The plan is step 1 in `STATUS.md`.
+Groups still look good at 1.3 m and are blurry at 0.6 m. Whole branches look fine from a few metres and smear up close. So groups become the closest level, and single twigs an extra for fast PCs. The plan is step 2 of "Build next" in `STATUS.md`.
