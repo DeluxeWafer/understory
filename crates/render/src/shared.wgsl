@@ -26,7 +26,9 @@ struct View {
     last_level: u32,
     // What depth measures along, and what to add to all four: see `to_clip`.
     deep: vec3f,
-    unused: f32,
+    // Which frame this is, from 0 to 63, to have other noise in each. Always 0 if frames
+    // aren't blended.
+    moment: f32,
     shift: vec4f,
 }
 

@@ -54,6 +54,8 @@ struct Game {
     resolution: Resolution,
     /// Changed by the debug panel.
     grid_lines: bool,
+    /// Whether edges are smoothed. Changed by the debug panel.
+    smooth: bool,
     overlay: MapOverlay,
     trees: PlantedTrees,
     floor: floor::Floor,
@@ -130,6 +132,7 @@ impl App for Game {
             aspect: None,
             ground: land.map(world::for_renderer),
             grid_lines: self.grid_lines,
+            smooth: self.smooth,
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
             forest: self.trees.for_renderer(),
             floor: (self.floor).for_renderer(self.trees.wind()),
@@ -155,6 +158,7 @@ impl App for Game {
                 &mut self.camera,
                 &mut self.resolution,
                 &mut self.grid_lines,
+                &mut self.smooth,
             );
             panels::ground(context, patch, &mut self.overlay.shown);
             if let Some(land) = land {
@@ -297,6 +301,7 @@ pub fn run() -> Result<(), Error> {
             camera: FlyCamera::new(&PLACES[0]),
             resolution: Resolution::Window,
             grid_lines: false,
+            smooth: true,
             overlay: MapOverlay::default(),
             trees: PlantedTrees::default(),
             floor: floor::Floor::default(),

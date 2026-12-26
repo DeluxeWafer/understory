@@ -39,7 +39,7 @@ const LEAF_LOOKS = 3;
 // From 0 to 1 for every pixel of the picture. The same as `noise` in trees.wgsl, but at
 // another place, or both would choose the same pixels.
 fn shadow_noise(pixel: vec2f) -> f32 {
-    let place = floor(pixel) + vec2f(23.0, 71.0);
+    let place = floor(pixel) + vec2f(23.0, 71.0) + view.moment * 5.588238;
     return fract(52.9829189 * fract(dot(place, vec2f(0.06711056, 0.00583715))));
 }
 

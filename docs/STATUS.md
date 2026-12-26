@@ -11,8 +11,7 @@ Updated on 2026-12-25. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Ground cover and shadows exist, but are off by default.
-- **Not merged:** `feat/twig-tree-set`, which contains all newer tree branches (`blended-trees`, `benchmark-package`, `branch-ages`, `branch-growth`, `tree-plan`), and `feat/story-docs`.
-- **Not committed yet:** crooked limbs, and roots that follow the slope, in the folder of `feat/twig-tree-set`. They change the world, so `EXPECTED_HASH` too.
+- **Not merged:** `feat/antialiasing`, which contains `feat/twig-tree-set` and with it all newer tree branches (`blended-trees`, `benchmark-package`, `branch-ages`, `branch-growth`, `tree-plan`), and `feat/story-docs`.
 
 ## Decide
 
@@ -24,7 +23,7 @@ These hold up the most work:
 | Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
 | Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
-| Merge `feat/twig-tree-set`? | After judging the firs | A `main` that is up to date |
+| Merge `feat/antialiasing`? It includes `feat/twig-tree-set` | After judging the firs | A `main` that is up to date |
 
 **Forest floor** (background in `GROUND.md`)
 - Does the new ground stay? It is always on, and costs up to 0.46 of 1.0 ms. Suggested: yes.
@@ -48,6 +47,8 @@ These hold up the most work:
 ## Test
 
 **In the game**
+- [ ] **Smooth edges:** the checkbox in the panel "Camera". Walk and turn: do any leaves smear or flicker?
+- [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
 - [ ] **Douglas-firs with lab twigs:** "Trees", then "All sizes", and compare "Lab twigs", "Own twigs" and "As now". "Detail" switches between Best, Better and Potato.
 - [ ] **Shadows:** the four versions in the panel "Shadows". Do they stay steady while walking?
 - [ ] **Six draft conifers:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.

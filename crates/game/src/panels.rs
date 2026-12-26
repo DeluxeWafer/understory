@@ -48,6 +48,7 @@ pub fn camera(
     camera: &mut FlyCamera,
     resolution: &mut Resolution,
     grid_lines: &mut bool,
+    smooth: &mut bool,
 ) {
     egui::Window::new("Camera")
         // Below the title bar of the background colours.
@@ -84,6 +85,7 @@ pub fn camera(
                 ui.radio_value(resolution, choice, name);
             }
             ui.checkbox(grid_lines, "Grid lines every 1 m and 100 m");
+            ui.checkbox(smooth, "Smooth edges (antialiasing)");
             ui.separator();
             ui.label("Go to");
             ui.horizontal_wrapped(|ui| {

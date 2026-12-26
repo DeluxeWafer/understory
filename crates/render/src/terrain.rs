@@ -699,6 +699,8 @@ pub(crate) struct View {
     /// What depth measures along, and what to add to all four: see `to_clip` in
     /// shared.wgsl.
     deep: [f32; 3],
+    /// See `View` in shared.wgsl.
+    moment: f32,
     shift: [f32; 4],
     height: f32,
     spacing: i32,
@@ -735,6 +737,7 @@ impl View {
             up: axes.up.map(|number| number / to_top),
             forward: axes.forward,
             deep: [0.0; 3],
+            moment: 0.0,
             shift: [0.0, 0.0, NEAR, 0.0],
             height,
             spacing,
@@ -744,6 +747,18 @@ impl View {
             last_index: ground.side as i32 - 1,
             range: ground.range,
         }
+    }
+
+    /// The same, but with the whole picture moved, as a part of its size from -1 to 1. See
+    /// `Smoother::next`.
+    pub fn moved(mut self, [x, y]: [f32; 2], moment: f32) -> Self {
+        for axis in 0..3 {
+            // Everything is divided by the distance along `forward` later.
+            self.right[axis] += self.forward[axis] * x;
+            self.up[axis] += self.forward[axis] * y;
+        }
+        self.moment = moment;
+        self
     }
 
     /// The same place, but seen without getting smaller with the distance. A point's
@@ -756,6 +771,7 @@ impl View {
             up,
             forward: [0.0; 3],
             deep,
+            moment: 0.0,
             shift: [shift[0], shift[1], shift[2], 1.0],
             ..self.clone()
         }
@@ -789,7 +805,7 @@ impl View {
                 float(f32::from(look.lines)),
             ],
             [red, green, blue, (LEVELS - 1).to_le_bytes()],
-            [deep_x, deep_y, deep_z, [0; 4]],
+            [deep_x, deep_y, deep_z, float(self.moment)],
             self.shift.map(float),
         ];
         let mut bytes = [0; VIEW_BYTES];

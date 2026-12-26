@@ -9,6 +9,7 @@ use crate::{
     clear::clear,
     forest_data::{Detail, Seen},
     shadows::{ShadowMaps, Shadows},
+    smooth::{self, History, Smoother},
     terrain::{Ground, Look, Overlay, Terrain, View},
     trees::{Forest, Trees},
 };
@@ -61,6 +62,8 @@ pub struct Scene<'a> {
     pub floor: Option<Forest<'a>>,
     /// `None` for a sun that shines through everything.
     pub shadows: Option<Shadows>,
+    /// Whether to smooth edges, by blending every picture with those before it.
+    pub smooth: bool,
 }
 
 /// The images a pass draws to.
@@ -78,6 +81,8 @@ struct Images {
     depth: wgpu::TextureView,
     /// `None` when drawing straight to the window.
     scene: Option<SceneImage>,
+    /// Only for smooth edges, and how to draw both of its pictures.
+    history: Option<(History, [wgpu::BindGroup; 2])>,
 }
 
 struct SceneImage {
@@ -91,7 +96,10 @@ pub struct SceneRenderer {
     /// The same renderer, for `Scene::floor`.
     floor: Trees,
     shadows: ShadowMaps,
+    smoother: Smoother,
     upscale: wgpu::RenderPipeline,
+    /// The same for smoothed pictures, which are a little blurred.
+    sharpen: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     images: Option<Images>,
 }
@@ -102,27 +110,29 @@ impl SceneRenderer {
     pub fn new(setup: &Setup, ground_side: usize) -> Self {
         let device = setup.device;
         let shader = device.create_shader_module(wgpu::include_wgsl!("upscale.wgsl"));
-        let upscale = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("upscale"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vertex"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fragment"),
-                compilation_options: Default::default(),
-                targets: &[Some(setup.format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let upscale = |fragment| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(fragment),
+                layout: None,
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vertex"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(fragment),
+                    compilation_options: Default::default(),
+                    targets: &[Some(setup.format.into())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
         let shadows = ShadowMaps::new(device);
         let layout = &shadows.layout;
         Self {
@@ -130,7 +140,9 @@ impl SceneRenderer {
             trees: Trees::new(device, setup.format, layout),
             floor: Trees::new(device, setup.format, layout),
             shadows,
-            upscale,
+            smoother: Smoother::new(device),
+            upscale: upscale("fragment"),
+            sharpen: upscale("sharpened"),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("upscale"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -152,11 +164,17 @@ impl SceneRenderer {
             Resolution::Window => [frame.width, frame.height],
             Resolution::Fixed(width, height) => [width, height],
         };
-        let up_to_date = |images: &Images| images.resolution == resolution && images.size == size;
+        let up_to_date = |images: &Images| {
+            images.resolution == resolution
+                && images.size == size
+                && images.history.is_some() == scene.smooth
+        };
         if !self.images.as_ref().is_some_and(up_to_date) {
-            self.images = Some(self.create_images(frame, resolution, size));
+            self.images = Some(self.create_images(frame, resolution, size, scene.smooth));
         }
-        let Some(images) = &self.images else { return };
+        let Some(images) = &mut self.images else {
+            return;
+        };
 
         // The window's shape, not the image's: 960 x 600 is narrower than most
         // windows, and gets stretched back.
@@ -165,7 +183,15 @@ impl SceneRenderer {
             .unwrap_or(frame.width as f32 / frame.height as f32);
         let ground = (scene.ground.as_ref())
             .filter(|ground| self.terrain.load(frame.queue, ground))
-            .map(|ground| View::new(&scene.camera, aspect, ground));
+            .map(|ground| View::new(&scene.camera, aspect, ground))
+            .map(|view| {
+                if images.history.is_some() {
+                    let (offset, moment) = self.smoother.next(size);
+                    view.moved(offset, moment)
+                } else {
+                    view
+                }
+            });
         // The floor is closest to the camera, so it hides parts of the trees.
         let mut forests = [
             (&mut self.floor, &scene.floor),
@@ -252,12 +278,21 @@ impl SceneRenderer {
                 }
             }
         }
-        if let Some(image) = &images.scene {
-            self.draw_upscaled(frame, image, profiler);
+        if let Some((history, bind_groups)) = &mut images.history {
+            let which = (self.smoother).draw(frame, history, &scene.camera, aspect, profiler);
+            stretch(frame, &self.sharpen, &bind_groups[which], profiler);
+        } else if let Some(image) = &images.scene {
+            stretch(frame, &self.upscale, &image.bind_group, profiler);
         }
     }
 
-    fn create_images(&self, frame: &Frame, resolution: Resolution, size: [u32; 2]) -> Images {
+    fn create_images(
+        &self,
+        frame: &Frame,
+        resolution: Resolution,
+        size: [u32; 2],
+        is_smooth: bool,
+    ) -> Images {
         let image = |label, format, usage| {
             frame.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -275,58 +310,80 @@ impl SceneRenderer {
                 texture_binding_view_dimension: None,
             })
         };
-        let scene = (resolution != Resolution::Window).then(|| {
-            let usage = wgpu::TextureUsages::TEXTURE_BINDING;
-            let view = image("scene colour", frame.format, usage).create_view(&Default::default());
-            let bind_group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let bind = |pipeline: &wgpu::RenderPipeline, view: &wgpu::TextureView| {
+            frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("upscale"),
-                layout: &self.upscale.get_bind_group_layout(0),
+                layout: &pipeline.get_bind_group_layout(0),
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&view),
+                        resource: wgpu::BindingResource::TextureView(view),
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
                         resource: wgpu::BindingResource::Sampler(&self.sampler),
                     },
                 ],
-            });
+            })
+        };
+        let usage = wgpu::TextureUsages::TEXTURE_BINDING;
+        let scene = (is_smooth || resolution != Resolution::Window).then(|| {
+            let view = image("scene colour", frame.format, usage).create_view(&Default::default());
+            let bind_group = bind(&self.upscale, &view);
             SceneImage { view, bind_group }
         });
-        let depth = image("scene depth", DEPTH_FORMAT, wgpu::TextureUsages::empty());
+        let depth = image("scene depth", DEPTH_FORMAT, usage).create_view(&Default::default());
+        let history = scene.as_ref().filter(|_| is_smooth).map(|scene| {
+            let views = [(); 2].map(|()| {
+                image("earlier frames", smooth::FORMAT, usage).create_view(&Default::default())
+            });
+            let history =
+                (self.smoother).history(frame.device, views, &scene.view, &depth, &self.sampler);
+            let bind_groups = history
+                .views()
+                .each_ref()
+                .map(|view| bind(&self.sharpen, view));
+            (history, bind_groups)
+        });
         Images {
             resolution,
             size,
-            depth: depth.create_view(&Default::default()),
+            depth,
             scene,
+            history,
         }
     }
+}
 
-    fn draw_upscaled(&self, frame: &mut Frame, scene: &SceneImage, profiler: &mut Profiler) {
-        let mut pass = frame
-            .encoder
-            .begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("upscale"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &frame.view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        // Every pixel is about to be covered.
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: profiler.time_pass(Stage::PostProcessing),
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-        pass.set_pipeline(&self.upscale);
-        pass.set_bind_group(0, &scene.bind_group, &[]);
-        pass.draw(0..3, 0..1);
-    }
+/// Draws a finished picture over the whole window.
+fn stretch(
+    frame: &mut Frame,
+    pipeline: &wgpu::RenderPipeline,
+    bind_group: &wgpu::BindGroup,
+    profiler: &mut Profiler,
+) {
+    let mut pass = frame
+        .encoder
+        .begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("upscale"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &frame.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    // Every pixel is about to be covered.
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: profiler.time_pass(Stage::PostProcessing),
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, bind_group, &[]);
+    pass.draw(0..3, 0..1);
 }
 
 /// Starts to draw a map of shadows, which only has depths.

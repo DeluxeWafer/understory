@@ -5,6 +5,7 @@ Terms are added the first time they come up in a change.
 - **Absolute and relative mouse input:** relative input says how far the mouse moved, and absolute input says where the pointer is. Remote desktops send the second kind.
 - **Ambient occlusion:** how much of the light from the whole sky is blocked by what is nearby. It makes places deep inside a tree dark, even without shadows from the sun. Worked out ahead of time, it costs nothing while playing.
 - **Anisotropic filtering:** reading an image more often where it is seen at a slant, so that it stays sharp there, such as bark when you look up a trunk.
+- **Antialiasing:** getting rid of the stair steps and specks that appear because a pixel can only show what is at one point inside it.
 - **APK:** the file an Android app is installed from. It is a zip with the program inside, once for each kind of processor.
 - **Backend:** the system graphics API that wgpu talks to underneath: DirectX 12 or Vulkan.
 - **Bare-earth model:** heights of the ground itself, with trees and buildings taken out of the measurement.
@@ -74,6 +75,7 @@ Terms are added the first time they come up in a change.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **`Result` and `?`:** a `Result` is a Rust value that is either what you wanted (`Ok`) or what went wrong (`Err`). A `?` behind it takes the value out, or leaves the function at once and hands the error to the caller.
+- **Reprojection:** working out where on the last picture something was, from its distance and the movement of the camera.
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.
@@ -90,6 +92,7 @@ Terms are added the first time they come up in a change.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
+- **Temporal antialiasing (TAA):** antialiasing that spreads the work over many frames. The camera moves by less than a pixel each time, and the pictures are blended.
 - **Texture array:** many images of the same size and format in one GPU object. A shader picks one by number, so trees with different bark can be drawn in one go.
 - **Texture atlas:** one image with many small ones next to each other, so that things with different pictures can be drawn together.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.

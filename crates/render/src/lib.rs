@@ -10,6 +10,7 @@ mod impostor;
 mod outline;
 mod scene;
 mod shadows;
+mod smooth;
 mod terrain;
 mod tree_file;
 mod trees;

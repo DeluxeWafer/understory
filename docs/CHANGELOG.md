@@ -1239,3 +1239,13 @@ Tests: Buttresses are stronger uphill, and get wide further down on the other si
 Known issues: How crooked limbs can be is limited by how well their pictures follow them. Living ones could only get much wilder with more pictures.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-25: Smooth edges (feat/antialiasing)
+What changed: Edges of trunks and leaves no longer show stair steps and loose specks. It is on by default, with a checkbox "Smooth edges (antialiasing)" in the panel "Camera". The benchmarks have it on too, so their "GPU POST" is higher than in older logs.
+How: Temporal antialiasing. Every frame, the camera moves by less than a pixel, and a tenth of the new picture is blended with what was there before. The distance of every pixel tells where it was on the last picture. Old colours that no longer fit their surroundings are pulled back to ones that do. A light sharpening follows. The noise that fades branches in and softens shadows now differs from frame to frame, so it blends away as well.
+Why: Ales asked whether the look holds up with antialiasing. The alternative is several samples per pixel (MSAA). That gets expensive with this many overlapping leaves, and doesn't smooth cut-out leaves or fading by itself. Smoothing one picture alone (FXAA) is cheaper, but can't bring back twigs thinner than a pixel.
+Measured: RX 6600 XT, 1920 x 1080, one run of the branch benchmark. Post-processing 0.43 to 0.49 ms of 1.5, before 0.02. Foliage was 0 to 0.25 ms higher than in the run without it. Best is still over budget at 1.3 and 0.6 m from an 18 m fir: 4.21 and 5.52 of 4.0 ms. Memory, calculated: about 41 MB at 1080p. Not measured on the laptop yet.
+Tests: What a moving or turning camera finds on the last picture, checked with a copy of the shader's formula in Rust. The camera's places inside a pixel are spread evenly.
+Known issues: Leaves in the wind have no motion of their own in the calculation. The colour check hides that, but fast sway may look a little soft.
+Concepts: antialiasing, temporal antialiasing (TAA), reprojection
+Unsafe / new dependencies: none

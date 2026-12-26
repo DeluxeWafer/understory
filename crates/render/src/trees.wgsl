@@ -50,7 +50,7 @@ struct Corner {
 // fades from one level to the next, one takes the pixels below a number, and the
 // other takes the rest. ("Interleaved gradient noise")
 fn noise(pixel: vec2f) -> f32 {
-    return fract(52.9829189 * fract(dot(floor(pixel), vec2f(0.06711056, 0.00583715))));
+    return fract(52.9829189 * fract(dot(floor(pixel) + view.moment * 5.588238, vec2f(0.06711056, 0.00583715))));
 }
 
 fn tint(tree: Tree) -> vec3f {

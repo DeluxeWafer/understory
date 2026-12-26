@@ -679,6 +679,8 @@ impl App for Benchmark {
             aspect: Some(width as f32 / height as f32),
             ground: self.world.land().map(world::for_renderer),
             grid_lines: false,
+            // As in the game.
+            smooth: true,
             overlay: None,
             floor: (step.trees)
                 .filter(|(way, _)| matches!(way, Way::WithFloor(_)))
