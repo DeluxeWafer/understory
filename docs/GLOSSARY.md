@@ -14,6 +14,7 @@ Terms are added the first time they come up in a change.
 - **Bit packing:** storing several small numbers in one larger one, each in its own few bits. A tree fits its turn, size, tint, model and pull into 32 bits.
 - **Block compression:** storing every 4 x 4 pixels of an image in a few bytes, always the same number, so the GPU can read any part without unpacking the rest. BC1 and BC3 are two kinds.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
+- **Buttress:** a ridge at the foot of a trunk that runs down into a large root. It holds up old, heavy trees.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.
 - **Chemical weathering:** rock crumbling into soil because water dissolves it, rather than because frost or roots break it apart. It is many times faster in wet ground than in dry.

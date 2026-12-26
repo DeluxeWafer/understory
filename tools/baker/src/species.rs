@@ -43,6 +43,8 @@ pub struct Habit {
     pub nod: f32,
     /// How much wider the foot is, and how far up, in trunks.
     pub foot: [f32; 2],
+    /// How far the foot of a large trunk bulges towards its roots, as a part of its radius.
+    pub buttress: f32,
     /// 1 for a trunk that gets thinner evenly, less if mostly near the top.
     pub taper: f32,
     /// How thick a trunk has to be for old bark.
@@ -111,6 +113,7 @@ const DOUGLAS_FIR: Habit = Habit {
     round: 0.0,
     nod: 0.0,
     foot: [0.45, 1.1],
+    buttress: 0.13,
     taper: 0.75,
     old_bark: 0.4,
     stubs: 40.0,
@@ -175,7 +178,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         height: 53.0,
         trunk: 1.0,
         crown: 0.4,
-        reach: 5.4,
+        reach: 6.0,
         age: 0.65,
         branches: 165,
         ..FIR
@@ -185,7 +188,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         height: 64.0,
         trunk: 1.5,
         crown: 0.42,
-        reach: 6.4,
+        reach: 8.2,
         age: 0.9,
         branches: 180,
         ..FIR
@@ -195,7 +198,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         height: 74.0,
         trunk: 2.1,
         crown: 0.4,
-        reach: 7.4,
+        reach: 9.6,
         age: 1.0,
         broken: Some(0.92),
         branches: 190,
@@ -255,7 +258,7 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         height: 62.0,
         trunk: 1.4,
         crown: 0.42,
-        reach: 6.2,
+        reach: 7.8,
         age: 0.85,
         folded: Some(Fold {
             at: 0.82,
@@ -321,6 +324,7 @@ const HEMLOCK: Tree = Tree {
         ragged: 0.6,
         nod: 2.2,
         foot: [0.35, 1.0],
+        buttress: 0.18,
         old_bark: 0.45,
         stubs: 25.0,
         grows: [40.0, 9.0],
@@ -369,7 +373,7 @@ const WESTERN_HEMLOCKS: &[Tree] = &[
         height: 57.0,
         trunk: 1.1,
         crown: 0.33,
-        reach: 6.0,
+        reach: 7.0,
         age: 0.7,
         branches: 195,
         ..HEMLOCK
@@ -392,6 +396,7 @@ const SILVER_FIR: Tree = Tree {
         simple: 0.92,
         twigs: 0.95,
         foot: [0.3, 0.9],
+        buttress: 0.08,
         old_bark: 0.8,
         stubs: 25.0,
         grows: [37.0, 11.0],
@@ -439,7 +444,7 @@ const SILVER_FIRS: &[Tree] = &[
         height: 52.0,
         trunk: 1.05,
         crown: 0.36,
-        reach: 4.4,
+        reach: 4.8,
         age: 0.6,
         branches: 185,
         ..SILVER_FIR
@@ -465,6 +470,7 @@ const CEDAR: Tree = Tree {
         ragged: 1.0,
         nod: 0.8,
         foot: [1.1, 0.35],
+        buttress: 0.3,
         taper: 1.0,
         old_bark: 0.25,
         stubs: 20.0,
@@ -504,7 +510,7 @@ const RED_CEDARS: &[Tree] = &[
         height: 54.0,
         trunk: 2.3,
         crown: 0.26,
-        reach: 6.4,
+        reach: 7.8,
         age: 0.8,
         branches: 200,
         broken: Some(0.93),
@@ -528,6 +534,7 @@ const NOBLE: Tree = Tree {
         simple: 0.96,
         twigs: 0.88,
         foot: [0.25, 0.9],
+        buttress: 0.06,
         old_bark: 0.5,
         stubs: 30.0,
         grows: [42.0, 10.0],
@@ -555,7 +562,7 @@ const NOBLE_FIRS: &[Tree] = &[
         height: 58.0,
         trunk: 1.3,
         crown: 0.5,
-        reach: 4.4,
+        reach: 4.5,
         age: 0.65,
         branches: 145,
         ..NOBLE
@@ -576,6 +583,7 @@ const MOUNTAIN_HEMLOCK: Tree = Tree {
         tip_up: 0.22,
         hang: 0.3,
         old_hang: 0.8,
+        simple: 0.93,
         twigs: 0.9,
         ragged: 0.5,
         nod: 0.7,
@@ -607,7 +615,7 @@ const MOUNTAIN_HEMLOCKS: &[Tree] = &[
         height: 30.0,
         trunk: 0.8,
         crown: 0.12,
-        reach: 3.8,
+        reach: 4.2,
         age: 0.7,
         branches: 195,
         ..MOUNTAIN_HEMLOCK

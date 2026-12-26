@@ -74,3 +74,22 @@ A strong limb 10 m up a 33 m fir, year by year:
 | mm | 4 | 15 | 25 | 32 | 33 |
 
 **Outside of what was measured:** the formula comes from trees younger than 22 years, and the baker uses it for hundreds. The longest life in the study of 1990 was 72 years, on trees of up to 130 years. Old firs in the game have limbs that live for 260. Limbs of real old trees reach more than 10 cm, those in the game about 9.5.
+
+## The shape of crowns
+
+All of these are in `tools/baker/src/trees.rs`. They follow what the studies describe, but their numbers are judgement.
+
+| Rule | Function | How it works |
+| --- | --- | --- |
+| Where rings of limbs are | `ring_height` | 40% of the way from evenly spread to one ring a year (`YEARLY`). Old trees grow a few cm a year, so their tops get dense and the rest sparse |
+| Which limbs still live | `lives_on` | Shade kills up to a crowded tree's whole share of weak limbs in the lowest third of the crown. Storms break about two of three limbs in 650 years (`STORMS`), weak ones first. Half of the dead ones leave a stub |
+| How they point | `rise` | A new limb goes up. Within about 5 years (`BENDS`) it bends towards how low limbs of its species hang, and more so further down |
+| How much is bare | `bare` | From the trunk on, 5% of a new limb and up to 45% of an old one |
+| Tufts | `limb` in `Maker` | Old limbs have twigs in groups with gaps between them |
+| Brown needles | `browned` | Most low in the crown and near the trunk, more on crowded trees, 2% elsewhere |
+| Thick and thin parts of the crown | `Sides` | Slow waves on the way up, stronger on old trees. A few limbs are longer than all others |
+| Buttresses and roots | `buttress`, `roots` | On trunks thicker than 0.4 m, five. Strongest on redcedar |
+
+**How crowded a tree is** comes from where its crown begins: high up in a dense stand, low in the open. The game already gives firs in deep shade the model with a short crown.
+
+**Why not the formula for death from 2007:** it was tried. On trees of 5 and 18 m it thins out low limbs believably, and more so in dense stands. On trees over 30 m it kills almost none, because thick limbs hardly ever died in its young plantations. Real old crowns are sparse, as Ishii and Wilson found.

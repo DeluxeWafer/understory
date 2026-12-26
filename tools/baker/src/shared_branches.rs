@@ -532,7 +532,10 @@ fn difference(wanted: &Cut, other: &Cut) -> f32 {
     let (other_long, other_rise, other_twig, other_area, other_thick) = measure(other);
     let square = |v: f32| v * v;
     // Mostly the size: twigs of a branch that is made much smaller are too small.
-    let much = square((long / other_long).ln()) * 2.0
+    let times = (long / other_long).ln().abs();
+    let much = square(times) * 2.0
+        // Never one that has to be made nearly twice as large or small.
+        + square((times - 0.45).max(0.0)) * 60.0
         + square(rise - other_rise) * 2.0
         + square(twig - other_twig) * 2.0
         + square(area - other_area)
@@ -541,7 +544,7 @@ fn difference(wanted: &Cut, other: &Cut) -> f32 {
     let bare = if wanted.leafy == other.leafy {
         0.0
     } else {
-        10.0
+        1000.0
     };
     // It matters more where there is more to see. Short branches at the top have long
     // twigs, and everyone sees them against the sky.
