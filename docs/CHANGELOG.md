@@ -1361,3 +1361,11 @@ Tests: Heights of the models against the sources, their triangles, and that patc
 Known issues: Mats don't follow bumps and float a little on steep ground. Blackberry and twinflower hardly stand out from the green ground. The full list is in GROUND_PLANTS.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: rhizome, plant association
 Unsafe / new dependencies: none
+
+## 2026-12-26: Soft shadows from the start (feat/tonight)
+What changed: The game starts with soft shadows instead of none. The panel "Shadows" still offers all ways. STATUS.md has the decisions about shadows, mist and darker ground.
+Why: Ales decided that shadows are always on while testing, unless there is a good reason. Without them the forest is far too light to judge.
+Measured: Nothing new. Benchmarks and the parity test choose their own shadows, so they are the same as before. Soft shadows took at most 2.91 of 2.5 ms on the RX 6600 XT, on a steep shady slope: over budget there, as before.
+Tests: The test for the setting at the start expected no shadows. It now wants "Soft", because of this decision.
+Concepts: none
+Unsafe / new dependencies: none

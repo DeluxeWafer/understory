@@ -72,13 +72,24 @@ const DETAILED: Shadows = Shadows {
     canopy: 1.0,
 };
 
+/// The number of "Soft" in `WAYS`, which the game starts with.
+const SOFT: usize = 3;
+
 /// Changed by the debug panel.
-#[derive(Default)]
 pub struct ShadowTest {
     /// Its number in `WAYS`.
     chosen: usize,
     /// What it looks like now. `None` until something is changed.
     changed: Option<Shadows>,
+}
+
+impl Default for ShadowTest {
+    fn default() -> Self {
+        Self {
+            chosen: SOFT,
+            changed: None,
+        }
+    }
 }
 
 impl ShadowTest {
@@ -193,7 +204,9 @@ mod tests {
     #[test]
     fn choosing_a_way_shows_that_one() {
         let test = ShadowTest::default();
-        assert_eq!(test.for_renderer(), WAYS[0].2);
+        assert_eq!(WAYS[test.chosen].0, "Soft");
+        assert!(test.for_renderer().is_some());
+        assert_eq!(test.for_renderer(), WAYS[SOFT].2);
         let test = ShadowTest {
             chosen: 4,
             changed: None,

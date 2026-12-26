@@ -10,7 +10,7 @@ Updated on 2026-12-26. Read it after `CLAUDE.md`. **This is the one list of what
 ## In short
 
 - **P1 (ground):** its exit test is met.
-- **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Ground cover and shadows exist, but are off by default.
+- **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Soft shadows are on when the game starts.
 - **Not merged:** `feat/tonight` joins everything that is finished: `feat/ground-cover` and all older tree branches in it, then `ground-by-survey`, `moss-by-wetness`, `settings-parity`, `moving-leaves`, `light-shafts` and `ground-plants`. Not in it: `feat/denser-forest` (waits for a decision), `feat/ground-texture` and `feat/hanging-lichen` (being finished), `feat/rock-kinds` (another session) and `feat/story-docs`.
 - **To go on with this work in a new session:** read `C:\dev\understory-handoff\HANDOFF.md`.
 
@@ -20,7 +20,7 @@ These hold up the most work:
 
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
-| Which shadows, and how dark is the shade? | Soft on the PC, Slow on the Deck | Shadows on by default |
+| Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
 | Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
 | Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
@@ -31,7 +31,6 @@ These hold up the most work:
 - Does the new ground stay? It is always on, and costs up to 0.46 of 1.0 ms. Suggested: yes.
 - Plants cover 52% of the ground, as you decided. The eight measured plots average 27%, and 52% is their upper end. Is walking through it fine?
 - Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
-- Should the painted green ground be darker, so that small plants stand out? Suggested: yes.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
 - Do logs and boulders block the player? Suggested: large ones yes, small ones no. Then they need shapes for physics, and trails need gaps.
 - Today's plants, or evolved ones? Suggested: today's.
@@ -39,8 +38,7 @@ These hold up the most work:
 **Light and settings**
 - "Real sun" shadows in low forest take 4.07 of 4.0 ms of foliage since leaves are sharp in the wind. Accept that? Suggested: yes, it is the most expensive option.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
-- Mist on by default? Suggested: no, until there is weather and the picture adjusts to brightness. Then about 1000 m for misty mornings and 8 km for ordinary days.
-- The parity test finds 20 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light. Should "Off" stay for testing only? Suggested: yes.
+- The parity test finds 20 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
 
 **Trees**
@@ -55,6 +53,11 @@ These hold up the most work:
 
 **Project**
 - Move "Current phase" in `CLAUDE.md` from P1 to P2?
+
+**Decided on 2026-12-26**
+- **Shadows:** always on while testing, and soft, unless there is a good reason. "Off" is only for tests that need it, such as measuring what shadows cost.
+- **Mist:** on when testing mornings or very humid air, about 1000 m of visibility. Otherwise off, until there is weather.
+- **Darker ground:** fine for now.
 
 ## Test
 
