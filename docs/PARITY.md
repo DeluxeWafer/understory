@@ -62,5 +62,5 @@ RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
 
 - Whether an animal stands out: that depends on its colours and on how it moves. There are none yet. Once there are, they should be drawn in these views.
 - Anything that moves: wind, fading branches, and smooth edges behind a moving camera.
-- Other times of day and weather.
+- Other times of day and weather, also mist.
 - At 100 m, the forest hides nearly everybody in every setting, so those columns say little.

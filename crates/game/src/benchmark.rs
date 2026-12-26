@@ -29,7 +29,7 @@ use sim::HeightMap;
 use crate::{
     floor::{self, Floor},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
-    package,
+    mist, package,
     report::{Machine, Outcome, Report, Section},
     shadows,
     stand_ins::{STAND, STYLES, StandIns, Style},
@@ -132,6 +132,11 @@ enum Way {
     WithFloor(usize),
     /// A dense stand of 18 m firs, with shadows.
     Dense(usize),
+    /// The same as one of the last two, with mist and shafts of light.
+    WithMist {
+        shadows: usize,
+        is_dense: bool,
+    },
     /// One of the `STANDS` with soft shadows, and which of the `WAYS`.
     Model(usize, usize),
 }
@@ -257,6 +262,9 @@ pub const SHADED: [&str; shadows::WAYS.len()] = [
     "slow shadows",
 ];
 
+/// Which of those are also measured with mist.
+const MISTY: [(usize, &str); 2] = [(3, "soft shadows and mist"), (5, "slow shadows and mist")];
+
 /// Views of the shadow benchmark. The last one has other trees.
 const SHADOW_VIEW_NAMES: [&str; 3] = ["Low forest", "Beside a stream", "Dense firs"];
 /// Their places in metres, and where they look: yaw and pitch.
@@ -281,7 +289,10 @@ fn shadow_steps() -> Vec<Step> {
             };
             (way, *name)
         });
-        bare.into_iter().chain(shaded).map(move |way| Step {
+        let is_dense = view == last;
+        let misty = MISTY.map(|(shadows, name)| (Way::WithMist { shadows, is_dense }, name));
+        let ways = bare.into_iter().chain(shaded).chain(misty);
+        ways.map(move |way| Step {
             name,
             view,
             size: None,
@@ -692,12 +703,22 @@ impl App for Benchmark {
             smooth: true,
             overlay: None,
             floor: (step.trees)
-                .filter(|(way, _)| matches!(way, Way::WithFloor(_)))
+                .filter(|(way, _)| {
+                    let is_misty = matches!(way, Way::WithMist { is_dense, .. } if !is_dense);
+                    is_misty || matches!(way, Way::WithFloor(_))
+                })
                 .and_then(|_| (self.floor).for_renderer(trees::wind(trees::BREEZE, self.seconds))),
+            mist: step.trees.and_then(|(way, _)| {
+                let height = self.views.get(step.view)?.position.metres()[1] as f32;
+                matches!(way, Way::WithMist { .. }).then(|| mist::morning(height))
+            }),
             shadows: step.trees.and_then(|(way, _)| match way {
-                Way::Shaded(number) | Way::WithFloor(number) | Way::Dense(number) => {
-                    shadows::WAYS[number].2
-                }
+                Way::Shaded(number)
+                | Way::WithFloor(number)
+                | Way::Dense(number)
+                | Way::WithMist {
+                    shadows: number, ..
+                } => shadows::WAYS[number].2,
                 Way::Model(..) => shadows::WAYS[SOFT_SHADOWS].2,
                 _ => None,
             }),
@@ -713,7 +734,8 @@ impl App for Benchmark {
                         return Some(forest);
                     }
                     if let Some([world, dense]) = &self.forests {
-                        let is_dense = matches!(way, Way::Dense(_));
+                        let is_dense =
+                            matches!(way, Way::Dense(_) | Way::WithMist { is_dense: true, .. });
                         return Some(if is_dense { dense } else { world }.for_renderer(false));
                     }
                     let (crude, firs, world) = self.trees.as_ref()?;
@@ -976,7 +998,11 @@ mod tests {
     fn shadows_are_measured_in_every_view() {
         let steps = steps(Kind::Shadows);
         let ways = shadows::WAYS.len();
-        assert_eq!(steps.len(), 2 * (ways + 1) + ways);
+        let misty = SHADOW_VIEW_NAMES.len() * MISTY.len();
+        assert_eq!(steps.len(), 2 * (ways + 1) + ways + misty);
+        for (number, name) in MISTY {
+            assert_eq!(name, format!("{} and mist", SHADED[number]));
+        }
         for (name, way) in SHADED.iter().zip(shadows::WAYS).skip(1) {
             assert!(name.starts_with(&way.0.to_lowercase()), "{name}");
         }

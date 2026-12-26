@@ -9,6 +9,7 @@ mod compress;
 mod forest_data;
 mod ground;
 mod impostor;
+mod mist;
 mod outline;
 mod read_back;
 mod scene;
@@ -30,6 +31,7 @@ pub use impostor::{
     BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
     fill_holes, pictures,
 };
+pub use mist::Mist;
 pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
@@ -59,6 +61,7 @@ mod tests {
         let shaders = [
             vec![include_str!("upscale.wgsl")],
             vec![include_str!("read_back.wgsl")],
+            vec![shared, shadows, include_str!("mist.wgsl")],
             vec![shared, shadows, ground, include_str!("terrain.wgsl")],
             vec![
                 shared,
@@ -97,6 +100,7 @@ mod tests {
                 ("Forest", trees::FOREST_BYTES),
                 ("Shadows", shadows::SHADOWS_BYTES),
                 ("View", terrain::VIEW_BYTES),
+                ("Mist", mist::MIST_BYTES),
                 ("BranchSettings", branches::SETTINGS_BYTES),
                 ("Kind", branches::KIND_BYTES),
             ];

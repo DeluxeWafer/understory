@@ -512,6 +512,8 @@ impl App for Test {
                 forest: Some(forest),
                 floor: self.floor.for_renderer(wind),
                 shadows: shadows::WAYS[setting.shadows].2,
+                // Only changes the light, and is off by default.
+                mist: None,
                 smooth: setting.smooth,
             };
             read_back.draw(frame, renderer, &scene, &mut self.profiler);

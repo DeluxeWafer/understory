@@ -7,6 +7,7 @@ mod fly_camera;
 mod forest;
 mod ground;
 mod leaf_colors;
+mod mist;
 mod package;
 mod panels;
 mod parity;
@@ -64,6 +65,7 @@ struct Game {
     trees: PlantedTrees,
     floor: floor::Floor,
     shadows: shadows::ShadowTest,
+    mist: mist::MistTest,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -141,6 +143,7 @@ impl App for Game {
             forest: self.trees.for_renderer(),
             floor: (self.floor).for_renderer(self.trees.wind()),
             shadows: self.shadows.for_renderer(),
+            mist: self.mist.for_renderer(),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -170,6 +173,9 @@ impl App for Game {
                 plant = tree_panel::trees_panel(context, &mut self.trees);
                 floor::panel(context, &mut self.floor);
                 shadows::panel(context, &mut self.shadows);
+                let height = self.camera.position().metres()[1] as f32;
+                let has_shadows = self.shadows.for_renderer().is_some();
+                mist::panel(context, &mut self.mist, height, has_shadows);
                 tree_panel::leaves_panel(context, &mut self.trees);
             }
             panels::budget(context, &mut estimate_deck, &mut self.resolution);
@@ -312,6 +318,7 @@ pub fn run() -> Result<(), Error> {
             trees: PlantedTrees::default(),
             floor: floor::Floor::default(),
             shadows: shadows::ShadowTest::default(),
+            mist: mist::MistTest::default(),
             scene: None,
         },
     )?;

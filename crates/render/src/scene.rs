@@ -8,6 +8,7 @@ use crate::{
     camera::Camera,
     clear::clear,
     forest_data::{Detail, Seen},
+    mist::{Mist, MistImage, MistRenderer},
     shadows::{ShadowMaps, Shadows},
     smooth::{self, History, Smoother},
     terrain::{Ground, Look, Overlay, Terrain, View},
@@ -27,6 +28,13 @@ use crate::{
 pub(crate) const NEAR: f32 = 0.1;
 
 pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// For ground and trees when the mist brings the haze: see `lit` in shared.wgsl.
+const NO_HAZE: LinearColor = LinearColor {
+    r: -1.0,
+    g: -1.0,
+    b: -1.0,
+};
 
 /// How many pixels the scene is drawn with. The debug panels and frame graph
 /// always use the window's own.
@@ -62,6 +70,9 @@ pub struct Scene<'a> {
     pub floor: Option<Forest<'a>>,
     /// `None` for a sun that shines through everything.
     pub shadows: Option<Shadows>,
+    /// Mist, and shafts of light where shadows fall through it. `None` for only the usual
+    /// haze, which costs nothing and has no shadows.
+    pub mist: Option<Mist>,
     /// Whether to smooth edges, by blending every picture with those before it.
     pub smooth: bool,
 }
@@ -83,6 +94,7 @@ struct Images {
     scene: Option<SceneImage>,
     /// Only for smooth edges, and how to draw both of its pictures.
     history: Option<(History, [wgpu::BindGroup; 2])>,
+    mist: Option<MistImage>,
 }
 
 struct SceneImage {
@@ -96,6 +108,7 @@ pub struct SceneRenderer {
     /// The same renderer, for `Scene::floor`.
     floor: Trees,
     shadows: ShadowMaps,
+    mist: MistRenderer,
     smoother: Smoother,
     upscale: wgpu::RenderPipeline,
     /// The same for smoothed pictures, which are a little blurred.
@@ -139,6 +152,7 @@ impl SceneRenderer {
             terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout),
             trees: Trees::new(device, setup.format, layout),
             floor: Trees::new(device, setup.format, layout),
+            mist: MistRenderer::new(device, setup.format, layout),
             shadows,
             smoother: Smoother::new(device),
             upscale: upscale("fragment"),
@@ -173,9 +187,10 @@ impl SceneRenderer {
             images.resolution == resolution
                 && images.size == size
                 && images.history.is_some() == scene.smooth
+                && images.mist.is_some() == scene.mist.is_some()
         };
         if !self.images.as_ref().is_some_and(up_to_date) {
-            self.images = Some(self.create_images(frame, resolution, size, scene.smooth));
+            self.images = Some(self.create_images(frame, size, scene));
         }
         let Some(images) = &mut self.images else {
             return;
@@ -203,7 +218,11 @@ impl SceneRenderer {
             (&mut self.trees, &scene.forest),
         ];
         let look = Look {
-            haze: scene.background,
+            haze: if scene.mist.is_some() {
+                NO_HAZE
+            } else {
+                scene.background
+            },
             lines: scene.grid_lines,
         };
         if let Some(view) = &ground {
@@ -301,6 +320,20 @@ impl SceneRenderer {
                     trees.draw(encoder, &target, forest, profiler);
                 }
             }
+            if let Some((mist, image)) = scene.mist.as_ref().zip(images.mist.as_ref()) {
+                let (haze, camera) = ((mist, scene.background), (&scene.camera, aspect));
+                let shadows = target.shadows;
+                (self.mist).draw(
+                    frame.queue,
+                    &mut frame.encoder,
+                    image,
+                    target.color,
+                    shadows,
+                    haze,
+                    camera,
+                    profiler,
+                );
+            }
         }
         if let Some((history, bind_groups)) = &mut images.history {
             let which = (self.smoother).draw(frame, history, &scene.camera, aspect, profiler);
@@ -313,9 +346,13 @@ impl SceneRenderer {
     fn create_images(
         &self,
         frame: &Frame,
-        resolution: Resolution,
         size: [u32; 2],
-        is_smooth: bool,
+        &Scene {
+            resolution,
+            smooth: is_smooth,
+            mist,
+            ..
+        }: &Scene,
     ) -> Images {
         let image = |label, format, usage| {
             frame.device.create_texture(&wgpu::TextureDescriptor {
@@ -369,9 +406,14 @@ impl SceneRenderer {
                 .map(|view| bind(&self.sharpen, view));
             (history, bind_groups)
         });
+        let mist = mist.map(|_| {
+            let [camera, ..] = self.terrain.view_buffers();
+            self.mist.image(frame.device, size, &depth, camera)
+        });
         Images {
             resolution,
             size,
+            mist,
             depth,
             scene,
             history,
