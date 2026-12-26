@@ -1,6 +1,7 @@
 //! Everything specific to this game.
 
 mod benchmark;
+mod compare;
 mod floor;
 mod fly_camera;
 mod forest;
@@ -8,6 +9,8 @@ mod ground;
 mod leaf_colors;
 mod package;
 mod panels;
+mod parity;
+mod png;
 mod random;
 mod report;
 mod shadows;
@@ -269,9 +272,11 @@ pub fn run() -> Result<(), Error> {
         match argument.as_str() {
             "--sites" => return print_sites(),
             "--pack" => return pack(),
+            "--parity-test" => return parity::run(),
             _ => {
                 return Err("the options are --benchmark, --tree-benchmark, \
-                            --shadow-benchmark, --branch-benchmark, --sites and --pack"
+                            --shadow-benchmark, --branch-benchmark, --parity-test, \
+                            --sites and --pack"
                     .into());
             }
         }

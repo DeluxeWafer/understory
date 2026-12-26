@@ -1286,3 +1286,13 @@ Tests: Bare ground at 100 places is below 12% (it is about 1%). Heights of the n
 Known issues: Nothing compares the patches of the shader with those of the CPU but the eye. In total there are more plants than in the survey of old forests, see GROUND.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: ground cover, the same maths in two places
 Unsafe / new dependencies: none
+
+## 2026-12-26: Settings parity test (feat/settings-parity)
+What changed: `game.exe --parity-test` draws nine fixed views in every setting and compares them with the best one: what is covered up to 10, 25, 50 and 100 m, how much of imaginary people at those distances is hidden, and light, colour and contrast. It writes a log and pictures, and ends with exit code 1 if a setting fails. `tools/harness/parity_test.ps1` starts it. How to read it and where the limits are from is in `PARITY.md`.
+How: The pictures and their depths are copied into buffers that the CPU reads some frames later, never in the same one. The wind stands still, and every result is the average of 16 pictures. The game itself draws as before: only the test uses the copies.
+Why: `DESIGN.md` asks for it from P2 on. Low settings may cut decoration, but never sight lines.
+Measured: RX 6600 XT, one full run for the numbers here, and the run before had the same failures. **20 of 98 comparisons fail**, and the limits stay as they are. Without shadows, all nine views are too light. Fast and Slow shadows have patches of light in other places in two views. At 960 x 600, one person at 50 m is 94% hidden instead of 72%. Better, Potato, Sharp, Soft and rough edges pass everywhere. Frame times don't apply: nothing in the game's frame changed.
+Tests: The comparing maths with made-up pictures: equal ones, a bush that disappears, leaves that move a little, darker, flatter and greener ones. Every view has people on the ground at every distance. The checksums of the picture files are those of the standard.
+Known issues: Five of the eight limits are guesses, and so is how much of a person has to change to count. There are no animals to look at yet, and nothing that moves is compared.
+Concepts: settings parity, CIE L*a*b*
+Unsafe / new dependencies: none

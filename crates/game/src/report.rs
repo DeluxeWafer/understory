@@ -64,14 +64,9 @@ impl Report {
     /// `kind` is "benchmark" or another word that fits a file name. `title` is
     /// the first line.
     pub fn new(kind: &str, title: &'static str) -> Result<Self, platform::Error> {
-        let date = utc(SystemTime::now());
-        let name: String = date
-            .chars()
-            .filter(|letter| *letter != ':')
-            .map(|letter| if letter == ' ' { '-' } else { letter })
-            .collect();
+        let (date, name) = date_and_name(kind);
         Ok(Self {
-            path: platform::folder()?.join(format!("{kind}-{name}.txt")),
+            path: platform::folder()?.join(format!("{name}.txt")),
             title,
             date,
             processor: platform::processor_name(),
@@ -337,6 +332,17 @@ fn scrub_names(message: &str, names: &[String]) -> String {
         result.push_str(&words.join(" "));
     }
     result
+}
+
+/// Now, for people and as part of a file name that begins with `kind`.
+pub fn date_and_name(kind: &str) -> (String, String) {
+    let date = utc(SystemTime::now());
+    let letters = date.chars().filter(|letter| *letter != ':');
+    let name: String = letters
+        .map(|letter| if letter == ' ' { '-' } else { letter })
+        .collect();
+    let name = format!("{kind}-{name}");
+    (date, name)
 }
 
 /// Date and time in the UTC time zone, because Rust's standard library doesn't

@@ -10,6 +10,7 @@ mod forest_data;
 mod ground;
 mod impostor;
 mod outline;
+mod read_back;
 mod scene;
 mod shadows;
 mod smooth;
@@ -29,6 +30,7 @@ pub use impostor::{
     BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
     fill_holes, pictures,
 };
+pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
@@ -56,6 +58,7 @@ mod tests {
         let ground = include_str!("ground.wgsl");
         let shaders = [
             vec![include_str!("upscale.wgsl")],
+            vec![include_str!("read_back.wgsl")],
             vec![shared, shadows, ground, include_str!("terrain.wgsl")],
             vec![
                 shared,
