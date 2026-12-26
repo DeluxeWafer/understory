@@ -1302,8 +1302,17 @@ Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and aft
 | Real sun | 0.96, now 0.93 | 0.96, now 0.94 | 0.33, now 0.34 |
 | Slow | 0.55, now 0.46 | 0.51, now 0.44 | 0.26, now 0.25 |
 
-Looking straight at the ground without shadows: 0.71, now 0.36. **Foliage got slower with shadows, and is over its budget of 4.0 ms with "Real sun" in low forest: 4.21, before 3.90.** Soft 2.66, before 2.42. Beside a stream, Real sun 3.36, before 3.17, and Soft 2.31, before 2.15. The other settings changed by at most 0.08. Memory, calculated: 24 MB on the GPU. Making the pictures: 5.4 s in the background. Not measured on the laptop, so nothing is known about the Steam Deck.
+Looking straight at the ground without shadows: 0.71, now 0.36. Foliage of 4.0 ms, for the version before this branch, for this branch at first, and now:
+
+| Shadows | Low forest | Beside a stream | Dense firs |
+| --- | --- | --- | --- |
+| None | 1.62, 1.64, now 1.60 | 1.51, 1.54, now 1.53 | 0.99, 0.99, now 1.00 |
+| Soft | 2.41, 2.66, now 2.34 | 2.13, 2.31, now 2.11 | 1.25, 1.26, now 1.27 |
+| Real sun | 3.91, **4.21**, now 3.77 | 3.16, 3.36, now 3.05 | 1.60, 1.59, now 1.59 |
+
+At first "Real sun" was over the budget in low forest, because the graphics driver made a slower program of the leaves' shader once the ground was no longer part of it. Why exactly is not known. Two changes make up for it: sides of leaves and wood that the sun can't light no longer look at its shadows, and leaves and wood now each have their own look at the shadows, so that the driver can leave out what leaves don't need. With Fast, Sharp and Slow shadows, foliage takes at most 0.02 ms more than before the branch, and up to 0.08 less. Memory, calculated: 24 MB on the GPU. Making the pictures: 5.4 s in the background. Not measured on the laptop, so nothing is known about the Steam Deck.
 Tests: The same pictures come out with any number of threads. Things come to rest on what is highest, and what falls over an edge comes in on the other side. Pictures are as bright as the colours for far away at every size, and fit into 32 MB. Only models made of ground get its shader. No limit was changed.
-Known issues: The slower foliage, see above: the graphics driver makes a slower program of the leaves' shader since the ground is no longer part of it. The cause is not fully understood. Pictures are stretched on very steep ground, as the noise was. Graphics cards that can't read compressed pictures were not tried.
+Pictures of the forest before and after the faster leaves differ no more than two pictures of the same version, with "Soft" and "Real sun", at two places.
+Known issues: The faster leaves were only measured with AMD's Vulkan driver on Windows. Pictures are stretched on very steep ground, as the noise was. Graphics cards that can't read compressed pictures were not tried.
 Concepts: height blending, texel
 Unsafe / new dependencies: none
