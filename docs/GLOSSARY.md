@@ -16,6 +16,7 @@ Terms are added the first time they come up in a change.
 - **Block compression:** storing every 4 x 4 pixels of an image in a few bytes, always the same number, so the GPU can read any part without unpacking the rest. BC1 and BC3 are two kinds.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
 - **Buttress:** a ridge at the foot of a trunk that runs down into a large root. It holds up old, heavy trees.
+- **Calibration:** turning the numbers of a model until its result matches something measured. Our dead wood is calibrated to eight real forest plots.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
 - **Canopy light map:** for every 4 m of ground, how much sun and sky gets through the crowns above. Too coarse for the shadow of a branch, but it covers 2 km and costs almost nothing while it stays the same.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.
@@ -100,6 +101,7 @@ Terms are added the first time they come up in a change.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
 - **Single scattering:** counting only light that changed its direction once on its way to the eye. That is enough for thin mist. In thick fog, light changes direction many times.
 - **Site index:** how good the ground is for trees, as the height a tree reaches at a certain age. Here that is 100 years at breast height.
+- **Size class:** a range of thicknesses that surveys of dead wood count together, such as twigs of 6 to 25 mm. Each class has its own typical weight per metre.
 - **Spray:** a small branch with all its twigs, spread out flat. Here also one card with a picture of that, about 1 m long.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.
