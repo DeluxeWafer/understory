@@ -1376,3 +1376,13 @@ Why: So that the next steps don't wait for these answers.
 Measured: 298 cubic metres of logs per hectare in the game, within the 219 to 324 of real old forest. No log is thicker than about 1.1 m.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-26: Big nurse logs, with moss on top (feat/nurse-logs)
+What changed: Fallen logs are now up to 37 m long and 1.4 m thick, with about 5 per hectare over 1.1 m. There are fewer small ones, so the volume stays about the same. Old logs are green on top and have small bushes growing on them. Long logs bridge dips, and lie the same wherever the camera is.
+Also fixed: the surface of all logs pointed inwards. So their tops were lit as if they faced the ground, and the moss was on the underside.
+Why: Ales missed big nurse logs. Old firs are 1.2 to 1.4 m thick, but no log was over 1.1 m, and none looked mossy.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Foliage with soft shadows 2.51 before and after in low forest, and 2.32 before 2.22 beside a stream, of 4.0 ms. With "Real sun" in low forest 4.02 before and after: over budget, as it was. Soft shadows 1.83 before 1.84, and 1.77 before 1.71, of 2.5 ms. Terrain at most 0.98 before 0.96 of 1.0 ms. The small differences are chance: other programs were busy during the first run, so its CPU times beside the stream mean nothing. Render prep after the change is at most 1.02 of 1.0 ms, with soft shadows and mist in low forest: slightly over. Not measured on the laptop.
+Tests: Logs over 1.1 m per hectare, long logs are the same from two places 30 m apart, the surface of logs points outwards, and moss lies on top. The volume of logs is still tested against the survey. The hash of the floor changes on purpose.
+Known issues: The edge of the moss is jagged. The bushes are red huckleberry only: no young hemlocks yet. A log fades by the distance to its middle, so the near end of a long one can fade from about 47 m. Every log of the last stages has moss, also on dry ground. The game needs `cargo run --release -p baker floor assets/experiments` once again.
+Concepts: normal (which way a surface faces)
+Unsafe / new dependencies: none

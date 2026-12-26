@@ -102,6 +102,8 @@ fn shares(tree: Tree) -> vec2f {
     if forest.are_trees == 0.0 {
         // What is low can't be seen from as far: 33 m for 15 cm.
         ends.y = min(ends.y, LOW_ENDS + 50.0 * tall);
+        // Someone can stand at the end of a long log, far from its middle.
+        ends.x += max(measure(tree).y - 5.0, 0.0);
     }
     let by_distance = saturate((ends / max(away, 0.1) - 1.0) / forest.fade + 1.0);
     if forest.are_trees == 0.0 {
