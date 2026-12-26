@@ -71,9 +71,11 @@ Terms are added the first time they come up in a change.
 - **Litterfall:** everything dead that plants drop, such as needles, twigs and bark. It becomes the brown cover of the forest floor.
 - **Lock file (`Cargo.lock`):** the record of the exact version of every dependency, so all machines build the same thing.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
+- **Lookup table:** answers worked out beforehand, where a program reads the two nearest and blends them. Faster than a formula, and the same on every computer if they are whole numbers.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.
 - **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
 - **Mipmaps:** smaller and smaller versions of an image, each half as wide as the one before. The GPU reads the one that fits how large something is in the picture, which is faster and doesn't flicker.
+- **Moisture stress:** how hard a plant has to pull to get water out of the ground, measured in bars. High numbers mean dry.
 - **Motion vector:** how far something on the picture has moved since the frame before. Smooth edges need it to find the same leaf on the last picture. Here it is only one number, because branches close to the camera move almost only up and down.
 - **Normal:** the direction a surface faces. Comparing it with the direction to the sun says how brightly the surface is lit.
 - **Normal map:** a texture that stores which way a surface faces at every point, so that light can show more detail than the triangles have.

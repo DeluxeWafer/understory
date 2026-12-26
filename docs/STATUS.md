@@ -98,6 +98,8 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 
 ## Build next
 
+**Undergrowth by place:** built on `feat/undergrowth-map`, waits for Ales to judge it. Next: gaps between crowns and past fires instead of noise. See `UNDERGROWTH.md`.
+
 **Trees, in the agreed order**
 
 1. **27% plant cover:** built on `feat/plant-cover`, waits for Ales to judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.

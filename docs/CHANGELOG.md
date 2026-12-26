@@ -1441,3 +1441,12 @@ Tests: Two tests have new targets because of the decision: all plants together 2
 Known issues: The green of the ground doesn't know about trees, so plants don't get fewer in deep shade. All trees shed alike, and shrubs nothing. The ground's picture shows needles in gaps too.
 Concepts: litterfall
 Unsafe / new dependencies: none
+
+## 2026-12-26: Undergrowth that follows the land (feat/undergrowth-map)
+What changed: A map says for every 16 m how well shrubs and herbs grow there. It follows from rock, soil, wetness and height. Warm, dry slopes have more shrubs, moist ones more ferns and herbs, and high ground has less of both. Planting and the green of the ground use the same map. Chance still makes the small patches. Two new layers in the panel "Ground" show it. `UNDERGROWTH.md` explains where the numbers come from, and what makes real undergrowth patchy.
+Why: Ales asked to compare undergrowth with the local geology and to build the result in.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.40, before 2.34 of 4.0 ms, terrain 0.60, before 0.59 of 1.0. With "Real sun": foliage 3.86, before 3.72, because there are more ferns at this spot. No GPU stage is over budget on average. CPU render prep is up to 1.01 of 1.0 ms with soft shadows and mist, before 1.00. Memory, calculated: 0.9 MB on the GPU. How long making the map takes wasn't measured on its own. Not measured on the laptop.
+Tests: The same map with any number of threads, and a hash. Shrubs like it warm and dry, and herbs moist. What gets planted follows the map: shrubs cover 10, 15 and 22% from the poorest third of 100 places to the richest. Twice the herbs are twice the green. All plants together still cover 28%, and no limit was changed. The hash of the floor changes on purpose.
+Known issues: Gaps between crowns and past fires are what makes undergrowth patchy at 10 m and from stand to stand, and noise still stands in for both. The formula for herbs is weak.
+Concepts: lookup table, moisture stress
+Unsafe / new dependencies: none

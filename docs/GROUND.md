@@ -66,7 +66,7 @@ Sizes and heights come from the Forest Service's plant reviews [9]. The upper li
 
 Decided by Ales on 2026-12-26: 27% of the ground is below plants on average, and dead material follows how much the plants around a place shed.
 
-**Plants.** Counted once where they overlap, 27% of the ground is below a plant. Of 100 places on the map, 90 have between 8 and 53%. `lushness` in `crates/render/src/ground.rs` makes these differences: patches of 64 m where plants grow well or badly. Their size is a guess. In real forests, light, water and soil decide it. Low plants of 3 to 15 cm grow where the ground itself is green: `low_plants` in the same file gives the same patches as the shader.
+**Plants.** Counted once where they overlap, 27% of the ground is below a plant. Of 100 places on the map, 90 have between 9 and 56%. Two things make these differences: a map of how well shrubs and herbs grow ([UNDERGROWTH.md](UNDERGROWTH.md)), and `lushness` in `crates/render/src/ground.rs`, patches of 64 m where plants grow well or badly. The size of those is a guess. Low plants of 3 to 15 cm grow where the ground itself is green: `low_plants` in the same file gives the same patches as the shader.
 
 **Dead wood by thickness.** These eight plots were measured with all their branches [10]. The game has as much, and a test compares them:
 
