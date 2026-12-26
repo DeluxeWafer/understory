@@ -11,7 +11,7 @@ Updated on 2026-12-26. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Soft shadows are on when the game starts.
-- **Not merged:** `feat/tonight` joins everything that is finished: `feat/ground-cover` and all older tree branches in it, then `ground-by-survey`, `moss-by-wetness`, `settings-parity`, `moving-leaves`, `light-shafts`, `ground-plants`, `nurse-logs`, `hanging-lichen` and `ground-texture`. Not in it: `feat/denser-forest` (approved, waits for bare lower trunks and shadows that fit), `feat/rock-kinds` (another session) and `feat/story-docs`.
+- **Merged into `main` on 2026-12-26:** `feat/tonight`, with everything that was finished. Not in it: `feat/denser-forest` (approved, waits for bare lower trunks and shadows that fit), `feat/rock-kinds` with `feat/moss-ground` inside it (another session) and `feat/story-docs`.
 - **To go on with this work in a new session:** read `C:\dev\understory-handoff\HANDOFF.md`.
 
 ## Decide
@@ -24,7 +24,6 @@ These hold up the most work:
 | Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
 | Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
-| Merge `feat/tonight`? It contains `feat/ground-cover` and everything before it | After judging the firs and walking through the new floor | A `main` that is up to date |
 
 **Forest floor** (background in `GROUND.md`)
 - Does the new ground stay? It is always on, and costs 0.41 of 1.0 ms without shadows. Suggested: yes.
