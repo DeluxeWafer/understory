@@ -29,6 +29,7 @@ Terms are added the first time they come up in a change.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
 - **Epicormic branch:** a branch that grows from a sleeping bud in the bark of an old trunk, and not from the tip of a young one. Many old Douglas-firs have tufts of them below the crown.
+- **Epicormic branch:** a branch that sprouts late from the trunk of an old tree, often where an older one died. It is thinner and shorter than its neighbours.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
@@ -82,6 +83,7 @@ Terms are added the first time they come up in a change.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
+- **Site index:** how good the ground is for trees, as the height a tree reaches at a certain age. Here that is 100 years at breast height.
 - **Spray:** a small branch with all its twigs, spread out flat. Here also one card with a picture of that, about 1 m long.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
 - **Static linking:** putting a library inside the program file, so that it doesn't have to be installed separately.

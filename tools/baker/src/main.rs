@@ -6,6 +6,7 @@ mod evolve;
 mod floor;
 mod floor_images;
 mod geology;
+mod growth;
 mod leaf_files;
 mod shared_branches;
 mod species;

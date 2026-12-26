@@ -11,6 +11,7 @@ use render::{BARK_STEPS, GROWN_BARK, Species, TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
     bark,
+    growth::{Height, LAST_YEARS, thicker},
     species::{Kind, Tree},
     tree_images::{Image, Look, SIDE, mix},
 };
@@ -161,14 +162,16 @@ pub fn cross(a: Vector, b: Vector) -> Vector {
 /// One in this many dead branches is still whole. The others have broken off.
 const WHOLE: u64 = 5;
 
+/// How much thicker the first shoot of a limb is than one of a twig. Judgement.
+const STOUT: f32 = 2.0;
+
 /// How far twigs may be turned around their own length: 5 degrees.
 const ROLL: f32 = 5.0 / 360.0 * TAU;
 
 /// How far above the middle of a branch its leaves begin, in branch radii.
 const CARD_LIFT: f32 = 0.66;
 
-/// How thick the wood of a conifer's branch is, as a radius in metres. The twig lab has the
-/// same rule: each year adds as much as the branch is vigorous.
+/// How thick the wood of a conifer's branch is, as a radius in metres.
 #[derive(Clone, Copy, Debug)]
 pub struct Limb {
     /// Millimetres across: of a new shoot, and how much is added until now at the trunk.
@@ -246,36 +249,58 @@ impl Tree {
         add(aside, [0.0, -1.0, 0.0], nod * 0.5 * over * over)
     }
 
-    /// How many years it took to get this tall. Trees grow up fast, and then slower.
-    fn years_to(&self, height: f32) -> f32 {
-        let [most, slow] = self.habit.grows;
-        -slow * (1.0 - (height / most).min(0.97)).ln()
+    fn grown(&self) -> Height {
+        let [at_100, to_breast] = self.habit.grows;
+        Height { at_100, to_breast }
     }
 
-    /// The age of a branch, in years. It is as old as the trunk where it grows. Below the
-    /// crown it has died, at the age that the lowest living ones have now.
-    fn branch_years(&self, height: f32) -> f32 {
-        let from = height.max(self.height * self.crown);
-        (self.years_to(self.height) - self.years_to(from)).max(0.0)
+    /// A limb of the trunk at a height, from the year it began until now, or until it
+    /// died: when the crown began higher up. `ring` is 1 for a strong one and 0 for a weak
+    /// one. `trunk` is the radius there.
+    fn limb(&self, height: f32, ring: f32, trunk: f32) -> Limb {
+        let grown = self.grown();
+        let born = grown.years(height);
+        let now = grown.years(self.height);
+        // The crown has always begun at the same part of the height.
+        let dies = grown.years(height / self.crown.max(0.01));
+        let end = now.min(dies - LAST_YEARS);
+        let mut across = self.habit.wood[0] * STOUT;
+        for year in 0..(end - born).max(0.0) as u32 {
+            let tall = grown.height(born + year as f32 + 1.0);
+            let start = tall * self.crown;
+            let up = 1.1 - (tall - height) / (tall - start).max(0.1);
+            across += self.pace() * thicker(across, ring, up, (tall + start) / 2.0);
+        }
+        self.wood(across, trunk)
     }
 
-    /// The wood of a branch that has become `long` in so many years. `trunk` is the radius
-    /// there.
-    fn limb(&self, long: f32, years: f32, trunk: f32) -> Limb {
-        let [shoot, yearly, usual] = self.habit.wood;
-        let years = years.max(1.0);
-        // How much it has grown in a year, compared to the branch in the lab.
-        let vigour = long * 100.0 / years / usual;
+    /// The same for one near the top of something that only has begun to grow.
+    fn young_limb(&self, years: f32, ring: f32, trunk: f32) -> Limb {
+        let mut across = self.habit.wood[0] * STOUT;
+        for _ in 0..years as u32 {
+            across += self.pace() * thicker(across, ring, 0.9, self.height);
+        }
+        self.wood(across, trunk)
+    }
+
+    /// Compared to Douglas-fir.
+    fn pace(&self) -> f32 {
+        self.habit.wood[1] / 0.75
+    }
+
+    fn wood(&self, across: f32, trunk: f32) -> Limb {
+        let shoot = self.habit.wood[0];
         Limb {
             shoot,
-            added: yearly * years * vigour.sqrt(),
+            added: across - shoot,
             most: trunk * 0.6,
         }
     }
 
     /// The wood of a twig on a branch: as old as it takes to get this long.
     pub fn twig(&self, long: f32) -> Limb {
-        self.limb(long, long * 100.0 / self.habit.wood[2], f32::MAX)
+        let [shoot, yearly, usual] = self.habit.wood;
+        self.wood(shoot + yearly * long * 100.0 / usual, f32::MAX)
     }
 
     pub fn trunk_radius(&self, height: f32) -> f32 {
@@ -444,8 +469,8 @@ struct Base {
     up: f32,
     /// How long the branch gets, before luck.
     long: f32,
-    /// How old it is.
-    years: f32,
+    /// How old it is, if the trunk there isn't the one of the tree.
+    years: Option<f32>,
 }
 
 impl<'a> Maker<'a> {
@@ -507,7 +532,7 @@ impl<'a> Maker<'a> {
                     radius: tree.trunk_radius(height),
                     up,
                     long: tree.branch_length(up),
-                    years: tree.branch_years(height),
+                    years: None,
                 };
                 self.branch(base, height, turn, luck);
             }
@@ -563,11 +588,7 @@ impl<'a> Maker<'a> {
             if self.detailed {
                 let from = tree.trunk_at(height);
                 let radius = tree.trunk_radius(height);
-                // What is left of branches as long as the lowest living ones.
-                let whole = tree.branch_length(0.0) * luck;
-                let thick = tree
-                    .limb(whole, tree.branch_years(height), radius)
-                    .radius(0.0);
+                let thick = tree.limb(height, luck, radius).radius(0.0);
                 let end = add(from, unit(add(out, [0.0, 1.0, 0.0], -0.2)), radius + long);
                 let path = [(add(from, out, radius * 0.7), thick), (end, thick * 0.6)];
                 self.tube(&path, 4, Material::YoungBark, self.wood[1], 1.0);
@@ -696,8 +717,7 @@ impl<'a> Maker<'a> {
                     radius: thick(part),
                     up: part,
                     long: tree.reach * mix(0.55, 0.25, part),
-                    // Only conifers use it.
-                    years: 0.0,
+                    years: None,
                 };
                 self.branch(base, 0.0, turn, luck);
             }
@@ -741,7 +761,7 @@ impl<'a> Maker<'a> {
                 radius: thick(part),
                 up: mix(0.75, 1.0, part),
                 long: long * 0.42 * (1.0 - part) + 0.25,
-                years: tree.years_to(long) - tree.years_to(long * part),
+                years: Some(tree.grown().years(long) - tree.grown().years(long * part)),
             };
             self.branch(base, height, turn, luck);
         }
@@ -764,7 +784,8 @@ impl<'a> Maker<'a> {
         let along = unit(add(outwards(turn), [0.0, 1.0, 0.0], droop));
         let trunk = self.tree.trunk_radius(height);
         // As thick as it was when it died.
-        let limb = (self.tree).limb(long, self.tree.branch_years(height), trunk);
+        let ring = if is_broken { 0.5 } else { 1.0 };
+        let limb = self.tree.limb(height, ring, trunk);
         if self.limbs
             && let Some(left) = left
         {
@@ -843,7 +864,10 @@ impl<'a> Maker<'a> {
             add(add(from, out, far * 0.96), [0.0, 1.0, 0.0], lift + up_turn)
         };
         let limbs = self.limbs;
-        let limb = tree.limb(long, base.years, base.radius);
+        let limb = match base.years {
+            Some(years) => tree.young_limb(years, luck, base.radius),
+            None => tree.limb(height, luck, base.radius),
+        };
         let thick = (0.008 + long * 0.0105) * mix(1.0, 1.25, tree.age);
         let thick_at = |part: f32| {
             if limbs {
@@ -1454,31 +1478,47 @@ mod tests {
     }
 
     #[test]
-    fn branches_are_as_thick_as_their_age_and_growth_make_them() {
+    fn limbs_grow_fast_at_first_and_stop_before_they_die() {
         for (kind, tree) in all().filter(|(kind, tree)| kind.limbs && tree.branches > 0) {
             let start = tree.height * tree.crown;
-            let across = |up: f32| {
-                let height = mix(start, tree.height, up);
-                let (long, years) = (tree.branch_length(up), tree.branch_years(height));
-                let limb = tree.limb(long, years, tree.trunk_radius(height));
+            let across = |height: f32| {
+                let limb = tree.limb(height, 1.0, tree.trunk_radius(height));
                 limb.radius(0.0) * 2000.0
             };
-            let sizes = [0.0, 0.25, 0.5, 0.75, 0.95].map(across);
-            println!("{} of {} m: {sizes:.0?} mm", kind.name, tree.height);
-            // The lowest may be shorter, in the shade.
-            assert!(sizes[1..].is_sorted_by(|low, high| low > high), "{sizes:?}");
-            assert!(sizes[0] > sizes[2], "{sizes:?}");
-            // Dead ones have the age that the lowest living ones have now.
-            assert_eq!(tree.branch_years(start * 0.5), tree.branch_years(start));
+            let sizes = [0.02, 0.25, 0.5, 0.75, 0.95].map(|up| across(mix(start, tree.height, up)));
+            let grown = tree.grown();
+            let years = grown.years(tree.height);
+            let died = years - grown.years(start);
+            let dead = across(start * 0.7);
+            println!(
+                "{} of {} m: {years:.0} years, limbs die at {died:.0}, {sizes:.0?} mm, dead {dead:.0}",
+                kind.name, tree.height
+            );
+            // Thinner towards the top. Further down, old ones hardly grow any more, and the
+            // lowest have stopped.
+            assert!(sizes[2] > sizes[3] && sizes[3] > sizes[4], "{sizes:?}");
+            assert!(sizes[0] > sizes[1] * 0.7, "{sizes:?}");
+            assert!(sizes[0] < 150.0, "{sizes:?}");
         }
-        // The same numbers as in the lab: 11 cm in a year, for 10 years.
-        let tree = &crate::species::DOUGLAS_FIRS[5];
-        let limb = tree.limb(1.1, 10.0, 1.0);
-        assert!((limb.radius(0.0) * 2000.0 - (1.9 + 7.5)).abs() < 1e-3);
-        assert!((limb.radius(1.0) * 2000.0 - 1.9).abs() < 1e-3);
-        // Faster growth makes thicker wood in the same time, and a thin trunk stops it.
-        assert!(tree.limb(2.2, 10.0, 1.0).radius(0.0) > limb.radius(0.0));
-        assert!((tree.limb(9.0, 90.0, 0.01).radius(0.0) - 0.006).abs() < 1e-6);
+        // One of a tree in a forest, year by year.
+        let tree = |height| Tree {
+            height,
+            ..crate::species::DOUGLAS_FIRS[2]
+        };
+        let grown = tree(33.0).grown();
+        let from = 10.0;
+        let after = |years: f32| {
+            let tree = tree(grown.height(grown.years(from) + years));
+            tree.limb(from, 1.0, 1.0).radius(0.0) * 2000.0
+        };
+        let sizes = [0.0, 6.0, 12.0, 18.0, 24.0, 30.0, 36.0, 60.0].map(after);
+        println!("After 0, 6, 12, 18, 24, 30, 36 and 60 years: {sizes:.1?} mm");
+        assert!(
+            sizes[2] - sizes[0] > (sizes[4] - sizes[2]) * 1.2,
+            "{sizes:?}"
+        );
+        // Dead wood stays as it is.
+        assert_eq!(sizes[6], sizes[7]);
     }
 
     #[test]

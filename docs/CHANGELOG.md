@@ -1198,3 +1198,13 @@ Tests: Thickness falls towards the top of every conifer, the numbers of the lab 
 Known issues: The age in years is used only for branches. Bark and the choice of trees in the forest still have their own ideas of age.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-25: Limbs grow as measured (feat/branch-growth)
+What changed: Limbs of conifers get thicker fast at first, then slower, and stop 8 years before they die. A typical one goes from 4 to 15 mm in its first six years, to 25 mm in twelve, and ends near 33 mm. The formulas are from studies of Douglas-fir: see `GROWTH.md`. How fast trees get taller comes from a study in these mountains.
+Compared to the last version: limbs in the lower crown are thicker on trees up to 53 m (18 m fir 24 to 29 mm, 33 m fir 29 to 48, 53 m fir 48 to 73), and the 74 m fir's about the same (96 to 90 mm). Dead ones are thinner than the lowest living ones now, because they died when they were smaller.
+Why: Ales asked for fast growth in the first six years, out to about 30 mm, and for a model that follows the studies.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, 18 m firs, foliage of 4.0 ms at 6, 1.3 and 0.6 m: now 1.97, 1.75, 1.62. Better 1.41, 4.00, 3.74, before 1.44, 3.37, 3.65: **right at the budget, with single frames over it.** Potato 1.38, 0.81, 0.84. **Best is over budget: 5.82 and 4.81, before 4.93 and 4.70.** Shadows of 2.5 ms: 1.51 to 1.58, now 1.89 to 1.97. One run each.
+Tests: The height curve gives the numbers printed in the study. The growth formula gives 1 to 2 mm a year for the study's average branch, and is fastest near 15 mm. Limbs grow faster in their first twelve years than in the next twelve, and dead ones don't grow. This replaces the test of the rule before. No limit of another test changed. Shared branches are now also chosen by how thick they are, at most 5.0 mm off.
+Known issues: The formula was measured on trees younger than 22 years. Trunk thickness is still set by hand.
+Concepts: site index, epicormic branch
+Unsafe / new dependencies: none

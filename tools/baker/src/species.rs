@@ -49,12 +49,14 @@ pub struct Habit {
     pub old_bark: f32,
     /// How many dead branches an old tree has below its crown.
     pub stubs: f32,
-    /// How tall it can get in metres, and how many years it takes for about two thirds of
-    /// that, where trees grow as well as usual. Judgement, not measured. Trees on good
+    /// How tall it is after 100 years at breast height, on ordinary ground of this map, and
+    /// how many years it takes to get to breast height: see `growth.rs`. Trees on good
     /// ground are the same shapes, but larger: see `size` in `forest.rs` of the game.
     pub grows: [f32; 2],
-    /// How branches get thicker, in the words of the twig lab: "New shoot (mm thick)",
-    /// "Thicker each year (mm)", and the growth in a year that goes with it, in cm.
+    /// How twigs get thicker, in the words of the twig lab: "New shoot (mm thick)",
+    /// "Thicker each year (mm)", and the growth in a year that goes with it, in cm. Limbs
+    /// begin as such a shoot. They get thicker as measured on Douglas-firs, and faster or
+    /// slower for other species by how the second number differs.
     pub wood: [f32; 3],
 }
 
@@ -112,7 +114,7 @@ const DOUGLAS_FIR: Habit = Habit {
     taper: 0.75,
     old_bark: 0.4,
     stubs: 40.0,
-    grows: [78.0, 125.0],
+    grows: [44.0, 8.0],
     // As in Ales's recipe.
     wood: [1.9, 0.75, 11.0],
 };
@@ -197,6 +199,11 @@ pub const DOUGLAS_FIRS: &[Tree] = &[
         age: 1.0,
         broken: Some(0.92),
         branches: 190,
+        // Only the best ground lets one get this tall.
+        habit: Habit {
+            grows: [50.0, 8.0],
+            ..DOUGLAS_FIR
+        },
         ..FIR
     },
     Tree {
@@ -316,7 +323,7 @@ const HEMLOCK: Tree = Tree {
         foot: [0.35, 1.0],
         old_bark: 0.45,
         stubs: 25.0,
-        grows: [65.0, 125.0],
+        grows: [40.0, 9.0],
         wood: [1.3, 0.6, 9.0],
         ..DOUGLAS_FIR
     },
@@ -387,7 +394,7 @@ const SILVER_FIR: Tree = Tree {
         foot: [0.3, 0.9],
         old_bark: 0.8,
         stubs: 25.0,
-        grows: [60.0, 130.0],
+        grows: [37.0, 11.0],
         wood: [2.4, 0.9, 8.0],
         ..DOUGLAS_FIR
     },
@@ -461,7 +468,7 @@ const CEDAR: Tree = Tree {
         taper: 1.0,
         old_bark: 0.25,
         stubs: 20.0,
-        grows: [64.0, 140.0],
+        grows: [37.0, 9.0],
         wood: [1.6, 0.7, 10.0],
         ..DOUGLAS_FIR
     },
@@ -523,7 +530,7 @@ const NOBLE: Tree = Tree {
         foot: [0.25, 0.9],
         old_bark: 0.5,
         stubs: 30.0,
-        grows: [72.0, 130.0],
+        grows: [42.0, 10.0],
         wood: [2.6, 1.0, 9.0],
         ..DOUGLAS_FIR
     },
@@ -575,7 +582,7 @@ const MOUNTAIN_HEMLOCK: Tree = Tree {
         foot: [0.4, 1.0],
         old_bark: 0.3,
         stubs: 15.0,
-        grows: [38.0, 150.0],
+        grows: [22.0, 13.0],
         wood: [1.6, 0.8, 6.0],
         ..DOUGLAS_FIR
     },

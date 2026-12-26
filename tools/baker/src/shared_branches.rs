@@ -524,16 +524,20 @@ fn difference(wanted: &Cut, other: &Cut) -> f32 {
         let size = cut.cards.iter().map(twig).fold(0.0, f32::max) / long;
         let area = cut.cards.iter().map(|card| twig(card).powi(2)).sum::<f32>();
         let area = area.sqrt() / long;
-        (long, along[1].asin(), size, area)
+        // How thick its wood is, for a branch of this length.
+        let thick = cut.wood.first().map_or(0.0, |end| end.1) / long;
+        (long, along[1].asin(), size, area, thick)
     };
-    let (long, rise, twig, area) = measure(wanted);
-    let (other_long, other_rise, other_twig, other_area) = measure(other);
+    let (long, rise, twig, area, thick) = measure(wanted);
+    let (other_long, other_rise, other_twig, other_area, other_thick) = measure(other);
     let square = |v: f32| v * v;
     // Mostly the size: twigs of a branch that is made much smaller are too small.
     let much = square((long / other_long).ln()) * 2.0
         + square(rise - other_rise) * 2.0
         + square(twig - other_twig) * 2.0
-        + square(area - other_area);
+        + square(area - other_area)
+        // Limbs of different ages must not swap their wood.
+        + square((thick - other_thick) / 0.0035);
     let bare = if wanted.leafy == other.leafy {
         0.0
     } else {
@@ -1148,7 +1152,9 @@ mod tests {
             let best = (0..DIRECTIONS).max_by(|a, b| near(a).total_cmp(&near(b)));
             kind.lacks[best.unwrap()]
         };
-        assert!(from([1.0, 0.0, 0.0]) > from([0.0, 1.0, 0.0]) * 1.5);
+        let [end, above] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]].map(from);
+        println!("{end} from its end, {above} from above");
+        assert!(end > above * 1.5);
         assert!(kind.lacks.iter().all(|area| *area > 0.0));
     }
 

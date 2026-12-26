@@ -166,7 +166,7 @@ Outlines, from below, level and above, from eight sides each. "Same place" is ho
 The same command also makes `douglas_fir_5m_twigs.branches` and `douglas_fir_18m_twigs.branches`, if `lab_twigs.branches` is in the same folder. That is a tree from the twig lab: load `tools/twig_lab/recipes/douglas_fir_twigs.json` there, save the tree for the game, and give the file that name. The recipe is Ales's. "Trees", then "Lab twigs" plants them.
 
 - **Limbs stay:** trunk, places, lengths and the steep ^ are those of the forest's tree. Where a limb has a twig card, a whole branch from the lab lies now, as long as that card. The lab has them from 0.2 to 1.5 m, so needles hardly change their size.
-- **Wood:** as thick as twigs of that length get in the recipe, and never thicker than the limb. Limbs follow the same rule with their age: see `limb` in `tools/baker/src/trees.rs`.
+- **Wood:** as thick as twigs of that length get in the recipe, and never thicker than the limb. Limbs grow as measured on real trees: see `GROWTH.md`.
 - **Leaf colours** are those of the recipe, not of the palette.
 - **Levels:** single twigs, groups of about 10 cm, sprays, whole branches, whole trees. A spray is new: one flat picture of a whole branch from the lab. Without it, groups had to reach until 10 m, and the 18 m tree has 370,000 of them. That took 11 ms.
 - **Skipping:** a limb is sorted as a whole, so one that is close brings thousands of twigs that are too far away to show. The vertex shader looks at the distance first and does nothing more for those.
