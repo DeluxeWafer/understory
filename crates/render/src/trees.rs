@@ -190,8 +190,9 @@ impl Wind {
     pub const CYCLE: f32 = 600.0;
 }
 
-/// Must match `models` in tree_data.wgsl.
-pub const MAX_MODELS: usize = 40;
+/// Must match `models` in tree_data.wgsl and `LISTS` in choose_trees.wgsl. A tree has 6 bits
+/// for the number of its model, so there can't be more.
+pub const MAX_MODELS: usize = 64;
 
 /// Must match `LEVELS` in choose_trees.wgsl. The last one is the picture.
 pub(crate) const LEVELS: usize = 3;

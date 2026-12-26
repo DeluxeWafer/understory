@@ -6,8 +6,8 @@ const REPEAT: f32 = 1024.0;
 
 /// Between these, bare ground turns into green. Must match ground.wgsl. Chosen so that half of
 /// the ground is below plants, together with the larger ones: a test in the game counts that.
-const LEAST_GREEN: f32 = 0.58;
-const ALL_GREEN: f32 = 0.68;
+const LEAST_GREEN: f32 = 0.545;
+const ALL_GREEN: f32 = 0.645;
 
 /// A number from 0 to 1 for every square. Must match `luck` in ground.wgsl.
 fn luck([x, z]: [i32; 2]) -> f32 {

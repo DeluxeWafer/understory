@@ -2,13 +2,13 @@
 //! docs/GROUND.md. The square root of the colour, like all materials.
 
 use crate::{
-    species,
+    ground_plants, species,
     tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
 use game::Random;
 
-type Color = [f32; 3];
-type Point = [f32; 2];
+pub(crate) type Color = [f32; 3];
+pub(crate) type Point = [f32; 2];
 
 /// In the order of the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,11 +26,26 @@ pub enum Picture {
     Trailing,
     Whorls,
     BareWood,
+    // From here on, see ground_plants.rs.
+    Twinflower,
+    Bunchberry,
+    VanillaLeaf,
+    Goldthread,
+    InsideOut,
+    DeerFern,
+    Foamflower,
+    Trillium,
+    PrincesPine,
+    Beadlily,
+    Violet,
+    SolomonsSeal,
+    Blackberry,
+    Beargrass,
 }
 
 pub fn all() -> Vec<Image> {
     let bark = tree_images::all(&species::KINDS[0].look).swap_remove(0);
-    vec![
+    let mut images = vec![
         rock(),
         moss(),
         bark,
@@ -38,13 +53,15 @@ pub fn all() -> Vec<Image> {
         sword_fern(),
         salal(),
         oregon_grape(),
-        oxalis(),
+        ground_plants::oxalis_picture(),
         rhododendron(),
         huckleberry(),
         trailing(),
         whorls(),
         bare_wood(),
-    ]
+    ];
+    images.extend(ground_plants::pictures());
+    images
 }
 
 fn solid(color: impl Fn(Point) -> Color) -> Image {
@@ -91,7 +108,7 @@ fn cells(at: Point, count: i32, seed: u64) -> [f32; 2] {
     [nearest[0], nearest[1] - nearest[0]]
 }
 
-fn step(low: f32, high: f32, x: f32) -> f32 {
+pub(crate) fn step(low: f32, high: f32, x: f32) -> f32 {
     let part = ((x - low) / (high - low)).clamp(0.0, 1.0);
     part * part * (3.0 - 2.0 * part)
 }
@@ -187,14 +204,14 @@ struct LeafShape {
     rib: f32,
 }
 
-struct Painter {
-    image: Image,
+pub(crate) struct Painter {
+    pub(crate) image: Image,
     /// Things that go over an edge continue at the other one.
     repeats: bool,
 }
 
 impl Painter {
-    fn new(color: Color, repeats: bool) -> Self {
+    pub(crate) fn new(color: Color, repeats: bool) -> Self {
         let [red, green, blue] = color.map(|part| part as u8);
         let solid = if repeats { 255 } else { 0 };
         Self {
@@ -262,7 +279,7 @@ impl Painter {
 }
 
 /// A little darker or lighter, and more yellow or blue.
-fn varied(color: Color, random: &mut Random) -> Color {
+pub(crate) fn varied(color: Color, random: &mut Random) -> Color {
     let light = random.between(0.88, 1.1);
     let warm = random.between(-0.05, 0.06);
     [
@@ -419,38 +436,6 @@ fn oregon_grape() -> Image {
     painter.image
 }
 
-/// A patch from above: leaves of three folded hearts each.
-fn oxalis() -> Image {
-    let mut painter = Painter::new([84.0, 122.0, 50.0], false);
-    let mut random = Random(730);
-    for index in 0..230 {
-        let far = 0.44 * random.between(0.0, 1.0).sqrt();
-        let around = random.between(0.0, std::f32::consts::TAU);
-        let place = [0.5 + around.cos() * far, 0.5 + around.sin() * far];
-        let depth = index as f32 / 230.0;
-        let color = blend([58.0, 88.0, 36.0], [104.0, 146.0, 62.0], depth);
-        let color = varied(color, &mut random);
-        let turn = random.between(0.0, std::f32::consts::TAU);
-        let long = random.between(0.032, 0.046);
-        for leaflet in 0..3 {
-            let angle = turn + leaflet as f32 * std::f32::consts::TAU / 3.0;
-            // Two lobes make a heart.
-            for lobe in [-0.33, 0.33] {
-                painter.leaf(&LeafShape {
-                    from: place,
-                    angle: angle + lobe,
-                    long,
-                    wide: long * 0.72,
-                    pointed: 0.35,
-                    color: color.map(|part| part * if lobe > 0.0 { 1.06 } else { 0.96 }),
-                    rib: 0.0,
-                });
-            }
-        }
-    }
-    painter.image
-}
-
 /// The end of a stem: long leaves around it, 8 to 20 cm.
 fn rhododendron() -> Image {
     let green = [74.0, 102.0, 54.0];
@@ -583,7 +568,7 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::BareWood as usize + 1);
+        assert_eq!(images.len(), Picture::Beargrass as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;

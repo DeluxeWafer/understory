@@ -9,6 +9,7 @@ use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
     floor_images::{self, Picture},
+    ground_plants,
     tree_images::{SIDE, mix},
     trees::{Vector, add, cross, length, unit},
 };
@@ -103,7 +104,7 @@ fn shapes() -> Vec<TreeShape> {
         plant(61, &fern(14, 0.6)),
         plant(62, &SALAL),
         plant(63, &OREGON_GRAPE),
-        oxalis(64),
+        ground_plants::oxalis(64),
         rhododendron(65),
         plant(66, &HUCKLEBERRY),
         // Around trunks this thick. The game makes them up to half larger or smaller.
@@ -121,11 +122,12 @@ fn shapes() -> Vec<TreeShape> {
         wooden(88, |wood, detailed| limb(wood, detailed, [5.0, 0.11])),
         wooden(89, |wood, detailed| limb(wood, detailed, [9.0, 0.15])),
     ]);
+    shapes.extend(ground_plants::shapes());
     shapes
 }
 
 /// Both meshes of something, from the same rule.
-fn both(make: impl Fn(&mut TreeMesh, bool)) -> TreeShape {
+pub(crate) fn both(make: impl Fn(&mut TreeMesh, bool)) -> TreeShape {
     let meshes = [true, false].map(|detailed| {
         let mut mesh = TreeMesh::default();
         make(&mut mesh, detailed);
@@ -170,7 +172,7 @@ fn bumps([x, y, z]: Vector, seed: u64) -> f32 {
     sum
 }
 
-fn scaled(v: Vector, by: f32) -> Vector {
+pub(crate) fn scaled(v: Vector, by: f32) -> Vector {
     v.map(|part| part * by)
 }
 
@@ -754,7 +756,7 @@ impl Log {
 }
 
 /// Wood along a path, with its radius at every place.
-fn tube(mesh: &mut TreeMesh, path: &[(Vector, f32)], sides: u32, color: [u8; 3]) {
+pub(crate) fn tube(mesh: &mut TreeMesh, path: &[(Vector, f32)], sides: u32, color: [u8; 3]) {
     let first = mesh.vertices.len() as u32;
     let ahead = unit(add(path[path.len() - 1].0, path[0].0, -1.0));
     let other = if ahead[1].abs() < 0.8 {
@@ -1342,22 +1344,22 @@ fn slab(
 }
 
 /// A card that bends over like a frond.
-struct Ribbon {
-    from: Vector,
-    heading: f32,
+pub(crate) struct Ribbon {
+    pub from: Vector,
+    pub heading: f32,
     /// How steeply it starts, and how much less it rises at the end, in radians.
-    rise: f32,
-    bend: f32,
-    long: f32,
-    wide: f32,
-    picture: Picture,
-    color: [u8; 3],
+    pub rise: f32,
+    pub bend: f32,
+    pub long: f32,
+    pub wide: f32,
+    pub picture: Picture,
+    pub color: [u8; 3],
     /// How much light its tip gets.
-    sky: f32,
+    pub sky: f32,
 }
 
 impl Ribbon {
-    fn add(&self, mesh: &mut TreeMesh, pieces: u32) {
+    pub(crate) fn add(&self, mesh: &mut TreeMesh, pieces: u32) {
         let first = mesh.vertices.len() as u32;
         let (sin, cos) = self.heading.sin_cos();
         let across = [-sin, 0.0, cos];
@@ -1531,29 +1533,6 @@ fn card(mesh: &mut TreeMesh, at: Vector, size: f32, turn: f32, lean: Vector, loo
     }
     mesh.indices
         .extend([first, first + 1, first + 3, first, first + 3, first + 2]);
-}
-
-/// Redwood sorrel: a carpet about 10 cm above the ground.
-fn oxalis(seed: u64) -> TreeShape {
-    both(|mesh, detailed| {
-        let mut random = Random(seed);
-        for number in 0..if detailed { 9 } else { 5 } {
-            let around = number as f32 * 2.399_963;
-            let far = 0.62 * (number as f32 / 9.0).sqrt();
-            let at = [
-                around.cos() * far,
-                random.between(0.05, 0.13),
-                around.sin() * far,
-            ];
-            let lean = [
-                random.between(-0.12, 0.12),
-                0.0,
-                random.between(-0.12, 0.12),
-            ];
-            let sky = random.between(0.75, 1.0);
-            card(mesh, at, 0.36, around, lean, (Picture::Oxalis, sky));
-        }
-    })
 }
 
 /// Pacific rhododendron in the shade: a few crooked stems with leaves only at the ends.
@@ -1782,7 +1761,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 39);
+        assert_eq!(shapes.len(), 57);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

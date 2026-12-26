@@ -30,9 +30,9 @@ struct Forest {
     // Pointing into the view: left, right, bottom and top edge, and how far it is from
     // there to the camera.
     planes: array<vec4f, 4>,
-    models: array<Model, 40>,
+    models: array<Model, 64>,
     // For every model.
-    leaves: array<LeafColors, 40>,
+    leaves: array<LeafColors, 64>,
     count: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,

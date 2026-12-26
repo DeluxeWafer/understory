@@ -58,20 +58,20 @@ Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 t
 
 Sizes and heights come from the Forest Service's plant reviews [9]. The upper limits in the game are lower than the highest finds on purpose, because plants get rare long before they stop. How they are divided by wetness is a judgement.
 
-**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), deer fern, vanilla leaf, twinflower, bunchberry, beargrass on high ridges, devil's club at streams, and mushrooms.
+**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), devil's club at streams, and mushrooms.
 
 ## Half plants, half dead material
 
 Decided by Ales on 2026-12-26: 52% of the ground is below plants, as in old forest [1], and dead material fills the rest. Finer material lies where there is no larger one.
 
-**Plants.** Counted once where they overlap, 53% of the ground is below a plant. The larger ones cover about 40%, and low ones of 3 to 15 cm the rest. Low plants grow where the ground itself is green: `low_plants` in `crates/render/src/ground.rs` gives the same patches as the shader. Real forests differ a lot: the eight plots of [10] in the western Cascades have 8 to 52%, and 27% on average.
+**Plants.** Counted once where they overlap, 52% of the ground is below a plant. The larger ones cover about 40%, and low ones of 3 to 15 cm the rest. Low plants grow where the ground itself is green: `low_plants` in `crates/render/src/ground.rs` gives the same patches as the shader. Real forests differ a lot: the eight plots of [10] in the western Cascades have 8 to 52%, and 27% on average.
 
 **Dead wood by thickness.** These eight plots were measured with all their branches [10]. The game has as much, and a test compares them:
 
 | Thickness | Weight in the plots, tons per acre | That is, in metres of wood per m² | In the game |
 | --- | --- | --- | --- |
-| Up to 6 mm | 0.50 (0.3 to 0.8) | about 30 | 5.5 as models, the rest is in the picture of the ground |
-| 6 to 25 mm | 1.41 (0.6 to 2.3) | 4.5 | 5.1 |
+| Up to 6 mm | 0.50 (0.3 to 0.8) | about 30 | 5.0 as models, the rest is in the picture of the ground |
+| 6 to 25 mm | 1.41 (0.6 to 2.3) | 4.5 | 4.8 |
 | 25 to 76 mm | 2.25 (0.8 to 3.3) | 0.9 | 0.9 |
 | 76 to 229 mm | 5.9 (1.0 to 10.4) | 0.25 | 0.26 |
 
@@ -80,6 +80,8 @@ From weight to metres: 1 ton per acre is 0.224 kg per m². A round piece of 1 m 
 **Where it lies.** One smooth number says how many branches have come down at a place: random patches, and more within 5 m of thick trunks, because old crowns shed most. From high to low it gives piles, then twigs with bark, then only fine twigs and cones. So every place has one of them, and the fine ones are where nothing larger is. That sorting is Ales's rule, and the patches are a guess.
 
 **Colour.** Dry wood without bark is nearly white, wet wood dark grey, and wood that has lain for long is dark, lumpy and has crusts of lichen (Ales). Whether a piece is wet follows from where it is: wood on the ground stays wet, and above about 10 cm the air dries it from all sides. Old low piles are mostly wet, new high ones mostly dry, and moist ground has more wet twigs. The 10 cm and the shares are guesses. Weather doesn't change it yet: when it rains, all of it should turn dark.
+
+A low plant is one of 15 species, each where it grows in real forests: see [GROUND_PLANTS.md](GROUND_PLANTS.md). They end 30 to 40 m away, and the green of the ground goes on.
 
 ## The bare ground
 

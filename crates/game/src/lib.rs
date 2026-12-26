@@ -7,6 +7,7 @@ mod fly_camera;
 mod forest;
 mod ground;
 mod leaf_colors;
+mod low_plants;
 mod mist;
 mod package;
 mod panels;

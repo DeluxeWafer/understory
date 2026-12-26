@@ -2,8 +2,8 @@
 // that are made of the same. shared.wgsl goes before this file.
 
 // Linear light, not sRGB.
-const LEAST_GREEN = 0.58;
-const ALL_GREEN = 0.68;
+const LEAST_GREEN = 0.545;
+const ALL_GREEN = 0.645;
 const LOW_PLANTS = vec3f(0.060, 0.098, 0.028);
 // Dry ones are nearly white, and wet ones dark.
 const TWIGS = vec3f(0.42, 0.40, 0.37);

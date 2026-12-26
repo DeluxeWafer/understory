@@ -17,6 +17,7 @@ use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METR
 use crate::{
     forest::{self, Trunk},
     ground,
+    low_plants::LowPlants,
     random::Random,
     trees::read_experiment,
 };
@@ -40,7 +41,7 @@ const ALL: i32 = 256;
 const SEED: u64 = 11;
 
 /// The models, in the order of `shapes` in the baker's floor.rs.
-mod kind {
+pub(crate) mod kind {
     pub const STONE: u8 = 0;
     pub const MOSSY_STONE: u8 = 1;
     pub const BOULDER: u8 = 2;
@@ -74,7 +75,26 @@ mod kind {
     pub const PILES: u8 = 35;
     /// Two of these: a large branch, and the trunk of a small tree.
     pub const LIMBS: u8 = 37;
-    pub const COUNT: usize = 39;
+    /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
+    /// each of the first three.
+    pub const LOW_PLANTS: u8 = 39;
+    pub const TWINFLOWER: u8 = LOW_PLANTS;
+    pub const BUNCHBERRY: u8 = LOW_PLANTS + 2;
+    pub const VANILLA_LEAF: u8 = LOW_PLANTS + 4;
+    /// The second model of [`OXALIS`].
+    pub const MORE_OXALIS: u8 = LOW_PLANTS + 6;
+    pub const GOLDTHREAD: u8 = LOW_PLANTS + 7;
+    pub const INSIDE_OUT: u8 = LOW_PLANTS + 8;
+    pub const DEER_FERN: u8 = LOW_PLANTS + 9;
+    pub const FOAMFLOWER: u8 = LOW_PLANTS + 10;
+    pub const TRILLIUM: u8 = LOW_PLANTS + 11;
+    pub const PRINCES_PINE: u8 = LOW_PLANTS + 12;
+    pub const BEADLILY: u8 = LOW_PLANTS + 13;
+    pub const VIOLET: u8 = LOW_PLANTS + 14;
+    pub const SOLOMONS_SEAL: u8 = LOW_PLANTS + 15;
+    pub const BLACKBERRY: u8 = LOW_PLANTS + 16;
+    pub const BEARGRASS: u8 = LOW_PLANTS + 17;
+    pub const COUNT: usize = LOW_PLANTS as usize + 18;
 }
 
 /// A plant, and where it likes to be. Ranges are like those in forest.rs.
@@ -201,9 +221,9 @@ struct Planter<'a> {
     map: &'a HeightMap,
     ground: &'a GroundMaps,
     patches: [Noise; PLANTS.len()],
-    /// Where branches have piled up, and which low plants grow where.
+    /// Where branches have piled up.
     piles: Noise,
-    carpets: Noise,
+    low_plants: LowPlants,
     trunks: Vec<Trunk>,
     /// Which way a model points after each of the 64 turns that there are.
     turns: [[f32; 2]; 64],
@@ -219,7 +239,7 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, around: [i32; 2]) -> Vec<Tree>
         ground,
         patches: std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES)),
         piles: Noise::new(SEED + 20, &PATCHES),
-        carpets: Noise::new(SEED + 21, &PATCHES),
+        low_plants: LowPlants::new(),
         trunks: forest::trunks(map, ground, from, to),
         turns: turns(),
         things: Vec::new(),
@@ -475,12 +495,7 @@ impl Planter<'_> {
             };
             let kind = if chance < green {
                 let wet = i32::from(site.patch.wetness);
-                // Broad leaves where it is moist, and thin ones where it is dry.
-                match here(&self.carpets) + (wet - 110) / 2 + other / 10 - 50 {
-                    35.. => kind::CARPETS + 1,
-                    ..-25 => kind::CARPETS,
-                    _ => kind::CARPETS + 2,
-                }
+                (self.low_plants).choose(whole, site.height, wet, &mut random)
             } else if fallen > SOME_BRANCHES {
                 // Everything else is dead material. Moist ground keeps it dark.
                 kind::LITTER + u8::from(other < i32::from(site.patch.wetness) * 4)
@@ -967,7 +982,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x17B6_D362_130E_213A;
+    const EXPECTED_HASH: u64 = 0xFF0B_E02A_6197_99BD;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -1010,6 +1025,10 @@ mod tests {
         assert!((thick / 8..thick / 2).contains(&leaning), "{leaning}");
     }
 
+    fn is_low_plant(model: u8) -> bool {
+        (kind::CARPETS..kind::LITTER).contains(&model) || model >= kind::LOW_PLANTS
+    }
+
     /// Ales, from pictures of many places: low plants and litter are nearly everywhere, some
     /// branches are stacked up to 40 cm, and only at the foot of large trunks is it bare.
     #[test]
@@ -1026,7 +1045,10 @@ mod tests {
                     let size = 0.5 + f32::from(tree.size) / 255.0;
                     let reach = match tree.model {
                         kind::CARPETS..kind::PILES => 0.95,
-                        kind::PILES.. => 0.9,
+                        kind::PILES..kind::LOW_PLANTS => 0.9,
+                        // Half as wide as they are: see the baker's ground_plants.rs.
+                        kind::TRILLIUM | kind::DEER_FERN => 0.3,
+                        kind::LOW_PLANTS.. => 0.6,
                         kind::TWIGS..kind::MOUND => 0.7,
                         _ => return false,
                     };
@@ -1043,7 +1065,7 @@ mod tests {
             for thing in &things {
                 let away = [0, 1].map(|axis| thing.at[axis] - place[axis] as f32);
                 if away[0].hypot(away[1]) < 40.0 {
-                    low += usize::from((kind::CARPETS..kind::LITTER).contains(&thing.model));
+                    low += usize::from(is_low_plant(thing.model));
                     litter += usize::from((kind::LITTER..kind::PILES).contains(&thing.model));
                     piles += usize::from((kind::PILES..kind::LIMBS).contains(&thing.model));
                 }
@@ -1061,9 +1083,11 @@ mod tests {
 
     #[test]
     fn low_things_are_gone_where_their_planting_may_end() {
+        // `TALLEST` in the baker's ground_plants.rs.
+        const TALLEST: f32 = 0.25;
         // Must match `shares` in the renderer's tree_data.wgsl. The largest one is a third
         // larger than its model.
-        let gone = (render::LOW_ENDS + 50.0 * 0.22 * 1.2) / (1.0 - render::FADE);
+        let gone = (render::LOW_ENDS + 50.0 * TALLEST * 1.2) / (1.0 - render::FADE);
         assert!(gone < LOW_REACH as f32 - MOVED, "{gone}");
     }
 
@@ -1091,10 +1115,14 @@ mod tests {
             let discs: Vec<_> = (things.iter())
                 .filter_map(|thing| {
                     let plant = PLANTS.iter().find(|plant| plant.kind == thing.model);
-                    let is_carpet = (kind::CARPETS..kind::LITTER).contains(&thing.model);
-                    let covers = plant
-                        .map(|plant| plant.covers)
-                        .or(is_carpet.then_some(CARPET))?;
+                    // As far as they reach: see the baker's ground_plants.rs.
+                    let low = match thing.model {
+                        kind::TRILLIUM | kind::DEER_FERN => Some(28),
+                        kind::LOW_PLANTS.. => Some(113),
+                        kind::CARPETS..kind::LITTER => Some(CARPET),
+                        _ => None,
+                    };
+                    let covers = plant.map(|plant| plant.covers).or(low)?;
                     let size = 0.5 + f32::from(thing.size) / 255.0;
                     Some((
                         thing.at,
@@ -1137,7 +1165,9 @@ mod tests {
                 let wood = things.iter().map(|thing| {
                     let number = match thing.model {
                         kind::TWIGS => 0,
-                        kind::LITTER.. => usize::from(thing.model - kind::LITTER) + 1,
+                        kind::LITTER..kind::LOW_PLANTS => {
+                            usize::from(thing.model - kind::LITTER) + 1
+                        }
                         _ => return 0.0,
                     };
                     // Low things are only planted closer to the camera.
