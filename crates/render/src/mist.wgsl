@@ -61,11 +61,11 @@ fn scattered(cosine: f32) -> f32 {
 fn in_the_way(away: f32, rise: f32) -> vec2f {
     let up = max(away * rise / mist.thins_out, -50.0);
     // Mist gets thinner evenly on the way up, so its sum has a formula.
-    // On a level way that would be 0 / 0. Never divide by 0, even in the unused half: the
-    // graphics driver may work out both, and that made single black pixels at the horizon.
-    let is_level = abs(up) < 0.001;
-    let divisor = select(up, 1.0, is_level);
-    let average = select((1.0 - exp(-up)) / divisor, 1.0 - up * 0.5, is_level);
+    var average = 1.0 - up * (0.5 - up / 6.0);
+    if abs(up) > 0.02 {
+        // Too imprecise for nearly level ways, and 0 / 0 for level ones.
+        average = (1.0 - exp(-up)) / up;
+    }
     let all = min(mist.density * away * average, 1e6);
     return vec2f(all, all + away / HAZE_DISTANCE);
 }
@@ -175,7 +175,8 @@ fn gather(@builtin(position) position: vec4f) -> @location(0) vec4f {
         let after = in_the_way(to_here, direction.y);
         // How much light this step scatters towards the camera, and gets there.
         let light = exp(-before.y) - exp(-after.y);
-        let from_mist = (after.x - before.x) / max(after.y - before.y, 1e-9);
+        // In a step of almost no length, rounding mistakes could be larger than both numbers.
+        let from_mist = saturate((after.x - before.x) / max(after.y - before.y, 1e-9));
         let sun = light * mix(1.0, strength, from_mist);
         sums.sun += sun * share.x;
         sums.sun_all += sun;

@@ -310,10 +310,10 @@ mod tests {
     /// As in mist.wgsl.
     fn in_the_way(mist: &Mist, height: f32, away: f32, rise: f32) -> [f32; 2] {
         let up = (away * rise / mist.thins_out).max(-50.0);
-        let average = if up.abs() > 0.001 {
+        let average = if up.abs() > 0.02 {
             (1.0 - (-up).exp()) / up
         } else {
-            1.0 - up * 0.5
+            1.0 - up * (0.5 - up / 6.0)
         };
         let all = (mist.density(height) * away * average).min(1e6);
         [all, all + away / HAZE_DISTANCE]
@@ -333,6 +333,7 @@ mod tests {
                 let after = in_the_way(mist, 700.0, to_here, rise);
                 let light = (-before[1]).exp() - (-after[1]).exp();
                 let part = (after[0] - before[0]) / (after[1] - before[1]).max(1e-9);
+                let part = part.clamp(0.0, 1.0);
                 before = after;
                 [light, part]
             })
@@ -409,6 +410,18 @@ mod tests {
             for [light, part] in steps {
                 assert!(light >= 0.0 && (0.0..=1.0001).contains(&part));
             }
+        }
+    }
+
+    #[test]
+    fn a_hair_further_away_is_never_much_more_mist() {
+        // On GPUs, the last steps can end a rounding mistake apart. When the formula jumped
+        // there, single pixels at the horizon turned black.
+        for number in 1..100_000 {
+            let (away, rise) = (30.0, number as f32 * 1e-6);
+            let [here, _] = in_the_way(&MORNING, 700.0, away, rise);
+            let [there, _] = in_the_way(&MORNING, 700.0, away * (1.0 + 2e-7), rise);
+            assert!((there - here).abs() < here * 1e-5, "{rise} {here} {there}");
         }
     }
 
