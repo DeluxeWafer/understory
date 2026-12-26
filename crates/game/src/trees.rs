@@ -5,8 +5,9 @@ use std::{f32::consts::FRAC_1_SQRT_2, time::Instant};
 use ecs::WorldPosition;
 use jobs::Pool;
 use render::{
-    BARK_TALL, BranchChange, BranchedTree, Forest, ForestData, GROWN_BARK, LeafColors, Materials,
-    Species, Tree, TreeMesh, TreeModel, TreeVertex, Wind, leaf_color, pictures,
+    BARK_TALL, BranchChange, BranchedTree, BranchedTrees, Forest, ForestData, GROWN_BARK,
+    LeafColors, Materials, Species, Tree, TreeMesh, TreeModel, TreeVertex, Wind, leaf_color,
+    pictures,
 };
 use sim::{GroundMaps, HeightMap};
 
@@ -91,28 +92,47 @@ pub enum Layout {
     Grove,
     /// One of the [`LAB_TREES`] again and again. They share their branches.
     Branches(usize),
-    /// The same with one of the [`MODELS`].
-    Shared(usize),
+    /// The same with one of the [`MODELS`], or with all of them as in an old forest.
+    Shared(Option<usize>),
     /// The same, with twigs from the lab on those branches.
-    LabTwigs(usize),
+    LabTwigs(Option<usize>),
     /// The same trees in the same places, but with the meshes they have in the forest.
-    Unshared(usize),
+    Unshared(Option<usize>),
 }
 
-/// Models of the forest that `baker branches` has cut into shared branches: the names of
-/// them and their files, and their number in the first of the [`SPECIES`].
-pub const MODELS: [(&str, &str, u8); 2] =
-    [("5 m", "douglas_fir_5m", 0), ("18 m", "douglas_fir_18m", 1)];
-
-/// The file of one of the [`MODELS`]: see `read_experiment`.
-pub fn model_file(number: usize) -> String {
-    format!("{}.branches", MODELS[number].1)
+/// A model of the forest that `baker branches` has cut into shared branches.
+pub struct Model {
+    pub name: &'static str,
+    /// Its number in the first of the [`SPECIES`].
+    number: u8,
+    /// How many metres of room it takes in a stand. The larger ones fill up what is left
+    /// between their crowns with smaller ones.
+    room: f32,
 }
 
+/// All of them, in the order of `shared_branches::MODELS` in the baker.
+pub const MODELS: [Model; 10] = {
+    const fn model(name: &'static str, number: u8, room: f32) -> Model {
+        Model { name, number, room }
+    }
+    [
+        model("5 m", 0, 4.0),
+        model("18 m", 1, 4.0),
+        model("33 m", 2, 4.5),
+        model("46 m", 3, 5.5),
+        model("53 m", 4, 8.0),
+        model("64 m", 5, 10.5),
+        model("74 m", 6, 12.0),
+        model("50 m, folded", 8, 7.0),
+        model("45 m, folded", 9, 7.0),
+        model("62 m, folded", 10, 10.0),
+    ]
+};
+
+/// The [`MODELS`] with their own twigs: see `read_experiment`.
+pub const SHARED_FILE: &str = "douglas_firs.branches";
 /// The same, with twigs from the lab.
-pub fn lab_twigs_file(number: usize) -> String {
-    format!("{}_twigs.branches", MODELS[number].1)
-}
+pub const LAB_TWIGS_FILE: &str = "douglas_firs_twigs.branches";
 
 /// Whole trees from `tools/twig_lab`, the same way, and the names of their files.
 pub const LAB_TREES: [(&str, &str); 7] = [
@@ -251,21 +271,31 @@ impl Grown {
                 (models, trees)
             }
             Layout::Unshared(number) => {
-                let trees = grove_of(map, around, MODELS[number].2);
+                let trees = stand_of(map, around, number, |model| MODELS[model].number);
                 (load(read(&numbers), pool), trees)
             }
             Layout::Branches(_) | Layout::Shared(_) | Layout::LabTwigs(_) => {
-                let file = match layout {
-                    Layout::Shared(number) => model_file(number),
-                    Layout::LabTwigs(number) => lab_twigs_file(number),
-                    Layout::Branches(number) => lab_file(number),
+                let (file, only) = match layout {
+                    Layout::Shared(model) => (SHARED_FILE.to_owned(), model),
+                    Layout::LabTwigs(model) => (LAB_TWIGS_FILE.to_owned(), model),
+                    Layout::Branches(number) => (lab_file(number), None),
                     _ => unreachable!("only these share branches"),
                 };
                 match read_branches(&file) {
-                    Ok(tree) => {
-                        let trees = grove_of(map, around, 0);
-                        let models = branch_models(&tree, read(&numbers));
-                        branched = Some(tree);
+                    Ok(shared) => {
+                        let shared = match only {
+                            Some(number) => shared.only(number),
+                            None => shared,
+                        };
+                        let trees = if let Layout::Branches(_) = layout {
+                            grove_of(map, around, 0)
+                        } else {
+                            // The models in the file are in the same order.
+                            let number = |model: usize| only.map_or(model as u8, |_| 0);
+                            stand_of(map, around, only, number)
+                        };
+                        let models = branch_models(&shared, read(&numbers));
+                        branched = Some(shared);
                         (models, trees)
                     }
                     Err(error) => {
@@ -284,15 +314,15 @@ impl Grown {
             small_cards: models.small_cards,
         };
         let mut data = ForestData::new(&models.models, &materials, &trees, pool);
-        if let Some(tree) = &branched {
-            data = data.with_branches(tree, pool);
+        if let Some(shared) = &branched {
+            data = data.with_branches(shared, pool);
         }
         let has_own_colors = branched
             .as_ref()
-            .is_some_and(|tree| tree.model.is_none() || has_small_cards(tree));
-        let branch_change = branched.map(|tree| match layout {
-            Layout::LabTwigs(_) => Quality::Better.change(tree.change),
-            _ => tree.change,
+            .is_some_and(|shared| !has_models(shared) || has_small_cards(shared));
+        let branch_change = branched.map(|shared| match layout {
+            Layout::LabTwigs(_) => Quality::Better.change(shared.change),
+            _ => shared.change,
         });
         let seconds = start.elapsed().as_secs_f32();
         log::info!("{} trees ready after {seconds:.2} s", trees.len());
@@ -363,38 +393,46 @@ fn read(species: &[usize]) -> Vec<Species> {
     species.expect("the tree file is damaged")
 }
 
-fn read_branches(file: &str) -> Result<BranchedTree, String> {
+fn read_branches(file: &str) -> Result<BranchedTrees, String> {
     let file = read_experiment(file).map_err(|error| error.to_string())?;
-    Ok(BranchedTree::read(&file)?)
+    Ok(BranchedTrees::read(&file)?)
 }
 
-fn has_small_cards(tree: &BranchedTree) -> bool {
-    tree.kinds.iter().any(|kind| !kind.small.is_empty())
+fn has_small_cards(shared: &BranchedTrees) -> bool {
+    let kinds = shared.kinds.iter().any(|kind| !kind.small.is_empty());
+    kinds || !shared.twigs.is_empty()
+}
+
+/// Whether they are models of the forest, and not from the lab.
+fn has_models(shared: &BranchedTrees) -> bool {
+    shared.trees.iter().all(|tree| tree.model.is_some())
 }
 
 /// Around a trunk.
 const TRUNK_SIDES: usize = 12;
 
-/// The trunk of a tree whose branches are shared. Trees from the lab get the bark of the
+/// The trunks of trees whose branches are shared. Trees from the lab get the bark of the
 /// game's own firs.
-fn branch_models(tree: &BranchedTree, firs: Vec<Species>) -> Models {
+fn branch_models(shared: &BranchedTrees, firs: Vec<Species>) -> Models {
     let mut firs = firs.into_iter().next().unwrap_or_default();
-    let model = |mesh: TreeMesh| TreeModel {
+    let model = |tree: &BranchedTree, mesh: TreeMesh| TreeModel {
         pictures: tree.far.clone(),
         meshes: [mesh.clone(), mesh],
         height: tree.height,
         radius: tree.radius,
     };
-    if let Some(mesh) = &tree.model {
+    if has_models(shared) {
         let leaf_averages = vec![leaf_color(&firs.images)];
-        let small_cards = has_small_cards(tree);
+        let small_cards = has_small_cards(shared);
         if small_cards {
-            assert_eq!(tree.small_side, firs.image_side);
-            firs.images.extend(tree.small.iter().cloned());
+            assert_eq!(shared.small_side, firs.image_side);
+            firs.images.extend(shared.small.iter().cloned());
         }
+        let models = shared.trees.iter();
+        let models = models.filter_map(|tree| Some(model(tree, tree.model.clone()?)));
         return Models {
-            models: vec![model(mesh.clone())],
-            species: vec![0],
+            models: models.collect(),
+            species: vec![0; shared.trees.len()],
             leaf_averages,
             images: firs.images,
             image_side: firs.image_side,
@@ -412,13 +450,15 @@ fn branch_models(tree: &BranchedTree, firs: Vec<Species>) -> Models {
     let look = bark.map_or((GROWN_BARK, [150; 3], 0.0), |vertex| {
         (vertex.material, vertex.color, vertex.moment)
     });
-    let mesh = trunk(&tree.trunk, look);
+    let models = shared.trees.iter();
     Models {
-        models: vec![model(mesh)],
-        species: vec![0],
+        models: models
+            .map(|tree| model(tree, trunk(&tree.trunk, look)))
+            .collect(),
+        species: vec![0; shared.trees.len()],
         leaf_averages: vec![None],
-        images: tree.small.clone(),
-        image_side: tree.small_side,
+        images: shared.small.clone(),
+        image_side: shared.small_side,
         barks: std::mem::take(&mut firs.barks),
         bark_size: firs.bark_size,
         // Groups have images of their own.
@@ -552,16 +592,18 @@ fn any_pull(random: &mut Random) -> [i8; 2] {
     [0, 1].map(|_| random.between(-4.0, 4.0) as i8)
 }
 
+/// Metres from one tree to the next.
+const GROVE_APART: f32 = 4.0;
+
 /// Young trees of both sizes with some old ones between them, 4 m apart on
 /// average, with room for the camera.
 pub fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
     const SIDE: i32 = 30;
-    const APART: f32 = 4.0;
     let mut random = Random(7);
     let squares = (0..SIDE * SIDE).map(|index| [index % SIDE, index / SIDE]);
     let trees = squares.filter_map(|square| {
         let [x, z] = square.map(|at| {
-            let middle = (at - SIDE / 2) as f32 * APART;
+            let middle = (at - SIDE / 2) as f32 * GROVE_APART;
             middle + random.between(-1.6, 1.6)
         });
         let [model, turn, size, tint] =
@@ -597,6 +639,77 @@ fn grove_of(map: &HeightMap, around: &WorldPosition, model: u8) -> Vec<Tree> {
         tree.model = model;
         // Shared branches would have to be bent one by one.
         tree.pull = [0; 2];
+    }
+    trees
+}
+
+/// How many trees a stand with all of the [`MODELS`] has at most, and how wide it is.
+const STAND_TREES: usize = 260;
+const STAND_WIDE: f32 = 140.0;
+
+/// One of the [`MODELS`] in the places of a grove, further apart if it needs more room. Or
+/// all of them, as many of each as the forest has. `number` is what the trees call each.
+pub fn stand_of(
+    map: &HeightMap,
+    around: &WorldPosition,
+    model: Option<usize>,
+    number: impl Fn(usize) -> u8,
+) -> Vec<Tree> {
+    if let Some(model) = model {
+        let apart = MODELS[model].room / GROVE_APART;
+        let place = |tree: Tree| {
+            let [x, _, z] = around.metres();
+            let from = [x as f32, z as f32];
+            let past = [0, 1].map(|axis| (tree.at[axis] - from[axis]) * apart);
+            let place = around.translated([past[0], 0.0, past[1]]);
+            Tree {
+                ground: map.height_at(&place),
+                at: [0, 1].map(|axis| from[axis] + past[axis]),
+                ..tree
+            }
+        };
+        let trees = grove_of(map, around, number(model));
+        return if apart == 1.0 {
+            trees
+        } else {
+            trees.into_iter().map(place).collect()
+        };
+    }
+    let share = |model: &Model| u32::from(SHARES[usize::from(model.number)]);
+    let all: u32 = MODELS.iter().map(share).sum();
+    let mut largest: Vec<_> = MODELS.iter().enumerate().collect();
+    largest.sort_by(|a, b| b.1.room.total_cmp(&a.1.room));
+    let mut random = Random(11);
+    let mut taken: Vec<([f32; 2], f32)> = Vec::new();
+    let mut trees = Vec::new();
+    for (which, model) in largest {
+        for _ in 0..STAND_TREES as u32 * share(model) / all {
+            // Somewhere with enough room, or nowhere.
+            let place = (0..40).find_map(|_| {
+                let half = STAND_WIDE / 2.0;
+                let [x, z] = [(); 2].map(|()| random.between(-half, half));
+                let far = |(at, room): &([f32; 2], f32)| {
+                    (at[0] - x).hypot(at[1] - z) > (room + model.room) / 2.0
+                };
+                let is_free = x.hypot(z) > 5.0 && taken.iter().all(far);
+                is_free.then_some([x, z])
+            });
+            let [turn, size, tint] = [256.0, 1.0, 1.0].map(|most| random.between(0.0, most));
+            let Some([x, z]) = place else { continue };
+            taken.push(([x, z], model.room));
+            let place = around.translated([x, 0.0, z]);
+            let ground = map.height_at(&place);
+            let [x, _, z] = place.metres();
+            trees.push(Tree {
+                at: [x as f32, z as f32],
+                ground,
+                turn: turn as u8,
+                size: 100 + (size * 60.0) as u8,
+                tint: 80 + (tint * 90.0) as u8,
+                model: number(which),
+                pull: [0; 2],
+            });
+        }
     }
     trees
 }
@@ -688,6 +801,40 @@ mod tests {
     }
 
     #[test]
+    fn a_stand_has_trees_of_all_sizes_with_room_for_each() {
+        let map = world::make(jobs::background());
+        let middle = WorldPosition::from_metres(7000, 0.0, 7000);
+        let trees = stand_of(&map, &middle, None, |model| model as u8);
+        assert_eq!(trees, stand_of(&map, &middle, None, |model| model as u8));
+        for (number, model) in MODELS.iter().enumerate() {
+            let same = trees
+                .iter()
+                .filter(|tree| usize::from(tree.model) == number);
+            // Fresh folded ones are rare.
+            let share = |model: &Model| usize::from(SHARES[usize::from(model.number)]);
+            let all: usize = MODELS.iter().map(share).sum();
+            let wanted = STAND_TREES * share(model) / all;
+            assert!(
+                wanted > 0 && same.count() * 4 >= wanted * 3,
+                "{}",
+                model.name
+            );
+        }
+        let far = |a: &Tree, b: &Tree| (a.at[0] - b.at[0]).hypot(a.at[1] - b.at[1]);
+        let room = |tree: &Tree| MODELS[usize::from(tree.model)].room;
+        for (number, one) in trees.iter().enumerate() {
+            let others = trees[..number].iter();
+            let closest = others.map(|other| far(one, other) - (room(one) + room(other)) / 2.0);
+            assert!(closest.fold(f32::MAX, f32::min) > -0.01);
+        }
+        // Small ones stand like the grove, so that measurements stay the same.
+        let small = stand_of(&map, &middle, Some(1), |model| MODELS[model].number);
+        assert_eq!(small, grove_of(&map, &middle, 1));
+        let large = stand_of(&map, &middle, Some(5), |model| MODELS[model].number);
+        assert_eq!(large.len(), small.len());
+    }
+
+    #[test]
     fn species_can_share_a_forest() {
         let both = load(read(&[6, 7]), jobs::background());
         let [first, second] = [6, 7].map(|number| Species::read(SPECIES[number].1).unwrap());
@@ -746,6 +893,7 @@ mod tests {
             pixels: 0.0,
             fade: 0.0,
             picture: 64.8,
+            picture_heights: 3.6,
         };
         let changes = Quality::ALL.map(|(quality, _)| quality.change(tree));
         for pair in changes.windows(2) {
@@ -756,5 +904,6 @@ mod tests {
         }
         // Whole trees change where the tree says, or they would jump.
         assert!(changes.iter().all(|change| change.picture == tree.picture));
+        assert!(changes.iter().all(|change| change.picture_heights == 3.6));
     }
 }

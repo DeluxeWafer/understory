@@ -207,6 +207,49 @@ Shadows take 1.5 ms with shared branches of any kind, and 2.0 to 2.1 now, of 2.5
 
 Those of Better are from before far twigs were skipped.
 
+### The whole set of living Douglas-firs
+
+This is the newest version, and replaces the four files above. `cargo run --release -p baker branches assets/experiments` now writes two files: `douglas_firs_twigs.branches` with twigs from the lab, and `douglas_firs.branches` with the forest's own twigs, to compare. "Trees" has a list with "All sizes" or one of them, and the buttons "Lab twigs", "Own twigs" and "As now".
+
+- **Ten trees:** 5, 18, 33, 46, 53, 64 and 74 m, and three whose top has folded over. The dead ones stay as they are.
+- **One library:** all ten share 128 kinds of branches, at most 63 per tree. Each tree adds only its trunk, a list of places, and pictures for far away.
+- **Lab twigs are stored once**, and a kind of branch is a list of where they go. Copying them into every branch would have needed far more memory.
+- **Long twigs of old trees** are up to 4.4 m, but the lab's longest is 1.5 m. So several lab twigs sit along a thin branch of their own. None is stretched by more than 25%.
+- **Brown needles** belong to the place, not to the branch, so the same branch can be green on one tree and half brown on another.
+- **Folded tops** are the same branches, turned over with the trunk.
+- **Whole branches** become pictures further away the longer they are, because a picture of an 8 m limb has fewer pixels for every metre.
+
+Outlines, compared as above. The two small trees keep the limits they had. The large ones have wider limits of their own, since their few long limbs are harder to replace by two flat pictures:
+
+| | Size, 5 and 18 m | Size, others | Same place, others |
+| --- | --- | --- | --- |
+| Closest level, compared to the model | 95 to 106% | 93 to 114% | over 84% |
+| Whole branches, compared to the closest level | 87 to 106% | 78 to 118% | over 70% |
+
+Foliage in ms of 4.0, RX 6600 XT, 1920 x 1080, soft shadows. "All sizes" is a stand of 260 trees on 2 hectares, and its trunk views are at a sapling:
+
+| | 6 m from the trunk ahead | 1.3 m | 0.6 m | 20 m outside | Up into the crowns |
+| --- | --- | --- | --- | --- | --- |
+| 18 m now | 1.93 | 1.62 | 1.58 | 0.92 | |
+| 18 m Best | 1.71 | 3.90 | **4.53** | 0.77 | |
+| 18 m Better | 1.20 | 3.08 | 2.90 | 0.77 | |
+| 18 m Potato | 1.17 | 0.72 | 0.69 | 0.78 | |
+| All sizes now | | 0.45 | 0.39 | 0.38 | 1.01 |
+| All sizes, Best | | 3.76 | 3.88 | 0.38 | 0.92 |
+| All sizes, Better | | 2.37 | 3.07 | 0.38 | 0.90 |
+| All sizes, Potato | | 0.37 | 0.34 | 0.38 | 0.90 |
+
+**On the laptop** (Radeon 610M, 960 x 600, on battery, 2026-12-25), with the 5 and 18 m trees before this set. Foliage in ms at 6, 1.3 and 0.6 m. The estimate for the Deck is half of it, and its budget is 8.0, so 16 here:
+
+| | 5 m | 18 m |
+| --- | --- | --- |
+| Now | 3.8, 4.9, 5.2 | **17.5**, 12.9, 12.3 |
+| Best | 2.7, 14.2, **22.7** | **17.4**, **59.3**, **59.4** |
+| Better | 2.4, 9.4, 15.0 | 10.8, **35.2**, **36.8** |
+| Potato | 2.3, 3.1, 3.3 | 9.9, 6.2, 7.1 |
+
+So Potato is the setting for the Deck. Shadows of the 18 m stand are over budget there in every setting: 27 to 29 ms with shared branches and 39 to 41 now, of 10. That is an estimated 14 ms on the Deck, of 5.0.
+
 ### What needles cost
 
 Measured on 2026-12-25 on the RX 6600 XT at 1920 x 1080, in a stand of 11.5 m lab firs with soft shadows. Trees and foliage may take 4.0 ms.

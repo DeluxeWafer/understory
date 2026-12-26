@@ -44,6 +44,8 @@ struct BranchCorner {
 struct Branch {
     tree: Tree,
     place: Place,
+    // Which part of it is drawn. For all of a branch, it changes nothing.
+    twig: Twig,
     tip: vec4f,
     angle: f32,
     // Which part of it is groups, and which part isn't a picture of the whole tree.
@@ -52,10 +54,20 @@ struct Branch {
 }
 
 fn branch(entry: vec2u) -> Branch {
-    let tree = trees[entry.x];
-    let place = places[entry.y & 0xFFFF];
-    return Branch(tree, place, kinds[place.kind].tip, turn(tree) / 256.0 * TURN,
-        f32(entry.y >> 16) / 65535.0, shares(tree).y);
+    let chosen = unpacked(entry);
+    let tree = trees[chosen.tree];
+    let place = places[chosen.place];
+    return Branch(tree, place, twig_of(chosen), kinds[place.kind].tip,
+        turn(tree) / 256.0 * TURN, chosen.share, shares(tree).y);
+}
+
+fn twig_of(chosen: Entry) -> Twig {
+    if chosen.twig == 0 {
+        return Twig(vec3f(0.0), 1.0, vec3f(1.0, 0.0, 0.0), 1.0, vec3f(0.0, 0.0, 1.0), 1e9);
+    }
+    let row = settings.twig_row + (chosen.twig - 1) * 4;
+    return Twig(rows[row].xyz, rows[row].w, rows[row + 1].xyz, rows[row + 1].w,
+        rows[row + 2].xyz, rows[row + 2].w);
 }
 
 // `on_branch` is the place on the branch, and `at` the same on the tree. `normal` is on
@@ -93,9 +105,14 @@ fn branch_corner(
 
 // The colour of leaves at a corner, given how far along their twig they are. Thin wood
 // in the same picture gets it too: telling them apart in every pixel takes too long.
-fn with_leaves(corner: BranchCorner, tree: Tree, along: f32) -> vec4f {
-    let leaves = leaf_tint(tree, along, corner.still.y / measure(tree).x);
-    return vec4f(corner.color.rgb * leaves, corner.color.a);
+// `on_branch` is where along the branch the corner is.
+fn with_leaves(corner: BranchCorner, branch: Branch, along: f32, on_branch: f32) -> vec4f {
+    let leaves = leaf_tint(branch.tree, along, corner.still.y / measure(branch.tree).x);
+    // Must match `browned` in the baker's trees.rs.
+    let inner = saturate(1.0 - 1.6 * on_branch / branch.tip.w);
+    let brown = mix(branch.place.brown_out, branch.place.brown_in, inner);
+    let withered = mix(vec3f(1.0), settings.withered, brown);
+    return vec4f(corner.color.rgb * leaves * withered * withered, corner.color.a);
 }
 
 fn groups_share(branch: Branch) -> vec2f {
@@ -136,10 +153,9 @@ fn dice(place: vec3f) -> f32 {
 }
 
 // How far from the camera a place on a branch is, without wind.
-fn distance_of(entry: vec2u, on_branch: vec3f) -> f32 {
-    let tree = trees[entry.x];
-    let place = on_tree(places[entry.y & 0xFFFF], on_branch);
-    return length(relative_place(tree) + turned(place, turn(tree) / 256.0 * TURN) * size(tree));
+fn distance_of(branch: Branch, on_branch: vec3f) -> f32 {
+    let place = turned(on_tree(branch.place, on_branch), branch.angle) * size(branch.tree);
+    return length(relative_place(branch.tree) + place);
 }
 
 fn nothing() -> BranchCorner {
@@ -151,16 +167,21 @@ fn nothing() -> BranchCorner {
 @vertex
 fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
     let row = vertex & ~3u;
-    let start = rows[row];
+    let branch = branch(entry);
+    let twig = branch.twig;
+    var start = rows[row];
+    start = vec4f(on_twig(twig, start.xyz), start.w);
     // Most twigs of a branch are too far away. No card is longer than the rest.
-    if distance_of(entry, start.xyz) > settings.small.y + 0.6 {
+    if distance_of(branch, start.xyz) > settings.small.y + 0.6 {
         return nothing();
     }
-    let end = rows[row + 1];
-    let across = rows[row + 2];
-    let up = rows[row + 3];
+    var end = rows[row + 1];
+    end = vec4f(on_twig(twig, end.xyz), end.w * twig.size);
+    var across = rows[row + 2];
+    across = vec4f(turn_on_twig(twig, across.xyz), across.w);
+    var up = rows[row + 3];
+    up = vec4f(turn_on_twig(twig, up.xyz) * twig.bright, up.w);
     let corner = corner_of(vertex);
-    let branch = branch(entry);
     let picture = u32(start.w) % 4;
     let plane = floor(start.w / 4.0);
     let both = settings.reach[u32(plane)];
@@ -179,7 +200,7 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     var result = branch_corner(branch, on_branch, on_tree(branch.place, on_branch), normal,
         // How bright it is, is how long this direction is.
         vec3f(length(up.xyz)), uv, f32(settings.small_first + picture), groups_share(branch));
-    result.color = with_leaves(result, branch.tree, 0.55);
+    result.color = with_leaves(result, branch, 0.55, on_branch.x);
     result.side = vec3f(f32(picture % 2));
     // Pieces of a twig that follow each other agree where they meet.
     result.uneven = settings.uneven * mix(dice(start.xyz + plane), dice(end.xyz + plane), corner.y);
@@ -190,26 +211,27 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
 const GROUP_CORNERS = 8u;
 
 // How far from the camera the middle of a card is, and how far its corners are from there.
-fn card_distance(vertex: u32, entry: vec2u) -> vec2f {
+fn card_distance(vertex: u32, branch: Branch) -> vec2f {
     let row = vertex / GROUP_CORNERS * 4;
     let aside = (rows[row + 1].xyz + rows[row + 2].xyz) * 0.5;
-    let larger = places[entry.y & 0xFFFF].size * size(trees[entry.x]);
+    let larger = branch.twig.size * branch.place.size * size(branch.tree);
+    let middle = on_twig(branch.twig, rows[row].xyz + aside);
     // Wind moves it a little.
-    return vec2f(distance_of(entry, rows[row].xyz + aside), length(aside) * larger + 0.3);
+    return vec2f(distance_of(branch, middle), length(aside) * larger + 0.3);
 }
 
 // A group or a spray. `first` is the first outline of its kind of picture.
-fn card_corner(vertex: u32, entry: vec2u, first: u32) -> BranchCorner {
+fn card_corner(vertex: u32, branch: Branch, first: u32) -> BranchCorner {
     let row = vertex / GROUP_CORNERS * 4;
-    let start = rows[row];
-    let along = rows[row + 1].xyz;
-    let across = rows[row + 2].xyz;
+    let twig = branch.twig;
+    let start = vec4f(on_twig(twig, rows[row].xyz), rows[row].w);
+    let along = turn_on_twig(twig, rows[row + 1].xyz) * twig.size;
+    let across = turn_on_twig(twig, rows[row + 2].xyz) * twig.size;
     // Two corners of the outline are in each row.
     let on_outline = (first + u32(start.w)) * GROUP_CORNERS + vertex % GROUP_CORNERS;
     let corners = rows[settings.outline_row + on_outline / 2];
     let corner = select(corners.zw, corners.xy, on_outline % 2 == 0);
-    let branch = branch(entry);
-    let up = turn_on_branch(branch.place, rows[row + 3].xyz);
+    let up = turn_on_branch(branch.place, turn_on_twig(twig, rows[row + 3].xyz));
     let middle = on_tree(branch.place, start.xyz + (along + across) * 0.5);
     var normal = needle_normal(branch, middle, up)
         + normalize(turn_on_branch(branch.place, across)) * (corner.x - 0.5) * 0.6;
@@ -219,28 +241,31 @@ fn card_corner(vertex: u32, entry: vec2u, first: u32) -> BranchCorner {
         normal = away_from_trunk(at) + up * CARD_FACING;
     }
     var result = branch_corner(branch, on_branch, at, normal,
-        vec3f(settings.groups.y * rows[row + 3].w), corner, start.w, groups_share(branch));
-    result.color = with_leaves(result, branch.tree, corner.y);
+        vec3f(settings.groups.y * rows[row + 3].w * twig.bright), corner, start.w,
+        groups_share(branch));
+    result.color = with_leaves(result, branch, corner.y, on_branch.x);
     return result;
 }
 
 @vertex
 fn spray_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
     // Nothing is left of those that are close.
-    let far = card_distance(vertex, entry);
+    let branch = branch(entry);
+    let far = card_distance(vertex, branch);
     if far.x + far.y < settings.sprays.x {
         return nothing();
     }
-    return card_corner(vertex, entry, settings.group_pictures);
+    return card_corner(vertex, branch, settings.group_pictures);
 }
 
 @vertex
 fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
-    let far = card_distance(vertex, entry);
+    let branch = branch(entry);
+    let far = card_distance(vertex, branch);
     if far.x - far.y > settings.sprays.y || far.x + far.y < settings.small.x {
         return nothing();
     }
-    var result = card_corner(vertex, entry, 0);
+    var result = card_corner(vertex, branch, 0);
     // Dividing whole numbers is slow, so it happens here and not for every pixel.
     let number = result.layer;
     let cell = number % (settings.across * settings.across);
@@ -266,7 +291,7 @@ fn whole_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
         vec2f(corner.x, mix(along.w, across.w, corner.y)), start.w,
         vec2f(branch.detailed, branch.near));
     // Leaves are 0.55 along their twig on average.
-    result.color = with_leaves(result, branch.tree, 0.55);
+    result.color = with_leaves(result, branch, 0.55, on_branch.x);
     result.side = turned(branch.place.side, branch.angle);
     // Seen from their edge, cards would only leave thin dashes.
     let middle = relative_place(branch.tree) + turned(on_tree(branch.place,
@@ -287,17 +312,18 @@ const YOUNG_BARK = 1.0;
 @vertex
 fn wood_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
     let row = settings.wood_row + vertex / (WOOD_SIDES * 2) * 2;
-    let start = rows[row];
-    let end = rows[row + 1];
     let corner = vertex % (WOOD_SIDES * 2);
     let branch = branch(entry);
-    let along = normalize(end.xyz - start.xyz + vec3f(1e-7, 0.0, 0.0));
+    let start = on_twig(branch.twig, rows[row].xyz);
+    let end = on_twig(branch.twig, rows[row + 1].xyz);
+    let along = normalize(end - start + vec3f(1e-7, 0.0, 0.0));
     let helper = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(along.y) < 0.9);
     let right = normalize(cross(along, helper));
     let angle = f32(corner % WOOD_SIDES) / f32(WOOD_SIDES) * TURN;
     let normal = right * cos(angle) + cross(right, along) * sin(angle);
-    let ring = select(start, end, corner >= WOOD_SIDES);
-    let on_branch = ring.xyz + normal * ring.w;
+    let is_end = corner >= WOOD_SIDES;
+    let radius = rows[row + select(0u, 1u, is_end)].w * branch.twig.size;
+    let on_branch = select(start, end, is_end) + normal * min(radius, branch.twig.thick);
     return branch_corner(branch, on_branch, on_tree(branch.place, on_branch),
         turn_on_branch(branch.place, normal), settings.wood,
         // There and back again, so that there is no seam.

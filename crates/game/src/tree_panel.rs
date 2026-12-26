@@ -74,8 +74,10 @@ struct GroveTest {
     place: Option<(WorldPosition, f32)>,
     /// One of the `LAB_TREES`.
     lab_tree: usize,
-    /// One of the `MODELS`, and which of the `WAYS`.
-    model: (usize, usize),
+    /// One of the `MODELS` or all of them, and which of the `WAYS`.
+    model: (Option<usize>, usize),
+    /// The one of those that stands there now, if any.
+    planted: Option<Option<usize>>,
     missing_branches: Option<String>,
 }
 
@@ -316,16 +318,16 @@ fn leaf_controls(ui: &mut egui::Ui, chosen: &mut Option<Leaves>, average: Color)
     *chosen != before
 }
 
-/// Ways to draw one of the `MODELS`, and the file each needs, if any.
+/// Ways to draw the `MODELS`, and the file each needs, if any.
 type Way = (
     &'static str,
-    fn(usize) -> Layout,
-    Option<fn(usize) -> String>,
+    fn(Option<usize>) -> Layout,
+    Option<&'static str>,
 );
 const WAYS: [Way; 3] = [
-    ("Lab twigs", Layout::LabTwigs, Some(trees::lab_twigs_file)),
-    ("Shared", Layout::Shared, Some(trees::model_file)),
-    ("Now", Layout::Unshared, None),
+    ("Lab twigs", Layout::LabTwigs, Some(trees::LAB_TWIGS_FILE)),
+    ("Own twigs", Layout::Shared, Some(trees::SHARED_FILE)),
+    ("As now", Layout::Unshared, None),
 ];
 
 /// Test trees around the camera. Returns what to plant, if anything.
@@ -339,28 +341,34 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
             grove.missing_branches = None;
             layout = Some(Layout::Grove);
         }
-        ui.label("One of them, with shared branches or as it is in the forest now:");
-        for (way, (way_name, plant, file)) in WAYS.into_iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(way_name);
-                for (number, (name, _, _)) in trees::MODELS.iter().enumerate() {
-                    if !ui.button(*name).clicked() {
-                        continue;
-                    }
-                    // The others take the same places, to compare them.
-                    if grove.model.0 != number || grove.model.1 == way {
-                        grove.place = None;
-                    }
-                    grove.model = (number, way);
-                    let file = file.map(|file| file(number));
-                    let is_missing = |file: &String| !trees::has_experiment(file);
-                    grove.missing_branches = file.filter(is_missing);
-                    if grove.missing_branches.is_none() {
-                        layout = Some(plant(number));
-                    }
+        ui.label("Living firs with shared branches, or as they are in the forest now:");
+        let name = |model: Option<usize>| model.map_or("All sizes", |at| trees::MODELS[at].name);
+        egui::ComboBox::from_id_salt("model")
+            .selected_text(name(grove.model.0))
+            .show_ui(ui, |ui| {
+                let all = (0..trees::MODELS.len()).map(Some);
+                for model in std::iter::once(None).chain(all) {
+                    ui.selectable_value(&mut grove.model.0, model, name(model));
                 }
             });
-        }
+        ui.horizontal(|ui| {
+            for (number, (way, plant, file)) in WAYS.into_iter().enumerate() {
+                if !ui.button(way).clicked() {
+                    continue;
+                }
+                // Another way takes the same places, to compare them.
+                if grove.planted != Some(grove.model.0) || grove.model.1 == number {
+                    grove.place = None;
+                }
+                grove.model.1 = number;
+                grove.planted = Some(grove.model.0);
+                let is_missing = |file: &&str| !trees::has_experiment(file);
+                grove.missing_branches = file.filter(is_missing).map(str::to_owned);
+                if grove.missing_branches.is_none() {
+                    layout = Some(plant(grove.model.0));
+                }
+            }
+        });
         ui.horizontal(|ui| {
             let was = grove.lab_tree;
             egui::ComboBox::from_id_salt("lab tree")

@@ -14,7 +14,10 @@ mod terrain;
 mod tree_file;
 mod trees;
 
-pub use branch_file::{BranchChange, BranchedTree, DIRECTIONS, Kind, Looks, Place};
+pub use branch_file::{
+    BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, Kind, Looks, MOST_SHARING, Place, Twig,
+    TwigPlace,
+};
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;

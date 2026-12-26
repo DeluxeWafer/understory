@@ -1,34 +1,45 @@
-//! Cuts a model of the forest into its branches, and builds it again from a few of them.
-//! Those are in memory once, however many trees there are.
+//! Cuts models of the forest into their branches, and builds them again from a few of
+//! those. All models share them, and they are in memory once, however many trees there are.
 //!
 //! Every simpler level of detail is made from the closest one: a whole branch is two
 //! pictures of its twigs, and the whole tree is pictures of all its branches. So their
 //! outlines match, and the renderer can blend from one to the next.
 
-use std::f32::consts::{PI, TAU};
+use std::{collections::BTreeSet, f32::consts::TAU};
 
 use render::{
-    BranchChange, BranchedTree, DIRECTIONS, Kind, Looks, Materials, Pictures, Place, ROWS, SIDES,
-    Seen, TreeMesh, TreeVertex, draw, fill_holes, pictures,
+    BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, GROWN_BARK, Kind, Looks, Materials,
+    Pictures, Place, ROWS, SIDES, Seen, TreeMesh, TreeVertex, Twig, TwigPlace, draw, fill_holes,
+    pictures,
 };
 
 use crate::{
     bark,
     species::{self, Tree},
     tree_images::{Image, SIDE},
-    trees::{Cut, Material, Vector, add, cross, cut_apart, length, living_wood, unit},
+    trees::{
+        BROWN, Cut, Material, Vector, add, browner, cross, cut_apart, length, living_wood, unit,
+    },
 };
 
-/// The models that are cut, by their number in the species, and the names of the files.
-pub const FILES: [(usize, &str); 2] = [(0, "douglas_fir_5m"), (1, "douglas_fir_18m")];
+/// The models that are cut, by their number in the species: every living Douglas-fir, from
+/// a sapling to a giant. The last three have a folded top. Must match `MODELS` in the
+/// game's trees.rs.
+pub const MODELS: [usize; 10] = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10];
+
+/// The name of the file with all of them.
+pub const FILE: &str = "douglas_firs";
 
 /// A tree from the twig lab whose branches can be the twigs of a model.
 pub const LAB_TWIGS: &str = "lab_twigs";
 
-/// How many different branches a tree has.
-const KINDS: usize = 16;
+/// How many different branches all models have together. A GPU may only have 256 images
+/// on top of each other, and every branch needs two.
+const KINDS: usize = 128;
+/// And at most for every tree. Its mesh from afar has a material for every picture.
+const KINDS_OF_ONE: usize = GROWN_BARK as usize / 2 - 1;
 
-/// The pictures of twigs, in the order of `BranchedTree::groups`.
+/// The pictures of twigs, in the order of `BranchedTrees::groups`.
 const TWIGS: [Material; 3] = [Material::Twig, Material::OtherTwig, Material::RoughTwig];
 
 /// Pixels along each side of the pictures of whole branches.
@@ -63,25 +74,26 @@ fn on_tree([along, up, side]: [Vector; 3], v: Vector) -> Vector {
     std::array::from_fn(|axis| along[axis] * v[0] + up[axis] * v[1] + side[axis] * v[2])
 }
 
-/// With a tree from the `lab`, its branches are the twigs of this one.
+/// The models with these numbers. With a tree from the `lab`, its branches are the twigs
+/// of theirs.
 pub fn share(
     kind: &species::Kind,
-    tree: &Tree,
+    models: &[usize],
     images: &[Image],
     barks: &[Image],
-    lab: Option<&BranchedTree>,
-) -> BranchedTree {
-    let (rest, cuts) = cut_apart(kind, tree);
-    let (chosen, which) = choose(&cuts, KINDS);
-    let mut kinds: Vec<Kind> = chosen.iter().map(|cut| local(&cuts[*cut])).collect();
+    lab: Option<&BranchedTrees>,
+) -> BranchedTrees {
+    let trees: Vec<&Tree> = models.iter().map(|number| &kind.trees[*number]).collect();
+    let (rests, cuts): (Vec<_>, Vec<_>) = trees.iter().map(|tree| cut_apart(kind, tree)).unzip();
+    let (chosen, mut which) = choose(&cuts, KINDS.min(KINDS_OF_ONE * models.len()));
+    let all: Vec<&Cut> = cuts.iter().flatten().collect();
+    let mut kinds: Vec<Kind> = chosen.iter().map(|cut| local(all[*cut])).collect();
     let groups: Vec<Image> = if let Some(lab) = lab {
         lab.groups.clone()
     } else {
         let twigs = TWIGS.iter().map(|twig| images[*twig as usize].clone());
         twigs.collect()
     };
-    let mut branches = Vec::new();
-    let mut facing = Vec::new();
     let wood = living_wood(kind).map(|part| (f32::from(part) / 255.0).powi(2));
     let looks = Look {
         groups: &groups,
@@ -89,23 +101,28 @@ pub fn share(
         wood,
     };
     let mut sprays = Vec::new();
+    let mut twigs = Vec::new();
     if let Some(lab) = lab {
-        let twigs = lab_twigs(lab, tree, &looks);
+        // Twigs of the same length are as thick on all trees of a species.
+        let lab = lab_twigs(lab, trees[0], &looks);
         for (number, kind) in kinds.iter_mut().enumerate() {
-            *kind = with_lab_twigs(kind, &twigs, number);
+            *kind = with_lab_twigs(kind, trees[0], &lab, number);
         }
-        sprays.extend(twigs.into_iter().map(|twig| twig.picture));
+        for twig in lab {
+            sprays.push(twig.picture);
+            twigs.push(Twig {
+                small: twig.kind.small,
+                groups: twig.kind.groups,
+                wood: twig.kind.wood,
+            });
+        }
     }
-    // At the same time, because each takes a while.
-    let seen: Vec<_> = std::thread::scope(|scope| {
-        let looks = &looks;
-        let tasks: Vec<_> = (kinds.iter())
-            .map(|kind| scope.spawn(move || photograph(kind, looks)))
-            .collect();
-        let done = tasks.into_iter().map(|task| task.join());
-        done.map(|seen| seen.expect("a branch can't be drawn"))
-            .collect()
-    });
+    let mut branches = Vec::new();
+    let mut facing = Vec::new();
+    let whole: Vec<Kind> = kinds.iter().map(|kind| with_twigs(kind, &twigs)).collect();
+    let tilts = chosen.iter().map(|cut| axes(all[*cut].ends)[0][1].asin());
+    let tilted: Vec<_> = whole.iter().zip(tilts).collect();
+    let seen = at_once(&tilted, |(kind, tilt)| photograph(kind, *tilt, &looks));
     for (kind, halves) in kinds.iter_mut().zip(seen) {
         for half in halves {
             let mut card = half.card;
@@ -116,43 +133,32 @@ pub fn share(
         }
     }
     let directions = directions();
-    for kind in &mut kinds {
-        kind.lacks = lacks(kind, &directions, &looks, &branches);
+    let both: Vec<_> = kinds.iter().zip(&whole).collect();
+    let found = at_once(&both, |(kind, whole)| {
+        lacks(whole, &kind.cards, &directions, &looks, &branches)
+    });
+    for (kind, lacks) in kinds.iter_mut().zip(found) {
+        kind.lacks = lacks;
     }
-    let places = (cuts.iter().zip(which))
-        .map(|(cut, kind)| {
-            let [along, _, side] = axes(cut.ends);
-            let [start, end] = cut.ends;
-            let size = length(add(end, start, -1.0)) / kinds[kind].tip[3];
-            let with = |[x, y, z]: Vector, last| [x, y, z, last];
-            Place {
-                kind,
-                at: with(start, size),
-                along: with(along, tree.open_sky(start)),
-                side: with(side, tree.open_sky(end)),
-            }
-        })
-        .collect();
-    let mut shared = BranchedTree {
-        height: tree.height,
-        radius: tree.reach,
-        trunk: Vec::new(),
-        model: Some(rest),
+    let mut shared = BranchedTrees {
+        trees: Vec::new(),
         change: BranchChange {
-            // About where the tree is as tall as its picture.
-            picture: (tree.height * 3.6).max(25.0),
+            // About where a tree is as tall as its picture.
+            picture: 25.0,
+            picture_heights: 3.6,
             ..lab.map_or(OWN_CHANGE, |lab| BranchChange {
                 sprays: LAB_SPRAYS,
                 ..lab.change
             })
         },
         kinds,
-        places,
+        twigs,
         looks: Looks {
             uneven: lab.map_or(0.0, |lab| lab.looks.uneven),
             groups: [1.0; 2],
             branches: [1.0; 2],
             wood,
+            withered: BROWN.map(|part| part / 255.0),
             reach: lab.map_or(vec![[0.5; 2]], |lab| lab.looks.reach.clone()),
         },
         directions,
@@ -165,16 +171,40 @@ pub fn share(
         branches,
         branch_side: BRANCH_SIDE,
         facing,
-        far: render::Pictures {
-            colors: Default::default(),
-            normals: Default::default(),
-        },
     };
-    let (images, side, first_sheet) = of_groups(&shared, images);
-    let mesh = whole_tree(&shared, Level::Groups { first_sheet }, tree);
-    let corners = || mesh.vertices.iter().map(|vertex| vertex.position);
-    shared.height = corners().map(|[_, y, _]| y).fold(0.0, f32::max);
-    shared.radius = corners().map(|[x, _, z]| x.hypot(z)).fold(0.0, f32::max);
+    for ((tree, rest), cuts) in trees.iter().zip(rests).zip(&cuts) {
+        let rest_which = which.split_off(cuts.len());
+        let places = (cuts.iter().zip(which))
+            .map(|(cut, kind)| place_of(cut, kind, &shared.kinds[kind], tree))
+            .collect();
+        which = rest_which;
+        shared.trees.push(BranchedTree {
+            height: tree.height,
+            radius: tree.reach,
+            trunk: Vec::new(),
+            model: Some(rest),
+            places,
+            far: render::Pictures {
+                colors: Default::default(),
+                normals: Default::default(),
+            },
+        });
+    }
+    let far = seen_as_groups(&shared, &trees, [images, barks], true);
+    for (tree, far) in shared.trees.iter_mut().zip(far) {
+        (tree.height, tree.radius, tree.far) = far;
+    }
+    shared
+}
+
+/// The size of every tree and its pictures from all around, made of the groups on its twigs.
+fn seen_as_groups(
+    shared: &BranchedTrees,
+    trees: &[&Tree],
+    [images, barks]: [&[Image]; 2],
+    has_trunk: bool,
+) -> Vec<(f32, f32, Pictures)> {
+    let (images, side, first_sheet) = of_groups(shared, images);
     let materials = Materials {
         images: &images,
         side,
@@ -182,8 +212,70 @@ pub fn share(
         bark_size: bark::SIZE,
         small_cards: false,
     };
-    shared.far = pictures(&mesh, &materials, shared.height, shared.radius);
-    shared
+    let numbers: Vec<usize> = (0..trees.len()).collect();
+    at_once(&numbers, |number| {
+        let level = Level::Groups {
+            first_sheet,
+            has_trunk,
+        };
+        let mesh = whole_tree(shared, *number, level, trees[*number]);
+        let (height, radius) = if has_trunk {
+            let corners = || mesh.vertices.iter().map(|vertex| vertex.position);
+            (
+                corners().map(|[_, y, _]| y).fold(0.0, f32::max),
+                corners().map(|[x, _, z]| x.hypot(z)).fold(0.0, f32::max),
+            )
+        } else {
+            // To compare it with other pictures of the same tree.
+            (shared.trees[*number].height, shared.trees[*number].radius)
+        };
+        (height, radius, pictures(&mesh, &materials, height, radius))
+    })
+}
+
+/// Does the same with all of these at the same time, because each takes a while.
+fn at_once<In: Sync, Out: Send>(all: &[In], one: impl Fn(&In) -> Out + Sync) -> Vec<Out> {
+    let workers = std::thread::available_parallelism().map_or(4, usize::from);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut done: Vec<(usize, Out)> = std::thread::scope(|scope| {
+        let work = || {
+            let mut mine = Vec::new();
+            loop {
+                let number = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(input) = all.get(number) else {
+                    return mine;
+                };
+                mine.push((number, one(input)));
+            }
+        };
+        let tasks: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
+        let done = tasks.into_iter().map(|task| task.join());
+        done.flat_map(|mine| mine.expect("a branch can't be drawn"))
+            .collect()
+    });
+    done.sort_by_key(|(number, _)| *number);
+    done.into_iter().map(|(_, out)| out).collect()
+}
+
+/// A branch of this kind instead of the one that was cut.
+fn place_of(cut: &Cut, number: usize, kind: &Kind, tree: &Tree) -> Place {
+    let [along, _, side] = axes(cut.ends);
+    let [start, end] = cut.ends;
+    let size = length(add(end, start, -1.0)) / kind.tip[3];
+    let (ends, along, side) = if cut.hanging {
+        let ends = [start, end].map(|end| tree.folded_place(end));
+        (ends, tree.turned_over(along), tree.turned_over(side))
+    } else {
+        ([start, end], along, side)
+    };
+    let with = |[x, y, z]: Vector, last| [x, y, z, last];
+    Place {
+        kind: number,
+        at: with(ends[0], size),
+        along: with(along, tree.open_sky(ends[0])),
+        side: with(side, tree.open_sky(ends[1])),
+        brown: cut.brown,
+    }
 }
 
 /// When the branches of a tree with its own twigs change.
@@ -195,6 +287,7 @@ const OWN_CHANGE: BranchChange = BranchChange {
     pixels: 600.0,
     fade: 0.16,
     picture: 0.0,
+    picture_heights: 0.0,
 };
 
 /// Between these distances in metres, groups from the lab change to sprays.
@@ -212,18 +305,12 @@ struct LabTwig {
 
 /// All branches of a tree from the lab, photographed from straight above. In the lab they
 /// are limbs with thick wood. Here it is as thick as that of a twig of `tree`.
-fn lab_twigs(lab: &BranchedTree, tree: &Tree, look: &Look) -> Vec<LabTwig> {
+fn lab_twigs(lab: &BranchedTrees, tree: &Tree, look: &Look) -> Vec<LabTwig> {
     // The top of a trunk is a kind without wood, and grows upright.
     let kinds = lab.kinds.iter().filter(|kind| !kind.wood.is_empty());
-    let kinds = kinds.map(|kind| as_twig(kind, tree));
-    std::thread::scope(|scope| {
-        let tasks: Vec<_> = kinds
-            .enumerate()
-            .map(|(number, kind)| scope.spawn(move || photograph_flat(kind, number, look)))
-            .collect();
-        let done = tasks.into_iter().map(|task| task.join());
-        done.map(|twig| twig.expect("a twig can't be drawn"))
-            .collect()
+    let kinds: Vec<_> = kinds.map(|kind| as_twig(kind, tree)).enumerate().collect();
+    at_once(&kinds, |(number, kind)| {
+        photograph_flat(kind.clone(), *number, look)
     })
 }
 
@@ -329,29 +416,52 @@ fn solid_ends(
     ]
 }
 
-/// Lays a branch from the lab where each twig card of a kind is. It gets as long as the
-/// card, and the lab has them in many lengths, so that needles hardly change their size.
-fn with_lab_twigs(kind: &Kind, twigs: &[LabTwig], number: usize) -> Kind {
+/// A twig from the lab may get this much longer than it is, with larger needles.
+const MOST_STRETCH: f32 = 1.25;
+
+/// A twig on a longer one: how far out it begins and where to, along the longer one and
+/// to its side, all as parts of its length.
+type SideTwig = [[f32; 2]; 2];
+
+/// The lab has no twigs as long as those of old trees. Those are branches of their own,
+/// with shorter twigs to both sides in turn, and one at the tip. `longest` is the longest
+/// of the lab, as a part of the whole.
+fn side_twigs(longest: f32) -> Vec<SideTwig> {
+    if longest * MOST_STRETCH >= 1.0 {
+        return vec![[[0.0; 2], [1.0, 0.0]]];
+    }
+    let longest = longest * MOST_STRETCH;
+    let tip = 1.0 - longest.min(0.45);
+    let mut twigs = vec![[[tip, 0.0], [1.0, 0.0]]];
+    let (sin, cos) = 0.85f32.sin_cos();
+    let (mut at, mut side) = (0.1f32, 1.0);
+    while at < 0.8 {
+        // As wide together as a twig of the lab is for its length: about 0.65.
+        let long = (0.42 * ((1.0 - at) / 0.65).min(1.0)).min(longest);
+        twigs.push([[at, 0.0], [at + long * cos, long * sin * side]]);
+        // They touch those on their own side.
+        at += (long * 0.4).max(0.04);
+        side = -side;
+    }
+    twigs
+}
+
+/// Lays branches from the lab where each twig card of a kind is. Together they get as long
+/// as the card, and the lab has them in many lengths, so that needles hardly change their
+/// size.
+fn with_lab_twigs(kind: &Kind, tree: &Tree, twigs: &[LabTwig], number: usize) -> Kind {
     let mut result = Kind {
         groups: Vec::new(),
         ..kind.clone()
     };
+    let longest = twigs
+        .iter()
+        .map(|twig| twig.kind.tip[0])
+        .fold(0.0, f32::max);
     for (index, row) in kind.groups.iter().enumerate() {
         let [corner, along, across, face] = [0, 4, 8, 12].map(|at| part(row, at));
         let from = add(corner, across, 0.5);
         let long = length(along);
-        let stretch = |twig: &LabTwig| (long / twig.kind.tip[0]).ln().abs();
-        let best = twigs.iter().map(&stretch).fold(f32::MAX, f32::min);
-        // There are several of each length.
-        let alike: Vec<_> = (twigs.iter())
-            .filter(|twig| stretch(twig) < best + 0.02)
-            .collect();
-        let Some(twig) = alike.get((number + index) % alike.len().max(1)) else {
-            continue;
-        };
-        let card = &twig.card;
-        let twig = &twig.kind;
-        let size = long / twig.tip[0];
         // Needles are on top.
         let up = if face[1] < 0.0 {
             face.map(|part| -part)
@@ -359,40 +469,79 @@ fn with_lab_twigs(kind: &Kind, twigs: &[LabTwig], number: usize) -> Kind {
             face
         };
         let along = unit(along);
-        let side = unit(cross(along, up));
-        let axes = [along, cross(side, along), side];
-        let turn = |v: Vector| on_tree(axes, v);
-        let place = |v: Vector| add(from, turn(v), size);
-        let scaled = |v: Vector| turn(v).map(|part| part * size);
-        let bright = row[15];
-        let with = |row: &mut [f32; 16], at: usize, v: Vector| row[at..at + 3].copy_from_slice(&v);
-        let laid = |card: &[f32; 16]| {
-            let mut new = *card;
-            with(&mut new, 0, place(part(card, 0)));
-            with(&mut new, 4, scaled(part(card, 4)));
-            with(&mut new, 8, scaled(part(card, 8)));
-            with(&mut new, 12, turn(part(card, 12)));
-            new[15] *= bright;
-            new
-        };
-        result.sprays.push(laid(card));
-        result.groups.extend(twig.groups.iter().map(laid));
-        // Both ends, then across them and up from them. See `small_vertex` in
-        // branches.wgsl.
-        result.small.extend(twig.small.iter().map(|card| {
-            let mut new = *card;
-            with(&mut new, 0, place(part(card, 0)));
-            with(&mut new, 4, place(part(card, 4)));
-            new[7] *= size;
-            with(&mut new, 8, turn(part(card, 8)));
-            with(&mut new, 12, turn(part(card, 12)).map(|part| part * bright));
-            new
-        }));
+        let axes = [along, up, unit(cross(along, up))];
+        let on_card = |[x, z]: [f32; 2]| add(from, on_tree(axes, [x * long, 0.0, z * long]), 1.0);
         // No twig is thicker than what it grows from.
-        let most = limb_radius(&kind.wood[..kind.limb], from[0]);
+        let most = limb_radius(&kind.wood, from[0]);
+        let parts = side_twigs(longest / long);
+        let stem = tree.twig(long);
+        let stem_radius = |at: f32| stem.radius(at).min(most);
+        if parts.len() > 1 {
+            let ends: Vec<_> = (0..=4).map(|end| end as f32 / 4.0).collect();
+            for ends in ends.windows(2) {
+                let [[a, b, c], [d, e, f]] = [ends[0], ends[1]].map(|x| on_card([x, 0.0]));
+                let thick = [ends[0], ends[1]].map(stem_radius);
+                result.wood.push([a, b, c, thick[0], d, e, f, thick[1]]);
+            }
+        }
+        for (part, ends) in parts.iter().enumerate() {
+            let place = ends.map(on_card);
+            let along = add(place[1], place[0], -1.0);
+            let long = length(along);
+            let stretch = |twig: &LabTwig| (long / twig.kind.tip[0]).ln().abs();
+            let best = twigs.iter().map(&stretch).fold(f32::MAX, f32::min);
+            // There are several of each length.
+            let alike: Vec<_> = (0..twigs.len())
+                .filter(|twig| stretch(&twigs[*twig]) < best + 0.02)
+                .collect();
+            let Some(twig) = alike.get((number + index + part) % alike.len().max(1)) else {
+                continue;
+            };
+            let with = |[x, y, z]: Vector, last| [x, y, z, last];
+            let along = unit(along);
+            let place = TwigPlace {
+                twig: *twig,
+                at: with(place[0], long / twigs[*twig].kind.tip[0]),
+                along: with(along, row[15]),
+                side: with(unit(cross(along, up)), stem_radius(ends[0][0]).min(most)),
+            };
+            result.sprays.push(on_place(&place, &twigs[*twig].card));
+            result.twigs.push(place);
+        }
+    }
+    result
+}
+
+/// A card of a twig as one of the branch. The renderer does the same: see `card_corner` in
+/// branches.wgsl.
+fn on_place(place: &TwigPlace, card: &[f32; 16]) -> [f32; 16] {
+    let [along, side] = [place.along, place.side].map(|row| part(&row, 0));
+    let turn = |v: Vector| on_tree([along, cross(side, along), side], v);
+    let size = place.at[3];
+    let mut new = *card;
+    let start = add(part(&place.at, 0), turn(part(card, 0)), size);
+    new[..3].copy_from_slice(&start);
+    for at in [4, 8] {
+        new[at..at + 3].copy_from_slice(&turn(part(card, at)).map(|part| part * size));
+    }
+    new[12..15].copy_from_slice(&turn(part(card, 12)));
+    new[15] *= place.along[3];
+    new
+}
+
+/// A kind of branch that has all of its twigs itself, to draw it here.
+fn with_twigs(kind: &Kind, twigs: &[Twig]) -> Kind {
+    let mut result = kind.clone();
+    for place in &kind.twigs {
+        let twig = &twigs[place.twig];
+        let cards = twig.groups.iter().map(|card| on_place(place, card));
+        result.groups.extend(cards);
+        let [along, side] = [place.along, place.side].map(|row| part(&row, 0));
+        let axes = [along, cross(side, along), side];
+        let at = |v: Vector| add(part(&place.at, 0), on_tree(axes, v), place.at[3]);
         result.wood.extend(twig.wood.iter().map(|piece| {
-            let [[a, b, c], [d, e, f]] = [0, 4].map(|at| place(part(piece, at)));
-            let thick = [3, 7].map(|at| (piece[at] * size).min(most));
+            let [[a, b, c], [d, e, f]] = [0, 4].map(|end| at(part(piece, end)));
+            let thick = [3, 7].map(|end| (piece[end] * place.at[3]).min(place.side[3]));
             [a, b, c, thick[0], d, e, f, thick[1]]
         }));
     }
@@ -404,7 +553,7 @@ const ACROSS: usize = 8;
 
 /// The materials for `Level::Groups`, how wide those are, and which is the first with
 /// pictures from the lab. There are too many of those for a material each.
-fn of_groups(shared: &BranchedTree, images: &[Image]) -> (Vec<Image>, usize, Option<usize>) {
+fn of_groups(shared: &BranchedTrees, images: &[Image]) -> (Vec<Image>, usize, Option<usize>) {
     if shared.groups.len() == TWIGS.len() {
         return (images.to_vec(), SIDE, None);
     }
@@ -470,48 +619,83 @@ fn compare_all(one: &Pictures, other: &Pictures) -> [[f32; 2]; 2] {
     ends
 }
 
-/// The tree seen from far away, when all its branches are whole. Without a trunk.
-fn whole_pictures(shared: &BranchedTree, tree: &Tree) -> Pictures {
-    let mesh = whole_tree(shared, Level::Whole, tree);
+/// The pictures of whole branches that one tree needs. All together there are more than a
+/// mesh can have materials.
+fn pictures_of(shared: &BranchedTrees, number: usize) -> Vec<usize> {
+    let kinds: BTreeSet<_> = (shared.trees[number].places.iter())
+        .map(|place| place.kind)
+        .collect();
+    let cards = kinds.iter().flat_map(|kind| &shared.kinds[*kind].cards);
+    let used: BTreeSet<_> = cards.map(|card| card[3] as usize).collect();
+    let used: Vec<_> = used.into_iter().collect();
+    assert!(used.len() < usize::from(GROWN_BARK), "too many pictures");
+    used
+}
+
+/// One of the trees seen from far away, when all its branches are whole. Without a trunk.
+fn whole_pictures(shared: &BranchedTrees, number: usize, tree: &Tree) -> Pictures {
+    let mesh = whole_tree(shared, number, Level::Whole, tree);
+    let used = pictures_of(shared, number);
+    let images: Vec<Image> = used.iter().map(|at| shared.branches[*at].clone()).collect();
     let materials = Materials {
-        images: &shared.branches,
+        images: &images,
         side: BRANCH_SIDE,
         barks: &[],
         bark_size: bark::SIZE,
         small_cards: false,
     };
-    pictures(&mesh, &materials, shared.height, shared.radius)
+    let one = &shared.trees[number];
+    pictures(&mesh, &materials, one.height, one.radius)
 }
 
 /// What a file has in it, for people.
-pub fn describe(name: &str, tree: &BranchedTree, grown: &Tree) {
-    let count = |part: fn(&Kind) -> usize| {
-        let all = tree
-            .places
+pub fn describe(
+    name: &str,
+    shared: &BranchedTrees,
+    kind: &species::Kind,
+    models: &[usize],
+    images: &[Image],
+) {
+    let small: usize = shared.twigs.iter().map(|twig| twig.small.len()).sum();
+    println!(
+        "{name}: {} kinds of branches with {} twigs, of {} kinds with {small} small cards",
+        shared.kinds.len(),
+        shared
+            .kinds
             .iter()
-            .map(|place| part(&tree.kinds[place.kind]));
-        all.sum::<usize>()
-    };
-    let (groups, cards) = (
-        count(|kind| kind.groups.len()),
-        count(|kind| kind.cards.len()),
+            .map(|kind| kind.twigs.len())
+            .sum::<usize>(),
+        shared.twigs.len(),
     );
-    let wood = count(|kind| kind.wood.len()) * WOOD_SIDES as usize * 2;
-    let model = tree.model.as_ref().map_or(0, |mesh| mesh.indices.len() / 3);
-    println!(
-        "{name}: {:.1} m tall, {} branches of {} kinds. {} single twigs, {groups} groups. \
-         Triangles: about {} as groups, {} as whole branches, {model} of those the trunk",
-        tree.height,
-        tree.places.len(),
-        tree.kinds.len(),
-        count(|kind| kind.small.len()),
-        groups * 3 + wood + model,
-        cards * 2 + model,
-    );
-    let [size, same] = compare_all(&tree.far, &whole_pictures(tree, grown));
-    println!(
-        "Whole branches cover {size:.2?} times as much as groups, {same:.2?} in the same place"
-    );
+    let trees: Vec<&Tree> = models.iter().map(|number| &kind.trees[*number]).collect();
+    let bare = seen_as_groups(shared, &trees, [images, &[]], false);
+    let numbers: Vec<usize> = (0..shared.trees.len()).collect();
+    let lines = at_once(&numbers, |number| {
+        let tree = &shared.trees[*number];
+        let count = |part: &dyn Fn(&Kind) -> usize| {
+            let all = tree
+                .places
+                .iter()
+                .map(|place| part(&shared.kinds[place.kind]));
+            all.sum::<usize>()
+        };
+        let groups = count(&|kind| with_twigs(kind, &shared.twigs).groups.len());
+        let twigs = count(&|kind| kind.sprays.len().max(kind.groups.len()));
+        let wood = count(&|kind| kind.wood.len()) * WOOD_SIDES as usize * 2;
+        let model = tree.model.as_ref().map_or(0, |mesh| mesh.indices.len() / 3);
+        let seen = whole_pictures(shared, *number, trees[*number]);
+        let [size, same] = compare_all(&bare[*number].2, &seen);
+        format!(
+            "  {:.1} m tall, {} branches, {twigs} twigs, {groups} groups. Triangles: about {} \
+             with pictures of twigs, {} as whole branches, {model} of those the trunk. Whole \
+             branches cover {size:.2?} times as much as groups, {same:.2?} in the same place",
+            tree.height,
+            tree.places.len(),
+            twigs * 3 + wood + model,
+            count(&|kind| kind.cards.len()) * 2 + model,
+        )
+    });
+    println!("{}", lines.join("\n"));
 }
 
 /// How badly one branch would do in the place of another.
@@ -551,33 +735,36 @@ fn difference(wanted: &Cut, other: &Cut) -> f32 {
     (much + bare) * square(long * (1.0 + twig))
 }
 
-/// Picks the branches that do best in the places of all, and says which of those belongs
-/// into every place.
-fn choose(cuts: &[Cut], most: usize) -> (Vec<usize>, Vec<usize>) {
-    let costs: Vec<Vec<f32>> = (cuts.iter())
-        .map(|other| {
-            (cuts.iter())
-                .map(|wanted| difference(wanted, other))
-                .collect()
+/// Picks the branches that do best in the places of all trees, and says which of those
+/// belongs into every place. All are numbered as if the trees followed each other.
+fn choose(trees: &[Vec<Cut>], most: usize) -> (Vec<usize>, Vec<usize>) {
+    let cuts: Vec<&Cut> = trees.iter().flatten().collect();
+    // The branches of a sapling are as important for it as those of a giant are for that,
+    // and a little more: they are at eye level.
+    let weights: Vec<f32> = (trees.iter())
+        .flat_map(|cuts| {
+            let long = |cut: &Cut| length(add(cut.ends[1], cut.ends[0], -1.0)).powi(2);
+            let all: f32 = cuts.iter().map(long).sum();
+            let highest = |cut: &Cut| cut.ends[0][1];
+            let top = cuts.iter().map(highest).fold(1.0, f32::max);
+            vec![(1.0 + 4.0 / top) / all; cuts.len()]
         })
         .collect();
-    let total = |chosen: &[usize]| -> f32 {
-        let best = |place| {
-            (chosen.iter())
-                .map(|cut| costs[*cut][place])
-                .fold(f32::MAX, f32::min)
-        };
-        (0..cuts.len()).map(best).sum()
-    };
+    let costs: Vec<Vec<f32>> = at_once(&cuts, |other| {
+        (cuts.iter().zip(&weights))
+            .map(|(wanted, weight)| difference(wanted, other) * weight)
+            .collect()
+    });
+    let most = most.min(cuts.len());
     let mut chosen: Vec<usize> = Vec::new();
     // One after the other, always the one that helps most.
-    while chosen.len() < most.min(cuts.len()) {
-        chosen.push(0);
-        improve(&mut chosen, &total, cuts.len(), most.min(cuts.len()) - 1);
+    while chosen.len() < most {
+        chosen.push(best_with(&chosen, &costs));
     }
     // Earlier ones were chosen without knowing the later ones.
-    for number in 0..chosen.len() {
-        improve(&mut chosen, &total, cuts.len(), number);
+    for number in 0..most {
+        chosen.remove(number);
+        chosen.insert(number, best_with(&chosen, &costs));
     }
     let which = (0..cuts.len()).map(|place| {
         let cost = |number: &usize| costs[chosen[*number]][place];
@@ -588,18 +775,24 @@ fn choose(cuts: &[Cut], most: usize) -> (Vec<usize>, Vec<usize>) {
     (chosen, which)
 }
 
-/// Puts the best of all branches at this place in the list, or at its end.
-fn improve(chosen: &mut [usize], total: &dyn Fn(&[usize]) -> f32, all: usize, number: usize) {
-    let number = number.min(chosen.len() - 1);
-    let mut best = (f32::MAX, chosen[number]);
-    for cut in 0..all {
-        chosen[number] = cut;
-        let cost = total(chosen);
-        if cost < best.0 {
-            best = (cost, cut);
+/// The branch that helps most together with those. `costs` has a list for every branch, of
+/// what it costs in every place.
+fn best_with(chosen: &[usize], costs: &[Vec<f32>]) -> usize {
+    let mut least = vec![f32::MAX; costs.len()];
+    for branch in chosen {
+        for (least, cost) in least.iter_mut().zip(&costs[*branch]) {
+            *least = least.min(*cost);
         }
     }
-    chosen[number] = best.1;
+    let total = |branch: &usize| -> f32 {
+        (least.iter().zip(&costs[*branch]))
+            .map(|(least, cost)| least.min(*cost))
+            .sum()
+    };
+    (0..costs.len())
+        .map(|branch| (total(&branch), branch))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map_or(0, |(_, branch)| branch)
 }
 
 /// A branch as it is in the file: along x from the origin. Without whole cards.
@@ -633,7 +826,7 @@ fn local(cut: &Cut) -> Kind {
         small: Vec::new(),
         groups: groups.collect(),
         sprays: Vec::new(),
-        limb: wood.len(),
+        twigs: Vec::new(),
         wood: wood.collect(),
         cards: Vec::new(),
     }
@@ -776,54 +969,211 @@ struct Half {
     card: [f32; 12],
 }
 
-/// The twigs of a limb hang down on both sides of it, so a whole branch is two pictures
-/// that lean against each other like a roof. Each shows what is on its side.
-fn photograph(kind: &Kind, look: &Look) -> [Half; 2] {
-    let triangles = close_up(kind, look);
-    [1.0, -1.0].map(|side: f32| {
-        let is_here = |place: Vector| place[2] * side >= 0.0;
-        // As steep as the twigs on this side are on average.
-        let (mut down, mut out) = (0.0, 1e-6);
+/// A flat place through the twigs on one side of a limb. It begins where the limb does, and
+/// this is how fast it rises along x, and how fast it falls to the side.
+#[derive(Clone, Copy)]
+struct Roof {
+    rise: f32,
+    fall: f32,
+}
+
+impl Roof {
+    /// The one in the middle of the corners of all twigs, by least squares. `side` is 1 or
+    /// -1.
+    fn new(kind: &Kind, side: f32) -> Self {
+        let [mut xx, mut xz, mut zz, mut xy, mut zy] = [1e-3f32, 0.0, 1e-3, 0.0, 0.0];
         for row in &kind.groups {
             for corner in card(row, [0.0; 3]) {
-                let [_, y, z] = corner.place;
-                if is_here(corner.place) {
-                    down += -y * z.abs();
-                    out += z * z;
+                let [x, y, z] = corner.place;
+                let down = -z.abs();
+                if z * side >= 0.0 {
+                    xx += x * x;
+                    xz += x * down;
+                    zz += down * down;
+                    xy += x * y;
+                    zy += down * y;
                 }
             }
         }
-        let steep = (down / out).atan().clamp(0.0, 0.45 * PI);
-        let (sin, cos) = steep.sin_cos();
-        // Down the roof, and out of it.
-        let across = [0.0, -sin, cos * side];
-        let face = [0.0, cos, sin * side];
-        // Only as large as what is on it. Cards from the lab are small.
-        let steps = if kind.small.is_empty() { 24 } else { 6 };
-        let place_on = |place: Vector| [dot(place, across), place[0]];
-        let [low, high] = solid_ends(&triangles, steps, is_here, place_on);
-        let fine = BRANCH_SIDE * FINER;
+        let whole = (xx * zz - xz * xz).max(1e-6);
+        Self {
+            rise: ((xy * zz - zy * xz) / whole).clamp(-1.0, 1.0),
+            // Up to 80 degrees.
+            fall: ((zy * xx - xy * xz) / whole).clamp(0.0, 5.7),
+        }
+    }
+
+    /// Where it is, so far out and to the side.
+    fn at(&self, x: f32, z: f32) -> Vector {
+        [x, self.rise * x - self.fall * z.abs(), z]
+    }
+}
+
+/// The twigs of a limb hang down on both sides of it, so a whole branch is two pictures
+/// that lean against each other like a roof. Each shows what is on its side.
+///
+/// A roof in the middle of the twigs is best from above, but too thin from the side if they
+/// hang down far. So this tries steeper ones, and keeps what has the best outline. `tilt` is
+/// how many radians the branch rises on its tree.
+fn photograph(kind: &Kind, tilt: f32, look: &Look) -> [Half; 2] {
+    let triangles = close_up(kind, look);
+    let middle = [1.0, -1.0].map(|side| Roof::new(kind, side));
+    let radius = (triangles.iter().flat_map(|triangle| &triangle.corners))
+        .map(|corner| length(corner.place))
+        .fold(0.01, f32::max);
+    let wanted = outlines(&triangles, tilt, radius);
+    let mut best = (f32::MAX, middle, 1.0);
+    for rise in [0.0, 0.5, 1.0] {
+        for steeper in [-0.15, 0.0, 0.12, 0.25, 0.5, 0.8, 1.2] {
+            let roofs = middle.map(|roof| Roof {
+                rise: roof.rise * rise,
+                fall: (roof.fall + steeper).max(0.0),
+            });
+            let halves = two_halves(kind, &triangles, roofs, BRANCH_SIDE / 8);
+            let pictures = halves.each_ref().map(|half| half.color.clone());
+            // Twigs that are above each other are only once in a picture, so it lacks some
+            // of them from everywhere. A larger one makes up for that.
+            // Short branches have few of those.
+            let most = 1.0 + kind.tip[3] * 0.045;
+            for larger in [1.0f32, 1.08, 1.16, 1.24]
+                .into_iter()
+                .filter(|times| *times <= most)
+            {
+                let cards: Vec<_> = (halves.iter().enumerate())
+                    .map(|(number, half)| {
+                        let mut card = enlarged(half.card, larger);
+                        card[3] = number as f32;
+                        card
+                    })
+                    .collect();
+                let found = outlines(&whole(&cards, &pictures), tilt, radius);
+                let wrong = how_wrong(&wanted, &found);
+                if wrong < best.0 {
+                    best = (wrong, roofs, larger);
+                }
+            }
+        }
+    }
+    let (_, roofs, larger) = best;
+    two_halves(kind, &triangles, roofs, BRANCH_SIDE).map(|half| Half {
+        card: enlarged(half.card, larger),
+        ..half
+    })
+}
+
+/// A card that is so many times larger. It still begins at the limb, and its ends move out
+/// evenly.
+fn enlarged(mut card: [f32; 12], times: f32) -> [f32; 12] {
+    for axis in 0..3 {
+        let along = card[4 + axis];
+        card[axis] -= along * (times - 1.0) / 2.0;
+        card[4 + axis] = along * times;
+        card[8 + axis] *= times;
+    }
+    card
+}
+
+/// From how high a branch is seen to compare its outlines, and from how many sides each.
+/// Players see trees from the ground, or from another slope.
+const HEIGHTS: [f32; 5] = [-0.52, -0.26, 0.0, 0.26, 0.52];
+const AROUND: usize = 8;
+/// Squares along each side of an outline.
+const OUTLINE: usize = 20;
+
+/// How much of every square is covered, seen from all these places.
+fn outlines(triangles: &[Triangle], tilt: f32, radius: f32) -> Vec<[i32; OUTLINE * OUTLINE]> {
+    const SQUARE: usize = 5;
+    const SIDE: usize = SQUARE * OUTLINE;
+    let one = |height: f32, turn: usize| {
+        let (above, level) = height.sin_cos();
+        let (sin, cos) = (turn as f32 / AROUND as f32 * TAU).sin_cos();
+        let to = [level * cos, above, level * sin];
+        let right = unit(cross([0.0, 1.0, 0.0], to));
+        let up = cross(to, right);
+        // As the branch sees those.
+        let (sin, cos) = tilt.sin_cos();
+        let lying = |[x, y, z]: Vector| [x * cos + y * sin, y * cos - x * sin, z];
+        let [to, right, up] = [to, right, up].map(lying);
         let on_picture = |place: Vector| {
-            let at = [dot(place, across), place[0]];
-            let [u, v] = [0, 1].map(|axis| (at[axis] - low[axis]) / (high[axis] - low[axis]));
-            [u * fine as f32, v * fine as f32, dot(place, face)]
+            let at = |axis| (dot(place, axis) / radius * 0.5 + 0.5) * SIDE as f32;
+            [at(right), at(up), dot(place, to)]
         };
-        let seen = seen_by(&triangles, [fine; 2], on_picture, is_here);
+        let mut cover = [0; OUTLINE * OUTLINE];
+        let seen = seen_by(triangles, [SIDE; 2], on_picture, |_| true);
+        for (index, seen) in seen.iter().enumerate() {
+            let square = index / SIDE / SQUARE * OUTLINE + index % SIDE / SQUARE;
+            cover[square] += i32::from(seen.is_some());
+        }
+        cover
+    };
+    let heights = HEIGHTS.iter();
+    heights
+        .flat_map(|height| (0..AROUND).map(move |turn| one(*height, turn)))
+        .collect()
+}
+
+/// How badly some outlines fit others. Many branches cover each other's mistakes, but only
+/// if they aren't too thin or too thick on average.
+fn how_wrong(wanted: &[[i32; OUTLINE * OUTLINE]], found: &[[i32; OUTLINE * OUTLINE]]) -> f32 {
+    let rows = wanted.chunks(AROUND).zip(found.chunks(AROUND));
+    rows.map(|(wanted, found)| {
+        let sum = |rows: &[[i32; OUTLINE * OUTLINE]]| rows.as_flattened().iter().sum::<i32>();
+        let all = sum(wanted).max(1) as f32;
+        let pairs = wanted.as_flattened().iter().zip(found.as_flattened());
+        let apart: i32 = pairs.map(|(a, b)| (a - b).abs()).sum();
+        let size = sum(found) as f32 / all - 1.0;
+        // Too thick is easier to see: gaps in the crown close.
+        let matters = if size > 0.0 { 60.0 } else { 12.0 };
+        size.powi(2) * matters + (apart as f32 / all).powi(2)
+    })
+    .sum()
+}
+
+/// Both pictures for these roofs, with so many pixels along each side.
+fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usize) -> [Half; 2] {
+    let both = [(1.0f32, roofs[0]), (-1.0, roofs[1])];
+    both.map(|(side, roof)| {
+        let is_here = |place: Vector| place[2] * side >= 0.0;
+        // Out of the roof.
+        let face = unit([-roof.rise, 1.0, roof.fall * side]);
+        // How far to the side and how far out it is on the roof, and how far above.
+        let on_roof = |place: Vector| {
+            let above = dot(place, face);
+            let on = add(place, face, -above);
+            [on[2] * side, on[0], above]
+        };
+        // Only as large as what is on it. Twigs from the lab have many cards.
+        let steps = if kind.twigs.is_empty() { 24 } else { 6 };
+        let place_on = |place: Vector| {
+            let [aside, out, _] = on_roof(place);
+            [aside, out]
+        };
+        let [low, high] = solid_ends(triangles, steps, is_here, place_on);
+        let fine = pixels * FINER;
+        let on_picture = |place: Vector| {
+            let [aside, out, above] = on_roof(place);
+            let part = |axis: usize, at: f32| (at - low[axis]) / (high[axis] - low[axis]);
+            let [u, v] = [part(0, aside), part(1, out)];
+            [u * fine as f32, v * fine as f32, above]
+        };
+        let seen = seen_by(triangles, [fine; 2], on_picture, is_here);
         let whole = averages(&seen, fine, FINER);
         let small = averages(&seen, fine, FINER * 2);
         let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let color = colors(&whole, BRANCH_SIDE);
-        let facing = (fill_holes(&small, BRANCH_SIDE / 2).iter())
+        let color = colors(&whole, pixels);
+        let facing = (fill_holes(&small, pixels / 2).iter())
             .map(|[_, normal]| {
                 let [x, y, z] = normal.map(|part| byte(part / 4.0 + 0.5));
                 [x, y, z, 255]
             })
             .collect();
-        let from = add([low[1], 0.0, 0.0], across, low[0]);
-        let across = across.map(|part| part * (high[0] - low[0]));
+        let corner = |aside: f32, out: f32| roof.at(out, aside * side);
+        let from = corner(low[0], low[1]);
+        let along = add(corner(low[0], high[1]), from, -1.0);
+        let across = add(corner(high[0], low[1]), from, -1.0);
         let mut card = [0.0; 12];
         card[..3].copy_from_slice(&from);
-        card[4] = high[1] - low[1];
+        card[4..7].copy_from_slice(&along);
         card[8..11].copy_from_slice(&across);
         // All of the picture, from its first row to its last.
         card[11] = 1.0;
@@ -870,8 +1220,8 @@ fn directions() -> Vec<Vector> {
 }
 
 /// The pictures of a whole branch, to draw.
-fn whole<'a>(kind: &Kind, branches: &'a [Image]) -> Vec<Triangle<'a>> {
-    let cards = kind.cards.iter().flat_map(|row| {
+fn whole<'a>(cards: &[[f32; 12]], branches: &'a [Image]) -> Vec<Triangle<'a>> {
+    let cards = cards.iter().flat_map(|row| {
         quad(card(row, [0.0; 3])).map(|corners| Triangle {
             corners,
             image: &branches[row[3] as usize],
@@ -883,13 +1233,19 @@ fn whole<'a>(kind: &Kind, branches: &'a [Image]) -> Vec<Triangle<'a>> {
 
 /// How large the part of a branch is that its two pictures don't show, in square metres,
 /// from every direction. That much would appear at once if it changed to twigs.
-fn lacks(kind: &Kind, directions: &[Vector], look: &Look, branches: &[Image]) -> Vec<f32> {
+fn lacks(
+    kind: &Kind,
+    cards: &[[f32; 12]],
+    directions: &[Vector],
+    look: &Look,
+    branches: &[Image],
+) -> Vec<f32> {
     // Compared in squares of so many pixels, because single needles are never in the same
     // place.
     const SQUARE: usize = 8;
     const SQUARES: usize = 20;
     const SIDE: usize = SQUARE * SQUARES;
-    let sets = [close_up(kind, look), whole(kind, branches)];
+    let sets = [close_up(kind, look), whole(cards, branches)];
     let corners = || sets[0].iter().flat_map(|triangle| &triangle.corners);
     let end = |axis: usize, best: fn(f32, f32) -> f32| {
         corners()
@@ -930,53 +1286,73 @@ pub enum Level {
     /// With pictures from the lab, `first_sheet` is where those begin: see `of_groups`.
     Groups {
         first_sheet: Option<usize>,
+        has_trunk: bool,
     },
     Whole,
 }
 
-/// The tree as the renderer puts it together. `Level::Groups` is made of the materials of
+/// A tree as the renderer puts it together. `Level::Groups` is made of the materials of
 /// its species, and `Level::Whole` of the pictures of branches, but without a trunk.
-fn whole_tree(shared: &BranchedTree, level: Level, tree: &Tree) -> TreeMesh {
+fn whole_tree(shared: &BranchedTrees, number: usize, level: Level, tree: &Tree) -> TreeMesh {
+    let one = &shared.trees[number];
     let mut mesh = match level {
-        Level::Groups { .. } => shared.model.clone().unwrap_or_default(),
-        Level::Whole => TreeMesh::default(),
+        Level::Groups {
+            has_trunk: true, ..
+        } => one.model.clone().unwrap_or_default(),
+        _ => TreeMesh::default(),
     };
-    let mut quads =
-        |corners: [Vector; 4], uvs: [[f32; 2]; 4], normal: Vector, look: (u8, [u8; 3])| {
-            let first = mesh.vertices.len() as u32;
-            for (position, uv) in corners.into_iter().zip(uvs) {
-                // Nothing is below the ground.
-                let position = [position[0], position[1].max(0.0), position[2]];
-                let away = position[0].hypot(position[2]).max(0.05);
-                let out = [position[0] / away, 0.25, position[2] / away];
-                mesh.vertices.push(TreeVertex {
-                    position,
-                    normal: unit(add(out, normal, 1.0)),
-                    open_sky: tree.open_sky(position),
-                    color: look.1,
-                    material: look.0,
-                    uv,
-                    along_branch: 0.0,
-                    moment: 0.0,
-                });
-            }
-            mesh.indices
-                .extend([0, 1, 2, 1, 3, 2].map(|corner| first + corner));
-        };
-    for place in &shared.places {
-        let kind = &shared.kinds[place.kind];
+    let mut quads = |corners: [Vector; 4],
+                     uvs: [[f32; 2]; 4],
+                     normal: Vector,
+                     (material, colors): (u8, [[u8; 3]; 4])| {
+        let first = mesh.vertices.len() as u32;
+        for ((position, uv), color) in corners.into_iter().zip(uvs).zip(colors) {
+            // Nothing is below the ground.
+            let position = [position[0], position[1].max(0.0), position[2]];
+            let away = position[0].hypot(position[2]).max(0.05);
+            let out = [position[0] / away, 0.25, position[2] / away];
+            mesh.vertices.push(TreeVertex {
+                position,
+                normal: unit(add(out, normal, 1.0)),
+                open_sky: tree.open_sky(position),
+                color,
+                material,
+                uv,
+                along_branch: 0.0,
+                moment: 0.0,
+            });
+        }
+        mesh.indices
+            .extend([0, 1, 2, 1, 3, 2].map(|corner| first + corner));
+    };
+    let kinds: Vec<Kind> = (shared.kinds.iter())
+        .map(|kind| match level {
+            Level::Groups { .. } => with_twigs(kind, &shared.twigs),
+            Level::Whole => kind.clone(),
+        })
+        .collect();
+    let used = pictures_of(shared, number);
+    for place in &one.places {
+        let kind = &kinds[place.kind];
         let [along, side] = [place.along, place.side].map(|row| part(&row, 0));
         let axes = [along, cross(side, along), side];
         let at = |v: Vector| add(part(&place.at, 0), on_tree(axes, v), place.at[3]);
-        let Level::Groups { first_sheet } = level else {
+        // Must match `with_leaves` in branches.wgsl.
+        let brown = |x: f32| {
+            let inner = (1.0 - 1.6 * x / kind.tip[3]).clamp(0.0, 1.0);
+            place.brown[1] + (place.brown[0] - place.brown[1]) * inner
+        };
+        let Level::Groups { first_sheet, .. } = level else {
             for row in &kind.cards {
                 let corners = card(row, [0.0; 3]);
                 let uvs = corners.map(|corner| corner.uv);
+                let colors = corners.map(|corner| browner(255, brown(corner.place[0])));
+                let material = used.iter().position(|at| *at == row[3] as usize);
                 quads(
                     corners.map(|corner| at(corner.place)),
                     uvs,
                     [0.0; 3],
-                    (row[3] as u8, [255; 3]),
+                    (material.unwrap_or(0) as u8, colors),
                 );
             }
             continue;
@@ -986,6 +1362,7 @@ fn whole_tree(shared: &BranchedTree, level: Level, tree: &Tree) -> TreeMesh {
             let uvs = corners.map(|corner| corner.uv);
             let normal = on_tree(axes, part(row, 12)).map(|part| part * CARD_FACING);
             let shade = (row[15].sqrt() * 255.0).round() as u8;
+            let colors = corners.map(|corner| browner(shade, brown(corner.place[0])));
             let picture = row[3] as usize;
             let (material, uvs) = match first_sheet {
                 Some(first) => in_sheet(first, picture, uvs),
@@ -995,7 +1372,7 @@ fn whole_tree(shared: &BranchedTree, level: Level, tree: &Tree) -> TreeMesh {
                 corners.map(|corner| at(corner.place)),
                 uvs,
                 normal,
-                (material, [shade; 3]),
+                (material, colors),
             );
         }
         let wood = shared
@@ -1018,7 +1395,7 @@ fn whole_tree(shared: &BranchedTree, level: Level, tree: &Tree) -> TreeMesh {
             let corners = [a, b, c, triangles[1].corners[1]];
             let normal = on_tree(axes, a.normal);
             let uvs = corners.map(|corner| corner.uv);
-            let look = (Material::YoungBark as u8, wood);
+            let look = (Material::YoungBark as u8, [wood; 4]);
             quads(corners.map(|corner| at(corner.place)), uvs, normal, look);
         }
     }
@@ -1034,44 +1411,46 @@ mod tests {
         trees::shape,
     };
 
-    /// Every model, as it is in the file and with its near mesh.
-    fn all() -> Vec<(&'static Tree, BranchedTree, [Pictures; 3])> {
-        let kind = &SPECIES[0];
-        let images = images(kind, FOLDER).unwrap();
-        let barks = bark::blank(kind.barks);
-        let share = |(number, _): (usize, &str)| {
-            let tree = &kind.trees[number];
-            let shared = share(kind, tree, &images, &barks, None);
-            let materials = |images| Materials {
-                images,
-                side: SIDE,
-                barks: &barks,
-                bark_size: bark::SIZE,
-                small_cards: false,
-            };
-            let near = shape(kind, tree).meshes;
-            // Without the trunk in all of them, because whole branches have none here.
-            let size = (shared.height, shared.radius);
-            let seen = [
-                pictures(&near[0], &materials(&images), size.0, size.1),
-                shared.far.clone(),
-                whole_pictures(&shared, tree),
-            ];
-            (tree, shared, seen)
-        };
-        FILES.map(share).into()
+    fn trees() -> Vec<&'static Tree> {
+        let trees = MODELS.iter().map(|number| &SPECIES[0].trees[*number]);
+        trees.collect()
     }
 
-    /// How much of every 8 x 8 pixels is covered, from one side.
+    /// All models with their own twigs. Several tests look at them.
+    fn all() -> &'static BranchedTrees {
+        static ALL: std::sync::OnceLock<BranchedTrees> = std::sync::OnceLock::new();
+        ALL.get_or_init(|| {
+            let kind = &SPECIES[0];
+            let images = images(kind, FOLDER).unwrap();
+            share(kind, &MODELS, &images, &bark::blank(kind.barks), None)
+        })
+    }
+
+    fn long(cut: &Cut) -> f32 {
+        length(add(cut.ends[1], cut.ends[0], -1.0))
+    }
+
+    /// For every tree its cut branches, each with the one that takes its place.
+    fn chosen() -> Vec<Vec<(Cut, Cut)>> {
+        let cuts = trees()
+            .into_iter()
+            .map(|tree| cut_apart(&SPECIES[0], tree).1);
+        let cuts: Vec<_> = cuts.collect();
+        let (chosen, which) = choose(&cuts, KINDS);
+        assert_eq!(chosen.len(), KINDS);
+        let all: Vec<&Cut> = cuts.iter().flatten().collect();
+        assert_eq!(which.len(), all.len());
+        let mut which = which.into_iter().map(|kind| all[chosen[kind]].clone());
+        (cuts.iter())
+            .map(|cuts| cuts.iter().cloned().zip(&mut which).collect())
+            .collect()
+    }
+
     #[test]
     fn shared_branches_are_about_as_thick_as_their_own() {
-        for tree in &species::DOUGLAS_FIRS[..2] {
-            let (_, cuts) = cut_apart(&species::KINDS[0], tree);
-            let (chosen, which) = choose(&cuts, KINDS);
-            let long = |cut: &Cut| length(add(cut.ends[1], cut.ends[0], -1.0));
-            let mut wrong: Vec<f32> = (cuts.iter().zip(which))
-                .map(|(cut, kind)| {
-                    let shared = &cuts[chosen[kind]];
+        for (tree, cuts) in trees().into_iter().zip(chosen()) {
+            let mut wrong: Vec<f32> = (cuts.iter())
+                .map(|(cut, shared)| {
                     let thick = shared.wood[0].1 * long(cut) / long(shared);
                     (thick - cut.wood[0].1).abs() * 2000.0
                 })
@@ -1079,48 +1458,80 @@ mod tests {
             wrong.sort_by(f32::total_cmp);
             let [middle, most] = [wrong[wrong.len() / 2], wrong[wrong.len() - 1]];
             println!("{} m: {middle:.1} mm wrong, at most {most:.1}", tree.height);
-            assert!(middle < 2.0 && most < 8.0);
+            // The limbs of giants are up to 30 cm thick.
+            let limits = if tree.height < 20.0 {
+                [2.0, 8.0]
+            } else {
+                [4.0, 40.0]
+            };
+            assert!(middle < limits[0] && most < limits[1]);
         }
     }
 
     #[test]
     fn every_level_has_the_outline_of_the_model() {
-        for (tree, _, [model, groups, whole]) in &all() {
+        let (kind, shared) = (&SPECIES[0], all());
+        let images = images(kind, FOLDER).unwrap();
+        let barks = bark::blank(kind.barks);
+        let materials = Materials {
+            images: &images,
+            side: SIDE,
+            barks: &barks,
+            bark_size: bark::SIZE,
+            small_cards: false,
+        };
+        let bare = seen_as_groups(shared, &trees(), [&images, &barks], false);
+        let numbers: Vec<usize> = (0..MODELS.len()).collect();
+        let lines = at_once(&numbers, |number| {
+            let (tree, one) = (trees()[*number], &shared.trees[*number]);
+            let near = shape(kind, tree).meshes;
+            let model = pictures(&near[0], &materials, one.height, one.radius);
+            let whole = whole_pictures(shared, *number, tree);
+            let mut lines = Vec::new();
             // From below, level, and above, and from all sides.
             for (row, side) in (0..ROWS).flat_map(|row| (0..SIDES).map(move |side| (row, side))) {
                 let of = |a, b| compare(&cover(a, row, side), &cover(b, row, side));
-                let pairs = [
-                    // How much more there may be, and how much has to be in its place. The
-                    // simpler meshes of the forest only have to reach 0.72.
-                    ("twigs and model", of(model, groups), 0.95..1.06, 0.93),
-                    ("branches and twigs", of(groups, whole), 0.87..1.06, 0.78),
-                    ("branches and model", of(model, whole), 0.87..1.06, 0.76),
+                // How much more there may be, and how much has to be in its place. The simpler
+                // meshes of the forest only have to reach 0.72. Limbs of large trees differ
+                // more from each other, and a pixel of those pictures is up to 25 cm wide.
+                let is_small = tree.height < 20.0;
+                let [twigs, branches] = if is_small {
+                    [(0.95..1.06, 0.93), (0.87..1.06, 0.78)]
+                } else {
+                    [(0.93..1.14, 0.84), (0.78..1.18, 0.7)]
+                };
+                let mut pairs = vec![
+                    ("twigs and model", of(&model, &one.far), twigs),
+                    // Without the trunk in both, because whole branches have none here.
+                    ("branches and twigs", of(&bare[*number].2, &whole), branches),
                 ];
-                for (name, [size, same], sizes, least) in pairs {
+                // The trunk of these is thin enough to compare them with the model too.
+                if is_small {
+                    let pair = of(&model, &whole);
+                    pairs.push(("branches and model", pair, (0.87..1.06, 0.76)));
+                }
+                for (name, [size, same], (sizes, least)) in pairs {
                     let text = format!(
                         "{} m, {row} {side}, {name}: {size:.2} {same:.2}",
                         tree.height
                     );
-                    println!("{text}");
-                    assert!(sizes.contains(&size) && same > least, "{text}");
+                    lines.push((text, sizes.contains(&size) && same > least));
                 }
             }
-        }
+            lines
+        });
+        let wrong = lines.iter().flatten().filter(|(_, is_right)| !is_right);
+        let wrong: Vec<_> = wrong.map(|(text, _)| text.as_str()).collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]
     fn every_place_has_a_branch_of_about_its_size() {
-        let kind = &SPECIES[0];
-        for (number, _) in FILES {
-            let (_, cuts) = cut_apart(kind, &kind.trees[number]);
-            let (chosen, which) = choose(&cuts, KINDS);
-            assert_eq!((chosen.len(), which.len()), (KINDS, cuts.len()));
-            let long = |cut: &Cut| length(add(cut.ends[1], cut.ends[0], -1.0));
-            for (cut, kind) in cuts.iter().zip(which) {
-                let own = &cuts[chosen[kind]];
-                assert_eq!(own.leafy, cut.leafy);
-                let size = long(cut) / long(own);
-                assert!((0.5..2.0).contains(&size), "{size}");
+        for (tree, cuts) in trees().into_iter().zip(chosen()) {
+            for (cut, shared) in &cuts {
+                assert_eq!(shared.leafy, cut.leafy);
+                let size = long(cut) / long(shared);
+                assert!((0.5..2.0).contains(&size), "{} m: {size}", tree.height);
             }
         }
     }
@@ -1128,8 +1539,7 @@ mod tests {
     #[test]
     fn cutting_a_tree_apart_loses_nothing() {
         let kind = &SPECIES[0];
-        for (number, _) in FILES {
-            let tree = &kind.trees[number];
+        for tree in trees() {
             let (rest, cuts) = cut_apart(kind, tree);
             let whole = &shape(kind, tree).meshes[0];
             let cards: usize = cuts.iter().map(|cut| cut.cards.len()).sum();
@@ -1145,11 +1555,55 @@ mod tests {
     }
 
     #[test]
+    fn branches_of_a_folded_top_turn_over_with_it() {
+        let tree = trees()[7];
+        assert!(tree.folded.is_some());
+        let (_, cuts) = cut_apart(&SPECIES[0], tree);
+        let mut count = 0;
+        for cut in cuts.iter().filter(|cut| cut.hanging) {
+            let kind = local(cut);
+            let place = place_of(cut, 0, &kind, tree);
+            let [along, side] = [place.along, place.side].map(|row| part(&row, 0));
+            let axes = [along, cross(side, along), side];
+            for (own, card) in kind.groups.iter().zip(&cut.cards) {
+                let start = add(part(own, 0), part(own, 8), 0.5);
+                let on_tree = add(part(&place.at, 0), on_tree(axes, start), 1.0);
+                let far = length(add(on_tree, tree.folded_place(card.from), -1.0));
+                assert!(far < 1e-3, "{far}");
+                count += 1;
+            }
+        }
+        assert!(count > 20, "{count}");
+        assert!(cuts.iter().any(|cut| !cut.hanging));
+    }
+
+    #[test]
+    fn long_twigs_are_made_of_shorter_ones() {
+        assert_eq!(side_twigs(0.9), [[[0.0; 2], [1.0, 0.0]]]);
+        for longest in [0.7f32, 0.5, 0.35, 0.3] {
+            let twigs = side_twigs(longest);
+            assert!((4..14).contains(&twigs.len()), "{}", twigs.len());
+            // It ends where it should, and is no wider than twigs of the lab.
+            let ends = |axis: usize| twigs.iter().map(move |[_, end]| end[axis]);
+            assert_eq!(ends(0).fold(0.0, f32::max), 1.0);
+            let sides = [ends(1).fold(0.0, f32::min), ends(1).fold(0.0, f32::max)];
+            assert!(sides[1] - sides[0] < 0.7 && sides[1] > 0.2 && sides[0] < -0.2);
+            for [from, to] in &twigs {
+                let long = (to[0] - from[0]).hypot(to[1] - from[1]);
+                assert!(long <= longest * MOST_STRETCH + 1e-4, "{long} {longest}");
+            }
+        }
+    }
+
+    #[test]
     fn whole_branches_lack_most_from_where_they_are_thin() {
-        let (_, shared, _) = &all()[0];
-        // The largest one.
-        let long = |kind: &&Kind| kind.groups.len();
-        let kind = shared.kinds.iter().max_by_key(long).unwrap();
+        let shared = all();
+        // The largest one of the sapling.
+        let kinds = shared.trees[0]
+            .places
+            .iter()
+            .map(|place| &shared.kinds[place.kind]);
+        let kind = kinds.max_by_key(|kind| kind.groups.len()).unwrap();
         let from = |to: Vector| {
             let near = |number: &usize| dot(shared.directions[*number], to).abs();
             let best = (0..DIRECTIONS).max_by(|a, b| near(a).total_cmp(&near(b)));
@@ -1162,7 +1616,7 @@ mod tests {
     }
 
     /// A tree from the lab with straight branches of 0.4 and 0.8 m, and one card on each.
-    fn lab(own: &BranchedTree) -> BranchedTree {
+    fn lab(own: &BranchedTrees) -> BranchedTrees {
         let side = 128;
         let picture = |solid: bool| vec![[90, 120, 60, if solid { 255 } else { 0 }]; side * side];
         let kinds = [0.4, 0.8].map(|long: f32| {
@@ -1177,11 +1631,10 @@ mod tests {
                 small: vec![twig],
                 groups: vec![card],
                 wood: vec![[0.0, 0.0, 0.0, 0.004, long, 0.0, 0.0, 0.002]],
-                limb: 1,
                 ..Kind::default()
             }
         });
-        BranchedTree {
+        BranchedTrees {
             kinds: kinds.into(),
             // Enough of them that they need sheets.
             groups: (0..70).map(|number| picture(number == 0)).collect(),
@@ -1199,41 +1652,45 @@ mod tests {
         let kind = &SPECIES[0];
         let images = images(kind, FOLDER).unwrap();
         let barks = bark::blank(kind.barks);
-        let tree = &kind.trees[FILES[0].0];
-        let own = share(kind, tree, &images, &barks, None);
-        let twigs = share(kind, tree, &images, &barks, Some(&lab(&own)));
-        assert_eq!(twigs.places, own.places);
-        assert_eq!((twigs.sprays.len(), twigs.small.len()), (2, 4));
+        let tree = &kind.trees[0];
+        let own = share(kind, &[0], &images, &barks, None);
+        let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)));
+        assert_eq!(twigs.trees[0].places, own.trees[0].places);
+        let counts = [&twigs.sprays, &twigs.small].map(Vec::len);
+        assert_eq!((counts, twigs.twigs.len()), ([2, 4], 2));
         for (own, new) in own.kinds.iter().zip(&twigs.kinds) {
-            let count = own.groups.len();
-            let counts = [&new.sprays, &new.groups, &new.small].map(Vec::len);
-            assert_eq!(counts, [count; 3]);
-            // The limb first, and then the wood of twigs.
-            assert_eq!(new.wood[..new.limb], own.wood);
-            assert_eq!(new.wood.len(), own.wood.len() + count);
-            for (twig, wood) in own.groups.iter().zip(&new.wood[new.limb..]) {
-                let long = length(part(twig, 4));
-                let start = add(part(twig, 0), part(twig, 8), 0.5);
-                let most = limb_radius(&own.wood, start[0]);
-                assert!(wood[3] <= most && wood[3] <= tree.twig(long).radius(0.0) * 1.2);
-            }
-            for (old, new) in own.groups.iter().zip(&new.groups) {
-                let near = |a: Vector, b: Vector| length(add(a, b, -1.0)) < 1e-3;
-                // As long, in the same direction, from the same place.
-                assert!(near(part(old, 4), part(new, 4)));
-                let start = |row: &[f32; 16]| add(part(row, 0), part(row, 8), 0.5);
-                assert!(near(start(old), start(new)));
-                assert_eq!(old[15], new[15]);
+            assert!(new.small.is_empty() && new.groups.is_empty());
+            assert_eq!(new.sprays.len(), new.twigs.len());
+            // The limb first, and then the wood of long twigs.
+            assert_eq!(new.wood[..own.wood.len()], own.wood);
+            let near = |a: Vector, b: Vector| length(add(a, b, -1.0)) < 1e-3;
+            for old in &own.groups {
+                let long = length(part(old, 4));
+                let start = add(part(old, 0), part(old, 8), 0.5);
+                let end = add(start, part(old, 4), 1.0);
+                // One begins there, and one ends where the card did.
+                let tip = |place: &TwigPlace| {
+                    let size = place.at[3] * twigs.twigs[place.twig].groups[0][4];
+                    add(part(&place.at, 0), part(&place.along, 0), size)
+                };
+                let last = new.twigs.iter().find(|place| near(tip(place), end));
+                let last = last.unwrap();
+                if long < 0.8 * MOST_STRETCH {
+                    assert!(near(part(&last.at, 0), start));
+                }
+                assert_eq!(last.along[3], old[15]);
+                assert!(last.at[3] < 1.5);
+                assert!(last.side[3] <= limb_radius(&own.wood, start[0]));
             }
         }
         // Its pictures from far away show the twigs, and not another part of a sheet.
-        let [size, _] = compare_all(&twigs.far, &whole_pictures(&twigs, tree));
+        let [size, _] = compare_all(&twigs.trees[0].far, &whole_pictures(&twigs, 0, tree));
         assert!(size[0] > 0.7 && size[1] < 1.2, "{size:?}");
         // And everything can be written and read.
         // The mesh of the trunk gets rounded in the file.
-        let mut read = BranchedTree::read(&twigs.write()).unwrap();
-        assert!(read.model.is_some());
-        read.model.clone_from(&twigs.model);
+        let mut read = BranchedTrees::read(&twigs.write()).unwrap();
+        assert!(read.trees[0].model.is_some());
+        read.trees[0].model.clone_from(&twigs.trees[0].model);
         assert!(read == twigs);
     }
 }

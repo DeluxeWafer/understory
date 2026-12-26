@@ -3,7 +3,10 @@
 //!
 //! Every frame the GPU goes through all branches of the near trees, and sorts those in
 //! view into lists: one for every kind and level. See choose_branches.wgsl. It has
-//! already made the list of near trees: see trees.rs. Trees further away are pictures.
+//! already made the lists of near trees: see trees.rs. Trees further away are pictures.
+//!
+//! Branches are made of a few kinds of twigs in the same way. Only close up those are drawn
+//! one by one. Further away, the branch has a picture of each.
 
 use std::ops::Range;
 
@@ -11,7 +14,7 @@ use jobs::Pool;
 use wgpu::util::DeviceExt;
 
 use crate::{
-    branch_file::{BranchChange, BranchedTree, CARDS, Image},
+    branch_file::{BranchChange, BranchedTrees, CARDS, Image, Kind, MOST_SHARING},
     forest_data::Images,
     impostor::Cards,
     outline,
@@ -20,8 +23,11 @@ use crate::{
     trees::{DRAW_BYTES, buffers_group},
 };
 
-/// At most this many trees near the camera have branches. Any more would only be trunks.
+/// At most this many trees of a model near the camera have branches. Any more would only be
+/// trunks.
 const MOST_TREES: u32 = 1024;
+/// At most this many twigs of each kind are drawn in detail at once.
+const MOST_TWIGS: u32 = 4096;
 /// Lists for every kind: small cards, groups with the wood of their twigs, sprays, and
 /// the wood of the branch itself.
 const LISTS: usize = 4;
@@ -38,11 +44,11 @@ const ACROSS: usize = 8;
 /// Must match branches.wgsl.
 const WOOD_SIDES: u32 = 6;
 /// Must match `BranchSettings` in branch_data.wgsl.
-pub(crate) const SETTINGS_BYTES: usize = 160;
+pub(crate) const SETTINGS_BYTES: usize = 176 + MOST_SHARING * 16;
 /// Must match `Kind` there.
-pub(crate) const KIND_BYTES: usize = 256;
+pub(crate) const KIND_BYTES: usize = 272;
 
-/// Everything about one tree's branches as the GPU wants it.
+/// Everything about the branches of some trees as the GPU wants it.
 pub(crate) struct BranchData {
     pub change: BranchChange,
     rows: Vec<u8>,
@@ -56,7 +62,7 @@ pub(crate) struct BranchData {
     sprays: Images,
     /// The draw calls before any branch has been counted.
     empty_draws: Vec<u8>,
-    /// For every kind, which part of the chosen branches each list is.
+    /// For every kind, and then every twig, which part of the chosen branches each list is.
     lists: Vec<[Range<u64>; LISTS]>,
     whole: Range<u64>,
     has_sprays: bool,
@@ -68,11 +74,19 @@ pub(crate) struct BranchData {
 const ENTRY_BYTES: u64 = 8;
 
 impl BranchData {
-    /// For a forest with this many trees. `small_first` is the first picture of small
-    /// cards among its materials.
-    pub fn new(tree: &BranchedTree, trees: u32, small_first: usize, pool: &Pool) -> Self {
-        let most_trees = trees.min(MOST_TREES);
-        let kinds = &tree.kinds;
+    /// For a forest with so many trees of every model. `small_first` is the first picture of
+    /// small cards among its materials.
+    pub fn new(shared: &BranchedTrees, trees: &[u32], small_first: usize, pool: &Pool) -> Self {
+        // A twig is a kind too, but no tree has it in one of its places.
+        let twigs = shared.twigs.iter().map(|twig| Kind {
+            small: twig.small.clone(),
+            groups: twig.groups.clone(),
+            wood: twig.wood.clone(),
+            ..Kind::default()
+        });
+        let kinds: Vec<Kind> = shared.kinds.iter().cloned().chain(twigs).collect();
+        let first_twig = shared.kinds.len();
+        let kinds = &kinds;
         // Cards of whole branches come last, with an empty row after each.
         let whole = |card: &[f32; 12]| {
             let mut rows = [0.0; 16];
@@ -83,7 +97,7 @@ impl BranchData {
         let mut wood: Vec<[f32; 8]> = Vec::new();
         let mut empty_draws = Vec::new();
         let mut parts = Vec::new();
-        for kind in kinds {
+        for (number, kind) in kinds.iter().enumerate() {
             let mut part = |more: &mut dyn Iterator<Item = [f32; 16]>| {
                 let start = cards.len() as u32;
                 cards.extend(more);
@@ -93,11 +107,14 @@ impl BranchData {
             let groups = part(&mut kind.groups.iter().copied());
             let sprays = part(&mut kind.sprays.iter().copied());
             let whole = part(&mut kind.cards.iter().map(whole));
-            let [limb, twigs] = [&kind.wood[..kind.limb], &kind.wood[kind.limb..]].map(|more| {
-                let start = wood.len() as u32;
-                wood.extend(more);
-                start..wood.len() as u32
-            });
+            let start = wood.len() as u32;
+            wood.extend(&kind.wood);
+            let all = start..wood.len() as u32;
+            let [limb, twigs] = if number < first_twig {
+                [all.clone(), all.end..all.end]
+            } else {
+                [all.start..all.start, all]
+            };
             parts.push(Parts {
                 small,
                 groups,
@@ -120,10 +137,18 @@ impl BranchData {
         let mut indices: Vec<u32> = quads.chain(tubes).collect();
         // Groups have triangles of their own, around what is in their picture: it takes
         // time to find out that there is nothing in a pixel.
-        let mut outlines = vec![Vec::new(); tree.groups.len() + tree.sprays.len()];
-        let pictures = (tree.groups.iter().map(|picture| (picture, tree.group_side)))
-            .chain(tree.sprays.iter().map(|picture| (picture, tree.spray_side)))
-            .zip(&mut outlines);
+        let mut outlines = vec![Vec::new(); shared.groups.len() + shared.sprays.len()];
+        let pictures = (shared
+            .groups
+            .iter()
+            .map(|picture| (picture, shared.group_side)))
+        .chain(
+            shared
+                .sprays
+                .iter()
+                .map(|picture| (picture, shared.spray_side)),
+        )
+        .zip(&mut outlines);
         pool.for_each_chunk(&mut pictures.collect::<Vec<_>>(), 16, |_, part| {
             for ((picture, side), outline) in part {
                 **outline = outline::around(picture, *side);
@@ -142,7 +167,7 @@ impl BranchData {
             .map(|part| {
                 [
                     trimmed(&part.groups, 0),
-                    trimmed(&part.sprays, tree.groups.len()),
+                    trimmed(&part.sprays, shared.groups.len()),
                 ]
             })
             .collect();
@@ -163,40 +188,57 @@ impl BranchData {
         // The shader finds the cards of each kind on its own.
         draw(0..CARDS as u32 * 6);
 
+        let near = |count: &u32| (*count).min(MOST_TREES);
+        // How many branches there may be of each kind.
+        let mut rooms = vec![0; first_twig];
+        for (tree, count) in shared.trees.iter().zip(trees) {
+            for place in &tree.places {
+                rooms[place.kind] += near(count);
+            }
+        }
         let mut first = 0;
+        let mut twig_first = 0;
         let mut kind_bytes = Vec::new();
         let mut lists = Vec::new();
         for (number, (kind, part)) in kinds.iter().zip(&parts).enumerate() {
-            let same = tree.places.iter().filter(|place| place.kind == number);
             // All of them may need the same level.
-            let room = same.count() as u32 * most_trees;
+            let room = if number < first_twig {
+                rooms[number]
+            } else {
+                MOST_TWIGS
+            };
             lists.push(std::array::from_fn(|list| {
                 let start = first + list as u32 * room;
                 bytes_of(start..start + room)
             }));
-            let numbers = [first, room, part.whole.start * 4, kind.cards.len() as u32];
+            let cards = [part.whole.start * CARD_ROWS as u32, kind.cards.len() as u32];
+            let twigs = [twig_first, kind.twigs.len() as u32, 0, 0];
+            twig_first += kind.twigs.len() as u32;
             let floats = (kind.tip.iter().copied())
                 .chain(kind.ball())
                 .map(f32::to_bits);
             let lacks = kind.lacks.iter().copied().map(f32::to_bits);
-            let all = floats.chain(numbers).chain(lacks);
+            let all = (floats.chain([first, room]).chain(cards).chain(twigs)).chain(lacks);
             let all = all.chain(std::iter::repeat(0)).take(KIND_BYTES / 4);
             kind_bytes.extend(all.flat_map(u32::to_le_bytes));
             first += room * LISTS as u32;
         }
-        let places = tree.places.iter().flat_map(|place| {
+        let places = shared.trees.iter().flat_map(|tree| &tree.places);
+        let places = places.flat_map(|place| {
             let floats = [place.at, place.along, place.side];
             let floats = floats.into_iter().flatten().map(f32::to_bits);
+            let [inner, outer] = place.brown.map(f32::to_bits);
             floats
-                .chain([place.kind as u32, 0, 0, 0])
+                .chain([place.kind as u32, inner, outer, 0])
                 .collect::<Vec<_>>()
         });
-        let looks = &tree.looks;
+        let looks = &shared.looks;
         let [red, green, blue] = looks.wood;
-        let across = across(tree.groups.len());
+        let across = across(shared.groups.len());
         // Shaders read whole numbers from the same bytes.
         let whole_number = f32::from_bits;
         let mut settings = [0.0; SETTINGS_BYTES / 4];
+        let is_model = shared.trees.iter().any(|tree| tree.model.is_some());
         settings[4..12].copy_from_slice(&[
             looks.groups[0],
             looks.groups[1],
@@ -208,17 +250,31 @@ impl BranchData {
             looks.uneven,
         ]);
         settings[14..20].copy_from_slice(&[
-            whole_number(tree.places.len() as u32),
-            whole_number(most_trees),
+            whole_number(shared.trees.len() as u32),
+            whole_number(MOST_TREES),
             whole_number((cards.len() * CARD_ROWS) as u32),
             whole_number(kinds.len() as u32),
             whole_number(first),
             whole_number(across as u32),
         ]);
-        settings[32] = whole_number(u32::from(tree.model.is_some()));
-        settings[33] = whole_number((cards.len() * CARD_ROWS + wood.len() * 2) as u32);
+        settings[32] = whole_number(u32::from(is_model));
+        let outline_row = cards.len() * CARD_ROWS + wood.len() * 2;
+        settings[33] = whole_number(outline_row as u32);
         settings[34] = whole_number(small_first as u32);
-        settings[35] = whole_number(tree.groups.len() as u32);
+        settings[35] = whole_number(shared.groups.len() as u32);
+        let twig_row = outline_row + outlines.len() * GROUP_CORNERS as usize / 2;
+        settings[38] = whole_number(twig_row as u32);
+        settings[39] = whole_number(first_twig as u32);
+        settings[40..43].copy_from_slice(&looks.withered);
+        let mut whole_branches = 0;
+        let mut first_place = 0;
+        let models = settings[44..].as_chunks_mut::<4>().0;
+        for ((tree, count), model) in shared.trees.iter().zip(trees).zip(models) {
+            let places = tree.places.len() as u32;
+            model[..2].copy_from_slice(&[first_place, places].map(whole_number));
+            first_place += places;
+            whole_branches += places * near(count);
+        }
         for (number, reach) in settings[20..].iter_mut().zip(looks.reach.as_flattened()) {
             *number = *reach;
         }
@@ -229,35 +285,41 @@ impl BranchData {
             let corners = (0..GROUP_CORNERS as usize).map(|at| outline[at.min(outline.len() - 1)]);
             rows.extend(floats(corners.collect::<Vec<_>>().as_flattened()));
         }
-        let directions: Vec<_> = (tree.directions.iter())
+        for place in kinds.iter().flat_map(|kind| &kind.twigs) {
+            let number = [place.twig as f32, 0.0, 0.0, 0.0];
+            rows.extend(floats(
+                [place.at, place.along, place.side, number].as_flattened(),
+            ));
+        }
+        let directions: Vec<_> = (shared.directions.iter())
             .flat_map(|[x, y, z]| [*x, *y, *z, 0.0])
             .collect();
         Self {
-            change: tree.change,
+            change: shared.change,
             rows,
             indices: indices.into_iter().flat_map(u32::to_le_bytes).collect(),
             places: places.flat_map(u32::to_le_bytes).collect(),
             kinds: kind_bytes,
             directions: floats(&directions),
             groups: images(
-                &sheets(&tree.groups, tree.group_side, across),
-                tree.group_side * across,
+                &sheets(&shared.groups, shared.group_side, across),
+                shared.group_side * across,
                 across,
                 true,
                 pool,
             ),
-            branches: images(&tree.branches, tree.branch_side, 1, true, pool),
-            facing: images(&tree.facing, tree.branch_side / 2, 1, false, pool),
+            branches: images(&shared.branches, shared.branch_side, 1, true, pool),
+            facing: images(&shared.facing, shared.branch_side / 2, 1, false, pool),
             // The GPU always wants at least one.
-            sprays: if tree.sprays.is_empty() {
+            sprays: if shared.sprays.is_empty() {
                 images(&[vec![[0; 4]; 64]], 8, 1, true, pool)
             } else {
-                images(&tree.sprays, tree.spray_side, 1, true, pool)
+                images(&shared.sprays, shared.spray_side, 1, true, pool)
             },
             empty_draws,
             lists,
-            whole: bytes_of(first..first + tree.places.len() as u32 * most_trees),
-            has_sprays: !tree.sprays.is_empty(),
+            whole: bytes_of(first..first + whole_branches),
+            has_sprays: !shared.sprays.is_empty(),
             settings,
         }
     }
@@ -322,17 +384,26 @@ fn bytes_of(branches: Range<u32>) -> Range<u64> {
     u64::from(branches.start) * ENTRY_BYTES..u64::from(branches.end) * ENTRY_BYTES
 }
 
-impl crate::branch_file::Kind {
+impl Kind {
     /// The middle and radius of a ball around all of it.
     fn ball(&self) -> [f32; 4] {
         let mut low = [0.0f32; 3];
         let mut high = [0.0f32; 3];
-        for card in &self.groups {
+        for card in self.groups.iter().chain(&self.sprays) {
             for [x, y] in [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]] {
                 for axis in 0..3 {
                     let place = card[axis] + card[4 + axis] * x + card[8 + axis] * y;
                     low[axis] = low[axis].min(place);
                     high[axis] = high[axis].max(place);
+                }
+            }
+        }
+        // A bare one is only wood.
+        for piece in &self.wood {
+            for end in [&piece[..3], &piece[4..7]] {
+                for axis in 0..3 {
+                    low[axis] = low[axis].min(end[axis]);
+                    high[axis] = high[axis].max(end[axis]);
                 }
             }
         }
@@ -637,12 +708,14 @@ impl Branches {
                         (1, &near.forests[eye]),
                         (2, near.trees),
                         (3, near.chosen),
+                        (4, near.draws),
                         (5, &settings[eye.min(1)]),
                         (6, &places),
                         (7, &kinds),
                         (8, &draws),
                         (9, &chosen),
                         (11, &directions),
+                        (12, &rows),
                     ],
                 )
             }),
@@ -729,11 +802,11 @@ fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::branch_file::{DIRECTIONS, tests::file};
+    use crate::branch_file::{DIRECTIONS, Twig, TwigPlace, tests::file};
 
     fn data(trees: u32) -> BranchData {
-        let tree = BranchedTree::read(&file()).unwrap();
-        BranchData::new(&tree, trees, 0, jobs::background())
+        let tree = BranchedTrees::read(&file()).unwrap();
+        BranchData::new(&tree, &[trees], 0, jobs::background())
     }
 
     fn whole_numbers(bytes: &[u8]) -> Vec<u32> {
@@ -781,12 +854,12 @@ mod tests {
 
     #[test]
     fn groups_only_cover_what_is_in_their_picture() {
-        let mut tree = BranchedTree::read(&file()).unwrap();
+        let mut tree = BranchedTrees::read(&file()).unwrap();
         // Both groups have this one. Only its left half has something.
         for (index, pixel) in tree.groups[2].iter_mut().enumerate() {
             pixel[3] = if index % 8 < 4 { 255 } else { 0 };
         }
-        let data = BranchData::new(&tree, 1, 5, jobs::background());
+        let data = BranchData::new(&tree, &[1], 5, jobs::background());
         let settings = data.settings.map(f32::to_bits);
         let start = settings[33] as usize * 16 + 2 * GROUP_CORNERS as usize * 8;
         let corners = data.rows[start..][..4 * 8].as_chunks().0;
@@ -818,28 +891,81 @@ mod tests {
     }
 
     #[test]
-    fn sprays_have_outlines_and_leave_the_branch_itself() {
-        let mut tree = BranchedTree::read(&file()).unwrap();
+    fn trees_only_make_room_for_their_own_branches() {
+        let mut shared = BranchedTrees::read(&file()).unwrap();
+        // The second tree has one place and another kind.
+        let mut second = shared.trees[0].clone();
+        second.places.truncate(1);
+        second.places[0].kind = 1;
+        second.places[0].brown = [0.5, 0.25];
+        shared.trees.push(second);
+        shared.kinds.push(shared.kinds[0].clone());
+        let data = BranchData::new(&shared, &[3, 100_000], 0, jobs::background());
+        let rooms = data.lists.iter().map(|lists| lists[0].end - lists[0].start);
+        let rooms: Vec<_> = rooms.map(|bytes| bytes / ENTRY_BYTES).collect();
+        assert_eq!(rooms, [2 * 3, u64::from(MOST_TREES)]);
+        let whole = (data.whole.end - data.whole.start) / ENTRY_BYTES;
+        assert_eq!(whole, 2 * 3 + u64::from(MOST_TREES));
+        let places = data.settings.map(f32::to_bits);
+        assert_eq!(places[44..52], [0, 2, 0, 0, 2, 1, 0, 0]);
+        let last = whole_numbers(&data.places[2 * 64 + 48..]);
+        assert_eq!(last, [1, 0.5f32.to_bits(), 0.25f32.to_bits(), 0]);
+    }
+
+    #[test]
+    fn twigs_are_kinds_of_their_own_after_the_branches() {
+        let mut tree = BranchedTrees::read(&file()).unwrap();
         let count = tree.groups.len();
         tree.sprays = vec![vec![[0, 0, 0, 255]; 64]];
+        tree.twigs = vec![Twig {
+            small: std::mem::take(&mut tree.kinds[0].small),
+            groups: std::mem::take(&mut tree.kinds[0].groups),
+            wood: vec![[0.5; 8]; 2],
+        }];
         let kind = &mut tree.kinds[0];
         kind.sprays = vec![[0.0; 16]];
-        kind.wood.push([0.5; 8]);
-        let data = BranchData::new(&tree, 1, 0, jobs::background());
-        assert_eq!(data.has_any(), [[true; STAGES]]);
+        let place = TwigPlace {
+            twig: 0,
+            at: [0.25; 4],
+            along: [1.0, 0.0, 0.0, 0.5],
+            side: [0.0, 0.0, 1.0, 0.01],
+        };
+        kind.twigs = vec![place; 3];
+        let data = BranchData::new(&tree, &[1], 0, jobs::background());
+        let [branch, twig] = [
+            [false, false, false, true, true],
+            [true, true, true, false, false],
+        ];
+        assert_eq!(data.has_any(), [branch, twig]);
         let draws = whole_numbers(&data.empty_draws);
         let counts: Vec<_> = draws.chunks(5).map(|draw| draw[0]).collect();
-        assert_eq!(counts, [6, 12, WOOD_SIDES * 6, 6, WOOD_SIDES * 6, 18]);
-        // The branch's own piece is the first in the file.
-        assert!(draws[4 * 5 + 2] < draws[2 * 5 + 2]);
-        assert_eq!(data.settings[35].to_bits() as usize, count);
-        // Trees without them keep their groups.
+        let wood = WOOD_SIDES * 6;
+        assert_eq!(counts, [0, 0, 0, 6, wood, 6, 12, wood * 2, 0, 0, 18]);
+        let settings = data.settings.map(f32::to_bits);
+        assert_eq!(settings[35] as usize, count);
+        assert_eq!([settings[17], settings[39]], [2, 1]);
+        // Their places are the last rows.
+        let start = settings[38] as usize * 16;
+        let rows = data.rows[start..].as_chunks().0;
+        let rows: Vec<_> = rows.iter().map(|part| f32::from_le_bytes(*part)).collect();
+        assert_eq!(rows.len(), 3 * 16);
+        assert_eq!(rows[..8], [0.25, 0.25, 0.25, 0.25, 1.0, 0.0, 0.0, 0.5]);
+        // The first kind has all three.
+        assert_eq!(whole_numbers(&data.kinds[48..56]), [0, 3]);
+        assert_eq!(whole_numbers(&data.kinds[KIND_BYTES + 48..][..8]), [3, 0]);
+        // Trees without sprays keep their groups.
         let far = |data: &BranchData| {
             let bytes = data.settings(data.change, 1.0);
             f32::from_le_bytes(bytes.as_chunks().0[36])
         };
         assert_eq!(far(&data), data.change.sprays[0]);
         assert!(far(&super::tests::data(1)) > 1e6);
+    }
+
+    /// Must match `packed` in branch_data.wgsl.
+    #[test]
+    fn a_chosen_twig_fits_into_two_numbers() {
+        const { assert!(crate::trees::MAX_TREES <= 1 << 22) };
     }
 
     #[test]
@@ -875,5 +1001,13 @@ mod tests {
         card[10] = -1.0;
         kind.groups.push(card);
         assert_eq!(kind.ball(), [1.0, 0.0, -0.5, 1.25f32.sqrt()]);
+        // Bare ones are wood, and others may only have pictures of twigs.
+        let sprays = Kind {
+            sprays: std::mem::take(&mut kind.groups),
+            ..Kind::default()
+        };
+        assert_eq!(sprays.ball(), [1.0, 0.0, -0.5, 1.25f32.sqrt()]);
+        kind.wood.push([0.0, 0.0, 0.0, 0.1, 4.0, 0.0, 0.0, 0.0]);
+        assert_eq!(kind.ball(), [2.0, 0.0, 0.0, 2.0]);
     }
 }

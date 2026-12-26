@@ -20,11 +20,12 @@ struct BranchSettings {
     uneven: f32,
     // Small cards change to groups between these distances from the camera.
     small: vec2f,
-    // How many branches a tree has, and how many trees there is room for.
-    places: u32,
+    // How many models of trees there are, and at most how many trees of each have branches.
+    models: u32,
     trees: u32,
     // Where the pieces of wood begin in `rows`.
     wood_row: u32,
+    // With all twigs, which are like more kinds.
     kinds: u32,
     // Where the list of whole branches begins.
     whole_first: u32,
@@ -43,6 +44,14 @@ struct BranchSettings {
     group_pictures: u32,
     // Groups change to sprays between these distances.
     sprays: vec2f,
+    // Where the places of twigs begin in `rows`: 4 for each.
+    twig_row: u32,
+    // Which of the kinds is the first twig.
+    first_twig: u32,
+    // What the colour of dying needles is multiplied with, before it gets squared.
+    withered: vec3f,
+    // For every model the first of its places, and how many it has.
+    places: array<vec4u, 16>,
 }
 
 // A branch that many places share. It grows along x, with y up.
@@ -57,6 +66,8 @@ struct Kind {
     // The first of its rows for a whole branch, and how many cards that is.
     card_row: u32,
     cards: u32,
+    // The number of its first place for a twig, and how many it has.
+    twigs: vec2u,
     // Square metres that whole branches don't show, from 49 directions.
     lacks: array<vec4f, 13>,
 }
@@ -71,6 +82,48 @@ struct Place {
     side: vec3f,
     light_out: f32,
     kind: u32,
+    // Which part of its needles is dying, near the trunk and from 0.6 of it on.
+    brown_in: f32,
+    brown_out: f32,
+}
+
+// Where a twig is on a branch. The third axis is up from it.
+struct Twig {
+    at: vec3f,
+    size: f32,
+    along: vec3f,
+    // What to multiply its colour with.
+    bright: f32,
+    side: vec3f,
+    // How thick its wood is at most.
+    thick: f32,
+}
+
+// A branch that was chosen, and maybe one twig of it: its tree, its place, 0 or the number
+// of the twig's place and 1 more, and which part of it is drawn as twigs. A tree needs 22
+// bits: see MAX_TREES in trees.rs.
+struct Entry {
+    tree: u32,
+    place: u32,
+    twig: u32,
+    share: f32,
+}
+
+fn packed(entry: Entry) -> vec2u {
+    return vec2u(entry.tree | u32(round(entry.share * 1023.0)) << 22, entry.place | entry.twig << 16);
+}
+
+fn unpacked(entry: vec2u) -> Entry {
+    return Entry(entry.x & 0x3FFFFFu, entry.y & 0xFFFFu, entry.y >> 16, f32(entry.x >> 22) / 1023.0);
+}
+
+fn turn_on_twig(twig: Twig, v: vec3f) -> vec3f {
+    return twig.along * v.x + cross(twig.side, twig.along) * v.y + twig.side * v.z;
+}
+
+// From a place on the twig to one on the branch.
+fn on_twig(twig: Twig, v: vec3f) -> vec3f {
+    return twig.at + turn_on_twig(twig, v) * twig.size;
 }
 
 const STAGES = 5u;

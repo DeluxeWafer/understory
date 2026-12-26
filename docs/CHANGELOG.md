@@ -1217,3 +1217,14 @@ Tests: Crowding and age change how long limbs live, their angle, bare wood, brow
 Known issues: Trees with shared branches and lab twigs have no brown needles yet, because every use of a branch has the same colours. Roots don't know the slope: they are steep enough to reach the ground on most. Nothing on the ground changes below old trees yet. The world has as many old trees as before, in the same places.
 Concepts: buttress
 Unsafe / new dependencies: none
+
+## 2026-12-25: All living Douglas-firs with lab twigs (feat/twig-tree-set)
+What changed: Ten Douglas-firs, from 5 to 74 m and three with folded tops, have shared branches and the twigs of Ales's lab recipe. Before, there were only the 5 and 18 m ones. "Trees" has a list with "All sizes" or a single one, and buttons for "Lab twigs", "Own twigs" and "As now". They also have the brown needles that were missing. The forest itself hasn't changed.
+How: All ten share one library of 128 kinds of branches, and lab twigs are stored once. The renderer draws up to 16 such trees at a time. Long twigs of old trees are made of several lab twigs instead of stretched ones. Whole branches change to pictures further away the longer they are, because pictures of 8 m limbs looked like blobs.
+Why: Ales asked for a set of trees with the new twigs.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, two runs that agree. Foliage of 4.0 ms: all sizes together at most 3.07 on Better, 0.90 on Potato, 3.88 on Best. 18 m firs at most 3.08 on Better and 1.17 on Potato. **Best is over budget at 0.6 m from an 18 m fir: 4.53**, and up to a fifth of its frames are in three other views. Shadows of 2.5 ms: at most 1.60 with lab twigs, 1.85 as now. Another window of the game was open, so times may be slightly high. The file has 306 MB. Memory on the GPU is about 100 MB of the 384 MB for vegetation on the Deck: worked out from the formats, not measured, because the driver only reports large blocks.
+Laptop, with the version before: Potato takes up to 9.9 ms of 16, so an estimated 5 of 8 on the Steam Deck. Better and Best are over budget close up. **Shadows are over budget in all settings in the 18 m stand: 27 to 41 ms of 10.** Tables are in `TREES.md`.
+Tests: One tree taken out of the set keeps only its own branches, long twigs aren't stretched too far, folded tops hang, and a stand has all sizes with room for each. Outlines of the 5 and 18 m trees keep their limits. The new large trees have wider ones: see `TREES.md`. The branch benchmark no longer measures the forest's own twigs on shared branches, so only one file has to be packed, and it has a view up into the crowns.
+Known issues: Of the largest trees, whole branches cover up to 23% less than twigs from some sides, so crowns get a little thinner there with distance. Not run in WSL or on Android. The buttons were not clicked by hand.
+Concepts: none
+Unsafe / new dependencies: none

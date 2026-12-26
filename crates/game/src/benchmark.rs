@@ -23,7 +23,7 @@ use std::{
 use ecs::WorldPosition;
 use platform::{App, Error, Frame, FramePhase, Power, Setup, WindowSettings};
 use profiler::{Profiler, Tier};
-use render::{Camera, Forest, LinearColor, Resolution, Scene, SceneRenderer};
+use render::{Camera, Forest, LinearColor, Resolution, Scene, SceneRenderer, Tree};
 use sim::HeightMap;
 
 use crate::{
@@ -86,9 +86,7 @@ impl Kind {
         match self {
             Self::Ground | Self::Trees => Vec::new(),
             Self::Shadows => vec![floor::FILE.to_owned(), trees::lab_file(0)],
-            Self::Branches => (0..trees::MODELS.len())
-                .flat_map(|model| [trees::model_file(model), trees::lab_twigs_file(model)])
-                .collect(),
+            Self::Branches => vec![trees::LAB_TWIGS_FILE.to_owned()],
         }
     }
 
@@ -130,7 +128,7 @@ enum Way {
     WithFloor(usize),
     /// Douglas-firs from the tree lab, with shadows.
     Lab(usize),
-    /// One of `trees::MODELS` with soft shadows, and which of the `WAYS`.
+    /// One of the `STANDS` with soft shadows, and which of the `WAYS`.
     Model(usize, usize),
 }
 
@@ -180,41 +178,63 @@ const TRUNK_VIEWS: [(f32, &str); 3] = [
     (1.3, "1.3 m from a trunk"),
     (0.6, "0.6 m from a trunk"),
 ];
+/// Instead of the first of those in the stand of all sizes, where the hill hides the crowns.
+const CROWNS_VIEW: &str = "looking up into the crowns";
+const CROWNS_PITCH: f32 = 0.9;
 const OUTSIDE_VIEW: &str = "outside - 20 m from a trunk";
-/// Ways to draw each of `trees::MODELS`, and which of the `PLANTED` each needs.
-const WAYS: [([&str; trees::MODELS.len()], usize, Option<Quality>); 5] = [
-    (["5 m fir now", "18 m fir now"], 0, None),
-    (["5 m fir - shared", "18 m fir - shared"], 1, None),
+/// Which of `trees::MODELS` get measured, and last all of them together.
+const STANDS: [Option<usize>; 3] = [Some(0), Some(1), None];
+/// Ways to draw each of the `STANDS`, and which of the `PLANTED` each needs.
+const WAYS: [([&str; STANDS.len()], usize, Option<Quality>); 4] = [
+    (["5 m fir now", "18 m fir now", "all sizes now"], 0, None),
     (
-        ["5 m fir - best", "18 m fir - best"],
-        2,
+        ["5 m fir - best", "18 m fir - best", "all sizes - best"],
+        1,
         Some(Quality::Best),
     ),
     (
-        ["5 m fir - better", "18 m fir - better"],
-        2,
+        [
+            "5 m fir - better",
+            "18 m fir - better",
+            "all sizes - better",
+        ],
+        1,
         Some(Quality::Better),
     ),
     (
-        ["5 m fir - potato", "18 m fir - potato"],
-        2,
+        [
+            "5 m fir - potato",
+            "18 m fir - potato",
+            "all sizes - potato",
+        ],
+        1,
         Some(Quality::Potato),
     ),
 ];
-const PLANTED: [fn(usize) -> Layout; 3] = [Layout::Unshared, Layout::Shared, Layout::LabTwigs];
+const PLANTED: [fn(Option<usize>) -> Layout; 2] = [Layout::Unshared, Layout::LabTwigs];
 const SOFT_SHADOWS: usize = 3;
 
 /// One forest after the other, because planting takes a moment.
 fn branch_steps() -> Vec<Step> {
-    let ways = (0..trees::MODELS.len()).flat_map(|model| {
-        (0..WAYS.len()).map(move |way| (Way::Model(model, way), WAYS[way].0[model]))
+    let ways = (0..STANDS.len()).flat_map(|stand| {
+        (0..WAYS.len()).map(move |way| (stand, (Way::Model(stand, way), WAYS[way].0[stand])))
     });
-    let steps = ways.flat_map(|way| {
+    let steps = ways.flat_map(|(stand, way)| {
         let names = TRUNK_VIEWS.iter().map(|(_, name)| *name);
         let views = names.chain([OUTSIDE_VIEW]).enumerate();
+        // Trees of all sizes stand in other places than those of one size.
+        let first = if STANDS[stand].is_some() {
+            0
+        } else {
+            TRUNK_VIEWS.len() + 1
+        };
         views.map(move |(view, name)| Step {
-            name,
-            view,
+            name: if first + view == TRUNK_VIEWS.len() + 1 {
+                CROWNS_VIEW
+            } else {
+                name
+            },
+            view: first + view,
             size: None,
             trees: Some(way),
         })
@@ -273,17 +293,27 @@ fn shadow_views(map: &HeightMap) -> (Vec<Camera>, WorldPosition) {
             vertical_fov: VERTICAL_FOV,
         })
         .collect();
-    let (camera, stand) = trunk_view(map, 2.0);
+    let (camera, stand) = trunk_view(map, Some(0), 2.0);
     cameras.push(camera);
     (cameras, stand)
 }
 
-/// So many metres from the nearest trunk of a grove, on the open side, and looking at it.
-/// Also where to plant the grove.
-fn trunk_view(map: &HeightMap, away: f32) -> (Camera, WorldPosition) {
+/// The trees to look at in the branch benchmark. Of trees of all sizes, saplings: only
+/// those have branches at eye level.
+fn small_trees(map: &HeightMap, stand: &WorldPosition, one_of: Option<usize>) -> Vec<Tree> {
+    let mut trees = trees::stand_of(map, stand, one_of, |model| model as u8);
+    if one_of.is_none() {
+        trees.retain(|tree| tree.model == 0);
+    }
+    trees
+}
+
+/// So many metres from the nearest trunk of a stand, on the open side, and looking at it.
+/// Also where to plant the stand: see `trees::stand_of`.
+fn trunk_view(map: &HeightMap, one_of: Option<usize>, away: f32) -> (Camera, WorldPosition) {
     let [x, z] = HILLS_VIEW;
     let stand = WorldPosition::from_metres(x, 0.0, z);
-    let nearest = (trees::grove(map, &stand).iter())
+    let nearest = (small_trees(map, &stand, one_of).iter())
         .map(|tree| [tree.at[0] - x as f32, tree.at[1] - z as f32])
         .min_by(|a, b| a[0].hypot(a[1]).total_cmp(&b[0].hypot(b[1])))
         .unwrap_or([0.0, -10.0]);
@@ -549,15 +579,18 @@ impl App for Benchmark {
                 self.forests = Some([grown(Layout::World, 1), grown(Layout::Branches(0), 2)]);
                 self.views = views;
             } else if matches!(self.steps[0].trees, Some((Way::Model(..), _))) {
-                let (_, stand) = trunk_view(&land.map, 1.0);
-                let view = |(away, _): &(f32, &str)| trunk_view(&land.map, *away).0;
-                self.views = TRUNK_VIEWS.iter().map(view).collect();
-                self.views.push(outside_view(&land.map, &stand));
-                self.models = (0..trees::MODELS.len())
+                let (_, stand) = trunk_view(&land.map, Some(0), 1.0);
+                for one_of in [Some(0), None] {
+                    let view = |(away, _): &(f32, &str)| trunk_view(&land.map, one_of, *away).0;
+                    self.views.extend(TRUNK_VIEWS.iter().map(view));
+                    self.views.push(outside_view(&land.map, &stand));
+                }
+                self.views[TRUNK_VIEWS.len() + 1].pitch = CROWNS_PITCH;
+                self.models = (0..STANDS.len())
                     .map(|model| {
                         std::array::from_fn(|way| {
                             let (layout, version) =
-                                (PLANTED[way](model), model * PLANTED.len() + way + 1);
+                                (PLANTED[way](STANDS[model]), model * PLANTED.len() + way + 1);
                             let (map, ground) = (&land.map, &land.patches);
                             let pool = jobs::background();
                             Grown::plant(map, ground, &stand, 0.0, layout, version as u32, pool)
@@ -950,12 +983,13 @@ mod tests {
         let steps = steps(Kind::Branches);
         assert_eq!(
             steps.len(),
-            WAYS.len() * trees::MODELS.len() * (TRUNK_VIEWS.len() + 1)
+            WAYS.len() * STANDS.len() * (TRUNK_VIEWS.len() + 1)
         );
         let map = world::make(jobs::background());
-        for (away, _) in TRUNK_VIEWS {
-            let (view, stand) = trunk_view(&map, away);
-            let trees = trees::grove(&map, &stand);
+        let stands = [Some(0), None].into_iter();
+        for (one_of, (away, _)) in stands.flat_map(|stand| TRUNK_VIEWS.map(|view| (stand, view))) {
+            let (view, stand) = trunk_view(&map, one_of, away);
+            let trees = trees::stand_of(&map, &stand, one_of, |_| 0);
             // The one in the middle of the picture. Others may be a little closer than the
             // farthest view, but none is in the way.
             let [x, _, z] = view.position.metres();

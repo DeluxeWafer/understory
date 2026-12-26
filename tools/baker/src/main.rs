@@ -66,23 +66,23 @@ fn main() -> Result<(), Box<dyn Error>> {
             // From the twig lab, for the twigs on it. They are optional.
             let file = format!("{folder}/{}.branches", shared_branches::LAB_TWIGS);
             let lab = match fs::read(&file) {
-                Ok(bytes) => Some(render::BranchedTree::read(&bytes)?),
+                Ok(bytes) => Some(render::BranchedTrees::read(&bytes)?),
                 Err(error) => {
                     println!("There won't be any trees with twigs from the lab. {file}: {error}");
                     None
                 }
             };
-            for (number, name) in shared_branches::FILES {
-                let tree = &kind.trees[number];
-                let ways = [(None, ""), (lab.as_ref(), "_twigs")];
-                for (lab, end) in ways
-                    .into_iter()
-                    .filter(|(lab, end)| lab.is_some() || end.is_empty())
-                {
-                    let shared = shared_branches::share(kind, tree, &images, &barks, lab);
-                    shared_branches::describe(&format!("{name}{end}"), &shared, tree);
-                    fs::write(format!("{folder}/{name}{end}.branches"), shared.write())?;
+            let models = &shared_branches::MODELS;
+            for (lab, end) in [(None, ""), (lab.as_ref(), "_twigs")] {
+                if lab.is_none() && !end.is_empty() {
+                    continue;
                 }
+                let name = format!("{}{end}", shared_branches::FILE);
+                let shared = shared_branches::share(kind, models, &images, &barks, lab);
+                shared_branches::describe(&name, &shared, kind, models, &images);
+                let bytes = shared.write();
+                println!("{name}.branches: {} MB", bytes.len() / 1_000_000);
+                fs::write(format!("{folder}/{name}.branches"), bytes)?;
             }
             println!("Done. Now start the game, and open \"Trees\" in the debug panels.");
             return Ok(());

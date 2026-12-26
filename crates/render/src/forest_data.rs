@@ -6,7 +6,7 @@ use std::{ops::Range, sync::Arc};
 use jobs::Pool;
 
 use crate::{
-    branch_file::BranchedTree,
+    branch_file::BranchedTrees,
     branches::BranchData,
     compress::Blocks,
     impostor::{
@@ -204,17 +204,18 @@ impl ForestData {
         }
     }
 
-    /// Adds branches to trees that have none in their meshes, only a trunk. They all
-    /// have to be of the same model: this one. The last images of its materials are those
-    /// of small cards.
-    pub fn with_branches(mut self, tree: &BranchedTree, pool: &Pool) -> Self {
+    /// Adds branches to trees that have none in their meshes, only a trunk. The models have
+    /// to be the same as those here. The last images of the materials are those of small
+    /// cards.
+    pub fn with_branches(mut self, shared: &BranchedTrees, pool: &Pool) -> Self {
         assert!(
-            self.empty_draws.len() == LEVELS * DRAW_BYTES,
-            "more than one model"
+            self.empty_draws.len() == shared.trees.len() * LEVELS * DRAW_BYTES,
+            "other models"
         );
         // Pictures of small cards come last, if they are there.
-        let small_first = (self.shapes.materials.layers.len()).saturating_sub(tree.small.len());
-        self.branches = Some(BranchData::new(tree, self.count, small_first, pool));
+        let small_first = (self.shapes.materials.layers.len()).saturating_sub(shared.small.len());
+        let counts = self.lists.each_ref().map(|lists| lists.room);
+        self.branches = Some(BranchData::new(shared, &counts, small_first, pool));
         self
     }
 
@@ -304,11 +305,14 @@ impl ForestData {
         });
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
-        // Trees with shared branches are near ones up to a distance, whatever their size.
-        let mut pixels = if self.has_branches() {
-            [f32::MAX; 2]
-        } else {
-            [NEAR_PIXELS, MIDDLE_PIXELS]
+        let of_metre = camera.view.pixels_per_metre(camera.height);
+        let mut pixels = match &self.branches {
+            // So many times its height away, a tree is this tall.
+            Some(branches) => {
+                let change = forest.branch_change.unwrap_or(branches.change);
+                [f32::MAX, of_metre / change.picture_heights.max(1e-6)]
+            }
+            None => [NEAR_PIXELS, MIDDLE_PIXELS],
         };
         let mut metres = forest.near_metres;
         for level in 0..camera.shapes.levels().start {
@@ -316,7 +320,7 @@ impl ForestData {
             metres[level] = 0.0;
         }
         let sizes = [
-            camera.view.pixels_per_metre(camera.height),
+            of_metre,
             pixels[0],
             pixels[1],
             fade,

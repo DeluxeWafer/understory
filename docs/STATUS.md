@@ -35,11 +35,12 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 1. **Blended detail levels for the real trees.** Half done, on `feat/blended-trees`. The lab fir was only there to test blending, so its method moves to the trees of the forest, and then it goes:
    - Done: `baker branches assets/experiments` cuts the 5 m and 18 m Douglas-firs into 16 shared branches each. All levels come from those, and a test compares their outlines from 24 directions. See "The forest's own trees with shared branches" in `TREES.md`.
    - Done: the same two trees with twigs from the tree lab on their own limbs, in three settings: Best, Better and Potato. Better and Potato stay within budget on the reference PC. Best doesn't on the 18 m tree. See "Twigs from the lab on the forest's trees" in `TREES.md`.
-   - **Ales judges them now:** "Trees", then "Lab twigs", "Shared" and "Now" for the same trees in the same places. "Detail" switches between the settings.
+   - **Ales judges them now:** "Trees", then "Lab twigs", "Own twigs" and "As now" for the same trees in the same places. "Detail" switches between the settings.
    - Branches are as thick as their age and growth make them, on all conifers: new on 2026-12-25, from studies in `GROWTH.md`. Crowns, brown needles, buttresses and roots followed on 2026-12-25.
-   - The laptop has to say whether Potato is low enough for the Deck: there is no log of these trees from it yet. `package_benchmark.ps1 branch` makes one program for it.
-   - Next: put them into the forest. The renderer can only have one model with shared branches at a time, and it doesn't bend their branches by wind and shade (`pull`). Both have to change. Then the files become part of the `.trees` files.
-   - Then the other Douglas-firs and species. Tops that hang down aren't cut yet.
+   - Done, on `feat/twig-tree-set`: all ten living Douglas-firs, 5 to 74 m and with folded tops, in one file with shared branches and lab twigs. "Trees", then "All sizes" and "Lab twigs". See "The whole set of living Douglas-firs" in `TREES.md`.
+   - The laptop says that Potato is low enough for foliage on the Deck, and Better isn't. Shadows in a dense stand are over budget there in every setting: about three times. Nobody has worked on that yet.
+   - Next: put them into the forest. The renderer can draw many such models at once now, but not yet next to the other species and dead trees, and it doesn't bend their branches by wind and shade (`pull`). Then the files become part of the `.trees` files.
+   - Then the other species.
    - Ideas if Best should get faster: leave out twigs by the spray and not only by the limb, before the vertex shader.
    - Delete the lab fir once those trees look right and stay within budget. They do stay within it.
    - Not answered by Ales: do the six other lab conifers go too? Suggested: use their needles and branch angles for the real models, then delete them.
@@ -50,7 +51,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 
 Steps 3 and 4 don't depend on Ales's pictures, so they can come first if Ales agrees.
 
-Asked for by Ales on 2026-12-25 and not built: more old trees (changes the world), and dead branches, shed bark and litter on the ground below them.
+Asked for by Ales on 2026-12-25 and not built: moss only on stones and large wood, and large moss and lichen only in very wet places (the ground still has moss on soil), more old trees (changes the world), and dead branches, shed bark and litter on the ground below them.
 
 Known gaps: young trees show small gaps along the trunk; old trees lean as much as young ones; far-away pictures can't lean towards the viewer; the near models of the largest hemlocks are close to the limit of 16,000 triangles, which must not be raised.
 

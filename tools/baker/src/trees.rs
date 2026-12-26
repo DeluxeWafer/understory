@@ -75,6 +75,11 @@ pub struct Cut {
     pub cards: Vec<CutCard>,
     /// The middle and radius of the wood, from the trunk to the tip.
     pub wood: Vec<(Vector, f32)>,
+    /// The part of its needles that is brown, near the trunk and at the tip: see `browned`.
+    pub brown: [f32; 2],
+    /// Whether it is on the folded part of the trunk. All places here are where they were
+    /// before that: see `Tree::folded_place`.
+    pub hanging: bool,
 }
 
 /// A twig on a cut branch.
@@ -185,7 +190,7 @@ const STORMS: f32 = 650.0;
 const BENDS: f32 = 5.0;
 
 /// What dead needles are multiplied with, before the shader squares it: green gets brown.
-const BROWN: Vector = [255.0, 150.0, 128.0];
+pub const BROWN: Vector = [255.0, 150.0, 128.0];
 
 /// How thick the wood of a conifer's branch is, as a radius in metres.
 #[derive(Clone, Copy, Debug)]
@@ -217,7 +222,7 @@ impl Tree {
     }
 
     /// Turns a direction over, like the top that hangs down.
-    fn turned_over(&self, v: Vector) -> Vector {
+    pub fn turned_over(&self, v: Vector) -> Vector {
         let Some(fold) = self.folded else { return v };
         let out = outwards(fold.turn);
         let (sin, cos) = fold.angle.sin_cos();
@@ -229,7 +234,7 @@ impl Tree {
     }
 
     /// The same for a place. It turns around the edge of the trunk.
-    fn folded_place(&self, place: Vector) -> Vector {
+    pub fn folded_place(&self, place: Vector) -> Vector {
         let Some(fold) = self.folded else {
             return place;
         };
@@ -543,7 +548,7 @@ impl Sides {
 }
 
 /// What a twig is multiplied with, if a part of its needles is brown.
-fn browner(shade: u8, brown: f32) -> [u8; 3] {
+pub fn browner(shade: u8, brown: f32) -> [u8; 3] {
     BROWN.map(|part| (f32::from(shade) * mix(1.0, part / 255.0, brown)) as u8)
 }
 
@@ -1113,6 +1118,8 @@ impl<'a> Maker<'a> {
                     leafy,
                     cards: std::mem::take(&mut self.cards),
                     wood: path,
+                    brown: [0.0, 1.0].map(|part| tree.browned(up, part)),
+                    hanging: self.hanging,
                 });
             }
             self.branch = None;
