@@ -535,6 +535,7 @@ impl Branches {
         format: wgpu::TextureFormat,
         trees: &wgpu::BindGroupLayout,
         shadows: &wgpu::BindGroupLayout,
+        ground: &wgpu::BindGroupLayout,
     ) -> Self {
         let module = |label, code: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -574,7 +575,7 @@ impl Branches {
             })
         };
         let layout = layout(device);
-        let all = [Some(trees), Some(&layout), Some(shadows)];
+        let all = [Some(trees), Some(&layout), Some(shadows), Some(ground)];
         let targets = [Some(format.into())];
         let pipeline = |vertex, fragment, has_color: bool| {
             let used = if has_color { &all } else { &all[..2] };

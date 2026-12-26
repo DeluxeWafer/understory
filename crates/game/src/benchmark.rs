@@ -29,7 +29,7 @@ use sim::HeightMap;
 use crate::{
     floor::{self, Floor},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
-    package,
+    ground_pictures, package,
     report::{Machine, Outcome, Report, Section},
     shadows,
     stand_ins::{STAND, STYLES, StandIns, Style},
@@ -485,6 +485,7 @@ struct Benchmark {
     models: Vec<[Grown; PLANTED.len()]>,
     /// Only for the shadow benchmark.
     floor: Floor,
+    ground_pictures: ground_pictures::Making,
     schedule: Schedule,
     power_before: Power,
     report: Report,
@@ -510,6 +511,7 @@ impl Benchmark {
             forests: None,
             models: Vec::new(),
             floor,
+            ground_pictures: ground_pictures::Making::start(),
             schedule: Schedule::new(steps.len(), kind.times()),
             steps,
             power_before: Power::Unknown,
@@ -634,8 +636,8 @@ impl App for Benchmark {
                 panic!("can't use the forest floor: {error}");
             }
         }
-        if !self.floor.is_ready() {
-            // A slow PC may need longer for it than the warm-up.
+        if !self.floor.is_ready() || self.ground_pictures.get().is_none() {
+            // A slow PC may need longer for them than the warm-up.
             self.schedule.restart();
         } else if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded)
             && !self.schedule.is_finished()
@@ -691,6 +693,7 @@ impl App for Benchmark {
             // As in the game.
             smooth: true,
             overlay: None,
+            ground_pictures: self.ground_pictures.get(),
             floor: (step.trees)
                 .filter(|(way, _)| matches!(way, Way::WithFloor(_)))
                 .and_then(|_| (self.floor).for_renderer(trees::wind(trees::BREEZE, self.seconds))),

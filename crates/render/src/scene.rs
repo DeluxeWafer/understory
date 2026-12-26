@@ -8,6 +8,7 @@ use crate::{
     camera::Camera,
     clear::clear,
     forest_data::{Detail, Seen},
+    ground_pictures::{GroundPictures, GroundTextures},
     shadows::{ShadowMaps, Shadows},
     smooth::{self, History, Smoother},
     terrain::{Ground, Look, Overlay, Terrain, View},
@@ -53,6 +54,9 @@ pub struct Scene<'a> {
     pub grid_lines: bool,
     /// Colours to show on the ground instead of its own.
     pub overlay: Option<Overlay<'a>>,
+    /// What the ground looks like close to the camera. `None` until they have been made:
+    /// it has only its colours then.
+    pub ground_pictures: Option<&'a GroundPictures>,
     /// Only drawn together with the ground.
     pub forest: Option<Forest<'a>>,
     /// What lies and grows on the ground around the camera: many small things, which
@@ -72,6 +76,8 @@ pub(crate) struct Target<'a> {
     pub depth: &'a wgpu::TextureView,
     /// What to look at while drawing: see shadows.wgsl.
     pub shadows: &'a wgpu::BindGroup,
+    /// The pictures in ground.wgsl.
+    pub ground: &'a wgpu::BindGroup,
 }
 
 /// Images that are replaced when the resolution changes.
@@ -96,6 +102,7 @@ pub struct SceneRenderer {
     /// The same renderer, for `Scene::floor`.
     floor: Trees,
     shadows: ShadowMaps,
+    ground: GroundTextures,
     smoother: Smoother,
     upscale: wgpu::RenderPipeline,
     /// The same for smoothed pictures, which are a little blurred.
@@ -135,11 +142,14 @@ impl SceneRenderer {
         };
         let shadows = ShadowMaps::new(device);
         let layout = &shadows.layout;
+        let ground = GroundTextures::new(device, setup.queue);
+        let look = &ground.layout;
         Self {
-            terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout),
-            trees: Trees::new(device, setup.format, layout),
-            floor: Trees::new(device, setup.format, layout),
+            terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout, look),
+            trees: Trees::new(device, setup.format, layout, look),
+            floor: Trees::new(device, setup.format, layout, look),
             shadows,
+            ground,
             smoother: Smoother::new(device),
             upscale: upscale("fragment"),
             sharpen: upscale("sharpened"),
@@ -192,6 +202,7 @@ impl SceneRenderer {
                     view
                 }
             });
+        (self.ground).load(frame.device, frame.queue, scene.ground_pictures);
         // The floor is closest to the camera, so it hides parts of the trees.
         let mut forests = [
             (&mut self.floor, &scene.floor),
@@ -262,6 +273,7 @@ impl SceneRenderer {
 
         let target = Target {
             shadows: self.shadows.bind_group(),
+            ground: self.ground.bind_group(),
             color: images
                 .scene
                 .as_ref()

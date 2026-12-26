@@ -8,6 +8,7 @@ mod clear;
 mod compress;
 mod forest_data;
 mod ground;
+mod ground_pictures;
 mod impostor;
 mod outline;
 mod scene;
@@ -25,6 +26,7 @@ pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
 pub use ground::low_plants;
+pub use ground_pictures::{GROUND_PICTURE, GroundImage, GroundPictures};
 pub use impostor::{
     BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
     fill_holes, pictures,

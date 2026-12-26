@@ -72,7 +72,42 @@ Each covers about 1 m or more around its middle, so about 1% of the ground has n
 
 ## The bare ground
 
-Low plants, fresh and old needles, soil and rock, mixed by random patches from 4 m down to 1.5 cm. Close to the camera, single needles lie across each other. Each layer fades out where it would be finer than a pixel, so it doesn't flicker. The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
+Since 2026-12-26, the ground close to the camera is drawn with three pictures: needles, soil, and small leaves. The game makes them when it starts, in `crates/game/src/ground_pictures.rs`.
+
+**How they are made.** Thousands of simple shapes fall on a square of 1.6 m, one after the other. Each comes to rest like a stiff rod: it touches what is below it on both sides of its middle, so it can bridge a hollow. The result is a map of heights. How much sky every place sees, and which way it faces, follow from that. The square goes on at its other side, so copies show no line.
+
+| | In the pictures | From |
+| --- | --- | --- |
+| Douglas-fir needles | 15 to 30 mm long, 1 to 1.5 mm wide | [10] |
+| Hemlock needles | 8 to 15 mm long, 1.4 to 2 mm wide | Ales's description, width a guess |
+| Paired leaves (like twinflower) | 7 to 16 mm long, a bit narrower | 5 to 16 by 4 to 10 mm [11] |
+| Leaves in threes (like oxalis) | 14 to 26 mm | A guess |
+| Layers of needles | Three years, about 1.1 times the ground each | A guess: 4% of the humus shows between them |
+| Press of a winter | Hollows lose 45% of their depth | A guess |
+| Twigs, scales of cones, flakes of bark | 160, 80 and 200 on a square metre, before others fall on them | A guess |
+| Crumbs of soil | 1.6 to 13 mm, many small and few large ones | A guess |
+
+**The colours further away have not changed.** A picture only says how much brighter or darker than the average a place is, for red, green and blue. So hills look the same, and nobody has to match two sets of colours.
+
+**Which one is where.** The same patches as before. Where two meet, the higher one is on top, so leaves reach over needles, and needles stay between crumbs of soil. The pictures are moved by another distance in every one of many winding patches, so nobody sees them repeat.
+
+**How fine they have to be.** At 1920 x 1080, a pixel covers about 1 mm of the ground for each metre of distance. Someone standing is 1.7 m from the ground at their feet, so they see 1.7 mm at best.
+
+| Distance | A pixel covers, across | And along flat ground |
+| --- | --- | --- |
+| 1.7 m (feet) | 1.7 mm | 1.7 mm |
+| 3 m | 3 mm | 5 mm |
+| 5 m | 5 mm | 15 mm |
+| 10 m | 10 mm | 59 mm |
+
+- 2048 x 2048 pixels on 1.6 m are 0.78 mm each. That shows needles, and is only looked at in full when crouching, on slopes, or on a screen with more than 1080 lines. The next smaller size, 1.6 mm, is what a standing player sees at their feet.
+- From 2 mm on, pictures get blurred faster than pixels grow: 8 times for pixels that are 4 times as large (`BLUR_FROM` and `BLUR_FASTER`). They fade out between 10 and 28 mm (`PICTURES_END`), which is 8 to 14 m away on flat ground. Then only the wide colours are left.
+- Reading up to 4 times where a pixel is long (anisotropic filtering) is right for flat ground up to 7 m away. Without it, ground would be blurry from 3 m on.
+- **Memory, calculated:** a picture has one byte per pixel for colour and height, and half a byte for slopes. With all smaller sizes, that is 8 MB for each, **24 MB** for three. The finest size alone is 18 of those. The Steam Deck could leave it out: its pixels cover 3 mm at one's feet, so nobody would see it. GPUs that can't read compressed pictures leave it out already, and need 32 MB.
+
+**Why the game makes them and not the baker.** The finished pictures have 24 MB, and compressed blocks hardly get smaller in a file. That is more than the limit of 10 MB. Making them takes a few seconds on two background threads, while the world is being made anyway. Until then, the ground has only its wide colours. They are the same on every computer, although nothing depends on that.
+
+The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
 
 ## Next, without a decision
 
@@ -100,3 +135,5 @@ Low plants, fresh and old needles, soil and rock, mixed by random patches from 4
 7. Oregon Department of Geology and Mineral Industries, open-file report O-76-05: Geology of the Breitenbush Hot Springs quadrangle.
 8. Wikipedia, "Angle of repose".
 9. Fire Effects Information System, USDA Forest Service: reviews of sword fern, salal, Oregon grape, Pacific rhododendron and thinleaf huckleberry.
+10. Flora of North America, text as shown in the [NEON Biorepository](https://biorepo.neonscience.org/portal/taxa/index.php?tid=28478): needles of Douglas-fir. Read through a search summary.
+11. Go Botany, Native Plant Trust: [twinflower](https://gobotany.nativeplanttrust.org/species/linnaea/borealis/). Read through a search summary.

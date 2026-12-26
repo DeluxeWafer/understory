@@ -45,6 +45,7 @@ Terms are added the first time they come up in a change.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
 - **Ground cover:** low plants that grow so close together that they hide the soil.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
+- **Height blending:** choosing between two materials by which one stands higher at that spot, instead of mixing their colours. Leaves then reach over needles, where a mix would look like fog.
 - **Height map:** a grid of numbers that says how high the ground is at each point. Also a grey picture of a small surface such as bark: bright is high, dark is low.
 - **Hexadecimal:** a way to write numbers with 16 digits, 0 to 9 and then A to F. In Rust they begin with `0x`: `0x35` is 3 x 16 + 5 = 53. Two digits go from 0 to 255, so colours are often written that way. Ordinary numbers work just as well.
 - **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
@@ -95,6 +96,7 @@ Terms are added the first time they come up in a change.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
 - **Temporal antialiasing (TAA):** antialiasing that spreads the work over many frames. The camera moves by less than a pixel each time, and the pictures are blended.
+- **Texel:** one pixel of a picture that is laid over a surface, to tell it from a pixel on the screen.
 - **Texture array:** many images of the same size and format in one GPU object. A shader picks one by number, so trees with different bark can be drawn in one go.
 - **Texture atlas:** one image with many small ones next to each other, so that things with different pictures can be drawn together.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.
