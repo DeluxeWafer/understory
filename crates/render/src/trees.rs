@@ -265,6 +265,9 @@ pub(crate) struct Trees {
     solid: Pipelines,
     cards: Pipelines,
     pictures: Pipelines,
+    /// Things made of the forest floor, instead of the first two. Their long shader would
+    /// make the others slower, even where it isn't used.
+    ground: Pipelines,
     branches: Branches,
     draw_layout: wgpu::BindGroupLayout,
     material_sampler: wgpu::Sampler,
@@ -412,7 +415,8 @@ impl Trees {
                 ["picture_fragment", "picture_after_depth"],
                 Some("picture_depth"),
             ),
-            branches: Branches::new(device, format, &draw_layout, shadows, ground),
+            ground: pipelines("mesh_vertex", ["ground_fragment"; 2], Some("card_depth")),
+            branches: Branches::new(device, format, &draw_layout, shadows),
             draw_layout,
             // Sharper where bark and twigs are seen at a slant.
             material_sampler: sampler(device, wgpu::AddressMode::Repeat, 2),
@@ -678,7 +682,8 @@ impl Trees {
         forest: &Forest,
     ) {
         let Some(planted) = self.ready() else { return };
-        let pipelines = [&self.leaves(forest).depth, &self.pictures.depth];
+        let meshes = &self.leaves(forest).depth;
+        let pipelines = [meshes, &self.pictures.depth, meshes];
         if let Some(branches) = &planted.branches
             && shapes != Detail::Pictures
         {
@@ -702,12 +707,16 @@ impl Trees {
         let leaves = self.leaves(forest);
         // Branches are never drawn in two passes: that took longer for small cards.
         if forest.depth_first && planted.branches.is_none() {
-            let pipelines = [&leaves.depth, &self.pictures.depth];
+            let pipelines = [&leaves.depth, &self.pictures.depth, &self.ground.depth];
             planted.pass(encoder, target, data, pipelines, false, profiler);
-            let pipelines = [&leaves.after_depth, &self.pictures.after_depth];
+            let pipelines = [
+                &leaves.after_depth,
+                &self.pictures.after_depth,
+                &self.ground.after_depth,
+            ];
             planted.pass(encoder, target, data, pipelines, true, profiler);
         } else {
-            let pipelines = [&leaves.alone, &self.pictures.alone];
+            let pipelines = [&leaves.alone, &self.pictures.alone, &self.ground.alone];
             let mut pass = planted.start(encoder, target, true, profiler);
             // The nearest things first: they hide others.
             if let Some(branches) = &planted.branches {
@@ -748,13 +757,13 @@ impl Planted {
         }
     }
 
-    /// Draws all lists. `pipelines` are for meshes and for pictures.
+    /// Draws all lists. `pipelines` are for meshes, for pictures, and for meshes of ground.
     fn pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target: &Target,
         data: &ForestData,
-        pipelines: [&wgpu::RenderPipeline; 2],
+        pipelines: [&wgpu::RenderPipeline; 3],
         has_color: bool,
         profiler: &mut Profiler,
     ) {
@@ -806,7 +815,7 @@ impl Planted {
         eye: usize,
         shapes: Detail,
         data: &ForestData,
-        [meshes, pictures]: [&wgpu::RenderPipeline; 2],
+        [meshes, pictures, ground]: [&wgpu::RenderPipeline; 3],
     ) {
         pass.set_bind_group(0, &self.eyes[eye].draw_group, &[]);
         pass.set_vertex_buffer(1, self.buffers[0].slice(..));
@@ -817,9 +826,15 @@ impl Planted {
         for level in shapes.levels() {
             let is_picture = level == LEVELS - 1;
             pass.set_pipeline(if is_picture { pictures } else { meshes });
+            let mut was_ground = false;
             for (model, Lists { first, room }) in data.lists[..models].iter().enumerate() {
                 if *room == 0 {
                     continue;
+                }
+                let is_ground = data.are_ground[model] && !is_picture;
+                if is_ground != was_ground {
+                    pass.set_pipeline(if is_ground { ground } else { meshes });
+                    was_ground = is_ground;
                 }
                 let start = u64::from(first + room * level as u32) * 4;
                 let end = start + u64::from(*room) * 4;

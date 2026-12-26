@@ -223,7 +223,14 @@ fn is_hole(corner: Corner, alpha: f32) -> bool {
 }
 
 // The same as the terrain at this place, so that nobody sees where one ends.
-fn ground_light(corner: Corner, right: vec2f, down: vec2f) -> vec4f {
+@fragment
+fn ground_fragment(corner: Corner) -> @location(0) vec4f {
+    let right = dpdx(corner.position.xz);
+    let down = dpdy(corner.position.xz);
+    if is_hole(corner, 1.0) {
+        discard;
+        return vec4f();
+    }
     let normal = normalize(corner.normal);
     let ground = forest_floor(on_floor(corner.position), right, down, normal, corner.uv.x);
     let bumpy = normalize(normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
@@ -233,12 +240,6 @@ fn ground_light(corner: Corner, right: vec2f, down: vec2f) -> vec4f {
 }
 
 fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
-    // How fast the place changes has to be known before an "if".
-    let right = dpdx(corner.position.xz);
-    let down = dpdy(corner.position.xz);
-    if corner.material == GROUND {
-        return ground_light(corner, right, down);
-    }
     let color = corner.color.rgb
         * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint);
     let normal = normalize(corner.normal);

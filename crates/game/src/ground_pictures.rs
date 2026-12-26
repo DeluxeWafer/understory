@@ -50,6 +50,47 @@ const LEAST_SKY: f32 = 0.12;
 /// That is no slope that light falls on.
 const STEP: f32 = 1.5;
 
+/// Where water and wind leave more needles than elsewhere: random numbers on a grid, and
+/// smooth between them.
+struct Drifts([f32; Self::ACROSS * Self::ACROSS]);
+
+impl Drifts {
+    /// One for every 16 cm.
+    const ACROSS: usize = 10;
+
+    fn new(random: &mut Random) -> Self {
+        Self(std::array::from_fn(|_| random.between(0.0, 1.0)))
+    }
+
+    fn at(&self, place: [f32; 2]) -> f32 {
+        let grid = place.map(|at| (at / WIDTH).rem_euclid(1.0) * Self::ACROSS as f32);
+        let first = grid.map(|at| at as usize % Self::ACROSS);
+        let [x, z] = grid.map(|at| {
+            let part = at.fract();
+            part * part * (3.0 - 2.0 * part)
+        });
+        let number = |right: usize, down: usize| {
+            let [x, z] = [first[0] + right, first[1] + down].map(|at| at % Self::ACROSS);
+            self.0[z * Self::ACROSS + x]
+        };
+        let [upper, lower] = [0, 1].map(|down| {
+            let [left, right] = [number(0, down), number(1, down)];
+            left + (right - left) * x
+        });
+        upper + (lower - upper) * z
+    }
+
+    /// Of two random places, the one with more needles.
+    fn place(&self, random: &mut Random) -> [f32; 2] {
+        let [one, two] = [0; 2].map(|_| anywhere(random));
+        if self.at(one) > self.at(two) {
+            one
+        } else {
+            two
+        }
+    }
+}
+
 /// The heights in millimetres, and the colours, of a square.
 struct Square {
     side: usize,
@@ -205,7 +246,7 @@ impl Square {
     }
 
     /// A needle, or anything else long and thin that is a little bent.
-    fn needle(&mut self, random: &mut Random, half: [f32; 2], colors: [Color; 2]) {
+    fn needle(&mut self, random: &mut Random, at: [f32; 2], half: [f32; 2], colors: [Color; 2]) {
         let bend = random.between(-0.09, 0.09) * half[0];
         let wide = half[1] + bend.abs();
         let light = random.between(0.45, 1.55);
@@ -213,7 +254,7 @@ impl Square {
         let is_upper = random.below(2) == 0;
         let color = scaled(mixed(colors[0], colors[1], random.between(0.0, 1.0)), light);
         let fall = Fall {
-            at: anywhere(random),
+            at,
             along: direction(random),
             half: [half[0], wide],
             lift: 0.0,
@@ -246,6 +287,7 @@ impl Square {
         // Douglas-fir: 15 to 30 mm long and 1 to 1.5 mm wide.
         let firs = number(fir, 22.5 * 1.25);
         let hemlocks = number(hemlock, 11.0 * 1.7);
+        let drifts = Drifts::new(random);
         for index in 0..firs + hemlocks {
             // Both kinds fall at the same time.
             let is_fir = index * hemlocks % (firs + hemlocks) >= hemlocks;
@@ -254,7 +296,8 @@ impl Square {
             } else {
                 [random.between(4.0, 7.5), random.between(0.7, 1.0)]
             };
-            self.needle(random, half, colors);
+            let at = drifts.place(random);
+            self.needle(random, at, half, colors);
         }
     }
 
@@ -263,7 +306,8 @@ impl Square {
         // How many there are of each on the square. All of them are guesses.
         for _ in 0..(420.0 * share) as usize {
             let half = [random.between(9.0, 38.0), random.between(0.6, 1.5)];
-            self.needle(random, half, [BARE_TWIG, scaled(BARE_TWIG, 0.6)]);
+            let at = anywhere(random);
+            self.needle(random, at, half, [BARE_TWIG, scaled(BARE_TWIG, 0.6)]);
         }
         for _ in 0..(200.0 * share) as usize {
             // Round at one end, and a stalk at the other.
@@ -321,9 +365,9 @@ impl Square {
             square.press();
             let age = 1.0 - year as f32 / (YEARS - 1) as f32;
             // Twigs fall all year.
-            square.year(random, age, 0.7);
+            square.year(random, age, 0.8);
             square.crumbs_of_trees(random, 1.0 / YEARS as f32);
-            square.year(random, age, 0.3);
+            square.year(random, age, 0.2);
         }
         square
     }

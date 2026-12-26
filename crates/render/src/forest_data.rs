@@ -11,7 +11,7 @@ use crate::{
     canopy::{Canopy, covers},
     compress::Blocks,
     impostor::{
-        ALL_SIDES, Cards, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
+        ALL_SIDES, Cards, GROUND, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
     },
     terrain::View,
     trees::{
@@ -34,6 +34,8 @@ pub struct ForestData {
     pub(crate) branches: Option<BranchData>,
     /// How much of the picture of every model is tree.
     covers: [f32; MAX_MODELS],
+    /// Which models are made of the forest floor.
+    pub(crate) are_ground: [bool; MAX_MODELS],
     /// Only for trees that shade each other: see `with_canopy`.
     pub(crate) canopy: Option<Canopy>,
 }
@@ -185,6 +187,7 @@ impl ForestData {
             blocks: Vec::new(),
             branches: None,
             covers: covers(models),
+            are_ground: are_ground(models),
             canopy: None,
         }
         .with_trees(trees)
@@ -209,6 +212,7 @@ impl ForestData {
                 .to_vec(),
             branches: None,
             covers: self.covers,
+            are_ground: self.are_ground,
             canopy: None,
         }
     }
@@ -396,6 +400,21 @@ pub(crate) struct Lists {
     pub room: u32,
 }
 
+/// Which models are made of [`GROUND`]. Those have a shader of their own, so nothing else can
+/// be part of them.
+fn are_ground(models: &[TreeModel]) -> [bool; MAX_MODELS] {
+    let mut result = [false; MAX_MODELS];
+    for (is_ground, model) in result.iter_mut().zip(models) {
+        let mut vertices = (model.meshes.iter()).flat_map(|mesh| &mesh.vertices);
+        *is_ground = vertices.any(|vertex| vertex.material == GROUND);
+        let all = (model.meshes.iter())
+            .flat_map(|mesh| &mesh.vertices)
+            .all(|vertex| vertex.material == GROUND);
+        assert!(all || !*is_ground, "only a part of a model is ground");
+    }
+    result
+}
+
 impl Lists {
     fn new(trees: &[Tree]) -> [Self; MAX_MODELS] {
         let mut lists = [Self::default(); MAX_MODELS];
@@ -450,6 +469,47 @@ fn blocks(trees: &[Tree], measures: &[[f32; 2]]) -> Vec<[[u8; 4]; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trees::{TreeMesh, TreeVertex};
+
+    /// A model with one corner of each of these materials.
+    fn made_of(materials: &[u8]) -> TreeModel {
+        let vertices = materials.iter().map(|material| TreeVertex {
+            position: [0.0; 3],
+            normal: [0.0, 1.0, 0.0],
+            open_sky: 1.0,
+            color: [255; 3],
+            material: *material,
+            uv: [0.0; 2],
+            along_branch: 0.0,
+            moment: 0.0,
+        });
+        let mesh = TreeMesh {
+            vertices: vertices.collect(),
+            indices: Vec::new(),
+        };
+        TreeModel {
+            meshes: [mesh.clone(), mesh],
+            pictures: Pictures {
+                colors: std::array::from_fn(|_| Vec::new()),
+                normals: std::array::from_fn(|_| Vec::new()),
+            },
+            height: 1.0,
+            radius: 1.0,
+        }
+    }
+
+    #[test]
+    fn only_models_made_of_ground_get_its_shader() {
+        let models = [&[1, 2][..], &[GROUND; 3], &[]].map(made_of);
+        let found = are_ground(&models);
+        assert_eq!(found[..4], [false, true, false, false]);
+    }
+
+    #[test]
+    #[should_panic(expected = "only a part")]
+    fn a_model_cant_be_partly_ground() {
+        are_ground(&[made_of(&[GROUND, 1])]);
+    }
 
     #[test]
     fn parts_cover_every_byte_once() {
@@ -477,6 +537,7 @@ mod tests {
             blocks: Vec::new(),
             branches: None,
             covers: [0.0; MAX_MODELS],
+            are_ground: [false; MAX_MODELS],
             canopy: None,
         };
         let mut next = [0; 8];
