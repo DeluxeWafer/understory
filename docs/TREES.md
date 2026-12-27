@@ -218,6 +218,7 @@ This is the newest version, and replaces the four files above. `cargo run --rele
 - **Brown needles** belong to the place, not to the branch, so the same branch can be green on one tree and half brown on another.
 - **Folded tops** are the same branches, turned over with the trunk.
 - **A knee in long limbs:** from 4 m on, the pictures of a whole branch bend halfway, so that they follow a crooked limb. That takes two more cards but no more pictures.
+- **Bumps on trunks:** in the near model, trunks from 25 cm on have soft bumps and hollows up to 10 m high, each 0.5 to 2 m long and tilted by 0.5 to 5 degrees on average, as Ales asked. Short ones are at the foot. About two small lumps per metre of trunk interrupt it, such as old knots; on each side, one every 3 m or so is at the outline. Every side of a trunk is different, and some trees are rougher.
 - **On slopes**, the game turns every tree so that its strong buttresses are uphill, up to 28 degrees off (`turn_on_slope` in `forest.rs`). On level ground any side can be anywhere.
 - **Whole branches** become pictures further away the longer they are, because a picture of an 8 m limb has fewer pixels for every metre.
 

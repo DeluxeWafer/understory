@@ -1451,3 +1451,13 @@ Tests: New: sticks are crooked from the side as well, and still end as high as t
 Known issues: Up close, bends are corners and not curves. The game needs `cargo run --release -p baker floor assets/experiments` once again.
 Concepts: silhouette
 Unsafe / new dependencies: none
+
+## 2026-12-27: Bumps on trunks (feat/rough-trunks)
+What changed: Trunks from 25 cm on have soft bumps and hollows, 0.5 to 2 m long, up to 10 m high. A few small lumps interrupt them, such as old knots. Every side and every tree is different. Red alder has them too.
+Why: Ales asked for uneven outlines of trunks, with bumps that tilt by 0.5 to 5 degrees on average, and the occasional small interruption.
+How: It is real shape, made by the baker. The near model has 38 rings of corners instead of 22, most of them below 10 m. A first version put narrow strips along every edge and cut the bark's cracks into them. Ales wanted something broader, and the strips took three times as long to draw (0.07 ms), so they are gone.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.36 before 2.37 of 4.0 ms, shadows 1.74 before 1.75 of 2.5. With "Real sun": foliage 3.73 before 3.75. No GPU stage is over budget on average. CPU render prep up to 1.02 of 1.0 ms with soft shadows and mist, before up to 1.08: slightly over both times. Near models have at most 14,784 triangles of 16,000. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: New: every trunk tilts by 0.5 to 5 degrees on average. They have 1.0 to 2.7, and 5% of their surface has more than 2.7 to 7.3. No limit was changed.
+Known issues: The simpler model from further away has no bumps. Trunks above 10 m, dead tops and roots are smooth. The game needs `cargo run --release -p baker branches assets/experiments` once again for the firs with twigs from the lab.
+Concepts: none
+Unsafe / new dependencies: none
