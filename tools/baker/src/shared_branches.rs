@@ -33,9 +33,35 @@ pub const FILE: &str = "douglas_firs";
 /// A tree from the twig lab whose branches can be the twigs of a model.
 pub const LAB_TWIGS: &str = "lab_twigs";
 
-/// How many different branches all models have together. A GPU may only have 256 images
-/// on top of each other, and every branch needs two.
-const KINDS: usize = 128;
+/// How the branches are chosen that all models share.
+#[derive(Clone, Copy, Debug)]
+pub struct Choice {
+    /// How many there are together. A GPU may only have 256 images on top of each other,
+    /// and every branch needs two.
+    kinds: usize,
+    /// How much more those in reach of a player have to be like their own.
+    in_reach: f32,
+    /// Whether some must never be chosen, because their size or wood is too different. With
+    /// many kinds, there is always a better one anyway.
+    has_limits: bool,
+}
+
+pub const MANY: Choice = Choice {
+    kinds: 128,
+    in_reach: 1.0,
+    has_limits: false,
+};
+/// Half the pictures. Only branches that players get close to need variety. For all others,
+/// turning, size and place hide that they are the same.
+pub const FEW: Choice = Choice {
+    kinds: 64,
+    in_reach: 3.0,
+    has_limits: true,
+};
+
+/// Players get close to branches with an end at most this many metres above the ground.
+const IN_REACH: f32 = 3.0;
+
 /// And at most for every tree. Its mesh from afar has a material for every picture.
 const KINDS_OF_ONE: usize = GROWN_BARK as usize / 2 - 1;
 
@@ -82,10 +108,11 @@ pub fn share(
     images: &[Image],
     barks: &[Image],
     lab: Option<&BranchedTrees>,
+    choice: Choice,
 ) -> BranchedTrees {
     let trees: Vec<&Tree> = models.iter().map(|number| &kind.trees[*number]).collect();
     let (rests, cuts): (Vec<_>, Vec<_>) = trees.iter().map(|tree| cut_apart(kind, tree)).unzip();
-    let (chosen, mut which) = choose(&cuts, KINDS.min(KINDS_OF_ONE * models.len()));
+    let (chosen, mut which) = choose(&cuts, choice, KINDS_OF_ONE * models.len());
     let all: Vec<&Cut> = cuts.iter().flatten().collect();
     let mut kinds: Vec<Kind> = chosen.iter().map(|cut| local(all[*cut])).collect();
     let groups: Vec<Image> = if let Some(lab) = lab {
@@ -760,7 +787,7 @@ fn bends(cut: &Cut) -> [[f32; 2]; 2] {
 }
 
 /// How badly one branch would do in the place of another.
-fn difference(wanted: &Cut, other: &Cut) -> f32 {
+fn difference(wanted: &Cut, other: &Cut, has_limits: bool) -> f32 {
     let measure = |cut: &Cut| {
         let long = length(add(cut.ends[1], cut.ends[0], -1.0));
         let [along, _, _] = axes(cut.ends);
@@ -797,14 +824,25 @@ fn difference(wanted: &Cut, other: &Cut) -> f32 {
     } else {
         1000.0
     };
+    let limits = if has_limits {
+        // In millimetres, for wood that is more than 3.5 mm too thick or thin.
+        let wood = ((thick - other_thick).abs() * long * 1000.0 - 3.5).max(0.0);
+        square((times - 0.35).max(0.0)) * 300.0 + square(wood) * 5.0
+    } else {
+        0.0
+    };
     // It matters more where there is more to see. Short branches at the top have long
     // twigs, and everyone sees them against the sky.
-    (much + bare) * square(long * (1.0 + twig))
+    (much + bare + limits) * square(long * (1.0 + twig))
 }
 
-/// Picks the branches that do best in the places of all trees, and says which of those
-/// belongs into every place. All are numbered as if the trees followed each other.
-fn choose(trees: &[Vec<Cut>], most: usize) -> (Vec<usize>, Vec<usize>) {
+fn is_in_reach(cut: &Cut) -> bool {
+    !cut.hanging && cut.ends[0][1].min(cut.ends[1][1]) < IN_REACH
+}
+
+/// Picks the branches that do best in the places of all trees, `most` at most, and says which
+/// of those belongs into every place. All are numbered as if the trees followed each other.
+fn choose(trees: &[Vec<Cut>], choice: Choice, most: usize) -> (Vec<usize>, Vec<usize>) {
     let cuts: Vec<&Cut> = trees.iter().flatten().collect();
     // The branches of a sapling are as important for it as those of a giant are for that,
     // and a little more: they are at eye level.
@@ -814,15 +852,23 @@ fn choose(trees: &[Vec<Cut>], most: usize) -> (Vec<usize>, Vec<usize>) {
             let all: f32 = cuts.iter().map(long).sum();
             let highest = |cut: &Cut| cut.ends[0][1];
             let top = cuts.iter().map(highest).fold(1.0, f32::max);
-            vec![(1.0 + 8.0 / top) / all; cuts.len()]
+            let every = (1.0 + 8.0 / top) / all;
+            let weight = |cut: &Cut| {
+                if is_in_reach(cut) {
+                    every * choice.in_reach
+                } else {
+                    every
+                }
+            };
+            cuts.iter().map(weight).collect::<Vec<_>>()
         })
         .collect();
     let costs: Vec<Vec<f32>> = at_once(&cuts, |other| {
         (cuts.iter().zip(&weights))
-            .map(|(wanted, weight)| difference(wanted, other) * weight)
+            .map(|(wanted, weight)| difference(wanted, other, choice.has_limits) * weight)
             .collect()
     });
-    let most = most.min(cuts.len());
+    let most = most.min(choice.kinds).min(cuts.len());
     let mut chosen: Vec<usize> = Vec::new();
     // One after the other, always the one that helps most.
     while chosen.len() < most {
@@ -1586,7 +1632,7 @@ mod tests {
         ALL.get_or_init(|| {
             let kind = &SPECIES[0];
             let images = images(kind, FOLDER).unwrap();
-            share(kind, &MODELS, &images, &bark::blank(kind.barks), None)
+            share(kind, &MODELS, &images, &bark::blank(kind.barks), None, MANY)
         })
     }
 
@@ -1595,13 +1641,13 @@ mod tests {
     }
 
     /// For every tree its cut branches, each with the one that takes its place.
-    fn chosen() -> Vec<Vec<(Cut, Cut)>> {
+    fn chosen(choice: Choice) -> Vec<Vec<(Cut, Cut)>> {
         let cuts = trees()
             .into_iter()
             .map(|tree| cut_apart(&SPECIES[0], tree).1);
         let cuts: Vec<_> = cuts.collect();
-        let (chosen, which) = choose(&cuts, KINDS);
-        assert_eq!(chosen.len(), KINDS);
+        let (chosen, which) = choose(&cuts, choice, usize::MAX);
+        assert_eq!(chosen.len(), choice.kinds);
         let all: Vec<&Cut> = cuts.iter().flatten().collect();
         assert_eq!(which.len(), all.len());
         let mut which = which.into_iter().map(|kind| all[chosen[kind]].clone());
@@ -1612,7 +1658,8 @@ mod tests {
 
     #[test]
     fn shared_branches_are_about_as_thick_as_their_own() {
-        for (tree, cuts) in trees().into_iter().zip(chosen()) {
+        let both = [MANY, FEW].map(chosen).into_iter().flatten();
+        for (tree, cuts) in trees().into_iter().cycle().zip(both) {
             let mut wrong: Vec<f32> = (cuts.iter())
                 .map(|(cut, shared)| {
                     let thick = shared.wood[0].1 * long(cut) / long(shared);
@@ -1691,13 +1738,34 @@ mod tests {
 
     #[test]
     fn every_place_has_a_branch_of_about_its_size() {
-        for (tree, cuts) in trees().into_iter().zip(chosen()) {
+        let both = [MANY, FEW].map(chosen).into_iter().flatten();
+        for (tree, cuts) in trees().into_iter().cycle().zip(both) {
             for (cut, shared) in &cuts {
                 assert_eq!(shared.leafy, cut.leafy);
                 let size = long(cut) / long(shared);
                 assert!((0.5..2.0).contains(&size), "{} m: {size}", tree.height);
             }
         }
+    }
+
+    #[test]
+    fn few_kinds_go_to_branches_in_reach() {
+        // How different the branches in reach are from their own, on average.
+        let away = |choice: Choice| {
+            let all: Vec<_> = chosen(choice).into_iter().flatten().collect();
+            let near: Vec<_> = all.iter().filter(|(cut, _)| is_in_reach(cut)).collect();
+            let sum: f32 = (near.iter())
+                .map(|(cut, shared)| difference(cut, shared, false))
+                .sum();
+            sum / near.len() as f32
+        };
+        let alike = Choice {
+            in_reach: 1.0,
+            ..FEW
+        };
+        let [preferred, alike] = [FEW, alike].map(away);
+        println!("{preferred} instead of {alike}");
+        assert!(preferred < alike * 0.95);
     }
 
     #[test]
@@ -1817,8 +1885,8 @@ mod tests {
         let images = images(kind, FOLDER).unwrap();
         let barks = bark::blank(kind.barks);
         let tree = &kind.trees[0];
-        let own = share(kind, &[0], &images, &barks, None);
-        let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)));
+        let own = share(kind, &[0], &images, &barks, None, MANY);
+        let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)), MANY);
         assert_eq!(twigs.trees[0].places, own.trees[0].places);
         let counts = [&twigs.sprays, &twigs.small].map(Vec::len);
         // Six more are of moss and lichen.

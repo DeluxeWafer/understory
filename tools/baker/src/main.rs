@@ -60,7 +60,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Ok(())
             });
         }
-        ["branches", folder] => {
+        ["branches", folder] | ["branches", folder, "few"] => {
+            let choice = if arguments.len() == 2 {
+                shared_branches::MANY
+            } else {
+                shared_branches::FEW
+            };
             fs::create_dir_all(folder)?;
             let kind = &species::KINDS[0];
             let images = leaf_files::images(kind, leaf_files::FOLDER)?;
@@ -80,7 +85,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     continue;
                 }
                 let name = format!("{}{end}", shared_branches::FILE);
-                let shared = shared_branches::share(kind, models, &images, &barks, lab);
+                let shared = shared_branches::share(kind, models, &images, &barks, lab, choice);
                 shared_branches::describe(&name, &shared, kind, models, &images);
                 let bytes = shared.write();
                 println!("{name}.branches: {} MB", bytes.len() / 1_000_000);
@@ -123,7 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker slides <outlines> <baked geology> <output>\n\
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
                  or: baker trees <folder>\n\
-                 or: baker branches <folder>\n\
+                 or: baker branches <folder> [few]\n\
                  or: baker images <folder>\n\
                  or: baker bark <folder>\n\
                  or: baker floor <folder>"
