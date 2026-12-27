@@ -110,7 +110,7 @@ fn tilt(tree: Tree) -> f32 {
 
 // How many metres a trunk bulges out downhill, for each metre that the ground falls on 1 m. A
 // guess, by eye.
-const BELLY = 0.3;
+const BELLY = 0.55;
 
 // The belly of a trunk on a slope: soil that creeps downhill pushes a young tree over, and it
 // grows upright again above that. `direction` is where a part is, seen from the trunk's middle.

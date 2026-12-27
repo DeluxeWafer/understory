@@ -1471,3 +1471,10 @@ Tests: New: conifers without buttresses have bellies, no other tree does, and sl
 Known issues: Only trunks under about 75 cm have a belly, because the models of all thicker firs have buttresses. The light on a belly is still that of a straight trunk. Pictures of far trees have neither.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-27: Larger bellies (feat/slope-trunks)
+What changed: Bellies of trunks on slopes are nearly twice as large: up to 0.55 m for each metre that the ground falls on 1 m, instead of 0.3 m. Firs with buttresses still have none.
+Why: Ales wants them more prominent, and confirmed that firs with buttresses don't seem to have them.
+Measured: Not again: only one number changed, and the work is the same.
+Concepts: none
+Unsafe / new dependencies: none
