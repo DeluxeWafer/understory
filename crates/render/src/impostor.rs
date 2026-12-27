@@ -31,9 +31,9 @@ pub struct Materials<'a> {
     pub barks: &'a [Vec<[u8; 4]>],
     /// How wide and tall those are.
     pub bark_size: [usize; 2],
-    /// Whether the images are for the small cards of shared branches, where noise
-    /// chooses the pixels from far away.
-    pub small_cards: bool,
+    /// How many of the images, at the end, are for the small cards of shared branches, where
+    /// noise chooses the pixels from far away.
+    pub small_cards: usize,
 }
 
 /// What the pictures of shared branches are for.
@@ -529,7 +529,7 @@ mod tests {
             side: 1,
             barks: &[],
             bark_size: [0; 2],
-            small_cards: false,
+            small_cards: 0,
         };
         let pictures = pictures(&wall(), &materials, 2.0, 1.0);
         let at =
@@ -549,7 +549,7 @@ mod tests {
             side: 1,
             barks: &[],
             bark_size: [0; 2],
-            small_cards: false,
+            small_cards: 0,
         };
         let mut floor = wall();
         // On the ground from the trunk towards z.
@@ -606,7 +606,7 @@ mod tests {
             side: 1,
             barks: &[vec![[0, 0, 0, 255]], vec![[200, 200, 200, 255]]],
             bark_size: [1; 2],
-            small_cards: false,
+            small_cards: 0,
         };
         let pictures = pictures(&wall, &materials, 2.0, 1.0);
         let red = |y: usize| pictures.colors[LEVEL_ROW][y * ALL_SIDES + WIDTH * 3 / 4][0];

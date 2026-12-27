@@ -16,7 +16,7 @@ Run it after every change to trees, plants, shadows, resolutions or settings.
 
 ## What it compares
 
-**Nine views**, all near eye level: five of the real forest with stones, logs and plants, and four stands of lab firs. "Best", "Better" and "Potato" only change trees with shared branches, so only the stands are compared in those. The wind stands still.
+**Nine views**, all near eye level: five of the real forest with stones, logs and plants, and four stands of lab firs. "Best", "Better" and "Potato" only change trees with shared branches: the stands, and the living Douglas-firs of the real forest. The wind stands still.
 
 **The reference** is the best of everything: Best, "Real sun" shadows, smooth edges, 1920 x 1080. Against that, every setting is changed on its own. There are also two combinations: "Slow" shadows without smooth edges, and a weak PC (Potato, "Slow" shadows, 960 x 600). Not all 72 combinations are drawn. Shadows never move a leaf, and the other settings don't change the light, so together they do what they do alone.
 

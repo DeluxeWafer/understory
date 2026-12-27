@@ -53,11 +53,11 @@ struct BranchSettings {
     // How damp the place is, from 0 to 1, for the tufts on the trees. Below 0 for none.
     tufts: f32,
     // Where they begin in `rows`: 4 for each. Then a number for every tree, 4 in each row,
-    // of how much damper it stands.
+    // of how much damper it stands. 0 without those.
     tuft_row: u32,
     own_row: u32,
-    // For every model the first of its places, how many it has, and where its list of trees
-    // with tufts begins.
+    // For every model with branches the first of its places, how many it has, where its list of
+    // trees with tufts begins, and its number among all models of the forest.
     places: array<vec4u, 16>,
 }
 

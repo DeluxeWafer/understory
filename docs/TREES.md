@@ -211,7 +211,14 @@ Those of Better are from before far twigs were skipped.
 
 ### The whole set of living Douglas-firs
 
-This is the newest version, and replaces the four files above. `cargo run --release -p baker branches assets/experiments` now writes two files: `douglas_firs_twigs.branches` with twigs from the lab, and `douglas_firs.branches` with the forest's own twigs, to compare. "Trees" has a list with "All sizes" or one of them, and the buttons "Lab twigs", "Own twigs" and "As now".
+This is the newest version, and replaces the four files above. `cargo run --release -p baker branches assets/experiments` now writes two files: `douglas_firs_twigs.branches` with twigs from the lab, and `douglas_firs.branches` with the forest's own twigs, to compare. "Trees" has a list with "All sizes" or one of them, and the buttons "Lab twigs", "Own twigs" and "Old firs".
+
+**In the real forest:** if `assets/experiments/douglas_firs_twigs.branches` exists, the living Douglas-firs of the forest have these branches, below the canopy too. Trunks, places and all other species stay. Without the file, the forest has the old firs, and the log says so. How that works:
+
+- **Every model has its own distances** at which it gets simpler (`changes` in `tree_data.wgsl`). Trees with shared branches follow "Detail", the others the size in the picture as before.
+- **Every tree with branches knows its number among all models** of the forest (the last number of `settings.places`), because there are 57 models and only ten have branches.
+- **Trees below the canopy share the pictures and shapes** of the branches with the canopy, and only have lists of their own.
+- **One draw call per level** draws all kinds of branches, and one all models of trees. Before, each kind and each model had its own. Every call says where in the list it begins, which needs `INDIRECT_FIRST_INSTANCE`. GPUs without that get one call for each, as before.
 
 - **Ten trees:** 5, 18, 33, 46, 53, 64 and 74 m, and three whose top has folded over. The dead ones stay as they are.
 - **One library:** all ten share 128 kinds of branches, at most 63 per tree. Each tree adds only its trunk, a list of places, and pictures for far away.

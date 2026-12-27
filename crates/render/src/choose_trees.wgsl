@@ -28,7 +28,8 @@ struct Dispatch {
 
 const LEVELS = 3u;
 const BLOCK = 64u;
-// LEVELS for each of 64 models.
+const MODELS = 64u;
+// All models of the first level come first, so that one call can draw them.
 const LISTS = 192u;
 // The level is in the highest two bits of what is chosen. Must match trees.wgsl.
 const LEVEL_BIT = 30u;
@@ -76,7 +77,7 @@ fn choose(
         }
         for (var level = 0u; level < LEVELS; level++) {
             if levels[level] {
-                places[level] = atomicAdd(&counts[number * LEVELS + level], 1u);
+                places[level] = atomicAdd(&counts[level * MODELS + number], 1u);
             }
         }
     }
@@ -92,7 +93,7 @@ fn choose(
     let model = forest.models[number];
     for (var level = 0u; level < LEVELS; level++) {
         if levels[level] {
-            let at = starts[number * LEVELS + level] + places[level];
+            let at = starts[level * MODELS + number] + places[level];
             chosen[model.first + level * model.room + at] = id | (level << LEVEL_BIT);
         }
     }

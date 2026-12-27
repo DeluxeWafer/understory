@@ -41,7 +41,7 @@ impl Species {
             side: self.image_side,
             barks: &self.barks,
             bark_size: self.bark_size,
-            small_cards: false,
+            small_cards: 0,
         }
     }
 

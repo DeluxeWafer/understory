@@ -50,8 +50,8 @@ const FIGURES: usize = 24;
 /// Which trees a view shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Woods {
-    /// The forest of the world with everything on its floor. Its trees look the same with
-    /// every `Quality`, which only changes trees with shared branches.
+    /// The forest of the world with everything on its floor. Every `Quality` only changes its
+    /// living Douglas-firs, because the others don't share branches yet.
     World,
     /// Shared branches with twigs from the lab: one of `trees::MODELS`, or all. Without
     /// things on the ground, which follow the trunks of the other forest.
@@ -158,19 +158,15 @@ const DECK: Setting = Setting {
 /// Every setting on its own, and two combinations. All 72 aren't needed: shadows never move
 /// a leaf, and the other settings don't change the light. The first is the reference, and so
 /// is the last: what differs between those two is only noise.
-fn settings(woods: Woods) -> Vec<(String, Setting)> {
+fn settings() -> Vec<(String, Setting)> {
     let mut all = vec![("reference".to_owned(), REFERENCE)];
-    if woods != Woods::World {
-        for (quality, name) in Quality::ALL {
-            if quality != REFERENCE.quality {
-                all.push((
-                    name.to_owned(),
-                    Setting {
-                        quality,
-                        ..REFERENCE
-                    },
-                ));
-            }
+    for (quality, name) in Quality::ALL {
+        if quality != REFERENCE.quality {
+            let setting = Setting {
+                quality,
+                ..REFERENCE
+            };
+            all.push((name.to_owned(), setting));
         }
     }
     for (shadows, name) in SHADED.iter().enumerate() {
@@ -369,7 +365,7 @@ impl Test {
         let camera = camera(&land.map, view);
         self.figures = figures(&land.map, &camera);
         self.camera = Some(camera);
-        self.settings = settings(view.woods);
+        self.settings = settings();
         self.setting = 0;
         self.start_setting();
     }
@@ -781,17 +777,19 @@ mod tests {
 
     #[test]
     fn every_setting_is_compared_and_the_reference_comes_first_and_last() {
-        for (woods, qualities) in [(Woods::World, 0), (Woods::LabTwigs(None), 2)] {
-            let all = settings(woods);
-            assert_eq!(all.len(), 1 + qualities + (shadows::WAYS.len() - 1) + 5);
-            assert_eq!(all[0].1, REFERENCE);
-            assert_eq!(all.last().unwrap().1, REFERENCE);
-            for way in 0..shadows::WAYS.len() {
-                assert!(all.iter().any(|(_, setting)| setting.shadows == way));
-            }
-            for (index, (name, _)) in all.iter().enumerate() {
-                assert!(all[..index].iter().all(|(other, _)| other != name));
-            }
+        let all = settings();
+        let [qualities, ways] = [Quality::ALL.len(), shadows::WAYS.len()];
+        assert_eq!(all.len(), 1 + (qualities - 1) + (ways - 1) + 5);
+        assert_eq!(all[0].1, REFERENCE);
+        assert_eq!(all.last().unwrap().1, REFERENCE);
+        for way in 0..ways {
+            assert!(all.iter().any(|(_, setting)| setting.shadows == way));
+        }
+        for (quality, _) in Quality::ALL {
+            assert!(all.iter().any(|(_, setting)| setting.quality == quality));
+        }
+        for (index, (name, _)) in all.iter().enumerate() {
+            assert!(all[..index].iter().all(|(other, _)| other != name));
         }
         assert_eq!(shadows::WAYS[REAL_SUN].0, "Real sun");
         assert_eq!(shadows::WAYS[SLOW].0, "Slow");

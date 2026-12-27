@@ -1027,7 +1027,7 @@ fn load(pool: &Pool) -> Result<ForestData, String> {
         side: species.image_side,
         barks: &species.barks,
         bark_size: species.bark_size,
-        small_cards: false,
+        small_cards: 0,
     };
     let mut models: Vec<_> = (species.shapes.iter()).map(|shape| (shape, None)).collect();
     pool.for_each_chunk(&mut models, 1, |_, both| {

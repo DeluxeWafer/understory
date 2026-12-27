@@ -7,7 +7,7 @@ use jobs::Pool;
 
 use crate::{
     branch_file::BranchedTrees,
-    branches::BranchData,
+    branches::{BranchData, SHARED_BUFFERS},
     canopy::{Canopy, covers},
     compress::Blocks,
     impostor::{
@@ -25,8 +25,9 @@ pub struct ForestData {
     /// Heights and radii.
     measures: [[f32; 2]; MAX_MODELS],
     pub(crate) lists: [Lists; MAX_MODELS],
-    /// The draw calls before any tree has been counted.
-    pub(crate) empty_draws: Vec<u8>,
+    /// The draw calls of every model before any tree has been counted. None of them knows yet
+    /// where its list begins.
+    draws: Vec<[Draw; LEVELS]>,
     pub(crate) shapes: Arc<Shapes>,
     trees: Vec<u8>,
     blocks: Vec<u8>,
@@ -112,22 +113,20 @@ impl ForestData {
     pub fn new(models: &[TreeModel], materials: &Materials, trees: &[Tree], pool: &Pool) -> Self {
         assert!(models.len() <= MAX_MODELS, "too many tree models");
         assert!(trees.len() <= MAX_TREES, "too many trees");
-        let mut empty_draws = Vec::new();
+        // Four corners after all meshes are for the pictures.
+        let picture = models.iter().flat_map(|model| &model.meshes);
+        let picture = picture.map(|mesh| mesh.indices.len() as u32).sum();
+        let mut draws = Vec::new();
         let (mut first_index, mut base_vertex) = (0u32, 0u32);
         for model in models {
-            for mesh in &model.meshes {
+            let mut levels = [[4, 0, picture, 0, 0]; LEVELS];
+            for (draw, mesh) in levels.iter_mut().zip(&model.meshes) {
                 let indices = mesh.indices.len() as u32;
-                for number in [indices, 0, first_index, base_vertex, 0] {
-                    empty_draws.extend(number.to_le_bytes());
-                }
+                *draw = [indices, 0, first_index, base_vertex, 0];
                 first_index += indices;
                 base_vertex += mesh.vertices.len() as u32;
             }
-            // Four corners. The rest is for draw calls without indices, which
-            // have one number less.
-            for number in [4u32, 0, 0, 0, 0] {
-                empty_draws.extend(number.to_le_bytes());
-            }
+            draws.push(levels);
         }
         let mut measures = [[0.0; 2]; MAX_MODELS];
         for (measure, model) in measures.iter_mut().zip(models) {
@@ -158,16 +157,11 @@ impl ForestData {
                 .flat_map(|mesh| mesh.vertices.iter().flat_map(vertex_bytes))
                 .collect(),
             indices: meshes()
-                .flat_map(|mesh| mesh.indices.iter().flat_map(|index| index.to_le_bytes()))
+                .flat_map(|mesh| mesh.indices.iter().copied())
+                .chain(0..4)
+                .flat_map(u32::to_le_bytes)
                 .collect(),
-            materials: Images::new(
-                &slices,
-                [side; 2],
-                side.ilog2() + 1,
-                true,
-                materials.small_cards.then_some(Cards::Small),
-                pool,
-            ),
+            materials: with_small_cards(&slices, side, materials.small_cards, pool),
             colors: pictures(|pictures| &pictures.colors, true),
             normals: pictures(|pictures| &pictures.normals, false),
             barks: Images::new(
@@ -184,7 +178,7 @@ impl ForestData {
             count: 0,
             measures,
             lists: Lists::new(&[]),
-            empty_draws,
+            draws,
             shapes: Arc::new(shapes),
             trees: Vec::new(),
             blocks: Vec::new(),
@@ -196,28 +190,49 @@ impl ForestData {
         .with_trees(trees)
     }
 
-    /// Other trees of the same models. This is quick, and the renderer only sends the
-    /// new places to the GPU, so there is no moment without any trees.
-    ///
-    /// Not for trees that share their branches: those have to be made anew.
+    /// Other trees of the same models, with the same branches. This is quick, and the
+    /// renderer only sends the new places to the GPU, so there is no moment without any trees.
     pub fn with_trees(&self, trees: &[Tree]) -> Self {
         assert!(trees.len() <= MAX_TREES, "too many trees");
+        let lists = Lists::new(trees);
+        let branches = self.branches.as_ref();
         Self {
             count: trees.len() as u32,
             measures: self.measures,
-            lists: Lists::new(trees),
-            empty_draws: self.empty_draws.clone(),
+            lists,
+            draws: self.draws.clone(),
             shapes: self.shapes.clone(),
             trees: trees.iter().flat_map(tree_bytes).collect(),
             blocks: blocks(trees, &self.measures)
                 .as_flattened()
                 .as_flattened()
                 .to_vec(),
-            branches: None,
+            branches: branches.map(|branches| branches.of_others(&rooms(&lists))),
             covers: self.covers,
             are_ground: self.are_ground,
             canopy: None,
         }
+    }
+
+    pub(crate) fn models(&self) -> usize {
+        self.draws.len()
+    }
+
+    /// The draw calls before any tree has been counted: see `call_of`. If all of them use the
+    /// same buffer, each says where in it its list begins.
+    pub(crate) fn empty_draws(&self, share_buffer: bool) -> Vec<u8> {
+        let mut all = [[0; DRAW_BYTES / 4]; MAX_MODELS * LEVELS];
+        for (model, (levels, list)) in self.draws.iter().zip(&self.lists).enumerate() {
+            for (level, draw) in levels.iter().enumerate() {
+                let call = &mut all[call_of(model, level)];
+                *call = *draw;
+                if share_buffer {
+                    call[4] = list.first + list.room * level as u32;
+                }
+            }
+        }
+        let numbers = all.as_flattened().iter();
+        numbers.flat_map(|number| number.to_le_bytes()).collect()
     }
 
     /// Adds a coarse map of all crowns, for `Shadows::canopy`. `trees` have to be the same
@@ -227,30 +242,35 @@ impl ForestData {
         self
     }
 
-    /// Adds branches to trees that have none in their meshes, only a trunk. The models have
-    /// to be the same as those here. The last images of the materials are those of small
-    /// cards. `trees` are the same as those here, each with how much damper it stands than
-    /// [`Forest::tufts`] says, and less than 0 if it is drier.
+    /// Adds branches to the trees of some models, which have none in their meshes, only a
+    /// trunk. `models` are their numbers here, for every one of `shared`. The last images of
+    /// the materials are those of small cards. `trees` are the same as those here, each with
+    /// how much damper it stands than [`Forest::tufts`] says, and less than 0 if it is drier.
     pub fn with_branches(
         mut self,
         shared: &BranchedTrees,
+        models: &[usize],
         trees: impl Iterator<Item = (Tree, f32)>,
         pool: &Pool,
     ) -> Self {
-        assert!(
-            self.empty_draws.len() == shared.trees.len() * LEVELS * DRAW_BYTES,
-            "other models"
-        );
+        assert!(models.len() == shared.trees.len(), "other models");
         // Pictures of small cards come last, if they are there.
         let small_first = (self.shapes.materials.layers.len()).saturating_sub(shared.small.len());
-        let counts = self.lists.each_ref().map(|lists| lists.room);
+        let counts = rooms(&self.lists);
         let own: Vec<_> = trees.map(|(tree, damper)| (tree.model, damper)).collect();
         assert!(own.len() == self.count as usize, "other trees");
-        self.branches = Some(BranchData::new(shared, &counts, &own, small_first, pool));
+        self.branches = Some(BranchData::new(
+            shared,
+            models,
+            &counts,
+            &own,
+            small_first,
+            pool,
+        ));
         self
     }
 
-    /// Whether the trees share their branches.
+    /// Whether any trees share their branches.
     pub fn has_branches(&self) -> bool {
         self.branches.is_some()
     }
@@ -279,7 +299,8 @@ impl ForestData {
     /// The buffers with the trees' places in small pieces.
     pub(crate) fn places(&self) -> Vec<Part> {
         let mut parts = self.parts();
-        parts.retain(|part| matches!(part, Part::Buffer { number: 2 | 3, .. }));
+        let own = [2, 3, 4 + SHARED_BUFFERS];
+        parts.retain(|part| matches!(part, Part::Buffer { number, .. } if own.contains(number)));
         parts
     }
 
@@ -339,34 +360,35 @@ impl ForestData {
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
         let of_metre = camera.view.pixels_per_metre(camera.height);
-        let mut pixels = match &self.branches {
-            // So many times its height away, a tree is this tall.
-            Some(branches) => {
-                let change = forest.branch_change.unwrap_or(branches.change);
-                [f32::MAX, of_metre / change.picture_heights.max(1e-6)]
-            }
-            None => [NEAR_PIXELS, MIDDLE_PIXELS],
-        };
-        let mut metres = forest.near_metres;
-        for level in 0..camera.shapes.levels().start {
-            pixels[level] = f32::MAX;
-            metres[level] = 0.0;
-        }
+        let least = camera.shapes.levels().start;
+        let changes = (0..MAX_MODELS).flat_map(|model| {
+            let branches = (self.branches.as_ref()).filter(|branches| branches.has(model));
+            let (mut pixels, mut metres) = match branches {
+                // So many times its height away, a tree is this tall. Its near mesh is only a
+                // trunk, like the simpler one.
+                Some(branches) => {
+                    let change = forest.branch_change.unwrap_or(branches.change());
+                    let pixels = [f32::MAX, of_metre / change.picture_heights.max(1e-6)];
+                    (pixels, [0.0, change.picture])
+                }
+                None => ([NEAR_PIXELS, MIDDLE_PIXELS], forest.near_metres),
+            };
+            pixels[..least].fill(f32::MAX);
+            metres[..least].fill(0.0);
+            [pixels, metres].into_iter().flatten().map(f32::to_le_bytes)
+        });
         let sizes = [
             of_metre,
-            pixels[0],
-            pixels[1],
             fade,
             forest.wind.seconds,
-            forest.wind.towards[0],
-            forest.wind.towards[1],
-            metres[0],
-            metres[1],
             f32::from(u8::from(forest.are_trees)),
             seconds_before,
+            forest.wind.towards[0],
+            forest.wind.towards[1],
         ];
         let all = (sides.chain(models))
             .chain(leaves)
+            .chain(changes)
             .chain([self.count.to_le_bytes()])
             .chain(sizes.map(f32::to_le_bytes))
             .chain(self.shapes.solid.map(u32::to_le_bytes));
@@ -411,6 +433,31 @@ pub(crate) struct Lists {
     /// How many trees fit in each: all there are of this model, because all of
     /// them may need the same level.
     pub room: u32,
+}
+
+/// What an indirect draw call reads: how many indices and trees, and the first index, vertex
+/// and tree.
+type Draw = [u32; DRAW_BYTES / 4];
+
+/// Which draw call is for a level of a model. All models of a level follow each other, so that
+/// one call can draw them. Must match choose_trees.wgsl.
+pub(crate) fn call_of(model: usize, level: usize) -> usize {
+    level * MAX_MODELS + model
+}
+
+/// How many trees there are of every model.
+fn rooms(lists: &[Lists; MAX_MODELS]) -> [u32; MAX_MODELS] {
+    lists.map(|lists| lists.room)
+}
+
+/// The last `small` images are those of small cards.
+fn with_small_cards(images: &[&[[u8; 4]]], side: usize, small: usize, pool: &Pool) -> Images {
+    let (others, cards) = images.split_at(images.len() - small);
+    let levels = side.ilog2() + 1;
+    let compress = |images, cards| Images::new(images, [side; 2], levels, true, cards, pool);
+    let mut all = compress(others, None);
+    (all.layers).append(&mut compress(cards, Some(Cards::Small)).layers);
+    all
 }
 
 /// Which images have no holes: one bit for each. Those are of wood, stone and moss, which
@@ -546,12 +593,73 @@ mod tests {
     }
 
     #[test]
+    fn draw_calls_of_a_level_follow_each_other() {
+        let model = |corners| {
+            let mut model = made_of(&vec![0; corners]);
+            model.meshes[1].vertices.truncate(3);
+            for mesh in &mut model.meshes {
+                mesh.indices = (0..mesh.vertices.len() as u32).collect();
+            }
+            let pictures = &mut model.pictures;
+            for picture in pictures.colors.iter_mut().chain(&mut pictures.normals) {
+                *picture = vec![[0; 4]; ALL_SIDES * HEIGHT];
+            }
+            model
+        };
+        let tree = |model| Tree {
+            at: [0.0; 2],
+            ground: 0.0,
+            turn: 0,
+            size: 0,
+            tint: 0,
+            model,
+            pull: [0; 2],
+            foot: Foot::default(),
+        };
+        let materials = Materials {
+            images: &[vec![[255; 4]; 16]],
+            side: 4,
+            barks: &[],
+            bark_size: [0; 2],
+            small_cards: 0,
+        };
+        let models = [model(6), model(9)];
+        let trees = [1, 0, 1].map(tree);
+        let data = ForestData::new(&models, &materials, &trees, jobs::background());
+        let draws = |share_buffer| -> Vec<Vec<u32>> {
+            let bytes = data.empty_draws(share_buffer);
+            let numbers = bytes
+                .as_chunks()
+                .0
+                .iter()
+                .map(|part| u32::from_le_bytes(*part));
+            let numbers: Vec<_> = numbers.collect();
+            numbers
+                .chunks(DRAW_BYTES / 4)
+                .map(<[u32]>::to_vec)
+                .collect()
+        };
+        let own = draws(false);
+        assert_eq!(own.len(), MAX_MODELS * LEVELS);
+        assert_eq!(own[..3], [[6, 0, 0, 0, 0], [9, 0, 9, 9, 0], [0; 5]]);
+        assert_eq!(own[MAX_MODELS..][..2], [[3, 0, 6, 6, 0], [3, 0, 18, 18, 0]]);
+        // The corners of pictures come after all meshes.
+        assert_eq!(own[MAX_MODELS * 2..][..2], [[4, 0, 21, 0, 0]; 2]);
+        assert_eq!(data.shapes.indices.len(), (21 + 4) * 4);
+        // One tree of the first model, and two of the second one, for each level.
+        let firsts: Vec<_> = draws(true).iter().map(|draw| draw[4]).collect();
+        assert_eq!([0, 1].map(|call| firsts[call]), [0, 3]);
+        assert_eq!([0, 1].map(|call| firsts[MAX_MODELS + call]), [1, 5]);
+        assert_eq!([0, 1].map(|call| firsts[MAX_MODELS * 2 + call]), [2, 7]);
+    }
+
+    #[test]
     fn parts_cover_every_byte_once() {
         let mut data = ForestData {
             count: 0,
             measures: [[0.0; 2]; MAX_MODELS],
             lists: Lists::new(&[]),
-            empty_draws: Vec::new(),
+            draws: Vec::new(),
             shapes: Arc::new(Shapes {
                 vertices: vec![0; PART_BYTES * 2 + 5],
                 indices: vec![0; PART_BYTES],

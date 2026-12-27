@@ -84,9 +84,9 @@ impl Kind {
     /// What it needs that isn't part of the game yet: see `trees::read_experiment`.
     pub fn files(self) -> Vec<String> {
         match self {
-            Self::Ground | Self::Trees => Vec::new(),
+            Self::Ground => Vec::new(),
             Self::Shadows => vec![floor::FILE.to_owned(), trees::LAB_TWIGS_FILE.to_owned()],
-            Self::Branches => vec![trees::LAB_TWIGS_FILE.to_owned()],
+            Self::Trees | Self::Branches => vec![trees::LAB_TWIGS_FILE.to_owned()],
         }
     }
 
@@ -266,9 +266,11 @@ pub const SHADED: [&str; shadows::WAYS.len()] = [
 const MISTY: [(usize, &str); 2] = [(3, "soft shadows and mist"), (5, "slow shadows and mist")];
 
 /// Views of the shadow benchmark. The last one has other trees.
-const SHADOW_VIEW_NAMES: [&str; 3] = ["Low forest", "Beside a stream", "Dense firs"];
+const SHADOW_VIEW_NAMES: [&str; 4] = ["Young firs", "Low forest", "Beside a stream", "Dense firs"];
 /// Their places in metres, and where they look: yaw and pitch.
-const SHADOW_VIEWS: [([f32; 2], [f32; 2]); 2] = [
+const SHADOW_VIEWS: [([f32; 2], [f32; 2]); 3] = [
+    // The densest young stand on the map: 45 living Douglas-firs within 12 m.
+    ([7483.0, 6653.0], [-3.116, 0.0]),
     ([7208.0, 8312.0], [1.898, -0.32]),
     ([6968.0, 8360.0], [-0.061, -0.108]),
 ];
@@ -1020,7 +1022,9 @@ mod tests {
         let steps = steps(Kind::Shadows);
         let ways = shadows::WAYS.len();
         let misty = SHADOW_VIEW_NAMES.len() * MISTY.len();
-        assert_eq!(steps.len(), 2 * (ways + 1) + ways + misty);
+        // Those of the real forest are also measured with nothing on the floor.
+        assert_eq!(SHADOW_VIEWS.len(), 3);
+        assert_eq!(steps.len(), SHADOW_VIEWS.len() * (ways + 1) + ways + misty);
         for (number, name) in MISTY {
             assert_eq!(name, format!("{} and mist", SHADED[number]));
         }

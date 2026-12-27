@@ -26,6 +26,17 @@ struct LeafColors {
     top: vec4f,
 }
 
+// When a model changes to simpler levels of detail.
+struct Change {
+    // Trees at least this many pixels tall are drawn with every twig.
+    near_pixels: f32,
+    // The same for the simpler mesh. Smaller ones are pictures.
+    middle_pixels: f32,
+    // Trees at most this many metres away are drawn with every twig, or with either
+    // mesh, whatever their size.
+    near_metres: vec2f,
+}
+
 struct Forest {
     // Pointing into the view: left, right, bottom and top edge, and how far it is from
     // there to the camera.
@@ -33,27 +44,21 @@ struct Forest {
     models: array<Model, 64>,
     // For every model.
     leaves: array<LeafColors, 64>,
+    changes: array<Change, 64>,
     count: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,
-    // Trees at least this many pixels tall are drawn with every twig.
-    near_pixels: f32,
-    // The same for the simpler mesh. Smaller ones are pictures.
-    middle_pixels: f32,
-    // Around those sizes, a tree fades from one level to the next. The width of
+    // Around the sizes in `changes`, a tree fades from one level to the next. The width of
     // that range, as a part of the size.
     fade: f32,
     // In seconds. Starts again after WIND_CYCLE.
     time: f32,
-    // Which way the wind blows, and how strongly: 1 long for a storm.
-    wind: vec2f,
-    // Trees at most this many metres away are drawn with every twig, or with either
-    // mesh, whatever their size.
-    near_metres: vec2f,
     // 0 for things on the ground: see `Forest` in trees.rs.
     are_trees: f32,
     // What `time` was one frame ago.
     time_before: f32,
+    // Which way the wind blows, and how strongly: 1 long for a storm.
+    wind: vec2f,
     // Which materials have no holes, with one bit for each.
     solid: vec4u,
 }
@@ -94,13 +99,14 @@ fn shares(tree: Tree) -> vec2f {
     let tall = measure(tree).x;
     let center = relative_place(tree) + vec3f(0.0, tall * 0.5, 0.0);
     let pixels = tall * forest.pixels / max(length(center), 0.1);
-    let sizes = vec2f(forest.near_pixels, forest.middle_pixels);
+    let change = forest.changes[model_number(tree)];
+    let sizes = vec2f(change.near_pixels, change.middle_pixels);
     let by_size = saturate((pixels / sizes - 1.0) / forest.fade + 0.5);
     // To the closest part of the trunk, so that tall trees aren't further away.
     let foot = relative_place(tree);
     let away = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + tall), foot.z));
     // Whole up to that distance, and then it fades.
-    var ends = forest.near_metres;
+    var ends = change.near_metres;
     if forest.are_trees == 0.0 {
         // What is low can't be seen from as far: 33 m for 15 cm.
         ends.y = min(ends.y, LOW_ENDS + 50.0 * tall);

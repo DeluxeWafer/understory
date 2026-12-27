@@ -12,8 +12,8 @@ use wgpu::util::DeviceExt;
 
 use crate::{
     branch_file::BranchChange,
-    branches::{Branches, NearTrees, PlantedBranches},
-    forest_data::{Detail, ForestData, Images, Lists, Part, Seen, Shapes},
+    branches::{Branches, NearTrees, PlantedBranches, SHARED_BUFFERS},
+    forest_data::{Detail, ForestData, Images, Lists, Part, Seen, Shapes, call_of},
     impostor::Pictures,
     scene::{DEPTH_FORMAT, Target},
     terrain::{EYES, View},
@@ -122,7 +122,8 @@ pub struct Forest<'a> {
     /// Whether to draw only depths first, and then only the pixels in front.
     pub depth_first: bool,
     /// Trees at most this many metres away are drawn with every twig, and as either
-    /// mesh, even if they are too small in the picture for that.
+    /// mesh, even if they are too small in the picture for that. Those that share their
+    /// branches follow `branch_change` instead.
     pub near_metres: [f32; 2],
     /// For trees that share their branches: when those change. `None` for the way their
     /// file says.
@@ -225,9 +226,18 @@ pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 64;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48 + 16) + 48;
 /// Must match `Draw` in choose_trees.wgsl.
 pub(crate) const DRAW_BYTES: usize = 20;
+
+/// What the models of a forest look like on the GPU, for another forest with the same.
+struct Models {
+    /// Corners and triangles.
+    meshes: [wgpu::Buffer; 2],
+    /// The first of `BranchData::buffers`, if there are any.
+    branches: Option<[wgpu::Buffer; SHARED_BUFFERS]>,
+    textures: Vec<wgpu::Texture>,
+}
 
 /// A forest on the GPU.
 struct Planted {
@@ -243,6 +253,8 @@ struct Planted {
     branches: Option<PlantedBranches>,
     draws: wgpu::Buffer,
     chosen: wgpu::Buffer,
+    /// Whether draw calls know where their lists begin: see `ForestData::empty_draws`.
+    share_buffer: bool,
     /// How many blocks are in view: a dispatch reads it.
     seen: wgpu::Buffer,
     /// What `seen` and `draws` are before trees are counted, one after the other.
@@ -381,6 +393,7 @@ impl Trees {
                     } else {
                         wgpu::PrimitiveTopology::TriangleList
                     },
+                    strip_index_format: is_picture.then_some(wgpu::IndexFormat::Uint32),
                     // Leaves can be seen from both sides.
                     cull_mode: None,
                     ..Default::default()
@@ -489,14 +502,18 @@ impl Trees {
             // both have in common stays.
             let old = self.planted.take().zip(forest).filter(|(old, forest)| {
                 let same = Arc::ptr_eq(&old.shapes, &forest.data.shapes);
-                same && old.parts.is_empty() && forest.data.branches.is_none()
+                same && old.parts.is_empty()
             });
             let models = others.or(old.as_ref().map(|(old, _)| old)).map(|old| {
-                let [vertices, indices, ..] = &old.buffers[..] else {
+                let [vertices, indices, _, _, branches @ ..] = &old.buffers[..] else {
                     unreachable!("every forest has these buffers")
                 };
                 // Only the handles: what they stand for stays where it is.
-                ([vertices.clone(), indices.clone()], old.textures.clone())
+                Models {
+                    meshes: [vertices.clone(), indices.clone()],
+                    branches: branches.first_chunk().cloned(),
+                    textures: old.textures.clone(),
+                }
             });
             self.planted = forest.map(|forest| self.make(device, views, forest, models));
         }
@@ -515,7 +532,7 @@ impl Trees {
         device: &wgpu::Device,
         views: &[wgpu::Buffer; EYES],
         forest: &Forest,
-        models: Option<([wgpu::Buffer; 2], Vec<wgpu::Texture>)>,
+        models: Option<Models>,
     ) -> Planted {
         let data = forest.data;
         let buffer = |label, bytes: usize, usage| {
@@ -534,14 +551,22 @@ impl Trees {
         } else {
             data.parts()
         };
-        let ([vertices, indices], textures) = models.unwrap_or_else(|| {
+        let Models {
+            meshes: [vertices, indices],
+            branches: branch_shapes,
+            textures,
+        } = models.unwrap_or_else(|| {
             let [vertices, indices] = [contents[0].len(), contents[1].len()];
             let buffers = [
                 buffer("tree corners", vertices, wgpu::BufferUsages::VERTEX),
                 buffer("tree triangles", indices, wgpu::BufferUsages::INDEX),
             ];
             let textures = data.images().map(|images| texture(device, images));
-            (buffers, textures.collect())
+            Models {
+                meshes: buffers,
+                branches: None,
+                textures: textures.collect(),
+            }
         });
         let trees = buffer("trees", contents[2].len(), storage);
         let blocks = buffer("tree blocks", contents[3].len(), storage);
@@ -557,9 +582,11 @@ impl Trees {
             data.count as usize * LEVELS * 4,
             storage | wgpu::BufferUsages::VERTEX,
         );
+        // As for branches: see `BranchData::draws`.
+        let share_buffer = (device.features()).contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
         let empty = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("no trees"),
-            contents: &[&NO_BLOCKS[..], &data.empty_draws].concat(),
+            contents: &[&NO_BLOCKS[..], &data.empty_draws(share_buffer)].concat(),
             usage: wgpu::BufferUsages::COPY_SRC,
         });
         let images: Vec<_> = (textures.iter())
@@ -578,7 +605,7 @@ impl Trees {
                 draws: &draws,
                 chosen: &chosen,
             };
-            (self.branches).plant(device, branches, near, &images[4..])
+            (self.branches).plant(device, branches, near, &images[4..], branch_shapes)
         });
         let eyes = std::array::from_fn(|eye| {
             let (view, forest) = (&views[eye], &self.forests[eye]);
@@ -644,6 +671,7 @@ impl Trees {
             seen,
             draws,
             chosen,
+            share_buffer,
         }
     }
 
@@ -682,7 +710,7 @@ impl Trees {
         let no_draws = none.size() - no_blocks;
         encoder.copy_buffer_to_buffer(none, no_blocks, &planted.draws, 0, no_draws);
         if let (Some(branches), Some(data)) = (&planted.branches, &data.branches) {
-            let change = forest.branch_change.unwrap_or(data.change);
+            let change = forest.branch_change.unwrap_or(data.change());
             let pixels = camera.view.pixels_per_metre(1080);
             branches.start(queue, data, change, pixels, forest.tufts);
             branches.reset(encoder);
@@ -864,11 +892,27 @@ impl Planted {
         pass.set_bind_group(0, &self.eyes[eye].draw_group, &[]);
         pass.set_vertex_buffer(1, self.buffers[0].slice(..));
         pass.set_index_buffer(self.buffers[1].slice(..), wgpu::IndexFormat::Uint32);
-        let models = data.empty_draws.len() / DRAW_BYTES / LEVELS;
+        let models = data.models();
         // The nearest level first: near trees hide the ones behind them, and
         // hidden pixels cost less.
         for level in shapes.levels() {
             let is_picture = level == LEVELS - 1;
+            if self.share_buffer {
+                pass.set_vertex_buffer(0, self.chosen.slice(..));
+                // Mostly one part: ground has a shader of its own.
+                let mut first = 0;
+                for part in data.are_ground[..models].chunk_by(|a, b| is_picture || a == b) {
+                    pass.set_pipeline(match (is_picture, part[0]) {
+                        (true, _) => pictures,
+                        (false, true) => ground,
+                        (false, false) => meshes,
+                    });
+                    let call = (call_of(first, level) * DRAW_BYTES) as u64;
+                    pass.multi_draw_indexed_indirect(&self.draws, call, part.len() as u32);
+                    first += part.len();
+                }
+                continue;
+            }
             pass.set_pipeline(if is_picture { pictures } else { meshes });
             let mut was_ground = false;
             for (model, Lists { first, room }) in data.lists[..models].iter().enumerate() {
@@ -883,12 +927,8 @@ impl Planted {
                 let start = u64::from(first + room * level as u32) * 4;
                 let end = start + u64::from(*room) * 4;
                 pass.set_vertex_buffer(0, self.chosen.slice(start..end));
-                let call = ((model * LEVELS + level) * DRAW_BYTES) as u64;
-                if is_picture {
-                    pass.draw_indirect(&self.draws, call);
-                } else {
-                    pass.draw_indexed_indirect(&self.draws, call);
-                }
+                let call = (call_of(model, level) * DRAW_BYTES) as u64;
+                pass.draw_indexed_indirect(&self.draws, call);
             }
         }
     }

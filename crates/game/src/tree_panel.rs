@@ -173,8 +173,7 @@ impl PlantedTrees {
                 Planted::Crude(trees) => trees.for_renderer(self.style),
             })
             .map(|forest| Forest {
-                // Shared branches only change at the right distance with this.
-                near_metres: if self.near || forest.data.has_branches() {
+                near_metres: if self.near {
                     forest.near_metres
                 } else {
                     [0.0; 2]
@@ -355,7 +354,7 @@ type Way = (
 const WAYS: [Way; 3] = [
     ("Lab twigs", Layout::LabTwigs, Some(trees::LAB_TWIGS_FILE)),
     ("Own twigs", Layout::Shared, Some(trees::SHARED_FILE)),
-    ("As now", Layout::Unshared, None),
+    ("Old firs", Layout::Unshared, None),
 ];
 
 /// Test trees around the camera. Returns what to plant, if anything.

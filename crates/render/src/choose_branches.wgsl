@@ -23,8 +23,9 @@ struct Dispatch {
 @group(0) @binding(5) var<uniform> settings: BranchSettings;
 @group(0) @binding(6) var<storage, read> places: array<Place>;
 @group(0) @binding(7) var<storage, read> kinds: array<Kind>;
-// For every kind small cards, groups, wood of twigs, sprays, and the branch itself. The
-// last one is for whole branches.
+// First small cards for every kind, then groups for every kind, then wood of twigs, sprays,
+// and the branch itself. After those one for whole branches, and one for the tufts of every
+// model. See `draw_of`.
 @group(0) @binding(8) var<storage, read_write> branch_draws: array<Draw>;
 @group(0) @binding(9) var<storage, read_write> chosen: array<vec2u>;
 @group(0) @binding(10) var<storage, read_write> dispatch: Dispatch;
@@ -35,10 +36,11 @@ struct Dispatch {
 // Branches of up to so many metres look right as pictures from `settings.most` on.
 const WHOLE_LONG = 4.0;
 
-// How many near trees of a model have branches. Each model has 3 draw calls of 5 numbers.
-// The second call is for these, and its second number is the count.
+// How many near trees have branches, of one of the models with branches. Draw calls
+// have 5 numbers, and the second one is the count. These are in the second level: its calls
+// come after those of the first one, for 64 models.
 fn near_of(model: u32) -> u32 {
-    return min(tree_draws[model * 15 + 6], settings.trees);
+    return min(tree_draws[(64 + settings.places[model].w) * 5 + 1], settings.trees);
 }
 
 // Every tree takes this many workgroups: enough for the model with the most branches.
@@ -56,6 +58,11 @@ fn count_trees() {
     dispatch.x = (most + 63) / 64;
     dispatch.y = count;
     dispatch.z = 1u;
+}
+
+// The draw call of a kind in one of the STAGES. Must match `call_of` in branches.rs.
+fn draw_of(kind: u32, stage: u32) -> u32 {
+    return stage * settings.kinds + kind;
 }
 
 fn add_to(draw: u32, first: u32, branch: vec2u) {
@@ -90,7 +97,7 @@ fn choose_branches(
     if place_number >= of_model.x + of_model.y {
         return;
     }
-    let model = forest.models[number];
+    let model = forest.models[of_model.w];
     let id = near_trees[model.first + model.room + at] & 0x3FFFFFFFu;
     let tree = trees[id];
     let size = size(tree);
@@ -133,7 +140,6 @@ fn choose_branches(
     let share = saturate((limit / (far * size) - 1.0) / settings.fade + 1.0);
 
     let branch = packed(Entry(id, place_number, 0u, share));
-    let first = place.kind * STAGES;
     if share > 0.0 {
         let nearest = length(ball) - radius;
         let list = kind.lists.x;
@@ -147,16 +153,16 @@ fn choose_branches(
             }
         } else {
             if small {
-                add_to(first, list, branch);
+                add_to(draw_of(place.kind, 0u), list, branch);
             }
             if groups {
-                add_to(first + 1, list + room, branch);
+                add_to(draw_of(place.kind, 1u), list + room, branch);
             }
         }
         if nearest + radius * 2.0 > settings.sprays.x {
-            add_to(first + 3, list + room * 2, branch);
+            add_to(draw_of(place.kind, 3u), list + room * 2, branch);
         }
-        add_to(first + 4, list + room * 3, branch);
+        add_to(draw_of(place.kind, 4u), list + room * 3, branch);
     }
     if share < 1.0 {
         add_to(settings.kinds * STAGES, settings.whole_first, branch);
@@ -168,7 +174,11 @@ fn add_tufts_of(tree: Tree, id: u32, model: u32) {
     if settings.tufts < 0.0 {
         return;
     }
-    let own = rows[settings.own_row + id / 4][id % 4];
+    // Trees below the canopy stand as damp as the forest.
+    var own = 0.0;
+    if settings.own_row > 0 {
+        own = rows[settings.own_row + id / 4][id % 4];
+    }
     let measure = measure(tree);
     let foot = relative_place(tree);
     let nearest = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + measure.x), foot.z));
@@ -201,12 +211,11 @@ fn add_twig_of(place: Place, tree: Tree, entry: Entry) {
         return;
     }
     let packed = packed(entry);
-    let first = number * STAGES;
     if settings.small.y > 0.01 && nearest < settings.small.y + 0.3 {
-        add_twig(first, kind.lists.x, kind.lists.y, packed);
+        add_twig(draw_of(number, 0u), kind.lists.x, kind.lists.y, packed);
     }
-    if add_twig(first + 1, kind.lists.x + kind.lists.y, kind.lists.y, packed) {
+    if add_twig(draw_of(number, 1u), kind.lists.x + kind.lists.y, kind.lists.y, packed) {
         // The wood of twigs uses the same list.
-        atomicAdd(&branch_draws[first + 2].count, 1u);
+        atomicAdd(&branch_draws[draw_of(number, 2u)].count, 1u);
     }
 }

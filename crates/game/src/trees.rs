@@ -234,8 +234,8 @@ pub struct Grown {
     undergrowth: Option<LowTrees>,
     /// Only for trees that share their branches.
     pub branch_change: Option<BranchChange>,
-    /// Whether the palette has none for these leaves.
-    has_own_colors: bool,
+    /// For every model, whether the palette has none for its leaves.
+    has_own_colors: Vec<bool>,
 }
 
 impl Grown {
@@ -261,11 +261,26 @@ impl Grown {
             Layout::Row(species) => vec![species],
         };
         let mut branched = None;
+        // The models with shared branches: all of them, but for the world.
+        let mut have_branches = None;
         let (models, trees) = match layout {
             Layout::World => {
                 let trees = natural::grow(map, ground, pool);
                 log::info!("the forest's hash is {:#X}", natural::hash(&trees));
-                (load(read(&numbers), pool), trees)
+                match read_firs() {
+                    Ok(shared) => {
+                        // The Douglas-firs come first, so these are their numbers.
+                        have_branches =
+                            Some(MODELS.iter().map(|model| model.number.into()).collect());
+                        let models = load_with_branches(read(&numbers), &shared, pool);
+                        branched = Some(shared);
+                        (models, trees)
+                    }
+                    Err(error) => {
+                        log::warn!("firs without twigs from the lab: {LAB_TWIGS_FILE}: {error}");
+                        (load(read(&numbers), pool), trees)
+                    }
+                }
             }
             Layout::Firs(stand) => (load(read(&numbers), pool), forest(map, around, stand)),
             Layout::Row(_) => {
@@ -318,15 +333,25 @@ impl Grown {
         };
         let mut data =
             ForestData::new(&models.models, &materials, &trees, pool).with_canopy(&trees);
+        // Trees from the lab have colours of their own.
+        let mut has_own_colors = vec![false; models.models.len()];
         if let Some(shared) = &branched {
-            let damper = |tree: &Tree| (*tree, damp::at(ground, tree.at) - damp::TYPICAL);
-            data = data.with_branches(shared, trees.iter().map(damper), pool);
+            let numbers: Vec<usize> =
+                have_branches.unwrap_or_else(|| (0..shared.trees.len()).collect());
+            if !has_models(shared) || has_small_cards(shared) {
+                for number in &numbers {
+                    has_own_colors[*number] = true;
+                }
+            }
+            let damper = |tree: &Tree| {
+                let has_branches = numbers.contains(&usize::from(tree.model));
+                let damper = has_branches.then(|| damp::at(ground, tree.at) - damp::TYPICAL);
+                (*tree, damper.unwrap_or(0.0))
+            };
+            data = data.with_branches(shared, &numbers, trees.iter().map(damper), pool);
         }
-        let has_own_colors = branched
-            .as_ref()
-            .is_some_and(|shared| !has_models(shared) || has_small_cards(shared));
         let branch_change = branched.map(|shared| match layout {
-            Layout::LabTwigs(_) => Quality::Better.change(shared.change),
+            Layout::World | Layout::LabTwigs(_) => Quality::Better.change(shared.change),
             _ => shared.change,
         });
         let seconds = start.elapsed().as_secs_f32();
@@ -344,10 +369,7 @@ impl Grown {
             leaf_colors: vec![LeafColors::default(); models.models.len()],
             leaf_averages,
             undergrowth: (layout == Layout::World).then_some(undergrowth),
-            near_metres: match (branch_change, layout) {
-                (Some(change), _) => [0.0, change.picture],
-                _ => NEAR_METRES,
-            },
+            near_metres: NEAR_METRES,
             branch_change,
             has_own_colors,
         };
@@ -356,12 +378,11 @@ impl Grown {
     }
 
     pub fn color_leaves(&mut self, palette: &Palette) {
-        // Trees from the lab have colours of their own.
-        if self.has_own_colors {
-            return;
-        }
-        for (colors, species) in self.leaf_colors.iter_mut().zip(&self.model_species) {
-            *colors = palette.for_renderer(*species, self.leaf_averages[*species]);
+        let models = self.model_species.iter().zip(&self.has_own_colors);
+        for (colors, (species, has_own)) in self.leaf_colors.iter_mut().zip(models) {
+            if !has_own {
+                *colors = palette.for_renderer(*species, self.leaf_averages[*species]);
+            }
         }
     }
 
@@ -415,7 +436,7 @@ struct Models {
     image_side: usize,
     barks: Vec<Vec<[u8; 4]>>,
     bark_size: [usize; 2],
-    small_cards: bool,
+    small_cards: usize,
 }
 
 fn read(species: &[usize]) -> Vec<Species> {
@@ -429,6 +450,16 @@ fn read_branches(file: &str) -> Result<BranchedTrees, String> {
     Ok(BranchedTrees::read(&file)?)
 }
 
+/// Those of the [`MODELS`]: an older file might have others.
+fn read_firs() -> Result<BranchedTrees, String> {
+    let shared = read_branches(LAB_TWIGS_FILE)?;
+    if shared.trees.len() == MODELS.len() && has_models(&shared) {
+        Ok(shared)
+    } else {
+        Err("it has other models".to_owned())
+    }
+}
+
 fn has_small_cards(shared: &BranchedTrees) -> bool {
     let kinds = shared.kinds.iter().any(|kind| !kind.small.is_empty());
     kinds || !shared.twigs.is_empty()
@@ -439,6 +470,30 @@ fn has_models(shared: &BranchedTrees) -> bool {
     shared.trees.iter().all(|tree| tree.model.is_some())
 }
 
+/// The model of a tree whose branches are shared: `mesh` is the rest of it.
+fn bare_model(tree: &BranchedTree, mesh: TreeMesh) -> TreeModel {
+    TreeModel {
+        pictures: tree.far.clone(),
+        meshes: [mesh.clone(), mesh],
+        height: tree.height,
+        radius: tree.radius,
+    }
+}
+
+/// Puts the pictures of small cards after others, and returns how many there are.
+fn add_small_cards(
+    images: &mut Vec<Vec<[u8; 4]>>,
+    image_side: usize,
+    shared: &BranchedTrees,
+) -> usize {
+    if !has_small_cards(shared) {
+        return 0;
+    }
+    assert_eq!(shared.small_side, image_side);
+    images.extend(shared.small.iter().cloned());
+    shared.small.len()
+}
+
 /// Around a trunk.
 const TRUNK_SIDES: usize = 12;
 
@@ -446,21 +501,11 @@ const TRUNK_SIDES: usize = 12;
 /// game's own firs.
 fn branch_models(shared: &BranchedTrees, firs: Vec<Species>) -> Models {
     let mut firs = firs.into_iter().next().unwrap_or_default();
-    let model = |tree: &BranchedTree, mesh: TreeMesh| TreeModel {
-        pictures: tree.far.clone(),
-        meshes: [mesh.clone(), mesh],
-        height: tree.height,
-        radius: tree.radius,
-    };
     if has_models(shared) {
         let leaf_averages = vec![leaf_color(&firs.images)];
-        let small_cards = has_small_cards(shared);
-        if small_cards {
-            assert_eq!(shared.small_side, firs.image_side);
-            firs.images.extend(shared.small.iter().cloned());
-        }
+        let small_cards = add_small_cards(&mut firs.images, firs.image_side, shared);
         let models = shared.trees.iter();
-        let models = models.filter_map(|tree| Some(model(tree, tree.model.clone()?)));
+        let models = models.filter_map(|tree| Some(bare_model(tree, tree.model.clone()?)));
         return Models {
             models: models.collect(),
             species: vec![0; shared.trees.len()],
@@ -484,7 +529,7 @@ fn branch_models(shared: &BranchedTrees, firs: Vec<Species>) -> Models {
     let models = shared.trees.iter();
     Models {
         models: models
-            .map(|tree| model(tree, trunk(&tree.trunk, look)))
+            .map(|tree| bare_model(tree, trunk(&tree.trunk, look)))
             .collect(),
         species: vec![0; shared.trees.len()],
         leaf_averages: vec![None],
@@ -493,7 +538,7 @@ fn branch_models(shared: &BranchedTrees, firs: Vec<Species>) -> Models {
         barks: std::mem::take(&mut firs.barks),
         bark_size: firs.bark_size,
         // Groups have images of their own.
-        small_cards: true,
+        small_cards: shared.small.len(),
     }
 }
 
@@ -536,6 +581,23 @@ fn trunk(pieces: &[[[f32; 4]; 2]], (material, color, moment): (u8, [u8; 3], f32)
     mesh
 }
 
+/// Like [`load`], but the branches of the [`MODELS`] are the `shared` ones. Everything else
+/// about them stays, such as their numbers and trunks.
+fn load_with_branches(mut species: Vec<Species>, shared: &BranchedTrees, pool: &Pool) -> Models {
+    // Those get pictures from the file, so nothing needs to draw any.
+    for model in &MODELS {
+        species[DOUGLAS_FIR].shapes[usize::from(model.number)].meshes = Default::default();
+    }
+    let mut models = load(species, pool);
+    for (tree, model) in shared.trees.iter().zip(&MODELS) {
+        // The Douglas-firs come first, so their materials keep their numbers too.
+        let mesh = tree.model.clone().expect("it is a model of the forest");
+        models.models[usize::from(model.number)] = bare_model(tree, mesh);
+    }
+    models.small_cards = add_small_cards(&mut models.images, models.image_side, shared);
+    models
+}
+
 /// Combines species, and draws their pictures.
 fn load(species: Vec<Species>, pool: &Pool) -> Models {
     let mut images = Vec::new();
@@ -574,7 +636,7 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
         side: image_side,
         barks: &barks,
         bark_size,
-        small_cards: false,
+        small_cards: 0,
     };
     pool.for_each_chunk(&mut shapes, 1, |_, both| {
         let (shape, model) = &mut both[0];
@@ -594,7 +656,7 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
         image_side,
         barks,
         bark_size,
-        small_cards: false,
+        small_cards: 0,
     }
 }
 

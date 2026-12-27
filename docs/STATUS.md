@@ -23,7 +23,6 @@ These hold up the most work:
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
 | Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
-| Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
 | How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark, and putting them into the forest |
 | What is wrong in the list of undergrowth plants? See `UNDERGROWTH_SPECIES.md` | Start with stems for shrubs | New models of shrubs and ferns |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
@@ -68,7 +67,7 @@ These hold up the most work:
 - [ ] **Smooth edges:** the checkbox in the panel "Camera". Leaves in the wind should be sharp now. Walk and turn: does anything smear, flicker or show dots?
 - [ ] **Light shafts:** turn on shadows, then the checkbox in the panel "Mist", and look towards the sun. Try 1000 m of visibility.
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
-- [ ] **Douglas-firs with lab twigs:** "Trees", then "All sizes", and compare "Lab twigs", "Own twigs" and "As now". "Detail" switches between Best, Better and Potato.
+- [ ] **Douglas-firs with lab twigs in the forest** (`feat/lab-firs-in-forest`): walk up to firs of all sizes. "Detail" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
@@ -111,7 +110,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 **Trees, in the agreed order**
 
 1. **27% plant cover:** in `main`, and Ales can still judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.
-2. **Put the ten Douglas-firs into the forest**, once Ales has judged them. The renderer can't draw them next to other species and dead trees yet, and doesn't bend their branches by wind and shade (`pull`). Their files become part of the `.trees` files. Then delete the lab fir.
+2. **The ten Douglas-firs in the forest:** built on `feat/lab-firs-in-forest`, waits for Ales. Still open: `douglas_firs_twigs.branches` has 314 MB, too many for the repository (GitHub allows 100 MB per file), because its pictures aren't compressed. Without the file, the forest has the old firs. Then delete the lab fir.
 3. **The other species** with shared branches and lab twigs. Suggested order: western hemlock and silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
 4. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches already make theirs from their closest level.
 5. **What the denser forest still needs.** It is in `main`, with its sources in [FOREST_STRUCTURE.md](FOREST_STRUCTURE.md). Shadows take 3.4 to 3.8 of 2.5 ms with "Soft", so they need to get cheaper. Small hemlocks and silver firs need models that grew in shade, without branches near the ground.
@@ -131,7 +130,6 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 - **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Slightly over is accepted for foliage there. Stopping early in full shade was tried, and either adds grain or costs more than it saves: see the changelog of 2026-12-26. Simpler edges from 30 m on save 0.24 ms per frame in low forest (`feat/cheaper-real-sun`). The two spots weren't measured again since.
 - **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0 with "Soft". "Slow" takes 29% of that on the reference PC, which would be about 4 ms. The laptop has to confirm it: P2 ends with a decision about Deck performance.
 - **Best** is over the foliage budget right beside an 18 m fir on the reference PC (4.53 of 4.0 ms). It is meant for faster PCs. Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
-- **Render preparation with shadows on:** single frames take up to 1.35 of 1.0 ms of CPU time. The average is 0.8.
 
 **What the parity test found:** 960 x 600 hides one person more at 50 m, probably because trees change to pictures sooner. Slow and fast shadows put patches of light elsewhere in two of nine views. See `PARITY.md`. Run it after every change to trees, plants, shadows or settings.
 
