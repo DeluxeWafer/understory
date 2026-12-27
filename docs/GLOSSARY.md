@@ -48,6 +48,7 @@ Terms are added the first time they come up in a change.
 - **Foreign function:** a function written in another language, such as one of Windows' own. Rust can't check what it does, so calling it needs `unsafe`.
 - **Formation:** a body of rock that formed together and can be recognised across the land, with a name of its own, such as the Rhododendron Formation.
 - **Frame capture:** a recording of everything sent to the GPU for one frame, which RenderDoc can replay step by step.
+- **Fresnel effect:** surfaces reflect more light the more slanted one looks at them. A lake is clear at your feet and a mirror far away.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
 - **Ground cover:** low plants that grow so close together that they hide the soil.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
@@ -98,6 +99,7 @@ Terms are added the first time they come up in a change.
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
 - **Rhizome:** a stem that creeps through the soil and sends up new shoots. That is why many forest herbs grow in patches of a single kind.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
+- **Roughness:** how uneven a surface is, far too finely to see. A smooth one mirrors a sharp picture, and a rough one only a wide blur.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.
 - **Scanline fill:** colouring in an outline row by row. Go along a row and note where it crosses the outline: after the first crossing you are inside, after the second outside again.
 - **Screen-space error:** how many pixels of the picture are wrong when a simpler model stands in for a detailed one. The same mistake counts less the further away it is, so it says when a simpler model is good enough.

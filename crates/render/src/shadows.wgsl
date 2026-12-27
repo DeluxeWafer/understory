@@ -24,7 +24,8 @@ struct Shadows {
     // and z. The last number is how much crowns shade, and 0 if that isn't known.
     crowns: vec4f,
     // How high the camera is above the height that others count from, and how much of the
-    // sun a full shadow takes away. Then nothing.
+    // sun a full shadow takes away. Then how strongly things reflect the sky, compared to
+    // normal, and nothing.
     crowns_height: vec4f,
     // The light of the sky: see `parts` in sky.rs.
     light: array<vec4f, 4>,
@@ -194,7 +195,11 @@ const SUNWARD = vec2f(0.7557, 0.6549);
 // What the sky, and the ground below it, give to a surface that faces `normal`. Where that is
 // `soft`, some of the light on its other side comes through: see `lit`.
 fn sky_light(position: vec3f, normal: vec3f, soft: f32) -> vec3f {
-    let crowns = through_crowns(position);
+    return sky_towards(normal, soft, through_crowns(position));
+}
+
+// `crowns` is what `through_crowns` says about the place.
+fn sky_towards(normal: vec3f, soft: f32, crowns: vec4f) -> vec3f {
     let parts = shadows.light;
     // The same for both sides, and what one side has more than the other.
     let even = parts[0].rgb + parts[2].rgb * normal.y * normal.y;
@@ -203,6 +208,36 @@ fn sky_light(position: vec3f, normal: vec3f, soft: f32) -> vec3f {
     // Light that is stronger from one side adds twice its share to what faces that way.
     let aside = 2.0 * dot(normal.xz, crowns.zw) * (1.0 - soft) / (1.0 + soft);
     return max(light * (1.0 + aside), vec3f()) * shadows.sky * crowns.y;
+}
+
+// How much light surfaces reflect: about 4% head-on, and more at a slant. This is Brian
+// Karis's formula for phones ("Physically Based Shading on Mobile", 2014), with everything
+// worked out that only depends on how rough they are, which saves time. `reflects` in
+// shadows.rs does that, for a roughness of 0.4 and 0.65: guesses for slightly damp forest.
+const LEAF_REFLECTS = vec3f(0.36000, 0.59904, 0.03270);
+const WOOD_REFLECTS = vec3f(0.12250, 0.34944, 0.02561);
+// The same for needles. There are many, and each lies another way, so this is the average over
+// all ways to lie, for a roughness of 0.5.
+const NEEDLES_REFLECT = 0.05;
+
+// What a surface reflects of the sky, towards the camera. `normal` is how it really lies:
+// leaves have another one for their light. `reflects` is one of the constants above, and
+// `crowns` is what `through_crowns` says.
+fn sky_shine(position: vec3f, normal: vec3f, reflects: vec3f, crowns: vec4f, view: View) -> vec3f {
+    let eye = to_eye(position, view);
+    // Rough surfaces reflect a wide part of the sky, so its blurred light will do.
+    let mirrored = sky_towards(reflect(-eye, normal), 0.0, crowns);
+    // 1 if one looks straight at it.
+    let facing = abs(dot(eye, normal));
+    let share = min(reflects.x, exp2(-9.28 * facing)) * reflects.y + reflects.z;
+    return mirrored * share * shadows.crowns_height.z;
+}
+
+// The same for needles and the wood of trees, from wherever one looks. This costs far less, and
+// trees are most of the picture. Far trees have it too, so nothing changes as one gets closer.
+// `light` is what `sky_light` says for the same `soft`.
+fn needles_shine(light: vec3f, soft: f32) -> vec3f {
+    return light * (NEEDLES_REFLECT / (1.0 + soft) * shadows.crowns_height.z);
 }
 
 // How much of the sun reaches a place, from 0 to 1. Never nothing: some of its light gets

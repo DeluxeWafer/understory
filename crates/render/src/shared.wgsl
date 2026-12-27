@@ -53,10 +53,12 @@ fn lit(
     sun_share: f32,
     // What the sky gives: `sky_light` in shadows.wgsl, for the same `normal` and `soft`.
     sky: vec3f,
+    // What the surface reflects, whatever its own colour is: see `sky_shine` in shadows.wgsl.
+    shine: vec3f,
 ) -> vec3f {
     let sun = sun_share * SUNLIGHT * saturate((dot(normal, TO_SUN) + soft) / (1.0 + soft));
     let clear = select(exp(-length(position) / HAZE_DISTANCE), 1.0, haze.r < 0.0);
-    return mix(haze, color * (sun + sky) * open_sky, clear);
+    return mix(haze, (color * (sun + sky) + shine) * open_sky, clear);
 }
 
 // Where something is in the picture, given its place relative to the camera.

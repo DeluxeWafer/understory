@@ -33,7 +33,8 @@ These hold up the most work:
 - Today's plants, or evolved ones? Suggested: today's.
 
 **Light and settings**
-- **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1. What is missing more is reflection: in photos of the area, the tops of things that see the sky are markedly paler. So far, every surface in the game is matt.
+- **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
+- **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. Ales still has to judge it. "Real sun" is now right at the foliage budget in low forest, 4.00 of 4.0 ms. The ground is still matt.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
 - The parity test finds 20 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.

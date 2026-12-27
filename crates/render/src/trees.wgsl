@@ -271,10 +271,16 @@ fn ground_fragment(corner: Corner) -> @location(0) vec4f {
     let bumpy = normalize(normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     let sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
     return vec4f(lit(ground.color, bumpy, corner.color.a, 0.0, corner.position, view.haze, sun,
-        sky_light(corner.position, bumpy, 0.0)), 1.0);
+        sky_light(corner.position, bumpy, 0.0), vec3f()), 1.0);
 }
 
-fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
+// Whether what it is made of has no holes: wood, stone or moss, but no leaves.
+fn is_solid(material: u32) -> bool {
+    return material >= GROWN_BARK || (forest.solid[material / 32u] >> (material % 32u) & 1u) == 1u;
+}
+
+// `lie` is how the triangle really lies: see `lies`.
+fn mesh_light(corner: Corner, material: vec4f, lie: vec3f) -> vec4f {
     let color = corner.color.rgb
         * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint);
     let normal = normalize(corner.normal);
@@ -292,30 +298,48 @@ fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
             sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
         }
     }
+    let crowns = through_crowns(corner.position);
+    let sky_light = sky_towards(normal, LEAF_SOFTNESS, crowns);
+    var shine = needles_shine(sky_light, LEAF_SOFTNESS);
+    if forest.are_trees == 0.0 {
+        let is_solid = is_solid(corner.material);
+        shine = sky_shine(corner.position, select(lie, normal, is_solid),
+            select(LEAF_REFLECTS, WOOD_REFLECTS, is_solid), crowns, view);
+        // What is green and solid is moss. It is loose, and has little smooth surface.
+        shine *= select(1.0, 0.4, is_solid && is_leaf);
+    }
     let light = lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_light(corner.position, normal, LEAF_SOFTNESS));
+        sky_light, shine);
     return with_risen(light, corner.position, corner.risen);
+}
+
+// How the triangle below this pixel really lies. It has to be known before an "if".
+fn lies(position: vec3f) -> vec3f {
+    let normal = cross(dpdx(position), dpdy(position));
+    // Triangles that one sees from the side can have none.
+    return normal / max(length(normal), 1e-20);
 }
 
 @fragment
 fn solid_fragment(corner: Corner) -> @location(0) vec4f {
-    return mesh_light(corner, material(corner));
+    return mesh_light(corner, material(corner), lies(corner.position));
 }
 
 @fragment
 fn card_fragment(corner: Corner) -> @location(0) vec4f {
+    let lie = lies(corner.position);
     let material = material(corner);
     if is_hole(corner, material.a) {
         discard;
         return vec4f();
     }
-    return mesh_light(corner, material);
+    return mesh_light(corner, material, lie);
 }
 
 // After a depth prepass, only pixels with a needle are left.
 @fragment
 fn card_after_depth(corner: Corner) -> @location(0) vec4f {
-    return mesh_light(corner, material(corner));
+    return mesh_light(corner, material(corner), lies(corner.position));
 }
 
 @fragment
@@ -445,9 +469,9 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     if dot(turned_normal, TO_SUN) > -LEAF_SOFTNESS {
         sun = sun_share(corner.position, turned_normal, corner.front, NEEDLES, corner.clip.xy);
     }
+    let sky_light = sky_light(corner.position, turned_normal, LEAF_SOFTNESS);
     return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_light(corner.position, turned_normal, LEAF_SOFTNESS)),
-        1.0);
+        sky_light, needles_shine(sky_light, LEAF_SOFTNESS)), 1.0);
 }
 
 fn picture_is_hole(corner: PictureCorner, alpha: f32) -> bool {

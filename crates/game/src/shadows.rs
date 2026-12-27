@@ -16,6 +16,7 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
             sun_size: 1.0,
             strength: STRENGTH,
             skylight: 1.0,
+            reflection: 1.0,
             every_twig: 0,
             meshes: 2,
             turns: Turns::NearestAndOne,
@@ -54,6 +55,7 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
             sun_size: 1.0,
             strength: STRENGTH,
             skylight: 1.0,
+            reflection: 1.0,
             every_twig: 0,
             meshes: 1,
             turns: Turns::One,
@@ -72,6 +74,7 @@ const DETAILED: Shadows = Shadows {
     sun_size: 1.0,
     strength: STRENGTH,
     skylight: 1.0,
+    reflection: 1.0,
     every_twig: 1,
     meshes: 2,
     turns: Turns::NearestAndOne,
@@ -151,6 +154,8 @@ pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
             ui.add(slider.text("strength of sun shadows"));
             let slider = egui::Slider::new(&mut new.skylight, 0.5..=3.0);
             ui.add(slider.text("light of the sky"));
+            let slider = egui::Slider::new(&mut new.reflection, 0.0..=3.0);
+            ui.add(slider.text("reflections of the sky"));
             let slider = egui::Slider::new(&mut new.canopy, 0.0..=1.0);
             ui.add(slider.text("shade of crowns"));
             if new != now {

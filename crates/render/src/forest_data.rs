@@ -48,6 +48,8 @@ pub(crate) struct Shapes {
     colors: Images,
     normals: Images,
     barks: Images,
+    /// See `are_solid`.
+    solid: [u32; 4],
 }
 
 /// Images of the same size.
@@ -176,6 +178,7 @@ impl ForestData {
                 None,
                 pool,
             ),
+            solid: are_solid(&slices),
         };
         Self {
             count: 0,
@@ -365,7 +368,8 @@ impl ForestData {
         let all = (sides.chain(models))
             .chain(leaves)
             .chain([self.count.to_le_bytes()])
-            .chain(sizes.map(f32::to_le_bytes));
+            .chain(sizes.map(f32::to_le_bytes))
+            .chain(self.shapes.solid.map(u32::to_le_bytes));
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
             *place = number;
         }
@@ -407,6 +411,17 @@ pub(crate) struct Lists {
     /// How many trees fit in each: all there are of this model, because all of
     /// them may need the same level.
     pub room: u32,
+}
+
+/// Which images have no holes: one bit for each. Those are of wood, stone and moss, which
+/// reflect the sky another way than leaves.
+fn are_solid(images: &[&[[u8; 4]]]) -> [u32; 4] {
+    let mut bits = [0; 4];
+    for (number, image) in images.iter().enumerate().take(128) {
+        let is_solid = image.iter().all(|pixel| pixel[3] > 127);
+        bits[number / 32] |= u32::from(is_solid) << (number % 32);
+    }
+    bits
 }
 
 /// Which models are made of [`GROUND`]. Those have a shader of their own, so nothing else can
@@ -508,6 +523,15 @@ mod tests {
     }
 
     #[test]
+    fn only_materials_without_holes_are_solid() {
+        let (full, hole) = ([[9, 9, 9, 255]; 4], [[9, 9, 9, 255], [9, 9, 9, 0]]);
+        let mut images = vec![&hole[..]; 40];
+        images[1] = &full;
+        images[33] = &full;
+        assert_eq!(are_solid(&images), [2, 2, 0, 0]);
+    }
+
+    #[test]
     fn only_models_made_of_ground_get_its_shader() {
         let models = [&[1, 2][..], &[GROUND; 3], &[]].map(made_of);
         let found = are_ground(&models);
@@ -541,6 +565,7 @@ mod tests {
                 colors: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
                 normals: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
                 barks: Images::new(&[], [4; 2], 3, false, None, jobs::background()),
+                solid: [0; 4],
             }),
             trees: vec![0; 1],
             blocks: Vec::new(),

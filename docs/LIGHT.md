@@ -1,6 +1,6 @@
 # Light
 
-First the light of the sky, then haze, mist and shafts of light.
+First the light of the sky and how things reflect it, then haze, mist and shafts of light.
 
 ## The sky as a source of light
 
@@ -24,6 +24,34 @@ So a trunk in the shade is bluish and brighter above and on the side of a gap, a
 - Hills don't take away sky. How a slope itself faces is included, but the other side of a narrow valley isn't.
 - Below the densest crowns, 40% of the sky's light are left. Real old forests see 8 to 19% of the sky ([Van Pelt and Franklin 2000](https://andrewsforest.oregonstate.edu/pubs/pdf/pub3048.pdf), table 4). Ours is brighter because the picture can't get used to the dark, as eyes do.
 - The sun's disc isn't drawn. There are no clouds yet, which would make the light more even and less blue.
+
+## Reflections of the sky
+
+The code is `sky_shine` and `needles_shine` in `shadows.wgsl`, and `mesh_light` in `trees.wgsl`.
+
+A matt surface takes in light and gives it back in its own colour. Nearly everything also has a thin smooth skin that sends a little light straight on, without colouring it. So a green leaf that reflects blue-white sky gets paler as well as brighter. Head-on that is about 4% of the light, and far more at a slant: the **Fresnel effect**.
+
+| What | Which way it lies | Roughness |
+| --- | --- | --- |
+| Leaves on the ground: ferns, salal and so on | The real triangle. For their other light, leaves face away from the middle of their plant, which would give one sheen for the whole plant | 0.4 |
+| Logs, roots, stones | Their smooth shape | 0.65 |
+| Moss (green, and without holes) | As above | 0.65, and 40% of the strength |
+| Trees, both needles and wood, near and far | All ways at once: 5% of the light that they get from the sky | 0.5 |
+
+What is reflected is the blurred light of the sky, dimmed by the crowns. That suits rough surfaces, and it can't add grain, because nothing in it is random. The slider "reflections of the sky" in the panel "Shadows" goes from 0 for matt to 3.
+
+**Compared to a traced picture.** Blender rendered a small scene of our models, matt and reflective. "Colour" is how colourful it is, from 0 for grey to 1. The scenes and the places measured aren't the same, so only the size of the change can be compared.
+
+| | Brighter, traced | Brighter, game | Colour, traced | Colour, game |
+| --- | --- | --- | --- | --- |
+| Leaves | 1.21 x | 1.24 x | 0.75 to 0.57 | 0.71 to 0.52 |
+| Wood | 1.36 x | 1.18 x | 0.56 to 0.38 | 0.23 to 0.10 |
+| Moss | 1.12 x | 1.06 x | 0.77 to 0.68 | 0.65 to 0.59 |
+
+**What is simplified**
+- The ground itself is still matt. In the traced picture, needles and litter got 1.23 times as bright.
+- Only the sky is reflected, not the sun, and not the trees around.
+- The roughness of everything is a guess, for slightly damp forest. Rain doesn't change it yet.
 
 ## Haze and mist
 

@@ -71,6 +71,8 @@ pub struct Shadows {
     pub strength: f32,
     /// How bright the sky is, which lights the shade. 1 for normal.
     pub skylight: f32,
+    /// How strongly leaves and wood reflect the sky. 1 for as in nature, and 0 for matt.
+    pub reflection: f32,
     pub turns: Turns,
     /// How much the crowns of the whole forest shade: 0 for not at all, and 1 for as much as
     /// is worked out from how dense they are. This dims the sky everywhere, and the sun
@@ -394,6 +396,7 @@ impl ShadowMaps {
             *row = [map.scale, x, y, depth].map(float);
         }
         canopy[5] = shadows.map_or(1.0, |shadows| shadows.strength);
+        canopy[6] = shadows.map_or(1.0, |shadows| shadows.reflection);
         let canopy = canopy.map(float);
         let rest = &mut numbers[3 + MAX_MAPS..];
         rest[..2].copy_from_slice(canopy.as_chunks::<4>().0);
@@ -588,6 +591,53 @@ mod tests {
                 assert_eq!(drawn(Turns::One, frame).len(), 1);
                 assert!(drawn(Turns::NearestAndOne, frame).len() <= 2);
             }
+        }
+    }
+
+    /// Brian Karis's formula, as the three numbers that the shader needs.
+    fn reflects(rough: f32) -> [f32; 3] {
+        let [x, y, z, w] = [
+            1.0 - rough,
+            0.0425 - 0.0275 * rough,
+            1.04 - 0.572 * rough,
+            0.022 * rough - 0.04,
+        ];
+        let slant = 1.04 - 0.04 * 1.04;
+        [x * x, x * slant, y * slant + 0.04 * z + w]
+    }
+
+    fn reflected(facing: f32, [most, slant, always]: [f32; 3]) -> f32 {
+        most.min((-9.28 * facing).exp2()) * slant + always
+    }
+
+    #[test]
+    fn the_shader_knows_how_much_leaves_and_wood_reflect() {
+        let shader = include_str!("shadows.wgsl");
+        for (name, rough) in [("LEAF", 0.4), ("WOOD", 0.65)] {
+            let [a, b, c] = reflects(rough);
+            let line = format!("const {name}_REFLECTS = vec3f({a:.5}, {b:.5}, {c:.5});");
+            assert!(shader.contains(&line), "{line}");
+        }
+    }
+
+    #[test]
+    fn needles_reflect_as_much_as_leaves_that_lie_in_all_ways() {
+        // One sees less of what lies at a slant.
+        let ways = (0..1000).map(|way| (way as f32 + 0.5) / 1000.0);
+        let sum: f32 = ways
+            .map(|facing| reflected(facing, reflects(0.5)) * facing)
+            .sum();
+        let average = sum / 500.0;
+        assert!((average - 0.05).abs() < 0.001, "{average}");
+        assert!(include_str!("shadows.wgsl").contains("const NEEDLES_REFLECT = 0.05;"));
+    }
+
+    #[test]
+    fn surfaces_reflect_a_little_head_on_and_more_at_a_slant() {
+        for rough in [0.4, 0.65] {
+            let shares = [1.0, 0.6, 0.3, 0.1, 0.0].map(|facing| reflected(facing, reflects(rough)));
+            assert!((0.02..0.05).contains(&shares[0]), "{shares:?}");
+            assert!(shares.is_sorted() && shares[4] < 0.25, "{shares:?}");
         }
     }
 

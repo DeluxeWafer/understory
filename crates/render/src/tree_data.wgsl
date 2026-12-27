@@ -54,6 +54,8 @@ struct Forest {
     are_trees: f32,
     // What `time` was one frame ago.
     time_before: f32,
+    // Which materials have no holes, with one bit for each.
+    solid: vec4u,
 }
 
 @group(0) @binding(0) var<uniform> view: View;

@@ -1498,3 +1498,25 @@ Tests: only the two far maps of the game's four count as too coarse.
 Known issues: The two fuller spots where "Real sun" was over the foliage budget weren't measured again.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-26: Leaves, wood and stones reflect the sky (feat/sky-reflection)
+What changed: What sees the sky now also reflects a little of it, without colouring it. Fern fronds, salal, logs and stones get paler, most of all at a slant. Moss does so less. Trees get an even, small share. The panel "Shadows" has a slider for it, "reflections of the sky", from 0 (matt, as before) to 3.
+Why: Ales asked for it. In photos of the area, the tops of things that see the sky are markedly paler, and every surface in the game was matt.
+How: The view is mirrored at the surface, and the blurred light of the sky from there is added, by a known formula for how much gets reflected. The shader now knows which materials have no holes, to tell moss and wood from leaves. `LIGHT.md` explains it, and compares it to a traced picture.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before (`feat/cheaper-real-sun`) and after, averages, in ms. Not measured on the laptop, so there is no estimate for the Deck.
+
+| | Foliage (4.0) | GPU total |
+| --- | --- | --- |
+| Low forest, soft shadows | 2.72, before 2.54 | 5.78, before 5.59 |
+| Low forest, "Real sun" | 4.00, before 3.80 | 7.30, before 7.09 |
+| Beside a stream, soft shadows | 2.30, before 2.18 | 5.23, before 5.12 |
+| Beside a stream, "Real sun" | 3.10, before 2.97 | 6.31, before 6.19 |
+| Dense firs, "Real sun" | 1.73, before 1.70 | 4.31, before 4.28 |
+
+Terrain and shadows take as long as before. CPU render prep is up to 1.04 of 1.0 ms with soft shadows and mist, before 1.03, so still slightly over.
+Grain: single frames of nine views, without smooth edges, are 3 to 9% less rough than before, and flicker 1 to 9% less. The parity test fails 13 of 98 comparisons, before 14.
+Tried and changed: at first, all wood on trees had the full formula too. That took "Real sun" to 4.09 to 4.11 ms, which is over the budget, and near trunks would have looked different from far ones.
+Tests: The shader has the numbers of the formula. Needles reflect the average of leaves that lie in all ways. Surfaces reflect 2 to 5% head-on, and more at a slant. Only materials without holes count as solid.
+Known issues: "Real sun" has no room left in low forest. It was already over the foliage budget at two fuller spots, and will be further over now: they weren't measured again. The ground is still matt, and the sun isn't reflected. The roughness of everything is a guess.
+Concepts: Fresnel effect, roughness
+Unsafe / new dependencies: none
