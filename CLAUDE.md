@@ -1,6 +1,6 @@
 # CLAUDE.md: project "understory"
 
-Read this whole file at the start of every session, then `docs/DESIGN.md` and the latest entries in `docs/CHANGELOG.md`. Before work on story, vaults, wildlife, skills or survival, also read `docs/STORY.md`. It is a copy of a document Ales edits elsewhere: don't change its decisions, and build only on rows marked Decided.
+Read this whole file at the start of every session, then `docs/STATUS.md` (what is open, and what a new session needs to know), `docs/DESIGN.md` and the latest entries in `docs/CHANGELOG.md`. Before work on story, vaults, wildlife, skills or survival, also read `docs/STORY.md`. It is a copy of a document Ales edits elsewhere: don't change its decisions, and build only on rows marked Decided.
 
 ## What this is
 
@@ -124,11 +124,11 @@ Unsafe / new dependencies: <none, or list>
 
 ## Session routine
 
-1. Read this file, `docs/DESIGN.md` and the latest changelog entries.
+1. Read this file, `docs/STATUS.md`, `docs/DESIGN.md` and the latest changelog entries.
 2. Restate the task and say which crates it touches. If it crosses a layer boundary or a budget, say so before starting.
 3. Work in small steps, building and testing after each one.
-4. Finish with the teaching explanation, measurements, changelog entry and commit.
+4. Finish with the teaching explanation, measurements, changelog entry and commit. Bring `docs/STATUS.md` up to date.
 
 ## Current phase
 
-**P1: ground.** Job system, entity storage, terrain and its rendering. Exit test: terrain to a 4 km horizon renders in 1.0 ms (reference) and 2.0 ms (Steam Deck), and the map has identical heights on two machines.
+**P2: forest renderer.** Tree generator, GPU culling, levels of detail for foliage, wind. Exit test: 200,000 trees in view range render in 4.0 ms (reference) and 8.0 ms (Steam Deck), and VRAM stays within budget. P1 (ground) has met its exit test.

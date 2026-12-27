@@ -1,6 +1,6 @@
 # Where things stand, and the to-do list
 
-Updated on 2026-12-26. Read it after `CLAUDE.md`. **This is the one list of what is open.** Other documents explain the details, and where they disagree with this list about what is open, this list counts. Delete a line when it is done; the changelog keeps the history.
+Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what is open.** Other documents explain the details, and where they disagree with this list about what is open, this list counts. Delete a line when it is done; the changelog keeps the history.
 
 - [Decide](#decide): questions only Ales can answer
 - [Test](#test): things to look at or run
@@ -14,7 +14,21 @@ Updated on 2026-12-26. Read it after `CLAUDE.md`. **This is the one list of what
 - **Denser forest merged into `main` on 2026-12-26,** by Ales's decision, although two things are still missing: see step 5 of [Build next](#build-next).
 - **Merged into `main` on 2026-12-27:** `feat/slope-trunks`, with `feat/plant-cover`, `feat/crooked-sticks` and `feat/rough-trunks` below it.
 - **Merged into `main` on 2026-12-26:** `feat/tonight`, with everything that was finished. Not in it: `feat/rock-kinds` with `feat/moss-ground` inside it (another session).
-- **To go on with this work in a new session:** read `C:\dev\understory-handoff\HANDOFF.md`.
+- **Merged into `main` on 2026-12-27, too:** `feat/lab-firs-in-forest`. The living Douglas-firs of the forest have twigs from the lab.
+
+## For a new session
+
+**Next: western hemlock in the forest, with Ales's twig.** Species come before everything else, as Ales decided. What to do is in [TREES.md](TREES.md#the-next-species-with-lab-twigs). At the same time, Ales works on the next species in the labs, and sends recipes as text from the button "Recipe".
+
+**Good to know:**
+
+- **When a recipe arrives:** replace the part "twig" (or "tree") in `tools/twig_lab/recipes/<species>_tree.json`, and the same text in `KINDS` in `tools/twig_lab/index.html`. Then open the page through a local web server with `#check` and with `#treecheck` at the end of the address: `data-check` on the page must say "all fine".
+- **Files in `assets/experiments/` may be hard links:** worktrees share them with the main folder, so writing into one changes it everywhere. Delete the link in the worktree first, or bake into another folder.
+- **Only one of those files is in the repository:** `douglas_firs_twigs.branches`. Each new version adds 36 MB to the history for good, so commit it only when a species is finished, and ask Ales first. The others can be baked again, but `lab_twigs.branches`, which the baker needs for it, comes from the button in the lab's "Whole tree" and is only on Ales's PC.
+- **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
+- **Over budget today** (RX 6600 XT, 1920 x 1080, soft shadows): foliage 4.56 of 4.0 ms among young firs and 4.08 at the stream, shadows 3.3 to 3.8 of 2.5 ms everywhere. Report such misses, and never change the budget.
+- **The parity test** last failed 11 of 108 comparisons: nine of "No shadows", and two of "On a slope". More than that is new.
+- **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
 ## Decide
 
@@ -67,7 +81,7 @@ These hold up the most work:
 - [ ] **Smooth edges:** the checkbox in the panel "Camera". Leaves in the wind should be sharp now. Walk and turn: does anything smear, flicker or show dots?
 - [ ] **Light shafts:** turn on shadows, then the checkbox in the panel "Mist", and look towards the sun. Try 1000 m of visibility.
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
-- [ ] **Douglas-firs with lab twigs in the forest** (`feat/lab-firs-in-forest`): walk up to firs of all sizes. "Detail" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
+- [ ] **Douglas-firs with lab twigs in the forest** (in `main`): walk up to firs of all sizes. "Detail" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
@@ -110,7 +124,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 **Trees, in the agreed order**
 
 1. **27% plant cover:** in `main`, and Ales can still judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.
-2. **The ten Douglas-firs in the forest:** built on `feat/lab-firs-in-forest`, waits for Ales. Still open: whether `douglas_firs_twigs.branches`, now 36 MB, goes into the repository. Without the file, the forest has the old firs. Then delete the lab fir.
+2. **The ten Douglas-firs in the forest:** in `main` since 2026-12-27, with their file. Still open: delete the lab fir.
 3. **The other species** with shared branches and lab twigs. Ales's twig for western hemlock is ready (2026-12-27); its models come next. Then silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
 4. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches already make theirs from their closest level.
 5. **What the denser forest still needs.** It is in `main`, with its sources in [FOREST_STRUCTURE.md](FOREST_STRUCTURE.md). Shadows take 3.4 to 3.8 of 2.5 ms with "Soft", so they need to get cheaper. Small hemlocks and silver firs need models that grew in shade, without branches near the ground.

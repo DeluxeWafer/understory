@@ -209,6 +209,17 @@ Shadows take 1.5 ms with shared branches of any kind, and 2.0 to 2.1 now, of 2.5
 
 Those of Better are from before far twigs were skipped.
 
+### The next species with lab twigs
+
+Written on 2026-12-27, after the Douglas-firs. Western hemlock is first: Ales's twig is the lab's "Original". Its whole tree there is still a draft, but the forest only takes the twigs. Trunks, places and lengths of limbs come from `species.rs`.
+
+1. **Make the library of twigs:** in the lab, choose the species, "Original", "Whole tree", "Save this tree for the game". An older `western_hemlock.branches` in `assets/experiments` has the old draft twig, so it has to be replaced.
+2. **Baker:** `["branches", folder]` in `main.rs` only knows the first species, `MODELS` and one lab file. `share` itself takes any conifer with limbs. Hemlock has no barks of its own (`barks: &[]`), which the firs have, so look at what the near trunks need. The tests in `shared_branches.rs` use `SPECIES[0]`: let them run for hemlock too.
+3. **Game:** `load_with_branches` relies on the Douglas-firs being the first species, for the numbers of models and of materials. Another species needs its numbers moved, as `load` does.
+4. **Renderer:** it takes one `BranchedTrees`. The firs already fill all 256 layers of the pictures of branches, the most that some GPUs allow. So a second species needs textures of its own, and draw calls of its own.
+5. **Memory:** the firs added about 260 MB of graphics memory and 360 MB of RAM. Eight species like that don't fit into the 2 GB of a Steam Deck. Fewer kinds of branches for each species is the first thing to try: 128 for hemlock alone may be more than needed.
+6. **Measure and look:** the benchmark's view "Low forest" has hanging branches of hemlock and silver fir close by. The forest's hash must not change.
+
 ### The whole set of living Douglas-firs
 
 This is the newest version, and replaces the four files above. `cargo run --release -p baker branches assets/experiments` now writes two files: `douglas_firs_twigs.branches` with twigs from the lab, and `douglas_firs.branches` with the forest's own twigs, to compare. "Trees" has a list with "All sizes" or one of them, and the buttons "Lab twigs", "Own twigs" and "Old firs".

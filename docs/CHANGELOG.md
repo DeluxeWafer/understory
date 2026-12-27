@@ -1641,6 +1641,7 @@ Why: Ales asked for both. 310 of the 314 MB were 1,078 pictures as raw pixels. G
 How: Pictures in the file are BC1 or BC3 blocks, like those of the other trees. Blocks that repeat, mostly empty ones around a branch, are only counted. Unpacking a block no longer works out its table of transparency again for each pixel.
 Measured: What the graphics card gets differs from before by 0.04 to 0.33 of 255 (root mean square), while its own compression costs 2 to 7. Reading the file and unpacking takes 0.87 s instead of 0.18, in the background; all trees are ready after 22.1 s, before 22.3. RX 6600 XT, 1920 x 1080, shadow benchmark, one run each, young firs with soft shadows: foliage 4.56 of 4.0 ms, before 4.57, so over budget as before. Memory of the game should be the same, because pictures are unpacked as before; not measured. The parity test wasn't run again.
 Tests: Pictures survive a file almost unchanged, and everything else exactly. Repeated blocks, more of them than one count holds, and damaged pictures. The baker's test compares pictures with a small tolerance now, and the rest exactly as before. Both checks of the lab pass.
-Known issues: Older programs can't read the new file; the new one reads older files. The file still isn't in the repository.
+Known issues: Older programs can't read the new file; the new one reads older files.
+Later that day: Ales approved this branch. The file is in the repository now, as an exception in `.gitignore`. `docs/STATUS.md` has a part for new sessions, `docs/TREES.md` says what the next species needs, and `CLAUDE.md` names both and the phase P2.
 Concepts: none
 Unsafe / new dependencies: none
