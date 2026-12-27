@@ -1460,3 +1460,21 @@ Tests: Four colours are within 0.02 of the exact sum for 60 directions. The sky 
 Known issues: Hills don't take away sky. The sun's disc isn't drawn. "Real sun" goes over the foliage budget at fuller spots than those of the benchmark, as before, and now by about 0.1 ms more.
 Concepts: irradiance
 Unsafe / new dependencies: none
+
+## 2026-12-26: Two tries at a cheaper "Real sun", and less wind (feat/cheaper-real-sun)
+What changed: Pictures of trees and shared branches that face away from the sun no longer look at the shadow maps, as nearby models already didn't. The default wind is 0.1 instead of 0.3. The benchmarks and the parity test use the same wind.
+Why: Ales asked for both, and for stopping early in full shade, without any added grain. Stopping early is not in the game, because no version was both free of grain and faster.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, "Real sun", one or two runs each, averages, in ms. The picture is the same: in nine views, no pixel is off by more than 2 of 255.
+
+| | Foliage, low forest (4.0) | Terrain (1.0) | Shadows (2.5) | GPU total | Foliage, dense firs |
+| --- | --- | --- | --- | --- | --- |
+| Before | 3.95 to 3.97 | 0.95 | 1.76 | 7.38 to 7.41 | 1.72 |
+| Now | 3.97 | 0.95 | 1.76 | 7.41 | 1.69 |
+
+So skipping sides that face away saves nothing that one can measure in the forest. Less wind doesn't change the times either. CPU render prep is up to 1.02 of 1.0 ms with soft shadows and mist, as before. Not measured on the laptop, so there is no estimate for the Deck. The parity test fails 14 of 98 comparisons, as before.
+Tried and taken out, stopping early in full shade:
+- **If all 6 looks of the search find something in the way:** foliage 3.51 and GPU total 6.79 ms. But the search misses small patches of light by chance, and neighbouring pixels miss different ones. Their edges get dots: single frames are up to 20% rougher there. The average over the whole picture hid that, and only looking at the picture showed it.
+- **Also asking the first few of the 12 looks:** up to 7% rougher with 4 of them and 3% with 6 or 8. With 6 and 8, foliage took 4.04 and 4.16 ms, so not faster at all.
+- **Knowing for certain,** from the lowest and highest depth around every 8 x 8 pixels of a map: the picture is the same, foliage 3.88 and terrain 0.86 ms. But working those out takes 0.37 ms per frame, so the GPU total rises to 7.60 ms.
+Concepts: none
+Unsafe / new dependencies: none

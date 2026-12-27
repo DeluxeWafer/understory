@@ -59,8 +59,8 @@ const DOUGLAS_FIR: usize = 0;
 /// Trees up to this far away keep every twig, whatever their size.
 pub const NEAR_METRES: [f32; 2] = [30.0; 2];
 
-/// How strongly the wind blows on an ordinary day, from 0 to 1.
-pub const BREEZE: f32 = 0.3;
+/// How strongly the wind blows on an ordinary day, from 0 to 1. Ales chose it.
+pub const BREEZE: f32 = 0.1;
 
 /// The wind at a moment, given how much time has passed. It comes from the
 /// southwest, like the wind that has shaped the trees: see forest.rs.
