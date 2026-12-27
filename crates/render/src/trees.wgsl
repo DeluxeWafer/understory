@@ -440,7 +440,11 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     let turned_normal = normalize(turned(normal, corner.angle));
     let shade = with_leaf_tint(color.rgb * color.rgb, corner.leaf_tint) * corner.tint;
     // The picture is flat and goes through the trunk, but what it shows is around that.
-    let sun = sun_share(corner.position, turned_normal, corner.front, NEEDLES, corner.clip.xy);
+    // As in `mesh_light`: what faces away from the sun needs no look at its shadows.
+    var sun = 0.0;
+    if dot(turned_normal, TO_SUN) > -LEAF_SOFTNESS {
+        sun = sun_share(corner.position, turned_normal, corner.front, NEEDLES, corner.clip.xy);
+    }
     return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun,
         sky_light(corner.position, turned_normal, LEAF_SOFTNESS)),
         1.0);
