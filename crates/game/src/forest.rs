@@ -9,7 +9,7 @@
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::Tree;
+use render::{Foot, Tree};
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, PATCH, Patch, STEPS_PER_METRE};
 
 use crate::{ground, random::Random};
@@ -547,6 +547,11 @@ fn pull(map: &HeightMap, tree: &Tree, light: [i32; 2]) -> [i8; 2] {
 /// downhill: see `Tree::ribs` in the baker. `luck` is any turn. It decides everything on
 /// level ground, and up to 28 degrees on a slope.
 pub fn turn_on_slope(map: &HeightMap, at: [f32; 2], luck: u8) -> u8 {
+    stand_on_slope(map, at, luck).0
+}
+
+/// The same, and how steep the slope is: see [`Foot::slope`].
+pub fn stand_on_slope(map: &HeightMap, at: [f32; 2], luck: u8) -> (u8, u8) {
     /// How many sixteenths of a metre up on 8 m: 11%.
     const LEVEL: i32 = 14;
     let height = |x: f32, z: f32| {
@@ -559,9 +564,35 @@ pub fn turn_on_slope(map: &HeightMap, at: [f32; 2], luck: u8) -> u8 {
         height(x, z + 4.0) - height(x, z - 4.0),
     ];
     if uphill[0].abs().max(uphill[1].abs()) < LEVEL {
-        return luck;
+        return (luck, 0);
     }
-    (steps_towards(uphill) + (i32::from(luck) - 128) * 20 / 128).rem_euclid(256) as u8
+    let turn = steps_towards(uphill) + (i32::from(luck) - 128) * 20 / 128;
+    // On 8 m, in sixteenths of a metre.
+    let rise = (uphill[0] * uphill[0] + uphill[1] * uphill[1]).isqrt();
+    let slope = (rise * 25 + 64) / 128;
+    (turn.rem_euclid(256) as u8, slope.min(31) as u8)
+}
+
+/// For test scenes, whose trees have no belly.
+pub fn foot_on_slope(map: &HeightMap, at: [f32; 2]) -> Foot {
+    Foot {
+        slope: stand_on_slope(map, at, 0).1,
+        belly: 0,
+    }
+}
+
+/// How much the trunk of a tree bulges out downhill: see [`Foot::belly`]. Trees with
+/// buttresses have none. In the baker those begin on trunks of 40 cm, and are strong from
+/// 80 cm on.
+pub fn belly(tree: &Tree) -> u8 {
+    let (species, shape) = species_and_shape(tree);
+    if species >= CONIFERS {
+        return 0;
+    }
+    let radius = TRUNKS[species][shape as usize];
+    // From 4 to 7, before the buttresses.
+    let much = 4 + i32::from(tree.turn) % 4;
+    (much * (40 - radius).clamp(0, 20) / 20) as u8
 }
 
 /// The [`Tree::turn`] that brings the x axis of a model to a direction in the world, at
@@ -591,6 +622,7 @@ fn shape_all(trees: &mut [Tree], map: &HeightMap, side: i32, pool: &Pool) {
             }
             let (light, shade) = around.shade(tree);
             tree.pull = pull(map, tree, light);
+            tree.foot.belly = belly(tree);
             if species == 0 && CANOPY_FIRS.contains(&shape) {
                 let other = match (shade >= CROWDED, shape == SHORT_CROWN) {
                     (true, false) => SHORT_CROWN,
@@ -602,6 +634,7 @@ fn shape_all(trees: &mut [Tree], map: &HeightMap, side: i32, pool: &Pool) {
                 let size = (255 + i32::from(tree.size) * 2) * from / to;
                 tree.size = ((size - 255) / 2).clamp(0, 255) as u8;
                 tree.model = other as u8;
+                tree.foot.belly = belly(tree);
             }
         }
     });
@@ -651,15 +684,18 @@ pub fn grow(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Vec<Tree> {
                 let place = WorldPosition::from_metres(x, 0.0, z);
                 let place = place.translated([within[0], 0.0, within[1]]);
                 let at = [x as f32 + within[0], z as f32 + within[1]];
+                let (turn, slope) = stand_on_slope(map, at, turn);
                 trees.push(Tree {
                     at,
                     ground: map.height_at(&place),
-                    turn: turn_on_slope(map, at, turn),
+                    turn,
                     // 128 is the size of the model: see `Tree::size`.
                     size: (size - 128).clamp(0, 255) as u8,
                     tint,
                     model: (first_models[species] + shape) as u8,
                     pull: [0; 2],
+                    // The belly comes in `shape_all`.
+                    foot: Foot { slope, belly: 0 },
                 });
             }
         }
@@ -836,6 +872,22 @@ mod tests {
     }
 
     #[test]
+    fn trunks_without_buttresses_have_bellies_on_slopes() {
+        let (map, _, trees) = world();
+        let mut bellies = 0;
+        for tree in trees.iter().step_by(97) {
+            let (species, shape) = species_and_shape(tree);
+            let radius = TRUNKS[species][shape as usize];
+            let expected = species < CONIFERS && radius < 37;
+            assert_eq!(tree.foot.belly > 0, expected, "{tree:?}");
+            bellies += usize::from(expected && tree.foot.slope > 5);
+            let (_, slope) = stand_on_slope(map, tree.at, tree.turn);
+            assert_eq!(slope, tree.foot.slope);
+        }
+        assert!(bellies > trees.len() / 97 / 10, "{bellies}");
+    }
+
+    #[test]
     fn strong_roots_are_uphill() {
         for step in 0..360 {
             let (sin, cos) = (step as f32).to_radians().sin_cos();
@@ -956,6 +1008,7 @@ mod tests {
             tint: 0,
             model: 4,
             pull: [0; 2],
+            foot: Foot::default(),
         };
         let pair = [tree(20.0), tree(25.0)];
         let around = Around::new(&pair, 8);

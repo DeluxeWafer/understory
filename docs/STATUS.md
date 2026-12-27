@@ -70,6 +70,7 @@ These hold up the most work:
 - [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor". New: 15 real low plants, dead wood as in measured forests, fallen limbs, and moss on stones only where it is wet. Is it enough, or too much?
 - [ ] **Crooked sticks** (`feat/crooked-sticks`): crouch beside a pile of branches and look at it from the side. Are they bent enough, or too much? `BEND` in `tools/baker/src/floor.rs`.
 - [ ] **Bumps on trunks** (`feat/rough-trunks`): look up along a thick trunk with the sky behind it. Is it uneven enough? `BUMP_TILT` and `BUMP_LONG` in `tools/baker/src/trees.rs`, and `LUMPS` for the small interruptions.
+- [ ] **Bellies and dirt** (`feat/slope-trunks`): on a steep slope, look at a fir of 15 to 25 m from the side. Is the belly at the right height, and large enough? Does the russet climb high enough? `BELLY`, `DIRT_HIGH` and `DIRT` in `crates/render/src/trees.wgsl`. Large firs have no belly, because all of their models have buttresses.
 - [ ] **Bark of Douglas-fir:** does the pale lichen repeat too visibly, every 8 m?
 - [ ] **Overlapping branches at the trunk:** are they good enough up close?
 - [ ] **Newest shapes.** Each has a number to turn. The [levers page](https://claude.ai/artifact/XwgWVHLsekgPdPWsHra1wo) has sliders for many others.

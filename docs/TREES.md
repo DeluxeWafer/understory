@@ -219,6 +219,8 @@ This is the newest version, and replaces the four files above. `cargo run --rele
 - **Folded tops** are the same branches, turned over with the trunk.
 - **A knee in long limbs:** from 4 m on, the pictures of a whole branch bend halfway, so that they follow a crooked limb. That takes two more cards but no more pictures.
 - **Bumps on trunks:** in the near model, trunks from 25 cm on have soft bumps and hollows up to 10 m high, each 0.5 to 2 m long and tilted by 0.5 to 5 degrees on average, as Ales asked. Short ones are at the foot. About two small lumps per metre of trunk interrupt it, such as old knots; on each side, one every 3 m or so is at the outline. Every side of a trunk is different, and some trees are rougher.
+- **Bellies:** a conifer without buttresses bulges out downhill, most at 1 m above the ground and up to 3.5 m high. The steeper the slope, the larger: 0.3 m for each metre that the ground falls on 1 m, at most, and trees differ. Trunks up to 40 cm have all of it, and from 80 cm on there is none, because the baker gives those buttresses. The GPU moves the trunk (`belly` in `trees.wgsl`). A tree's slope and belly are in the last 8 bits of its height above the sea, which had no use for them: see `tree_bytes` in `trees.rs`.
+- **Dirt:** up to 90 cm above the ground, bark takes on the russet of the needles there: first in its cracks, and near the ground on the plates too (`with_dirt` in `trees.wgsl`).
 - **On slopes**, the game turns every tree so that its strong buttresses are uphill, up to 28 degrees off (`turn_on_slope` in `forest.rs`). On level ground any side can be anywhere.
 - **Whole branches** become pictures further away the longer they are, because a picture of an 8 m limb has fewer pixels for every metre.
 

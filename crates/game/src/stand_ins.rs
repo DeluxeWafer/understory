@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 use ecs::WorldPosition;
 use jobs::Pool;
 use render::{
-    Forest, ForestData, Materials, Tree, TreeMesh, TreeModel, TreeVertex, Wind, pictures,
+    Foot, Forest, ForestData, Materials, Tree, TreeMesh, TreeModel, TreeVertex, Wind, pictures,
 };
 use sim::HeightMap;
 
@@ -145,6 +145,7 @@ pub fn trees(map: &HeightMap, around: &WorldPosition, stand: Stand) -> Vec<Tree>
                 tint,
                 model: model % MODELS as u8,
                 pull: [0; 2],
+                foot: Foot::default(),
             }
         })
         .collect()

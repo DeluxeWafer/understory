@@ -122,6 +122,18 @@ fn size(tree: Tree) -> f32 {
 
 const TURN = 6.2831853;
 
+// How a tree stands on a slope: metres down for each metre downhill, and how much its trunk
+// bulges out there, from 0 to 1. Must match `tree_bytes` in trees.rs.
+fn foot(tree: Tree) -> vec2f {
+    let bits = bitcast<u32>(tree.place.y);
+    return forest.are_trees * vec2f(f32(bits & 31) * 0.04, f32((bits >> 5) & 7) / 7.0);
+}
+
+// Along x and z. The game turns a tree so that its x axis points uphill, or nearly.
+fn downhill(tree: Tree) -> vec2f {
+    return turned(vec3f(-1.0, 0.0, 0.0), turn(tree) / 256.0 * TURN).xz;
+}
+
 fn turned(v: vec3f, angle: f32) -> vec3f {
     let s = sin(angle);
     let c = cos(angle);

@@ -90,6 +90,16 @@ pub struct Tree {
     /// Which way wind and light have pulled it while it grew, along x and z. It
     /// leans that way, and has longer branches there. At most 7 long.
     pub pull: [i8; 2],
+    pub foot: Foot,
+}
+
+/// How a tree stands on a slope. All 0 on level ground, and for things on the ground.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Foot {
+    /// Metres down for each metre along the model's -x axis, in steps of 0.04. At most 31.
+    pub slope: u8,
+    /// How much the trunk bulges out downhill, from 0 to 7. The slope makes it larger.
+    pub belly: u8,
 }
 
 /// What to use as [`Tree::pull`] for things on the ground that lie on a slope: metres
@@ -935,7 +945,15 @@ pub(crate) fn vertex_bytes(vertex: &TreeVertex) -> [u8; VERTEX_BYTES] {
 
 pub(crate) fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
     let mut bytes = [0; TREE_BYTES];
-    let numbers = [tree.at[0], tree.ground, tree.at[1]].map(f32::to_le_bytes);
+    let foot = u32::from(tree.foot.belly.min(7)) << 5 | u32::from(tree.foot.slope.min(31));
+    // There is no other room left for it than the last 8 bits of the height. That moves a
+    // tree up or down by at most 3 cm. Must match `slope` in tree_data.wgsl.
+    let ground = if foot == 0 {
+        tree.ground
+    } else {
+        f32::from_bits(tree.ground.to_bits() & !255 | foot)
+    };
+    let numbers = [tree.at[0], ground, tree.at[1]].map(f32::to_le_bytes);
     bytes[..12].copy_from_slice(numbers.as_flattened());
     // Turns and tints are rounded, to make room for the rest.
     let [x, z] = tree.pull.map(|part| u32::from(part as u8 & 15));
@@ -1082,6 +1100,7 @@ mod tests {
                 tint: 255,
                 model: 63,
                 pull: tilt(steps as f32 / 100.0),
+                foot: Foot::default(),
             };
             let bytes = tree_bytes(&tree);
             let look = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
@@ -1100,6 +1119,7 @@ mod tests {
             tint: 6 << 4,
             model: 37,
             pull: [-3, 7],
+            foot: Foot::default(),
         };
         let bytes = tree_bytes(&tree);
         assert_eq!(bytes[..4], 1.0f32.to_le_bytes());

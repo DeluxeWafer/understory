@@ -391,6 +391,7 @@ mod tests {
     use ecs::WorldPosition;
 
     use super::*;
+    use crate::trees::Foot;
 
     fn tree(at: [f32; 2], model: u8) -> Tree {
         Tree {
@@ -402,6 +403,7 @@ mod tests {
             tint: 0,
             model,
             pull: [0; 2],
+            foot: Foot::default(),
         }
     }
 

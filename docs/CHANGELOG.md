@@ -1461,3 +1461,13 @@ Tests: New: every trunk tilts by 0.5 to 5 degrees on average. They have 1.0 to 2
 Known issues: The simpler model from further away has no bumps. Trunks above 10 m, dead tops and roots are smooth. The game needs `cargo run --release -p baker branches assets/experiments` once again for the firs with twigs from the lab.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-27: Bellies on slopes, and dirt in the bark (feat/slope-trunks)
+What changed: Conifers without buttresses bulge out downhill, most at 1 m above the ground, and more on steeper slopes. Near the ground, bark takes on the russet of the needles there: from 90 cm down in its cracks, and further down on its plates too.
+Why: Ales has seen both on real firs.
+How: The game stores how steep the ground is at every tree and how much belly the tree has. The 16 bytes per tree were full, so this is in the last 8 bits of its height above the sea, which moves a tree up or down by at most 3 cm. The vertex shader moves the trunk, and the pixel shader compares the bark with the bark around it to find cracks. How large the belly is and how high the dirt climbs are guesses, by eye.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.37 before 2.45 of 4.0 ms, shadows 1.75 both times of 2.5. With "Real sun": foliage 3.75 before 3.83. No GPU stage is over budget on average. CPU render prep 1.02 of 1.0 ms with soft shadows and mist, the same as before: slightly over. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: New: conifers without buttresses have bellies, no other tree does, and slopes are the same again from the same map. The forest's hash is the same as before; it does not cover the new numbers. Parity test: every setting passes except "no shadows", which failed before too.
+Known issues: Only trunks under about 75 cm have a belly, because the models of all thicker firs have buttresses. The light on a belly is still that of a straight trunk. Pictures of far trees have neither.
+Concepts: none
+Unsafe / new dependencies: none
