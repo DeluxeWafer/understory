@@ -11,7 +11,7 @@ use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc};
 use debug_ui::egui;
 use ecs::WorldPosition;
 use jobs::{Pool, Task};
-use render::{Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt};
+use render::{Foot, Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt};
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
 use crate::{
@@ -414,6 +414,7 @@ impl Planter<'_> {
             tint: tint.clamp(0, 255) as u8,
             model: kind,
             pull: [0; 2],
+            foot: Foot::default(),
         });
     }
 

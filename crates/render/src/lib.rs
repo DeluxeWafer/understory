@@ -41,7 +41,7 @@ pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{
-    FADE, Forest, LONGEST_BRANCH, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree,
+    FADE, Foot, Forest, LONGEST_BRANCH, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree,
     TreeMesh, TreeModel, TreeVertex, Wind, leaf_color, tilt,
 };
 

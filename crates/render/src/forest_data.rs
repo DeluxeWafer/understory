@@ -493,6 +493,7 @@ fn blocks(trees: &[Tree], measures: &[[f32; 2]]) -> Vec<[[u8; 4]; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trees::Foot;
     use crate::trees::{TreeMesh, TreeVertex};
 
     /// A model with one corner of each of these materials.
@@ -608,6 +609,7 @@ mod tests {
                 tint: 0,
                 model: 0,
                 pull: [(index % 15) as i8 - 7, 0],
+                foot: Foot::default(),
             })
             .collect();
         let blocks = blocks(&trees, &[[50.0, 5.0]]);
@@ -634,6 +636,7 @@ mod tests {
             tint: 0,
             model,
             pull: [0; 2],
+            foot: Foot::default(),
         };
         let lists = Lists::new(&[2, 0, 2, 2, 3].map(tree));
         let [a, b, c, d, ..] = lists.map(|list| [list.first, list.room]);

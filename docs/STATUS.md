@@ -11,6 +11,7 @@ Updated on 2026-12-26. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 2.3 million trees, shaped by wind and light. Without shadows they take about 2.0 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Soft shadows are on when the game starts.
+- **Merged into `main` on 2026-12-27:** `feat/slope-trunks`, with `feat/plant-cover`, `feat/crooked-sticks` and `feat/rough-trunks` below it.
 - **Merged into `main` on 2026-12-26:** `feat/tonight`, with everything that was finished. Not in it: `feat/denser-forest` (approved, waits for bare lower trunks and shadows that fit), `feat/rock-kinds` with `feat/moss-ground` inside it (another session) and `feat/story-docs`.
 - **To go on with this work in a new session:** read `C:\dev\understory-handoff\HANDOFF.md`.
 
@@ -34,9 +35,9 @@ These hold up the most work:
 
 **Light and settings**
 - **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
-- **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. Ales still has to judge it. "Real sun" is now right at the foliage budget in low forest, 4.00 of 4.0 ms. The ground is still matt.
+- **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. Ales still has to judge it. Together with the new trunks, "Real sun" is slightly over the foliage budget in low forest, 4.06 of 4.0 ms. "Soft" takes 2.78. The ground is still matt.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
-- The parity test finds 20 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
+- The parity test finds 15 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
 
 **Trees**
@@ -57,7 +58,7 @@ These hold up the most work:
 - **Mist:** on when testing mornings or very humid air, about 1000 m of visibility. Otherwise off, until there is weather.
 - **Darker ground:** fine for now.
 - **Denser forest:** yes, about 440 living trees per hectare. Merge it once small hemlocks and silver firs have bare lower trunks, and shadows fit. Simpler models may start closer to the camera to pay for it, because they stand out less among so many trees.
-- **Plant cover:** 27% on average instead of 52%, as in the eight measured plots. Built on `feat/plant-cover`. The dead material on the ground follows how much the plants around it shed.
+- **Plant cover:** 27% on average instead of 52%, as in the eight measured plots. In `main`. The dead material on the ground follows how much the plants around it shed.
 - **"Real sun" shadows** may go slightly over the foliage budget (4.07 of 4.0 ms). They will probably belong to a "best" setting for faster PCs. The budget stays.
 
 ## Test
@@ -70,6 +71,9 @@ These hold up the most work:
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Six draft conifers:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
 - [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor". New: 15 real low plants, dead wood as in measured forests, fallen limbs, and moss on stones only where it is wet. Is it enough, or too much?
+- [ ] **Crooked sticks** (`feat/crooked-sticks`): crouch beside a pile of branches and look at it from the side. Are they bent enough, or too much? `BEND` in `tools/baker/src/floor.rs`.
+- [ ] **Bumps on trunks** (`feat/rough-trunks`): look up along a thick trunk with the sky behind it. Is it uneven enough? `BUMP_TILT` and `BUMP_LONG` in `tools/baker/src/trees.rs`, and `LUMPS` for the small interruptions.
+- [ ] **Bellies and dirt** (`feat/slope-trunks`): on a steep slope, look at a fir of 15 to 25 m from the side. Is the belly at the right height, and large enough now? Does the russet climb high enough? `BELLY`, `DIRT_HIGH` and `DIRT` in `crates/render/src/trees.wgsl`. Firs with buttresses have none, as Ales has seen on real ones.
 - [ ] **Bark of Douglas-fir:** does the pale lichen repeat too visibly, every 8 m?
 - [ ] **Overlapping branches at the trunk:** are they good enough up close?
 - [ ] **Newest shapes.** Each has a number to turn. The [levers page](https://claude.ai/artifact/XwgWVHLsekgPdPWsHra1wo) has sliders for many others.
@@ -104,7 +108,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 
 **Trees, in the agreed order**
 
-1. **27% plant cover:** built on `feat/plant-cover`, waits for Ales to judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.
+1. **27% plant cover:** in `main`, and Ales can still judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.
 2. **Put the ten Douglas-firs into the forest**, once Ales has judged them. The renderer can't draw them next to other species and dead trees yet, and doesn't bend their branches by wind and shade (`pull`). Their files become part of the `.trees` files. Then delete the lab fir.
 3. **The other species** with shared branches and lab twigs. Suggested order: western hemlock and silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
 4. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches already make theirs from their closest level.
@@ -115,6 +119,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 **Asked for by Ales, without a place in that order**
 - **Big nurse logs:** built. Still missing: young hemlocks in rows on them, and a softer edge of the moss, which follows the triangles of the model.
 - **Moss:** stones follow the wetness of the place now. Old logs still have the same moss everywhere, which needs models of dry logs.
+- **Outlines of moss:** still smooth. Next: a ragged strip along mossy limbs that turns to the camera, and then small tufts on logs and stones, near the camera only.
 - **Rain** should darken all dead wood, once there is weather.
 - **More old trees.** This changes the world.
 - **More litter under old trees:** soil and leaning debris at the trunks are there now (2026-12-26), as part of "Stones, logs and plants". Still missing: more fallen branches and shed bark under the whole crown of old trees, and mounds in the test stands of "Trees", which only the real forest has.

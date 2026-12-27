@@ -109,6 +109,7 @@ Terms are added the first time they come up in a change.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
+- **Silhouette:** the outline of something against what is behind it. Only triangles, or pictures with holes, can change it. A picture painted on a smooth surface can't.
 - **Single scattering:** counting only light that changed its direction once on its way to the eye. That is enough for thin mist. In thick fog, light changes direction many times.
 - **Site index:** how good the ground is for trees, as the height a tree reaches at a certain age. Here that is 100 years at breast height.
 - **Size class:** a range of thicknesses that surveys of dead wood count together, such as twigs of 6 to 25 mm. Each class has its own typical weight per metre.

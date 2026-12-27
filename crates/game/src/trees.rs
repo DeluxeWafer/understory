@@ -5,7 +5,7 @@ use std::{f32::consts::FRAC_1_SQRT_2, time::Instant};
 use ecs::WorldPosition;
 use jobs::Pool;
 use render::{
-    BARK_TALL, BranchChange, BranchedTree, BranchedTrees, Forest, ForestData, GROWN_BARK,
+    BARK_TALL, BranchChange, BranchedTree, BranchedTrees, Foot, Forest, ForestData, GROWN_BARK,
     LeafColors, Materials, Species, Tree, TreeMesh, TreeModel, TreeVertex, Wind, leaf_color,
     pictures,
 };
@@ -631,6 +631,7 @@ pub fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
             tint: 80 + (tint * 90.0) as u8,
             model,
             pull: any_pull(&mut random),
+            foot: natural::foot_on_slope(map, at),
         })
     });
     trees.collect()
@@ -715,6 +716,7 @@ pub fn stand_of(
                 tint: 80 + (tint * 90.0) as u8,
                 model: number(which),
                 pull: [0; 2],
+                foot: natural::foot_on_slope(map, at),
             });
         }
     }
@@ -761,6 +763,7 @@ fn in_front(
         tint: 128,
         model,
         pull: [0; 2],
+        foot: Foot::default(),
     }
 }
 

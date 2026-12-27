@@ -1519,4 +1519,49 @@ Tried and changed: at first, all wood on trees had the full formula too. That to
 Tests: The shader has the numbers of the formula. Needles reflect the average of leaves that lie in all ways. Surfaces reflect 2 to 5% head-on, and more at a slant. Only materials without holes count as solid.
 Known issues: "Real sun" has no room left in low forest. It was already over the foliage budget at two fuller spots, and will be further over now: they weren't measured again. The ground is still matt, and the sun isn't reflected. The roughness of everything is a guess.
 Concepts: Fresnel effect, roughness
+
+## 2026-12-26: Crooked sticks (feat/crooked-sticks)
+What changed: Twigs, litter, branch piles and fallen limbs bend up and down and not only sideways. They have knots, and ends that are torn at different thicknesses. Side twigs start on the bent wood instead of beside it.
+Why: Ales saw that all sticks look straight. From the side they were: they rose evenly and only turned left and right. A surface can't hide that, because the outline comes from the triangles alone.
+How: Longer sticks have more pieces, and those in piles have 3 sides instead of 4, so they need about as many triangles. The simple models from about 13 m on got a bend too. Bends up and down are weaker, because a bent stick rolls over until it lies flat, and they never stick out of a pile. How much they bend is a guess, by eye.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.37 before 2.36 of 4.0 ms, shadows 1.75 before 1.74 of 2.5. With "Real sun": foliage 3.75 before 3.73. The differences are chance. CPU render prep with soft shadows and mist up to 1.08 of 1.0 ms, before 1.01: slightly over both times, and other programs were compiling at the end of the second run. Not measured on the laptop.
+Tests: New: sticks are crooked from the side as well, and still end as high as they should. The metres of wood in each class match the same numbers as before, with other random numbers for six of the seven models. No limit was changed.
+Known issues: Up close, bends are corners and not curves. The game needs `cargo run --release -p baker floor assets/experiments` once again.
+Concepts: silhouette
+Unsafe / new dependencies: none
+
+## 2026-12-27: Bumps on trunks (feat/rough-trunks)
+What changed: Trunks from 25 cm on have soft bumps and hollows, 0.5 to 2 m long, up to 10 m high. A few small lumps interrupt them, such as old knots. Every side and every tree is different. Red alder has them too.
+Why: Ales asked for uneven outlines of trunks, with bumps that tilt by 0.5 to 5 degrees on average, and the occasional small interruption.
+How: It is real shape, made by the baker. The near model has 38 rings of corners instead of 22, most of them below 10 m. A first version put narrow strips along every edge and cut the bark's cracks into them. Ales wanted something broader, and the strips took three times as long to draw (0.07 ms), so they are gone.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.36 before 2.37 of 4.0 ms, shadows 1.74 before 1.75 of 2.5. With "Real sun": foliage 3.73 before 3.75. No GPU stage is over budget on average. CPU render prep up to 1.02 of 1.0 ms with soft shadows and mist, before up to 1.08: slightly over both times. Near models have at most 14,784 triangles of 16,000. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: New: every trunk tilts by 0.5 to 5 degrees on average. They have 1.0 to 2.7, and 5% of their surface has more than 2.7 to 7.3. No limit was changed.
+Known issues: The simpler model from further away has no bumps. Trunks above 10 m, dead tops and roots are smooth. The game needs `cargo run --release -p baker branches assets/experiments` once again for the firs with twigs from the lab.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-27: Bellies on slopes, and dirt in the bark (feat/slope-trunks)
+What changed: Conifers without buttresses bulge out downhill, most at 1 m above the ground, and more on steeper slopes. Near the ground, bark takes on the russet of the needles there: from 90 cm down in its cracks, and further down on its plates too.
+Why: Ales has seen both on real firs.
+How: The game stores how steep the ground is at every tree and how much belly the tree has. The 16 bytes per tree were full, so this is in the last 8 bits of its height above the sea, which moves a tree up or down by at most 3 cm. The vertex shader moves the trunk, and the pixel shader compares the bark with the bark around it to find cracks. How large the belly is and how high the dirt climbs are guesses, by eye.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.37 before 2.45 of 4.0 ms, shadows 1.75 both times of 2.5. With "Real sun": foliage 3.75 before 3.83. No GPU stage is over budget on average. CPU render prep 1.02 of 1.0 ms with soft shadows and mist, the same as before: slightly over. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: New: conifers without buttresses have bellies, no other tree does, and slopes are the same again from the same map. The forest's hash is the same as before; it does not cover the new numbers. Parity test: 16 comparisons fail. All of them failed before too, when there were 17.
+Known issues: Only trunks under about 75 cm have a belly, because the models of all thicker firs have buttresses. The light on a belly is still that of a straight trunk. Pictures of far trees have neither.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-27: Larger bellies (feat/slope-trunks)
+What changed: Bellies of trunks on slopes are nearly twice as large: up to 0.55 m for each metre that the ground falls on 1 m, instead of 0.3 m. Firs with buttresses still have none.
+Why: Ales wants them more prominent, and confirmed that firs with buttresses don't seem to have them.
+Measured: Not again: only one number changed, and the work is the same.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-26: Sky, reflections and undergrowth joined with the new trunks (feat/sky-reflection)
+What changed: `feat/undergrowth-map`, `feat/sky-light`, `feat/cheaper-real-sun` and `feat/sky-reflection` are together with the crooked sticks and the bumps, bellies and dirt of trunks, and all of it is in `main`.
+Why: Ales asked for the merge.
+How: Two places had changed on both sides. Bark now has its dirt and reflects the sky, and the changelog has all entries.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run, averages. Low forest with soft shadows: foliage 2.78 of 4.0 ms, terrain 0.61 of 1.0, shadows 1.77 of 2.5, GPU total 5.88. With "Real sun": foliage 4.06 of 4.0 ms, so slightly over; 4.00 without the new trunks. CPU render prep is up to 1.02 of 1.0 ms with soft shadows and mist, slightly over as before. Not measured on the laptop, so there is no estimate for the Deck. The parity test fails 15 of 98 comparisons; `main` had 16 and the branch 13.
+Known issues: "Real sun" is over the foliage budget in low forest.
+Concepts: none
 Unsafe / new dependencies: none

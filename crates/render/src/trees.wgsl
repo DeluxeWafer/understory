@@ -48,6 +48,8 @@ struct Corner {
     @location(7) bark: f32,
     // See `risen`.
     @location(8) risen: f32,
+    // How high above the ground a trunk is here, in metres. Much for everything else.
+    @location(9) above: f32,
 }
 
 // A number from 0 to 1 for every pixel, without a visible pattern. While a tree
@@ -106,6 +108,25 @@ fn tilt(tree: Tree) -> f32 {
     return (1.0 - forest.are_trees) * f32(i32(tree.look << 6) >> 24) / 100.0;
 }
 
+// How many metres a trunk bulges out downhill, for each metre that the ground falls on 1 m. A
+// guess, by eye.
+const BELLY = 0.55;
+
+// The belly of a trunk on a slope: soil that creeps downhill pushes a young tree over, and it
+// grows upright again above that. `direction` is where a part is, seen from the trunk's middle.
+fn belly(tree: Tree, height: f32, direction: vec2f, tall: f32) -> vec2f {
+    let foot = foot(tree);
+    if foot.y == 0.0 {
+        return vec2f(0.0);
+    }
+    let down = downhill(tree);
+    // Widest at 1 m, and nothing left at 3.5 m. Less on small trees.
+    let up = smoothstep(-0.6, 1.0, height) * (1.0 - smoothstep(1.0, 3.5, height));
+    // The uphill side follows only a little.
+    let side = mix(0.35, 1.0, 0.5 + 0.5 * dot(direction, down));
+    return down * foot.x * foot.y * BELLY * up * side * saturate(tall / 20.0);
+}
+
 // Moves a part of a tree to where it is after a life in wind and shade.
 fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     let pull = pull(tree);
@@ -113,7 +134,8 @@ fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     let direction = part.xz / max(out, 1e-3);
     // Only branches, and not the trunk.
     let branch = max(out - tall * 0.018, 0.0);
-    let aside = direction * branch * (reach(pull, direction) - 1.0);
+    let aside = direction * branch * (reach(pull, direction) - 1.0)
+        + belly(tree, part.y, direction, tall);
     return part + vec3f(aside.x, 0.0, aside.y) + lean(pull, part.y, tall);
 }
 
@@ -222,7 +244,40 @@ fn mesh_corner(
     return Corner(to_clip(place, view), place, turned(facing, angle), shade, uv * REPEATS,
         u32(color.a * 255.0 + 0.5), share,
         leaf_tint(tree, uv.y * REPEATS, part.y / tall), branch.y * BARK_STEPS,
-        risen(tree, out, branch.y, up_down));
+        risen(tree, out, branch.y, up_down), above(tree, part, branch.x));
+}
+
+fn above(tree: Tree, part: vec3f, out: f32) -> f32 {
+    if out > 0.0 || forest.are_trees == 0.0 {
+        return 100.0;
+    }
+    return part.y + foot(tree).x * dot(part.xz, downhill(tree));
+}
+
+// Up to where dirt gets into the cracks of bark, in metres. A guess, by eye.
+const DIRT_HIGH = 0.9;
+// Like the needles on the ground.
+const DIRT = NEW_LITTER * 0.8;
+
+// The colour of bark with the dust and dirt that packs into it near the ground: first only
+// in the cracks, and further down on the plates too. `bark` is the square root of its colour.
+fn with_dirt(corner: Corner, color: vec3f, bark: vec3f) -> vec3f {
+    let low = saturate(1.0 - corner.above / DIRT_HIGH);
+    if low == 0.0 || corner.material == GROUND {
+        return color;
+    }
+    // Cracks are darker than the bark around them.
+    var usual = 0.0;
+    if corner.material < GROWN_BARK {
+        usual = textureSampleLevel(materials, material_sampler, corner.uv, corner.material, 5.0).g;
+    } else {
+        let first = corner.material - GROWN_BARK + u32(corner.bark);
+        usual = textureSampleLevel(barks, material_sampler, corner.uv, first, 5.0).g;
+    }
+    let plate = smoothstep(0.6, 1.2, bark.g / max(usual, 0.01));
+    let much = 0.9 * smoothstep(0.0, 0.5, low * 1.5 - plate);
+    // Still a little of the bark's light and dark.
+    return mix(color, DIRT * mix(0.75, 1.15, plate), much);
 }
 
 fn material(corner: Corner) -> vec4f {
@@ -281,8 +336,8 @@ fn is_solid(material: u32) -> bool {
 
 // `lie` is how the triangle really lies: see `lies`.
 fn mesh_light(corner: Corner, material: vec4f, lie: vec3f) -> vec4f {
-    let color = corner.color.rgb
-        * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint);
+    let color = with_dirt(corner, corner.color.rgb
+        * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint), material.rgb);
     let normal = normalize(corner.normal);
     let sky = corner.color.a;
     let is_leaf = leaf_share(material.rgb * material.rgb) > 0.5;
