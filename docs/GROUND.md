@@ -10,7 +10,7 @@ Numbers in brackets like [1] are the sources at the end. Rules are in `crates/ga
 
 | | Young forest | Mature | Old | In the game |
 | --- | --- | --- | --- | --- |
-| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 236 |
+| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 294 |
 | Of that, decay stage 2 | 2.0 | 8.3 | 16 | about the old share |
 | Dead standing trees, m³ per hectare | 132 | 85 | 159 | placed with the forest, volume not compared |
 
@@ -26,7 +26,9 @@ The five stages [2], and what the models show:
 
 **A guess:** how many logs are in stages 1, 3, 4 and 5 (`DECAYS`). Only stage 2 comes from a source.
 
-Two sizes: 13 m long and 0.55 m thick, and 22 m long and 1.0 m thick. A log lies only where the ground is even enough to touch it along most of its length, tilts with the slope, and never goes through a trunk.
+**Sizes** (since 2026-12-26). Small logs are about 13 m long and 0.55 m thick. Large ones go from 19 m long and 0.7 m thick to 37 m and 1.4 m, because old firs here are 1.2 to 1.4 m thick, and they fall too. About 3 per hectare are over 1.1 m. How many there are of each size is a guess: only the volume of all together is measured. At Bagby, 33 Douglas-firs died on one hectare in 39 years, 18 of them over 80 cm thick (data set TV010 of the Andrews Forest, see `FOREST_STRUCTURE.md` on `feat/denser-forest`).
+
+A log lies only where the ground is within 0.75 m of a straight line below it, tilts with the slope, bridges small dips, and never goes through a trunk.
 
 **How long they last.** Old Douglas-fir logs lie for up to nearly 200 years. No hemlock or redcedar logs older than 100 were found [2], so long-dead logs in the game should mostly be Douglas-fir.
 
@@ -41,9 +43,11 @@ Two sizes: 13 m long and 0.55 m thick, and 22 m long and 1.0 m thick. A log lies
 - **How steep loose rock can lie.** Crushed stone holds to about 45 degrees, natural gravel with sand 25 to 30 [8]. No scree slopes are built yet.
 - **On our map** very rocky ground is rare: about 5% of andesite and 8% of basalt. Outcrops are something one finds now and then.
 
+**Moss on stones** follows the wetness of the place (2026-12-26): 3 of 100 stones on the driest ground, 85 on the wettest, and 60 in streams, where floods scour some of them. Before, about half of all stones had it everywhere. The rule is Ales's: large moss is rare, except where it is very wet. The numbers are a guess. For comparison, within about 50 m of streams in the H.J. Andrews Forest, mosses and liverworts cover 32% of valley floors and 45% of slopes, on all surfaces together [12].
+
 ## Plants
 
-Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12%. The larger plants of this table have 48% in the game. The low plants below come on top of that, so in total there is **more than in the survey**.
+Two sources say how much of the ground is below plants. One survey of old Douglas-fir forests has 52% (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12% [1]. Eight measured plots in the western Cascades have 27% on average, and 8 to 52% each [10]. The game follows the second since 2026-12-26, as Ales decided. The larger plants of this table have 21%, and the low plants below come on top of that.
 
 | Plant | Size | Where in the sources | Rule in the game |
 | --- | --- | --- | --- |
@@ -56,23 +60,69 @@ Cover in old Douglas-fir forests [1]: undergrowth 52% of the ground (likely 43 t
 
 Sizes and heights come from the Forest Service's plant reviews [9]. The upper limits in the game are lower than the highest finds on purpose, because plants get rare long before they stop. How they are divided by wetness is a judgement.
 
-**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), deer fern, vanilla leaf, twinflower, bunchberry, beargrass on high ridges, devil's club at streams, and mushrooms.
+**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), devil's club at streams, and mushrooms.
 
-## Low plants, twigs and piles of branches
+## A quarter plants, the rest dead material
 
-Decided by Ales on 2026-12-26, from pictures of many places: a mix of plants 3 to 15 cm tall, with twigs and branches stacked up to 40 cm in some places. Only the foot of large trees is bare, with twigs on it. No measurements for this were found, so all numbers here come from that description.
+Decided by Ales on 2026-12-26: 27% of the ground is below plants on average, and dead material follows how much the plants around a place shed.
 
-| | How many on 100 m² | |
-| --- | --- | --- |
-| Carpets of low plants | about 40 | Three kinds: small creeping leaves where it is dry, broad leaves in whorls where it is moist, young ferns between |
-| Twigs and flakes of bark | about 40 | Where the ground isn't green, and at the foot of trunks |
-| Piles of branches | about 4, in groups | 26 or 40 cm tall, up to a fifth more or less |
+**Plants.** Counted once where they overlap, 27% of the ground is below a plant. Of 100 places on the map, 90 have between 9 and 56%. Two things make these differences: a map of how well shrubs and herbs grow ([UNDERGROWTH.md](UNDERGROWTH.md)), and `lushness` in `crates/render/src/ground.rs`, patches of 64 m where plants grow well or badly. The size of those is a guess. Low plants of 3 to 15 cm grow where the ground itself is green: `low_plants` in the same file gives the same patches as the shader.
 
-Each covers about 1 m or more around its middle, so about 1% of the ground has none of them on it. Carpets grow where the ground itself is green: `low_plants` in `crates/render/src/ground.rs` gives the same patches as the shader. They end about 30 m away, and the green of the ground goes on.
+**Dead wood by thickness.** These eight plots were measured with all their branches [10]. The game has as much, and a test compares them:
+
+| Thickness | Weight in the plots, tons per acre | That is, in metres of wood per m² | In the game |
+| --- | --- | --- | --- |
+| Up to 6 mm | 0.50 (0.3 to 0.8) | about 30 | 5.7 as models, the rest is in the picture of the ground |
+| 6 to 25 mm | 1.41 (0.6 to 2.3) | 4.5 | 4.2 |
+| 25 to 76 mm | 2.25 (0.8 to 3.3) | 0.9 | 0.91 |
+| 76 to 229 mm | 5.9 (1.0 to 10.4) | 0.25 | 0.28 |
+
+From weight to metres: 1 ton per acre is 0.224 kg per m². A round piece of 1 m weighs pi / 4 x thickness² x density. Used are 3.1, 13.7, 42 and 140 mm, and 480, 480, 400 and 350 kg per m³. The first three thicknesses and all densities are the averages in Brown's handbook [11], with the last density between sound and rotten wood; the last thickness is a guess. The last class was missing in the game until now.
+
+**Where it lies.** Every tree sheds as much as its trunk has area, and it comes down within 10 m, most of it close by (`shed` in `floor.rs`). In a forest of longleaf pine, the area of the trunks within about 8 m predicted the leaves that fall on a place, and spreading them out by distance predicted it better [15]. That this is true for our trees, and for branches, is a guess. Storms are the second part: random patches, because branches come down together. Both multiplied give piles, then twigs with bark, then only fine twigs and cones, and in gaps without trees often nothing. Of the 100 places, the 20 where most is shed have 3.4 times as many branches as the 20 where least is. Trees of all kinds shed alike, and shrubs shed nothing yet.
+
+**Colour.** Dry wood without bark is nearly white, wet wood dark grey, and wood that has lain for long is dark, lumpy and has crusts of lichen (Ales). Whether a piece is wet follows from where it is: wood on the ground stays wet, and above about 10 cm the air dries it from all sides. Old low piles are mostly wet, new high ones mostly dry, and moist ground has more wet twigs. The 10 cm and the shares are guesses. Weather doesn't change it yet: when it rains, all of it should turn dark.
+
+A low plant is one of 15 species, each where it grows in real forests: see [GROUND_PLANTS.md](GROUND_PLANTS.md). They end 30 to 40 m away, and the green of the ground goes on.
 
 ## The bare ground
 
-Low plants, fresh and old needles, soil and rock, mixed by random patches from 4 m down to 1.5 cm. Close to the camera, single needles lie across each other. Each layer fades out where it would be finer than a pixel, so it doesn't flicker. The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
+Since 2026-12-26, the ground close to the camera is drawn with three pictures: needles, soil, and small leaves. The game makes them when it starts, in `crates/game/src/ground_pictures.rs`.
+
+**How they are made.** Thousands of simple shapes fall on a square of 1.6 m, one after the other. Each comes to rest like a stiff rod: it touches what is below it on both sides of its middle, so it can bridge a hollow. The result is a map of heights. How much sky every place sees, and which way it faces, follow from that. The square goes on at its other side, so copies show no line.
+
+| | In the pictures | From |
+| --- | --- | --- |
+| Douglas-fir needles | 15 to 30 mm long, 1 to 1.5 mm wide | [13] |
+| Hemlock needles | 8 to 15 mm long, 1.4 to 2 mm wide | Ales's description, width a guess |
+| Paired leaves (like twinflower) | 7 to 16 mm long, a bit narrower | 5 to 16 by 4 to 10 mm [14] |
+| Leaves in threes (like oxalis) | 14 to 26 mm | A guess |
+| Layers of needles | Three years, about 1.1 times the ground each, more in some patches | A guess: humus shows in a few places |
+| Press of a winter | Hollows lose 45% of their depth | A guess |
+| Twigs, scales of cones, flakes of bark | 160, 80 and 200 on a square metre, before others fall on them | A guess |
+| Crumbs of soil | 1.6 to 13 mm, many small and few large ones | A guess |
+
+**The colours further away have not changed.** A picture only says how much brighter or darker than the average a place is, for red, green and blue. So hills look the same, and nobody has to match two sets of colours.
+
+**Which one is where.** The same patches as before. Where two meet, the higher one is on top, so leaves reach over needles, and needles stay between crumbs of soil. The pictures are moved by another distance in every one of many winding patches, so nobody sees them repeat.
+
+**How fine they have to be.** At 1920 x 1080, a pixel covers about 1 mm of the ground for each metre of distance. Someone standing is 1.7 m from the ground at their feet, so they see 1.7 mm at best.
+
+| Distance | A pixel covers, across | And along flat ground |
+| --- | --- | --- |
+| 1.7 m (feet) | 1.7 mm | 1.7 mm |
+| 3 m | 3 mm | 5 mm |
+| 5 m | 5 mm | 15 mm |
+| 10 m | 10 mm | 59 mm |
+
+- 2048 x 2048 pixels on 1.6 m are 0.78 mm each. That shows needles, and is only looked at in full when crouching, on slopes, or on a screen with more than 1080 lines. The next smaller size, 1.6 mm, is what a standing player sees at their feet.
+- From 2 mm on, pictures get blurred faster than pixels grow: 8 times for pixels that are 4 times as large (`BLUR_FROM` and `BLUR_FASTER`). They fade out between 10 and 28 mm (`PICTURES_END`), which is 8 to 14 m away on flat ground. Then only the wide colours are left.
+- Reading up to 4 times where a pixel is long (anisotropic filtering) is right for flat ground up to 7 m away. Without it, ground would be blurry from 3 m on.
+- **Memory, calculated:** a picture has one byte per pixel for colour and height, and half a byte for slopes. With all smaller sizes, that is 8 MB for each, **24 MB** for three. The finest size alone is 18 of those. The Steam Deck could leave it out: its pixels cover 3 mm at one's feet, so nobody would see it. GPUs that can't read compressed pictures leave it out already, and need 32 MB.
+
+**Why the game makes them and not the baker.** The finished pictures have 24 MB, and compressed blocks hardly get smaller in a file. That is more than the limit of 10 MB. Making them takes 5.4 s on two background threads, while the world is being made anyway. The ground is ready 0.7 s later for it, and the forest 0.5 to 1.0 s. Until then, the ground has only its wide colours. They are the same on every computer, although nothing depends on that.
+
+The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
 
 ## Next, without a decision
 
@@ -82,9 +132,9 @@ Low plants, fresh and old needles, soil and rock, mixed by random patches from 4
 
 ## Decisions for Ales
 
-1. **Does the new ground stay?** It is always on now, and costs up to 0.46 of 1.0 ms.
+1. **Does the new ground stay?** It is always on now, and costs 0.41 of 1.0 ms without shadows.
 2. **More or less moss?** Answered: moss only on stone and large wood. The ground has low plants now.
-3. **Is the undergrowth as dense as you want it?** The larger plants are as dense as in surveys, and low plants cover most of the rest. In a game that means slow walking, or walking through leaves.
+3. **Is the undergrowth as dense as you want it?** Answered: 27% on average.
 4. **Do logs and boulders block the player?** If they do, they need shapes for physics, and trails need gaps in them. Then they are part of the world and not only decoration.
 5. **Today's plants, or evolved ones?** 300,000 years are long for people and short for ferns, so today's plants are the cautious choice.
 6. **Shadows first?** Without them everything seems to float a little. They have a budget of 2.5 ms, and nothing uses it yet.
@@ -100,3 +150,9 @@ Low plants, fresh and old needles, soil and rock, mixed by random patches from 4
 7. Oregon Department of Geology and Mineral Industries, open-file report O-76-05: Geology of the Breitenbush Hot Springs quadrangle.
 8. Wikipedia, "Angle of repose".
 9. Fire Effects Information System, USDA Forest Service: reviews of sword fern, salal, Oregon grape, Pacific rhododendron and thinleaf huckleberry.
+10. Wright, C. S., and others. 2012. [Photo series for quantifying natural fuels, volume XI](https://research.fs.usda.gov/treesearch/43073). USDA Forest Service, PNW-GTR-878. Plots SONH 04 to 06 and 09 to 13.
+11. Brown, J. K. 1974. [Handbook for inventorying downed woody material](https://research.fs.usda.gov/treesearch/28647). USDA Forest Service, INT-16, table 2 and page 16.
+12. Jonsson, B. G. 1997. [Riparian bryophytes of the H.J. Andrews Experimental Forest](https://andrewsforest.oregonstate.edu/node/14152). *Canadian Journal of Botany* 75, table 2.
+13. Flora of North America, text as shown in the [NEON Biorepository](https://biorepo.neonscience.org/portal/taxa/index.php?tid=28478): needles of Douglas-fir. Read through a search summary.
+14. Go Botany, Native Plant Trust: [twinflower](https://gobotany.nativeplanttrust.org/species/linnaea/borealis/). Read through a search summary.
+15. Blaydes, Cannon and Aubrey 2023. [Modeling spatial patterns of longleaf pine needle dispersal using long-term data](https://link.springer.com/10.1186/s42408-023-00209-z). *Fire Ecology*. Read through a search summary.

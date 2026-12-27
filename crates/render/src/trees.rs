@@ -90,6 +90,16 @@ pub struct Tree {
     /// Which way wind and light have pulled it while it grew, along x and z. It
     /// leans that way, and has longer branches there. At most 7 long.
     pub pull: [i8; 2],
+    pub foot: Foot,
+}
+
+/// How a tree stands on a slope. All 0 on level ground, and for things on the ground.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Foot {
+    /// Metres down for each metre along the model's -x axis, in steps of 0.04. At most 31.
+    pub slope: u8,
+    /// How much the trunk bulges out downhill, from 0 to 7. The slope makes it larger.
+    pub belly: u8,
 }
 
 /// What to use as [`Tree::pull`] for things on the ground that lie on a slope: metres
@@ -117,6 +127,11 @@ pub struct Forest<'a> {
     /// For trees that share their branches: when those change. `None` for the way their
     /// file says.
     pub branch_change: Option<BranchChange>,
+    /// How damp the air is, from 0 for the driest places to 1 for the wettest. Tufts on
+    /// branches grow where it is damp enough for them: see [`crate::Tuft`]. Less than 0 for
+    /// none at all. Trees can stand in damper or drier places than this: see
+    /// [`ForestData::with_branches`].
+    pub tufts: f32,
     pub wind: Wind,
     /// If not, they are things on the ground: only their leaves move in the wind, and
     /// [`Tree::pull`] comes from [`tilt`].
@@ -190,8 +205,9 @@ impl Wind {
     pub const CYCLE: f32 = 600.0;
 }
 
-/// Must match `models` in tree_data.wgsl.
-pub const MAX_MODELS: usize = 40;
+/// Must match `models` in tree_data.wgsl and `LISTS` in choose_trees.wgsl. A tree has 6 bits
+/// for the number of its model, so there can't be more.
+pub const MAX_MODELS: usize = 64;
 
 /// Must match `LEVELS` in choose_trees.wgsl. The last one is the picture.
 pub(crate) const LEVELS: usize = 3;
@@ -208,8 +224,8 @@ pub const LOW_ENDS: f32 = 25.0;
 pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
-/// Must match `Forest` in tree_data.wgsl, with the unused space at its end.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 48;
+/// Must match `Forest` in tree_data.wgsl.
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48) + 64;
 /// Must match `Draw` in choose_trees.wgsl.
 pub(crate) const DRAW_BYTES: usize = 20;
 
@@ -265,6 +281,9 @@ pub(crate) struct Trees {
     solid: Pipelines,
     cards: Pipelines,
     pictures: Pipelines,
+    /// Things made of the forest floor, instead of the first two. Their long shader would
+    /// make the others slower, even where it isn't used.
+    ground: Pipelines,
     branches: Branches,
     draw_layout: wgpu::BindGroupLayout,
     material_sampler: wgpu::Sampler,
@@ -272,14 +291,19 @@ pub(crate) struct Trees {
     /// For the camera, and for every map of shadows.
     forests: [wgpu::Buffer; EYES],
     planted: Option<Planted>,
+    /// The time of the wind, in the frame before and in this one. `None` if nobody needs to
+    /// know how far leaves have moved.
+    seconds: Option<[f32; 2]>,
 }
 
 impl Trees {
-    /// `shadows` is the layout of what looking at shadows needs.
+    /// `shadows` is the layout of what looking at shadows needs, and `ground` of what the
+    /// look of the ground needs.
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         shadows: &wgpu::BindGroupLayout,
+        ground: &wgpu::BindGroupLayout,
     ) -> Self {
         let module = |label, code: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -306,7 +330,7 @@ impl Trees {
             ),
         );
         let draw_layout = draw_layout(device);
-        let with_shadows = [Some(&draw_layout), None, Some(shadows)];
+        let with_shadows = [Some(&draw_layout), None, Some(shadows), Some(ground)];
         let layout = |bind_group_layouts| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("trees"),
@@ -315,7 +339,8 @@ impl Trees {
             })
         };
         // While shadows are drawn, they can't be looked at.
-        let [color_layout, depth_layout] = [layout(&with_shadows), layout(&with_shadows[..1])];
+        let [color_layout, depth_layout] = [layout(&with_shadows[..3]), layout(&with_shadows[..1])];
+        let ground_layout = layout(&with_shadows);
         let pipeline = |vertex, fragment: Option<&'static str>, depth_done: bool| {
             let is_picture = vertex == "picture_vertex";
             let mesh_vertices = wgpu::VertexBufferLayout {
@@ -337,7 +362,9 @@ impl Trees {
             let targets = [Some(format.into())];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment.unwrap_or("tree depths")),
-                layout: Some(if has_color {
+                layout: Some(if fragment == Some("ground_fragment") {
+                    &ground_layout
+                } else if has_color {
                     &color_layout
                 } else {
                     &depth_layout
@@ -410,6 +437,7 @@ impl Trees {
                 ["picture_fragment", "picture_after_depth"],
                 Some("picture_depth"),
             ),
+            ground: pipelines("mesh_vertex", ["ground_fragment"; 2], Some("card_depth")),
             branches: Branches::new(device, format, &draw_layout, shadows),
             draw_layout,
             // Sharper where bark and twigs are seen at a slant.
@@ -426,11 +454,13 @@ impl Trees {
                 })
             }),
             planted: None,
+            seconds: None,
         }
     }
 
-    /// Sends the next part of the forest to the GPU, until it is all there. If its trees have
-    /// the same models as those of `others`, both use one copy of them, as soon as it is there.
+    /// Call once per frame. Sends the next part of the forest to the GPU, until it is all
+    /// there. If its trees have the same models as those of `others`, both use one copy of
+    /// them, as soon as it is there. `is_smooth` is whether frames are blended.
     pub fn plant(
         &mut self,
         device: &wgpu::Device,
@@ -438,8 +468,13 @@ impl Trees {
         views: &[wgpu::Buffer; EYES],
         forest: Option<&Forest>,
         others: Option<&Self>,
+        is_smooth: bool,
     ) {
         let forest = forest.filter(|forest| forest.data.count > 0);
+        self.seconds = forest.filter(|_| is_smooth).map(|forest| {
+            let now = forest.wind.seconds;
+            [self.seconds.map_or(now, |[_, before]| before), now]
+        });
         let others = others
             .and_then(|others| others.planted.as_ref())
             .zip(forest)
@@ -637,7 +672,10 @@ impl Trees {
         let data = forest.data;
         let eye = &planted.eyes[number];
         let _zone = profiler::zone!("choose trees");
-        let bytes = data.forest_bytes(view, camera, forest);
+        // Shadows have no motion, so theirs needs no calculating.
+        let before = (self.seconds.filter(|_| number == 0))
+            .map_or(forest.wind.seconds, |[before, _]| before);
+        let bytes = data.forest_bytes(view, camera, forest, before);
         queue.write_buffer(&self.forests[number], 0, &bytes);
         let (none, no_blocks) = (&planted.empty, NO_BLOCKS.len() as u64);
         encoder.copy_buffer_to_buffer(none, 0, &planted.seen, 0, no_blocks);
@@ -645,7 +683,8 @@ impl Trees {
         encoder.copy_buffer_to_buffer(none, no_blocks, &planted.draws, 0, no_draws);
         if let (Some(branches), Some(data)) = (&planted.branches, &data.branches) {
             let change = forest.branch_change.unwrap_or(data.change);
-            branches.start(queue, data, change, camera.view.pixels_per_metre(1080));
+            let pixels = camera.view.pixels_per_metre(1080);
+            branches.start(queue, data, change, pixels, forest.tufts);
             branches.reset(encoder);
         }
         let stage = if number == 0 {
@@ -687,7 +726,8 @@ impl Trees {
         forest: &Forest,
     ) {
         let Some(planted) = self.ready() else { return };
-        let pipelines = [&self.leaves(forest).depth, &self.pictures.depth];
+        let meshes = &self.leaves(forest).depth;
+        let pipelines = [meshes, &self.pictures.depth, meshes];
         if let Some(branches) = &planted.branches
             && shapes != Detail::Pictures
         {
@@ -711,12 +751,16 @@ impl Trees {
         let leaves = self.leaves(forest);
         // Branches are never drawn in two passes: that took longer for small cards.
         if forest.depth_first && planted.branches.is_none() {
-            let pipelines = [&leaves.depth, &self.pictures.depth];
+            let pipelines = [&leaves.depth, &self.pictures.depth, &self.ground.depth];
             planted.pass(encoder, target, data, pipelines, false, profiler);
-            let pipelines = [&leaves.after_depth, &self.pictures.after_depth];
+            let pipelines = [
+                &leaves.after_depth,
+                &self.pictures.after_depth,
+                &self.ground.after_depth,
+            ];
             planted.pass(encoder, target, data, pipelines, true, profiler);
         } else {
-            let pipelines = [&leaves.alone, &self.pictures.alone];
+            let pipelines = [&leaves.alone, &self.pictures.alone, &self.ground.alone];
             let mut pass = planted.start(encoder, target, true, profiler);
             // The nearest things first: they hide others.
             if let Some(branches) = &planted.branches {
@@ -750,55 +794,20 @@ impl Planted {
                     let Some(images) = data.images().nth(number) else {
                         continue;
                     };
-                    let image = &images.layers[layer][level];
-                    sent += image.len();
-                    let texture = &self.textures[number];
-                    let size = images.size.map(|side| side >> level);
-                    let restored;
-                    let (bytes, row_bytes, size) = if texture.format().is_compressed() {
-                        // Only whole blocks.
-                        let row_bytes = size[0].div_ceil(4) * images.blocks.bytes();
-                        let size = size.map(|side| side.next_multiple_of(4));
-                        (image.as_slice(), row_bytes, size)
-                    } else {
-                        restored = images.blocks.restore(image, size);
-                        (restored.as_flattened(), size[0] * 4, size)
-                    };
-                    queue.write_texture(
-                        wgpu::TexelCopyTextureInfo {
-                            texture,
-                            mip_level: level as u32,
-                            origin: wgpu::Origin3d {
-                                x: 0,
-                                y: 0,
-                                z: layer as u32,
-                            },
-                            aspect: wgpu::TextureAspect::All,
-                        },
-                        bytes,
-                        wgpu::TexelCopyBufferLayout {
-                            offset: 0,
-                            bytes_per_row: Some(row_bytes as u32),
-                            rows_per_image: None,
-                        },
-                        wgpu::Extent3d {
-                            width: size[0] as u32,
-                            height: size[1] as u32,
-                            depth_or_array_layers: 1,
-                        },
-                    );
+                    sent += images.layers[layer][level].len();
+                    send_image(queue, &self.textures[number], images, layer, level);
                 }
             }
         }
     }
 
-    /// Draws all lists. `pipelines` are for meshes and for pictures.
+    /// Draws all lists. `pipelines` are for meshes, for pictures, and for meshes of ground.
     fn pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target: &Target,
         data: &ForestData,
-        pipelines: [&wgpu::RenderPipeline; 2],
+        pipelines: [&wgpu::RenderPipeline; 3],
         has_color: bool,
         profiler: &mut Profiler,
     ) {
@@ -839,6 +848,7 @@ impl Planted {
         });
         if has_color {
             pass.set_bind_group(2, target.shadows, &[]);
+            pass.set_bind_group(3, target.ground, &[]);
         }
         pass
     }
@@ -849,7 +859,7 @@ impl Planted {
         eye: usize,
         shapes: Detail,
         data: &ForestData,
-        [meshes, pictures]: [&wgpu::RenderPipeline; 2],
+        [meshes, pictures, ground]: [&wgpu::RenderPipeline; 3],
     ) {
         pass.set_bind_group(0, &self.eyes[eye].draw_group, &[]);
         pass.set_vertex_buffer(1, self.buffers[0].slice(..));
@@ -860,9 +870,15 @@ impl Planted {
         for level in shapes.levels() {
             let is_picture = level == LEVELS - 1;
             pass.set_pipeline(if is_picture { pictures } else { meshes });
+            let mut was_ground = false;
             for (model, Lists { first, room }) in data.lists[..models].iter().enumerate() {
                 if *room == 0 {
                     continue;
+                }
+                let is_ground = data.are_ground[model] && !is_picture;
+                if is_ground != was_ground {
+                    pass.set_pipeline(if is_ground { ground } else { meshes });
+                    was_ground = is_ground;
                 }
                 let start = u64::from(first + room * level as u32) * 4;
                 let end = start + u64::from(*room) * 4;
@@ -940,7 +956,15 @@ pub(crate) fn vertex_bytes(vertex: &TreeVertex) -> [u8; VERTEX_BYTES] {
 
 pub(crate) fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
     let mut bytes = [0; TREE_BYTES];
-    let numbers = [tree.at[0], tree.ground, tree.at[1]].map(f32::to_le_bytes);
+    let foot = u32::from(tree.foot.belly.min(7)) << 5 | u32::from(tree.foot.slope.min(31));
+    // There is no other room left for it than the last 8 bits of the height. That moves a
+    // tree up or down by at most 3 cm. Must match `slope` in tree_data.wgsl.
+    let ground = if foot == 0 {
+        tree.ground
+    } else {
+        f32::from_bits(tree.ground.to_bits() & !255 | foot)
+    };
+    let numbers = [tree.at[0], ground, tree.at[1]].map(f32::to_le_bytes);
     bytes[..12].copy_from_slice(numbers.as_flattened());
     // Turns and tints are rounded, to make room for the rest.
     let [x, z] = tree.pull.map(|part| u32::from(part as u8 & 15));
@@ -954,8 +978,53 @@ pub(crate) fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
     bytes
 }
 
+/// Fills one level of one layer of a [`texture`].
+pub(crate) fn send_image(
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    images: &Images,
+    layer: usize,
+    level: usize,
+) {
+    let image = &images.layers[layer][level];
+    let size = images.size.map(|side| side >> level);
+    let restored;
+    let (bytes, row_bytes, size) = if texture.format().is_compressed() {
+        // Only whole blocks.
+        let row_bytes = size[0].div_ceil(4) * images.blocks.bytes();
+        let size = size.map(|side| side.next_multiple_of(4));
+        (image.as_slice(), row_bytes, size)
+    } else {
+        restored = images.blocks.restore(image, size);
+        (restored.as_flattened(), size[0] * 4, size)
+    };
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: level as u32,
+            origin: wgpu::Origin3d {
+                x: 0,
+                y: 0,
+                z: layer as u32,
+            },
+            aspect: wgpu::TextureAspect::All,
+        },
+        bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(row_bytes as u32),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width: size[0] as u32,
+            height: size[1] as u32,
+            depth_or_array_layers: 1,
+        },
+    );
+}
+
 /// Room for images with one or more layers, and smaller versions of each.
-fn texture(device: &wgpu::Device, images: &Images) -> wgpu::Texture {
+pub(crate) fn texture(device: &wgpu::Device, images: &Images) -> wgpu::Texture {
     let [width, height] = images.size;
     let small = (device.features()).contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
     device.create_texture(&wgpu::TextureDescriptor {
@@ -1042,6 +1111,7 @@ mod tests {
                 tint: 255,
                 model: 63,
                 pull: tilt(steps as f32 / 100.0),
+                foot: Foot::default(),
             };
             let bytes = tree_bytes(&tree);
             let look = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
@@ -1060,6 +1130,7 @@ mod tests {
             tint: 6 << 4,
             model: 37,
             pull: [-3, 7],
+            foot: Foot::default(),
         };
         let bytes = tree_bytes(&tree);
         assert_eq!(bytes[..4], 1.0f32.to_le_bytes());

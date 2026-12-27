@@ -50,7 +50,14 @@ struct BranchSettings {
     first_twig: u32,
     // What the colour of dying needles is multiplied with, before it gets squared.
     withered: vec3f,
-    // For every model the first of its places, and how many it has.
+    // How damp the place is, from 0 to 1, for the tufts on the trees. Below 0 for none.
+    tufts: f32,
+    // Where they begin in `rows`: 4 for each. Then a number for every tree, 4 in each row,
+    // of how much damper it stands.
+    tuft_row: u32,
+    own_row: u32,
+    // For every model the first of its places, how many it has, and where its list of trees
+    // with tufts begins.
     places: array<vec4u, 16>,
 }
 
@@ -116,6 +123,9 @@ fn packed(entry: Entry) -> vec2u {
 fn unpacked(entry: vec2u) -> Entry {
     return Entry(entry.x & 0x3FFFFFu, entry.y & 0xFFFFu, entry.y >> 16, f32(entry.x >> 22) / 1023.0);
 }
+
+// Metres. No tuft is drawn from further away.
+const TUFTS_END = 60.0;
 
 fn turn_on_twig(twig: Twig, v: vec3f) -> vec3f {
     return twig.along * v.x + cross(twig.side, twig.along) * v.y + twig.side * v.z;

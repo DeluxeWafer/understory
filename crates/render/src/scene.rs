@@ -8,7 +8,10 @@ use crate::{
     camera::Camera,
     clear::clear,
     forest_data::{Detail, Seen},
+    ground_pictures::{GroundPictures, GroundTextures},
+    mist::{Mist, MistImage, MistRenderer},
     shadows::{ShadowMaps, Shadows},
+    sky::{SkyLight, SkyRenderer, from_all_sides},
     smooth::{self, History, Smoother},
     terrain::{Ground, Look, Overlay, Terrain, View},
     trees::{Forest, Trees},
@@ -28,6 +31,13 @@ pub(crate) const NEAR: f32 = 0.1;
 
 pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
+/// For ground and trees when the mist brings the haze: see `lit` in shared.wgsl.
+const NO_HAZE: LinearColor = LinearColor {
+    r: -1.0,
+    g: -1.0,
+    b: -1.0,
+};
+
 /// How many pixels the scene is drawn with. The debug panels and frame graph
 /// always use the window's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +51,8 @@ pub enum Resolution {
 /// Everything there is to draw.
 pub struct Scene<'a> {
     pub camera: Camera,
-    /// The colour of the sky, and what far away ground fades to.
+    /// The colour of the sky at the horizon, and what far away ground fades to. The rest of
+    /// the sky and its light follow from it: see sky.rs.
     pub background: LinearColor,
     pub resolution: Resolution,
     /// The picture's width divided by its height. `None` for the window's own.
@@ -53,6 +64,9 @@ pub struct Scene<'a> {
     pub grid_lines: bool,
     /// Colours to show on the ground instead of its own.
     pub overlay: Option<Overlay<'a>>,
+    /// What the ground looks like close to the camera. `None` until they have been made:
+    /// it has only its colours then.
+    pub ground_pictures: Option<&'a GroundPictures>,
     /// Only drawn together with the ground.
     pub forest: Option<Forest<'a>>,
     /// Trees below those of `forest`, which are only there around the camera, because nobody
@@ -66,6 +80,9 @@ pub struct Scene<'a> {
     pub floor: Option<Forest<'a>>,
     /// `None` for a sun that shines through everything.
     pub shadows: Option<Shadows>,
+    /// Mist, and shafts of light where shadows fall through it. `None` for only the usual
+    /// haze, which costs nothing and has no shadows.
+    pub mist: Option<Mist>,
     /// Whether to smooth edges, by blending every picture with those before it.
     pub smooth: bool,
 }
@@ -76,6 +93,8 @@ pub(crate) struct Target<'a> {
     pub depth: &'a wgpu::TextureView,
     /// What to look at while drawing: see shadows.wgsl.
     pub shadows: &'a wgpu::BindGroup,
+    /// The pictures in ground.wgsl.
+    pub ground: &'a wgpu::BindGroup,
 }
 
 /// Images that are replaced when the resolution changes.
@@ -87,6 +106,7 @@ struct Images {
     scene: Option<SceneImage>,
     /// Only for smooth edges, and how to draw both of its pictures.
     history: Option<(History, [wgpu::BindGroup; 2])>,
+    mist: Option<MistImage>,
 }
 
 struct SceneImage {
@@ -101,6 +121,10 @@ pub struct SceneRenderer {
     undergrowth: Trees,
     floor: Trees,
     shadows: ShadowMaps,
+    mist: MistRenderer,
+    sky: SkyRenderer,
+    sky_light: SkyLight,
+    ground: GroundTextures,
     smoother: Smoother,
     upscale: wgpu::RenderPipeline,
     /// The same for smoothed pictures, which are a little blurred.
@@ -140,12 +164,18 @@ impl SceneRenderer {
         };
         let shadows = ShadowMaps::new(device);
         let layout = &shadows.layout;
+        let ground = GroundTextures::new(device, setup.queue);
+        let look = &ground.layout;
         Self {
-            terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout),
-            trees: Trees::new(device, setup.format, layout),
-            undergrowth: Trees::new(device, setup.format, layout),
-            floor: Trees::new(device, setup.format, layout),
+            terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout, look),
+            trees: Trees::new(device, setup.format, layout, look),
+            undergrowth: Trees::new(device, setup.format, layout, look),
+            floor: Trees::new(device, setup.format, layout, look),
+            mist: MistRenderer::new(device, setup.format, layout),
+            sky: SkyRenderer::new(device, setup.format),
+            sky_light: SkyLight::default(),
             shadows,
+            ground,
             smoother: Smoother::new(device),
             upscale: upscale("fragment"),
             sharpen: upscale("sharpened"),
@@ -164,6 +194,11 @@ impl SceneRenderer {
         self.terrain.is_loaded()
     }
 
+    /// How far away everything is on the picture drawn last. See `NEAR`.
+    pub(crate) fn depths(&self) -> Option<&wgpu::TextureView> {
+        self.images.as_ref().map(|images| &images.depth)
+    }
+
     pub fn draw(&mut self, frame: &mut Frame, scene: &Scene, profiler: &mut Profiler) {
         let resolution = scene.resolution;
         let size = match resolution {
@@ -174,9 +209,10 @@ impl SceneRenderer {
             images.resolution == resolution
                 && images.size == size
                 && images.history.is_some() == scene.smooth
+                && images.mist.is_some() == scene.mist.is_some()
         };
         if !self.images.as_ref().is_some_and(up_to_date) {
-            self.images = Some(self.create_images(frame, resolution, size, scene.smooth));
+            self.images = Some(self.create_images(frame, size, scene));
         }
         let Some(images) = &mut self.images else {
             return;
@@ -198,17 +234,27 @@ impl SceneRenderer {
                     view
                 }
             });
+        (self.ground).load(frame.device, frame.queue, scene.ground_pictures);
+        if let Some(ground) = &scene.ground {
+            (self.ground).load_growth(frame.device, frame.queue, ground.growth);
+        }
+        let sky_light = self.sky_light.parts(scene.background);
         let look = Look {
-            haze: scene.background,
+            haze: if scene.mist.is_some() {
+                NO_HAZE
+            } else {
+                scene.background
+            },
             lines: scene.grid_lines,
         };
         if ground.is_some() {
             (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
             let (device, queue, views) = (frame.device, frame.queue, self.terrain.view_buffers());
-            (self.floor).plant(device, queue, views, scene.floor.as_ref(), None);
-            (self.trees).plant(device, queue, views, scene.forest.as_ref(), None);
-            let undergrowth = scene.undergrowth.as_ref();
-            (self.undergrowth).plant(device, queue, views, undergrowth, Some(&self.trees));
+            let is_smooth = scene.smooth;
+            (self.floor).plant(device, queue, views, scene.floor.as_ref(), None, is_smooth);
+            (self.trees).plant(device, queue, views, scene.forest.as_ref(), None, is_smooth);
+            let (below, others) = (scene.undergrowth.as_ref(), Some(&self.trees));
+            (self.undergrowth).plant(device, queue, views, below, others, is_smooth);
         }
         // What is closest to the camera comes first, because it hides parts of the others.
         let forests = [
@@ -238,6 +284,7 @@ impl SceneRenderer {
                 &scene.camera,
                 aspect,
                 view,
+                sky_light,
             );
             for (number, map) in maps.iter().enumerate() {
                 let Some(map) = map else { continue };
@@ -272,6 +319,7 @@ impl SceneRenderer {
 
         let target = Target {
             shadows: self.shadows.bind_group(),
+            ground: self.ground.bind_group(),
             color: images
                 .scene
                 .as_ref()
@@ -300,6 +348,30 @@ impl SceneRenderer {
                     trees.draw(encoder, &target, forest, profiler);
                 }
             }
+            let camera = (&scene.camera, aspect);
+            let encoder = &mut frame.encoder;
+            (self.sky).draw(
+                frame.queue,
+                encoder,
+                &target,
+                scene.background,
+                camera,
+                profiler,
+            );
+            if let Some((mist, image)) = scene.mist.as_ref().zip(images.mist.as_ref()) {
+                let haze = (mist, scene.background, from_all_sides(&sky_light));
+                let shadows = target.shadows;
+                (self.mist).draw(
+                    frame.queue,
+                    &mut frame.encoder,
+                    image,
+                    target.color,
+                    shadows,
+                    haze,
+                    camera,
+                    profiler,
+                );
+            }
         }
         if let Some((history, bind_groups)) = &mut images.history {
             let which = (self.smoother).draw(frame, history, &scene.camera, aspect, profiler);
@@ -312,9 +384,13 @@ impl SceneRenderer {
     fn create_images(
         &self,
         frame: &Frame,
-        resolution: Resolution,
         size: [u32; 2],
-        is_smooth: bool,
+        &Scene {
+            resolution,
+            smooth: is_smooth,
+            mist,
+            ..
+        }: &Scene,
     ) -> Images {
         let image = |label, format, usage| {
             frame.device.create_texture(&wgpu::TextureDescriptor {
@@ -368,9 +444,14 @@ impl SceneRenderer {
                 .map(|view| bind(&self.sharpen, view));
             (history, bind_groups)
         });
+        let mist = mist.map(|_| {
+            let [camera, ..] = self.terrain.view_buffers();
+            self.mist.image(frame.device, size, &depth, camera)
+        });
         Images {
             resolution,
             size,
+            mist,
             depth,
             scene,
             history,

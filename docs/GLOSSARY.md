@@ -16,10 +16,12 @@ Terms are added the first time they come up in a change.
 - **Block compression:** storing every 4 x 4 pixels of an image in a few bytes, always the same number, so the GPU can read any part without unpacking the rest. BC1 and BC3 are two kinds.
 - **Build script (`build.rs`):** a small program that Cargo runs before it compiles a crate. Ours puts the git commit into the game.
 - **Buttress:** a ridge at the foot of a trunk that runs down into a large root. It holds up old, heavy trees.
+- **Calibration:** turning the numbers of a model until its result matches something measured. Our dead wood is calibrated to eight real forest plots.
 - **Camera-relative rendering:** giving the GPU positions measured from the camera instead of from the world's origin, so that everything nearby has small, precise numbers.
 - **Canopy light map:** for every 4 m of ground, how much sun and sky gets through the crowns above. Too coarse for the shadow of a branch, but it covers 2 km and costs almost nothing while it stays the same.
 - **Cargo:** Rust's build tool. It compiles code, runs tests and fetches dependencies.
 - **Chemical weathering:** rock crumbling into soil because water dissolves it, rather than because frost or roots break it apart. It is many times faster in wet ground than in dry.
+- **CIE L\*a\*b\*:** three numbers for a colour: how light it is, how red or green, and how yellow or blue. Equal steps look about equally large to people, which isn't so with red, green and blue.
 - **Closure:** a small function written in place, such as `|context| ...`, that can use the variables around it. Handing one to another function says what to do at the right moment.
 - **Cold-air pooling:** on a still, clear night the ground cools the air touching it, that heavier air slides downhill, and it gathers in hollows and valley floors, which end up several degrees colder than the slopes above them.
 - **Compute shader:** a program on the GPU that calculates something instead of drawing it, for example which trees are in view.
@@ -28,13 +30,17 @@ Terms are added the first time they come up in a change.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
 - **Depth prepass:** drawing only the depths first, and then the colours of just the pixels in front. It saves work where many things overlap, but everything is drawn twice.
+- **Depth-aware upsampling:** making a small picture larger, but blending only pixels that are about as far away. Otherwise light from behind a trunk would spill over its edge.
 - **Dithering:** choosing for each pixel separately, with a pattern that looks random, which of two things to show. From a distance it looks like a blend, but costs much less.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
 - **Epicormic branch:** a branch that grows from a sleeping bud in the bark of an old trunk, and not from the tip of a young one. Many old Douglas-firs have tufts of them below the crown.
 - **Epicormic branch:** a branch that sprouts late from the trunk of an old tree, often where an older one died. It is thinner and shorter than its neighbours.
+- **Epiphyte:** a plant or lichen that lives on another plant without feeding on it, like moss on a limb.
+- **Exponential distribution:** what lengths or waiting times look like when something ends at a chance that is always the same: many short ones and few long ones. Lichen strands that break off at random are an example.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
+- **Extinction:** how much light mist takes away per metre. How far one can see is 3.912 divided by it.
 - **Feature (Cargo):** an optional part of a crate, switched on when building, for example `--features tracy`. Code for a feature that is off isn't compiled at all.
 - **Fixed point:** storing a fraction as a whole number of small steps, for example 1.5 m as 1536 steps of 1/1024 m. Whole numbers give the same results on every machine.
 - **Flagging:** how trees grow on windy ridges: the wind kills the buds on its side, so that the crown points away like a flag.
@@ -42,9 +48,11 @@ Terms are added the first time they come up in a change.
 - **Foreign function:** a function written in another language, such as one of Windows' own. Rust can't check what it does, so calling it needs `unsafe`.
 - **Formation:** a body of rock that formed together and can be recognised across the land, with a name of its own, such as the Rhododendron Formation.
 - **Frame capture:** a recording of everything sent to the GPU for one frame, which RenderDoc can replay step by step.
+- **Fresnel effect:** surfaces reflect more light the more slanted one looks at them. A lake is clear at your feet and a mirror far away.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
 - **Ground cover:** low plants that grow so close together that they hide the soil.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.
+- **Height blending:** choosing between two materials by which one stands higher at that spot, instead of mixing their colours. Leaves then reach over needles, where a mix would look like fog.
 - **Height map:** a grid of numbers that says how high the ground is at each point. Also a grey picture of a small surface such as bark: bright is high, dark is low.
 - **Hexadecimal:** a way to write numbers with 16 digits, 0 to 9 and then A to F. In Rust they begin with `0x`: `0x35` is 3 x 16 + 5 = 53. Two digits go from 0 to 255, so colours are often written that way. Ordinary numbers work just as well.
 - **Hypervisor:** a layer beneath the operating system that lets several systems share one computer. With WSL installed, Windows itself runs on top of one.
@@ -53,17 +61,24 @@ Terms are added the first time they come up in a change.
 - **Indirect dispatch:** starting a compute shader as many times as a number in GPU memory says. An earlier shader can write that number, so the CPU never has to know it.
 - **Indirect drawing:** draw calls that read from GPU memory how much to draw. The GPU can then decide that by itself, without waiting for the CPU.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
+- **Irradiance:** all the light that arrives at a surface, from every direction it faces. A wall gets it from half of the sky, and level ground from all of it.
 - **k-medoids:** picking a few members of a group so that every other one is close to one of them. Used to choose which branches of a tree are shared.
 - **Landscape evolution model:** a simulation of how land changes over thousands of years, by repeating small steps of uplift, rivers cutting, soil creeping and landslides.
 - **Leaf card:** a flat shape with a picture of a twig on it, cut out along the needles. A few of them look like hundreds of leaves.
 - **Level of detail (LOD):** drawing far away things with fewer, larger triangles, because the difference is too small to see.
 - **Library crate:** a crate that other crates use. It can't be run by itself. Its code starts in `src/lib.rs`.
+- **Lichen:** a fungus and algae that live together as one body, on bark or rock. It has no roots and takes water from the air.
 - **Lidar:** measuring distance with laser light. From a plane, some of the pulses slip between the leaves and hit the ground, which gives its height even below thick forest.
+- **Light shaft:** mist that the sun reaches, beside mist in the shade. Also called god ray.
+- **Litterfall:** everything dead that plants drop, such as needles, twigs and bark. It becomes the brown cover of the forest floor.
 - **Lock file (`Cargo.lock`):** the record of the exact version of every dependency, so all machines build the same thing.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
+- **Lookup table:** answers worked out beforehand, where a program reads the two nearest and blends them. Faster than a formula, and the same on every computer if they are whole numbers.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.
 - **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
 - **Mipmaps:** smaller and smaller versions of an image, each half as wide as the one before. The GPU reads the one that fits how large something is in the picture, which is faster and doesn't flicker.
+- **Moisture stress:** how hard a plant has to pull to get water out of the ground, measured in bars. High numbers mean dry.
+- **Motion vector:** how far something on the picture has moved since the frame before. Smooth edges need it to find the same leaf on the last picture. Here it is only one number, because branches close to the camera move almost only up and down.
 - **Normal:** the direction a surface faces. Comparing it with the direction to the sun says how brightly the surface is lit.
 - **Normal map:** a texture that stores which way a surface faces at every point, so that light can show more detail than the triangles have.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
@@ -74,23 +89,32 @@ Terms are added the first time they come up in a change.
 - **Package:** a folder with a `Cargo.toml` that describes one or more crates. Here each package holds exactly one crate, so the two words are used interchangeably.
 - **Penumbra:** the blurred edge of a shadow, where only a part of the sun is hidden. The sun is about 0.5 degrees wide, so the edge gets about 1 cm wider for each metre between a thing and its shadow.
 - **Percentile:** the 99th percentile is the time that 99 of every 100 frames stay within. It shows regular stutter, which an average hides, and ignores a single odd frame, which the maximum doesn't.
+- **Phase function:** how much of the light that hits a droplet goes on in each direction. Mist sends most of it nearly straight on, so it is bright towards the sun and dim away from it.
 - **Pipeline:** everything the GPU needs to know to draw in one particular way: which shaders to run and how to combine the result with the picture. Creating one compiles the shaders, which is slow, so it is done ahead of time.
+- **Plant association:** plants that are usually found together, because they like the same warmth, wetness and soil. Foresters name one after its most typical members, such as "western hemlock / sword fern - Oregon oxalis".
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **`Result` and `?`:** a `Result` is a Rust value that is either what you wanted (`Ok`) or what went wrong (`Err`). A `?` behind it takes the value out, or leaves the function at once and hands the error to the caller.
 - **Pair correlation:** how many pairs of trees stand a certain distance apart, compared to trees that stand anywhere. Below 1 they avoid each other, above 1 they stand in clumps.
 - **Reprojection:** working out where on the last picture something was, from its distance and the movement of the camera.
+- **Resampling:** reading a picture at places between its pixels. That mixes neighbours, so doing it again and again makes a picture blurry.
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.
+- **Rhizome:** a stem that creeps through the soil and sends up new shoots. That is why many forest herbs grow in patches of a single kind.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
+- **Roughness:** how uneven a surface is, far too finely to see. A smooth one mirrors a sharp picture, and a rough one only a wide blur.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.
 - **Scanline fill:** colouring in an outline row by row. Go along a row and note where it crosses the outline: after the first crossing you are inside, after the second outside again.
 - **Screen-space error:** how many pixels of the picture are wrong when a simpler model stands in for a detailed one. The same mistake counts less the further away it is, so it says when a simpler model is good enough.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.
 - **Seamless texture:** a picture whose left edge continues at its right edge, and its top at its bottom, so copies side by side show no line.
+- **Settings parity:** every graphics setting shows the same game. Lower ones look simpler, but hide and reveal the same things.
 - **Shade tolerance:** how well a tree can grow up below others. Hemlocks can, Douglas-firs need a gap or a burned slope.
 - **Shader:** a small program that runs on the GPU, for example once per corner of a shape or once per pixel.
 - **Shadow map:** a picture of the world from the sun's side, which only says how far the light gets at each pixel. A place that is further away than that lies in the shade. Several maps, each larger and coarser than the one before, are called cascades.
 - **Shortlist by requirement, then rank:** a way to choose places. First throw out everything that fails a plain yes-or-no requirement, then give marks to what is left and sort. The requirements say what is possible; the marks say what is best. Keeping them apart means a site can never pass because it is wonderful in one way and hopeless in another.
+- **Silhouette:** the outline of something against what is behind it. Only triangles, or pictures with holes, can change it. A picture painted on a smooth surface can't.
+- **Single scattering:** counting only light that changed its direction once on its way to the eye. That is enough for thin mist. In thick fog, light changes direction many times.
 - **Site index:** how good the ground is for trees, as the height a tree reaches at a certain age. Here that is 100 years at breast height.
+- **Size class:** a range of thicknesses that surveys of dead wood count together, such as twigs of 6 to 25 mm. Each class has its own typical weight per metre.
 - **Spray:** a small branch with all its twigs, spread out flat. Here also one card with a picture of that, about 1 m long.
 - **sRGB and linear colour:** two ways to number brightness. Linear counts actual light, which lighting maths needs. sRGB is spaced to match how eyes see, which screens and colour pickers use.
 - **Stand:** a piece of forest whose trees have the same history, such as the same fire.
@@ -98,6 +122,7 @@ Terms are added the first time they come up in a change.
 - **Strike and dip:** how geologists write down a tilted bed of rock. The dip is how steeply it slopes down, the strike is the compass direction of a level line along it.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
 - **Temporal antialiasing (TAA):** antialiasing that spreads the work over many frames. The camera moves by less than a pixel each time, and the pictures are blended.
+- **Texel:** one pixel of a picture that is laid over a surface, to tell it from a pixel on the screen.
 - **Texture array:** many images of the same size and format in one GPU object. A shader picks one by number, so trees with different bark can be drawn in one go.
 - **Texture atlas:** one image with many small ones next to each other, so that things with different pictures can be drawn together.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.
@@ -121,6 +146,6 @@ Terms are added the first time they come up in a change.
 - **Vertex pulling:** the shader that places corners looks them up in GPU memory itself, instead of being handed each one. A flat card then needs one entry for all four corners, and one draw call can mix things of different kinds.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
 - **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.
-- **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year.
+- **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year. Leaves can stand in whorls too, as in bunchberry.
 - **Workspace:** a group of packages that share one lock file, one build folder and common settings.
 - **Zone:** a named stretch of code that Tracy shows as a bar on its timeline.

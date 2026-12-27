@@ -23,6 +23,8 @@ const MORPH_END = 94.0;
 struct Corner {
     @builtin(position) clip: vec4f,
     @location(0) position: vec3f,
+    // Its patches are so large that a value for every corner is enough.
+    @location(1) lushness: f32,
 }
 
 // Each level has its own averaged heights, with every second point of the one
@@ -52,13 +54,8 @@ fn normal_at(position: vec2f) -> vec3f {
     return normalize(stored * 1023.0 - 512.0);
 }
 
-@vertex
-fn vertex(
-    @builtin(vertex_index) number: u32,
-    // The block's first corner in the map, and its level of detail.
-    @location(0) origin: vec2i,
-    @location(1) level: u32,
-) -> Corner {
+// Where a corner of a block is, relative to the camera.
+fn corner_at(number: u32, origin: vec2i, level: u32) -> vec3f {
     let step = 1i << level;
     let corner = vec2i(vec2u(number % BLOCK_CORNERS, number / BLOCK_CORNERS));
     let fine = point(origin + corner * step, level);
@@ -73,9 +70,29 @@ fn vertex(
         morph = 0.0;
     }
     let coarse = point(origin + (corner & vec2i(~1)) * step, min(level + 1u, view.last_level));
-    let position = mix(fine, coarse, morph);
+    return mix(fine, coarse, morph);
+}
 
-    return Corner(to_clip(position, view), position);
+@vertex
+fn vertex(
+    @builtin(vertex_index) number: u32,
+    // The block's first corner in the map, and its level of detail.
+    @location(0) origin: vec2i,
+    @location(1) level: u32,
+) -> Corner {
+    let position = corner_at(number, origin, level);
+    return Corner(to_clip(position, view), position, lushness_at(position));
+}
+
+// For maps of shadows. They only know the shape of the ground, and nothing in the other
+// groups.
+@vertex
+fn depth_vertex(
+    @builtin(vertex_index) number: u32,
+    @location(0) origin: vec2i,
+    @location(1) level: u32,
+) -> @builtin(position) vec4f {
+    return to_clip(corner_at(number, origin, level), view);
 }
 
 // How strongly lines `spacing` metres apart cover a pixel, from 0 to 1.
@@ -95,8 +112,8 @@ fn lines(position: vec2f, footprint: vec2f, spacing: f32, width: f32) -> f32 {
 @fragment
 fn fragment(corner: Corner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
-    let covers = max(length(dpdx(corner.position.xz)), length(dpdy(corner.position.xz)));
-    let ground = forest_floor(on_floor(corner.position), covers, wide_normal, 0.0);
+    let ground = forest_floor(on_floor(corner.position), dpdx(corner.position.xz),
+        dpdy(corner.position.xz), wide_normal, 0.0, corner.lushness);
     let normal = normalize(wide_normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     var color = ground.color;
 
@@ -116,5 +133,5 @@ fn fragment(corner: Corner) -> @location(0) vec4f {
 
     let sun = sun_share(corner.position, wide_normal, 0.0, SMOOTH, corner.clip.xy);
     return vec4f(lit(color, normal, 1.0, 0.0, corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
+        sky_light(corner.position, normal, 0.0), vec3f()), 1.0);
 }

@@ -38,6 +38,8 @@ struct BranchCorner {
     // For whole branches: to its side. For groups: the corner of their picture on the
     // image, and its size. For small cards: whether it is the tip of a twig.
     @location(8) @interpolate(flat) side: vec3f,
+    // See `risen` in trees.wgsl.
+    @location(9) risen: f32,
 }
 
 // A branch on a tree.
@@ -87,7 +89,8 @@ fn branch_corner(
     let size = size(tree);
     let part = grown(tree, turned(at, branch.angle) * size, tall);
     let moment = fract(dot(branch.place.at, vec3f(3.7, 7.3, 5.9)));
-    let up_down = bob(tree, max(on_branch.x, 0.0) * branch.place.size * size, moment);
+    let along = max(on_branch.x, 0.0) * branch.place.size * size;
+    let up_down = bob(tree, along, moment, forest.time);
     let position = relative_place(tree) + part + bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
     var out = saturate(on_branch.x / branch.tip.w);
     if settings.is_model > 0 {
@@ -100,7 +103,8 @@ fn branch_corner(
         clip = vec4f(2.0, 2.0, 2.0, 1.0);
     }
     return BranchCorner(clip, position, turned(normal, branch.angle),
-        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0));
+        vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0),
+        risen(tree, along, moment, up_down));
 }
 
 // The colour of leaves at a corner, given how far along their twig they are. Thin wood
@@ -258,6 +262,68 @@ fn spray_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     return card_corner(vertex, branch, settings.group_pictures);
 }
 
+// A tuft needs at least so many pixels to be visible at all, and twice as many to be there
+// completely. What is smaller only costs time, and shimmers.
+const TUFT_PIXELS = 7.0;
+// How much damper it has to be than where a tuft begins to grow, until it has its full size.
+const TUFT_GROWS = 0.35;
+
+// `entry` is the number of the tree and how damp its place is.
+@vertex
+fn tuft_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
+    let row = settings.tuft_row + (vertex & ~3u);
+    let start = rows[row];
+    let along = rows[row + 1];
+    let across = rows[row + 2];
+    let look = rows[row + 3];
+    let tree = trees[entry.x];
+    let more = bitcast<f32>(entry.y) - along.w;
+    if more < 0.0 {
+        return nothing();
+    }
+    let size = size(tree);
+    // What is wrapped around wood would have gaps if it were smaller.
+    let grown_up = select(mix(0.45, 1.0, saturate(more / TUFT_GROWS)), 1.0, look.w < 0.0);
+    let long = max(length(along.xyz), length(across.xyz)) * size * grown_up;
+    let angle = turn(tree) / 256.0 * TURN;
+    let place = relative_place(tree) + turned(start.xyz, angle) * size;
+    let far = max(length(place), 0.1);
+    let share = min(long * forest.pixels / (far * TUFT_PIXELS) - 1.0,
+        (TUFTS_END - far) / (TUFTS_END * 0.2));
+    if share <= 0.0 {
+        return nothing();
+    }
+    let corner = corner_of(vertex);
+    let on_tree = start.xyz + (across.xyz * (corner.x - 0.5) + along.xyz * corner.y) * grown_up;
+    let tall = measure(tree).x;
+    let part = grown(tree, turned(on_tree, angle) * size, tall);
+    var position = relative_place(tree) + part + bend(tree, part, tall);
+    let up_down = bob(tree, look.x * size, look.y, forest.time);
+    position.y += up_down;
+    // What hangs swings, and every tuft at its own moment.
+    let hangs = (1.0 - look.z) * corner.y * length(along.xyz) * size;
+    let swings = 0.12 + 0.2 * swing(2.3, dot(start.xyz, vec3f(5.1, 3.3, 7.9)));
+    position += vec3f(forest.wind.x, 0.0, forest.wind.y) * hangs * swings;
+    let normal = mix(away_from_trunk(on_tree), vec3f(0.0, 1.0, 0.0), look.z);
+    return BranchCorner(to_clip(position, view), position, turned(normal, angle),
+        vec4f(vec3f(abs(look.w)) * tint(tree), across.w), corner, u32(start.w),
+        vec2f(0.0, saturate(share)), part, 0.0, vec3f(0.0),
+        risen(tree, look.x * size, look.y, up_down));
+}
+
+@fragment
+fn tuft_fragment(corner: BranchCorner) -> @location(0) vec4f {
+    let picture = textureSample(spray_pictures, picture_sampler, corner.uv, corner.layer);
+    let side = f32(textureDimensions(spray_pictures).x);
+    let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
+        max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
+    if picture.a < least || is_other_level(corner) {
+        discard;
+        return vec4f();
+    }
+    return branch_light(corner, picture.rgb, corner.normal);
+}
+
 @vertex
 fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
     let branch = branch(entry);
@@ -380,10 +446,15 @@ fn is_for_groups(corner: BranchCorner) -> bool {
 fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     let facing = normalize(normal);
     // Shadows come from whole branches, which are a little beside the twigs.
-    let sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
-    return vec4f(lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
-        corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
+    var sun = 0.0;
+    if dot(facing, TO_SUN) > -LEAF_SOFTNESS {
+        sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
+    }
+    let sky_light = sky_light(corner.position, facing, LEAF_SOFTNESS);
+    let light = lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
+        corner.position, view.haze, sun, sky_light,
+        needles_shine(sky_light, LEAF_SOFTNESS));
+    return with_risen(light, corner.position, corner.risen);
 }
 
 // How fast something changes from pixel to pixel has to be known before an "if", so all

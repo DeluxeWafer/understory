@@ -95,6 +95,9 @@ fn choose_branches(
     let tree = trees[id];
     let size = size(tree);
     let angle = turn(tree) / 256.0 * TURN;
+    if group.x == 0 && index == 0 {
+        add_tufts_of(tree, id, number);
+    }
     let place = places[place_number];
     let kind = kinds[place.kind];
 
@@ -158,6 +161,27 @@ fn choose_branches(
     if share < 1.0 {
         add_to(settings.kinds * STAGES, settings.whole_first, branch);
     }
+}
+
+// Once for every tree: whether anything on its wood could be visible.
+fn add_tufts_of(tree: Tree, id: u32, model: u32) {
+    if settings.tufts < 0.0 {
+        return;
+    }
+    let own = rows[settings.own_row + id / 4][id % 4];
+    let measure = measure(tree);
+    let foot = relative_place(tree);
+    let nearest = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + measure.x), foot.z));
+    let middle = foot + vec3f(0.0, measure.x * 0.5, 0.0);
+    if nearest - measure.y > TUFTS_END || !may_see(middle, length(vec2f(measure.x * 0.5, measure.y))) {
+        return;
+    }
+    // The draw calls for tufts come after the one for whole branches.
+    let draw = settings.kinds * STAGES + 1 + model;
+    // Must match `how_damp` in branches.rs.
+    let ends = min(settings.tufts, 1.0 - settings.tufts);
+    let damp = saturate(settings.tufts + own * min(ends * 2.5, 1.0));
+    add_to(draw, settings.places[model].z, vec2u(id, bitcast<u32>(damp)));
 }
 
 // Most twigs of a large branch are too far away to show more than their picture.

@@ -30,6 +30,9 @@ pub struct Ground<'a> {
     pub spacing: i32,
     /// The lowest and highest point.
     pub range: [f32; 2],
+    /// How well low plants grow in each square patch, covering all of the ground: 128 is as
+    /// usual, 0 is worst. Row after row. If it is empty, that is the same everywhere.
+    pub growth: &'a [u8],
 }
 
 /// Colours to show on the ground instead of its own, to look at a map. One for
@@ -236,6 +239,7 @@ impl Terrain {
         format: wgpu::TextureFormat,
         side: usize,
         shadows: &wgpu::BindGroupLayout,
+        pictures: &wgpu::BindGroupLayout,
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("terrain"),
@@ -250,7 +254,7 @@ impl Terrain {
             ),
         });
         let layout = layout(device);
-        let with_shadows = [Some(&layout), None, Some(shadows)];
+        let with_shadows = [Some(&layout), None, Some(shadows), Some(pictures)];
         let targets = [Some(format.into())];
         // While shadows are drawn, they can't be looked at.
         let pipeline = |label, has_color: bool| {
@@ -269,7 +273,7 @@ impl Terrain {
                 ),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vertex"),
+                    entry_point: Some(if has_color { "vertex" } else { "depth_vertex" }),
                     compilation_options: Default::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: PLACED_BLOCK_BYTES as u64,
@@ -497,6 +501,7 @@ impl Terrain {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(2, target.shadows, &[]);
+        pass.set_bind_group(3, target.ground, &[]);
         self.draw_blocks(&mut pass, 0);
     }
 
@@ -932,6 +937,7 @@ mod tests {
         side: SIDE,
         spacing: 4,
         range: [-200.0, 300.0],
+        growth: &[],
     };
 
     fn view(x: i32, z: i32, yaw: f32, pitch: f32) -> View {

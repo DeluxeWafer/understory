@@ -46,6 +46,10 @@ struct Corner {
     @location(6) leaf_tint: vec3f,
     // How many barks after the first one a trunk has here.
     @location(7) bark: f32,
+    // See `risen`.
+    @location(8) risen: f32,
+    // How high above the ground a trunk is here, in metres. Much for everything else.
+    @location(9) above: f32,
 }
 
 // A number from 0 to 1 for every pixel, without a visible pattern. While a tree
@@ -104,6 +108,25 @@ fn tilt(tree: Tree) -> f32 {
     return (1.0 - forest.are_trees) * f32(i32(tree.look << 6) >> 24) / 100.0;
 }
 
+// How many metres a trunk bulges out downhill, for each metre that the ground falls on 1 m. A
+// guess, by eye.
+const BELLY = 0.55;
+
+// The belly of a trunk on a slope: soil that creeps downhill pushes a young tree over, and it
+// grows upright again above that. `direction` is where a part is, seen from the trunk's middle.
+fn belly(tree: Tree, height: f32, direction: vec2f, tall: f32) -> vec2f {
+    let foot = foot(tree);
+    if foot.y == 0.0 {
+        return vec2f(0.0);
+    }
+    let down = downhill(tree);
+    // Widest at 1 m, and nothing left at 3.5 m. Less on small trees.
+    let up = smoothstep(-0.6, 1.0, height) * (1.0 - smoothstep(1.0, 3.5, height));
+    // The uphill side follows only a little.
+    let side = mix(0.35, 1.0, 0.5 + 0.5 * dot(direction, down));
+    return down * foot.x * foot.y * BELLY * up * side * saturate(tall / 20.0);
+}
+
 // Moves a part of a tree to where it is after a life in wind and shade.
 fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     let pull = pull(tree);
@@ -111,7 +134,8 @@ fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     let direction = part.xz / max(out, 1e-3);
     // Only branches, and not the trunk.
     let branch = max(out - tall * 0.018, 0.0);
-    let aside = direction * branch * (reach(pull, direction) - 1.0);
+    let aside = direction * branch * (reach(pull, direction) - 1.0)
+        + belly(tree, part.y, direction, tall);
     return part + vec3f(aside.x, 0.0, aside.y) + lean(pull, part.y, tall);
 }
 
@@ -120,7 +144,11 @@ fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
 const WIND_CYCLE = 600.0;
 
 fn swing(period: f32, phase: f32) -> f32 {
-    return sin(round(WIND_CYCLE / period) * TURN / WIND_CYCLE * forest.time + phase);
+    return swing_at(period, phase, forest.time);
+}
+
+fn swing_at(period: f32, phase: f32, time: f32) -> f32 {
+    return sin(round(WIND_CYCLE / period) * TURN / WIND_CYCLE * time + phase);
 }
 
 // How far the wind moves a part of a tree. `part` is its place in the tree, in
@@ -147,8 +175,32 @@ fn bend(tree: Tree, part: vec3f, tall: f32) -> vec3f {
 // around the place where it leaves the trunk, as one stiff piece: `out` is how
 // far away that is in metres, and `moment` is the same for the whole branch.
 // Trunks have an `out` of 0, so their bark keeps still.
-fn bob(tree: Tree, out: f32, moment: f32) -> f32 {
-    return length(forest.wind) * out * 0.035 * swing(1.9, turn(tree) + moment * TURN);
+fn bob(tree: Tree, out: f32, moment: f32, time: f32) -> f32 {
+    return length(forest.wind) * out * 0.035 * swing_at(1.9, turn(tree) + moment * TURN, time);
+}
+
+// How many metres a part of a branch has risen since the frame before, given how far up it
+// is now. Swaying to the side is left out: close to the camera it is much less, except in
+// the tops of the smallest trees.
+fn risen(tree: Tree, out: f32, moment: f32, now: f32) -> f32 {
+    // Always the same for shadows, and without smooth edges.
+    if forest.time == forest.time_before {
+        return 0.0;
+    }
+    return now - bob(tree, out, moment, forest.time_before);
+}
+
+// Metres that something 1 m away can rise in one frame, at most: about 28 pixels of 1080.
+// Must match smooth.wgsl and smooth.rs.
+const MOST_RISEN = 0.03;
+
+// A colour, with how far its place has risen as its fourth number, for smooth.wgsl. Nothing
+// else needs that one, and a picture of its own took 0.1 to 0.3 ms. It has room for 256
+// steps, so slow movement gets finer ones. 1 means that nothing moves, as on the ground.
+fn with_risen(light: vec3f, position: vec3f, risen: f32) -> vec4f {
+    let part = clamp(risen / dot(position, view.forward) / MOST_RISEN, -1.0, 1.0);
+    let step = sign(part) * sqrt(abs(part)) * 126.0;
+    return vec4f(light, select((127.0 + step) / 255.0, 1.0, risen == 0.0));
 }
 
 @vertex
@@ -183,13 +235,49 @@ fn mesh_corner(
     part.y += position.x * size(tree) * tilt(tree);
     // What is tilted faces another way.
     let facing = vec3f(normal.x - tilt(tree) * normal.y, normal.yz);
-    let up_down = bob(tree, branch.x * LONGEST_BRANCH * size(tree), branch.y);
-    let moved = bend(tree, part, measure(tree).x) + vec3f(0.0, up_down, 0.0);
+    let tall = measure(tree).x;
+    let out = branch.x * LONGEST_BRANCH * size(tree);
+    let up_down = bob(tree, out, branch.y, forest.time);
+    let moved = bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
     let place = relative_place(tree) + part + moved;
     let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(facing, angle), shade, uv * REPEATS,
         u32(color.a * 255.0 + 0.5), share,
-        leaf_tint(tree, uv.y * REPEATS, part.y / measure(tree).x), branch.y * BARK_STEPS);
+        leaf_tint(tree, uv.y * REPEATS, part.y / tall), branch.y * BARK_STEPS,
+        risen(tree, out, branch.y, up_down), above(tree, part, branch.x));
+}
+
+fn above(tree: Tree, part: vec3f, out: f32) -> f32 {
+    if out > 0.0 || forest.are_trees == 0.0 {
+        return 100.0;
+    }
+    return part.y + foot(tree).x * dot(part.xz, downhill(tree));
+}
+
+// Up to where dirt gets into the cracks of bark, in metres. A guess, by eye.
+const DIRT_HIGH = 0.9;
+// Like the needles on the ground.
+const DIRT = NEW_LITTER * 0.8;
+
+// The colour of bark with the dust and dirt that packs into it near the ground: first only
+// in the cracks, and further down on the plates too. `bark` is the square root of its colour.
+fn with_dirt(corner: Corner, color: vec3f, bark: vec3f) -> vec3f {
+    let low = saturate(1.0 - corner.above / DIRT_HIGH);
+    if low == 0.0 || corner.material == GROUND {
+        return color;
+    }
+    // Cracks are darker than the bark around them.
+    var usual = 0.0;
+    if corner.material < GROWN_BARK {
+        usual = textureSampleLevel(materials, material_sampler, corner.uv, corner.material, 5.0).g;
+    } else {
+        let first = corner.material - GROWN_BARK + u32(corner.bark);
+        usual = textureSampleLevel(barks, material_sampler, corner.uv, first, 5.0).g;
+    }
+    let plate = smoothstep(0.6, 1.2, bark.g / max(usual, 0.01));
+    let much = 0.9 * smoothstep(0.0, 0.5, low * 1.5 - plate);
+    // Still a little of the bark's light and dark.
+    return mix(color, DIRT * mix(0.75, 1.15, plate), much);
 }
 
 fn material(corner: Corner) -> vec4f {
@@ -223,53 +311,90 @@ fn is_hole(corner: Corner, alpha: f32) -> bool {
 }
 
 // The same as the terrain at this place, so that nobody sees where one ends.
-fn ground_light(corner: Corner) -> vec4f {
+@fragment
+fn ground_fragment(corner: Corner) -> @location(0) vec4f {
+    let right = dpdx(corner.position.xz);
+    let down = dpdy(corner.position.xz);
+    if is_hole(corner, 1.0) {
+        discard;
+        return vec4f();
+    }
     let normal = normalize(corner.normal);
-    let far = length(corner.position);
-    let slant = max(dot(normal, -corner.position) / far, 0.2);
-    let ground = forest_floor(on_floor(corner.position), far / (forest.pixels * slant), normal,
-        corner.uv.x);
+    let place = on_floor(corner.position);
+    let ground = forest_floor(place, right, down, normal, corner.uv.x,
+        lushness_at(corner.position));
     let bumpy = normalize(normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     let sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
     return vec4f(lit(ground.color, bumpy, corner.color.a, 0.0, corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
+        sky_light(corner.position, bumpy, 0.0), vec3f()), 1.0);
 }
 
-fn mesh_light(corner: Corner, material: vec4f) -> vec4f {
-    if corner.material == GROUND {
-        return ground_light(corner);
-    }
-    let color = corner.color.rgb
-        * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint);
+// Whether what it is made of has no holes: wood, stone or moss, but no leaves.
+fn is_solid(material: u32) -> bool {
+    return material >= GROWN_BARK || (forest.solid[material / 32u] >> (material % 32u) & 1u) == 1u;
+}
+
+// `lie` is how the triangle really lies: see `lies`.
+fn mesh_light(corner: Corner, material: vec4f, lie: vec3f) -> vec4f {
+    let color = with_dirt(corner, corner.color.rgb
+        * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint), material.rgb);
     let normal = normalize(corner.normal);
     let sky = corner.color.a;
     let is_leaf = leaf_share(material.rgb * material.rgb) > 0.5;
-    let leaf = select(LARGE_LEAF, NEEDLES, forest.are_trees > 0.0);
-    let surface = select(SMOOTH, leaf, is_leaf);
-    let sun = sun_share(corner.position, normal, 0.0, surface, corner.clip.xy);
-    return vec4f(lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_share(corner.position)), 1.0);
+    // Sides that the sun can't light need no look at its shadows: see `lit`. Leaves and
+    // wood look on their own, so that leaves don't run a program with room for the many
+    // looks of wood. Together that takes 0.4 ms less, with the same picture.
+    var sun = 0.0;
+    if dot(normal, TO_SUN) > -LEAF_SOFTNESS {
+        if is_leaf {
+            let leaf = select(LARGE_LEAF, NEEDLES, forest.are_trees > 0.0);
+            sun = sun_share(corner.position, normal, 0.0, leaf, corner.clip.xy);
+        } else {
+            sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
+        }
+    }
+    let crowns = through_crowns(corner.position);
+    let sky_light = sky_towards(normal, LEAF_SOFTNESS, crowns);
+    var shine = needles_shine(sky_light, LEAF_SOFTNESS);
+    if forest.are_trees == 0.0 {
+        let is_solid = is_solid(corner.material);
+        shine = sky_shine(corner.position, select(lie, normal, is_solid),
+            select(LEAF_REFLECTS, WOOD_REFLECTS, is_solid), crowns, view);
+        // What is green and solid is moss. It is loose, and has little smooth surface.
+        shine *= select(1.0, 0.4, is_solid && is_leaf);
+    }
+    let light = lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
+        sky_light, shine);
+    return with_risen(light, corner.position, corner.risen);
+}
+
+// How the triangle below this pixel really lies. It has to be known before an "if".
+fn lies(position: vec3f) -> vec3f {
+    let normal = cross(dpdx(position), dpdy(position));
+    // Triangles that one sees from the side can have none.
+    return normal / max(length(normal), 1e-20);
 }
 
 @fragment
 fn solid_fragment(corner: Corner) -> @location(0) vec4f {
-    return mesh_light(corner, material(corner));
+    return mesh_light(corner, material(corner), lies(corner.position));
 }
 
 @fragment
 fn card_fragment(corner: Corner) -> @location(0) vec4f {
+    let lie = lies(corner.position);
     let material = material(corner);
     if is_hole(corner, material.a) {
         discard;
         return vec4f();
     }
-    return mesh_light(corner, material);
+    return mesh_light(corner, material, lie);
 }
 
 // After a depth prepass, only pixels with a needle are left.
 @fragment
 fn card_after_depth(corner: Corner) -> @location(0) vec4f {
-    return mesh_light(corner, material(corner));
+    return mesh_light(corner, material(corner), lies(corner.position));
 }
 
 @fragment
@@ -394,10 +519,14 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     let turned_normal = normalize(turned(normal, corner.angle));
     let shade = with_leaf_tint(color.rgb * color.rgb, corner.leaf_tint) * corner.tint;
     // The picture is flat and goes through the trunk, but what it shows is around that.
-    let sun = sun_share(corner.position, turned_normal, corner.front, NEEDLES, corner.clip.xy);
+    // As in `mesh_light`: what faces away from the sun needs no look at its shadows.
+    var sun = 0.0;
+    if dot(turned_normal, TO_SUN) > -LEAF_SOFTNESS {
+        sun = sun_share(corner.position, turned_normal, corner.front, NEEDLES, corner.clip.xy);
+    }
+    let sky_light = sky_light(corner.position, turned_normal, LEAF_SOFTNESS);
     return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_share(corner.position)),
-        1.0);
+        sky_light, needles_shine(sky_light, LEAF_SOFTNESS)), 1.0);
 }
 
 fn picture_is_hole(corner: PictureCorner, alpha: f32) -> bool {

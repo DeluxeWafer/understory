@@ -11,7 +11,7 @@ use crate::{
     canopy::{Canopy, covers},
     compress::Blocks,
     impostor::{
-        ALL_SIDES, Cards, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
+        ALL_SIDES, Cards, GROUND, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
     },
     terrain::View,
     trees::{
@@ -34,6 +34,8 @@ pub struct ForestData {
     pub(crate) branches: Option<BranchData>,
     /// How much of the picture of every model is tree.
     covers: [f32; MAX_MODELS],
+    /// Which models are made of the forest floor.
+    pub(crate) are_ground: [bool; MAX_MODELS],
     /// Only for trees that shade each other: see `with_canopy`.
     pub(crate) canopy: Option<Canopy>,
 }
@@ -46,6 +48,8 @@ pub(crate) struct Shapes {
     colors: Images,
     normals: Images,
     barks: Images,
+    /// See `are_solid`.
+    solid: [u32; 4],
 }
 
 /// Images of the same size.
@@ -174,6 +178,7 @@ impl ForestData {
                 None,
                 pool,
             ),
+            solid: are_solid(&slices),
         };
         Self {
             count: 0,
@@ -185,6 +190,7 @@ impl ForestData {
             blocks: Vec::new(),
             branches: None,
             covers: covers(models),
+            are_ground: are_ground(models),
             canopy: None,
         }
         .with_trees(trees)
@@ -209,6 +215,7 @@ impl ForestData {
                 .to_vec(),
             branches: None,
             covers: self.covers,
+            are_ground: self.are_ground,
             canopy: None,
         }
     }
@@ -222,8 +229,14 @@ impl ForestData {
 
     /// Adds branches to trees that have none in their meshes, only a trunk. The models have
     /// to be the same as those here. The last images of the materials are those of small
-    /// cards.
-    pub fn with_branches(mut self, shared: &BranchedTrees, pool: &Pool) -> Self {
+    /// cards. `trees` are the same as those here, each with how much damper it stands than
+    /// [`Forest::tufts`] says, and less than 0 if it is drier.
+    pub fn with_branches(
+        mut self,
+        shared: &BranchedTrees,
+        trees: impl Iterator<Item = (Tree, f32)>,
+        pool: &Pool,
+    ) -> Self {
         assert!(
             self.empty_draws.len() == shared.trees.len() * LEVELS * DRAW_BYTES,
             "other models"
@@ -231,7 +244,9 @@ impl ForestData {
         // Pictures of small cards come last, if they are there.
         let small_first = (self.shapes.materials.layers.len()).saturating_sub(shared.small.len());
         let counts = self.lists.each_ref().map(|lists| lists.room);
-        self.branches = Some(BranchData::new(shared, &counts, small_first, pool));
+        let own: Vec<_> = trees.map(|(tree, damper)| (tree.model, damper)).collect();
+        assert!(own.len() == self.count as usize, "other trees");
+        self.branches = Some(BranchData::new(shared, &counts, &own, small_first, pool));
         self
     }
 
@@ -296,6 +311,8 @@ impl ForestData {
         eye: &View,
         camera: Seen,
         forest: &Forest,
+        // The time of the wind one frame ago.
+        seconds_before: f32,
     ) -> [u8; FOREST_BYTES] {
         let mut bytes = [0; FOREST_BYTES];
         let sides = eye.sides();
@@ -346,13 +363,13 @@ impl ForestData {
             metres[0],
             metres[1],
             f32::from(u8::from(forest.are_trees)),
-            // To a multiple of 16 bytes.
-            0.0,
+            seconds_before,
         ];
         let all = (sides.chain(models))
             .chain(leaves)
             .chain([self.count.to_le_bytes()])
-            .chain(sizes.map(f32::to_le_bytes));
+            .chain(sizes.map(f32::to_le_bytes))
+            .chain(self.shapes.solid.map(u32::to_le_bytes));
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
             *place = number;
         }
@@ -394,6 +411,32 @@ pub(crate) struct Lists {
     /// How many trees fit in each: all there are of this model, because all of
     /// them may need the same level.
     pub room: u32,
+}
+
+/// Which images have no holes: one bit for each. Those are of wood, stone and moss, which
+/// reflect the sky another way than leaves.
+fn are_solid(images: &[&[[u8; 4]]]) -> [u32; 4] {
+    let mut bits = [0; 4];
+    for (number, image) in images.iter().enumerate().take(128) {
+        let is_solid = image.iter().all(|pixel| pixel[3] > 127);
+        bits[number / 32] |= u32::from(is_solid) << (number % 32);
+    }
+    bits
+}
+
+/// Which models are made of [`GROUND`]. Those have a shader of their own, so nothing else can
+/// be part of them.
+fn are_ground(models: &[TreeModel]) -> [bool; MAX_MODELS] {
+    let mut result = [false; MAX_MODELS];
+    for (is_ground, model) in result.iter_mut().zip(models) {
+        let mut vertices = (model.meshes.iter()).flat_map(|mesh| &mesh.vertices);
+        *is_ground = vertices.any(|vertex| vertex.material == GROUND);
+        let all = (model.meshes.iter())
+            .flat_map(|mesh| &mesh.vertices)
+            .all(|vertex| vertex.material == GROUND);
+        assert!(all || !*is_ground, "only a part of a model is ground");
+    }
+    result
 }
 
 impl Lists {
@@ -450,6 +493,57 @@ fn blocks(trees: &[Tree], measures: &[[f32; 2]]) -> Vec<[[u8; 4]; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trees::Foot;
+    use crate::trees::{TreeMesh, TreeVertex};
+
+    /// A model with one corner of each of these materials.
+    fn made_of(materials: &[u8]) -> TreeModel {
+        let vertices = materials.iter().map(|material| TreeVertex {
+            position: [0.0; 3],
+            normal: [0.0, 1.0, 0.0],
+            open_sky: 1.0,
+            color: [255; 3],
+            material: *material,
+            uv: [0.0; 2],
+            along_branch: 0.0,
+            moment: 0.0,
+        });
+        let mesh = TreeMesh {
+            vertices: vertices.collect(),
+            indices: Vec::new(),
+        };
+        TreeModel {
+            meshes: [mesh.clone(), mesh],
+            pictures: Pictures {
+                colors: std::array::from_fn(|_| Vec::new()),
+                normals: std::array::from_fn(|_| Vec::new()),
+            },
+            height: 1.0,
+            radius: 1.0,
+        }
+    }
+
+    #[test]
+    fn only_materials_without_holes_are_solid() {
+        let (full, hole) = ([[9, 9, 9, 255]; 4], [[9, 9, 9, 255], [9, 9, 9, 0]]);
+        let mut images = vec![&hole[..]; 40];
+        images[1] = &full;
+        images[33] = &full;
+        assert_eq!(are_solid(&images), [2, 2, 0, 0]);
+    }
+
+    #[test]
+    fn only_models_made_of_ground_get_its_shader() {
+        let models = [&[1, 2][..], &[GROUND; 3], &[]].map(made_of);
+        let found = are_ground(&models);
+        assert_eq!(found[..4], [false, true, false, false]);
+    }
+
+    #[test]
+    #[should_panic(expected = "only a part")]
+    fn a_model_cant_be_partly_ground() {
+        are_ground(&[made_of(&[GROUND, 1])]);
+    }
 
     #[test]
     fn parts_cover_every_byte_once() {
@@ -472,11 +566,13 @@ mod tests {
                 colors: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
                 normals: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
                 barks: Images::new(&[], [4; 2], 3, false, None, jobs::background()),
+                solid: [0; 4],
             }),
             trees: vec![0; 1],
             blocks: Vec::new(),
             branches: None,
             covers: [0.0; MAX_MODELS],
+            are_ground: [false; MAX_MODELS],
             canopy: None,
         };
         let mut next = [0; 8];
@@ -513,6 +609,7 @@ mod tests {
                 tint: 0,
                 model: 0,
                 pull: [(index % 15) as i8 - 7, 0],
+                foot: Foot::default(),
             })
             .collect();
         let blocks = blocks(&trees, &[[50.0, 5.0]]);
@@ -539,6 +636,7 @@ mod tests {
             tint: 0,
             model,
             pull: [0; 2],
+            foot: Foot::default(),
         };
         let lists = Lists::new(&[2, 0, 2, 2, 3].map(tree));
         let [a, b, c, d, ..] = lists.map(|list| [list.first, list.room]);

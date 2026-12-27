@@ -14,7 +14,9 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
             size: 1024,
             edges: Edges::Sharp,
             sun_size: 1.0,
+            strength: STRENGTH,
             skylight: 1.0,
+            reflection: REFLECTION,
             every_twig: 0,
             meshes: 2,
             turns: Turns::NearestAndOne,
@@ -51,7 +53,9 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
             size: 1536,
             edges: Edges::Blended,
             sun_size: 1.0,
+            strength: STRENGTH,
             skylight: 1.0,
+            reflection: REFLECTION,
             every_twig: 0,
             meshes: 1,
             turns: Turns::One,
@@ -60,25 +64,45 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
     ),
 ];
 
+/// How much of the sun a full shadow takes away. Ales chose it.
+const STRENGTH: f32 = 0.95;
+
+/// How strongly things reflect the sky, where 1 is what the formula says. Ales chose it from
+/// photos of shade on sunny days.
+const REFLECTION: f32 = 2.4;
+
 const DETAILED: Shadows = Shadows {
     reach: [8.0, 30.0, 110.0, 420.0],
     size: 2048,
     edges: Edges::Sharp,
     sun_size: 1.0,
+    strength: STRENGTH,
     skylight: 1.0,
+    reflection: REFLECTION,
     every_twig: 1,
     meshes: 2,
     turns: Turns::NearestAndOne,
     canopy: 1.0,
 };
 
+/// The number of "Soft" in `WAYS`, which the game starts with.
+const SOFT: usize = 3;
+
 /// Changed by the debug panel.
-#[derive(Default)]
 pub struct ShadowTest {
     /// Its number in `WAYS`.
     chosen: usize,
     /// What it looks like now. `None` until something is changed.
     changed: Option<Shadows>,
+}
+
+impl Default for ShadowTest {
+    fn default() -> Self {
+        Self {
+            chosen: SOFT,
+            changed: None,
+        }
+    }
 }
 
 impl ShadowTest {
@@ -130,8 +154,12 @@ pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
                 let slider = egui::Slider::new(&mut new.sun_size, 0.5..=6.0);
                 ui.add(slider.text("size of the sun"));
             }
+            let slider = egui::Slider::new(&mut new.strength, 0.8..=1.0);
+            ui.add(slider.text("strength of sun shadows"));
             let slider = egui::Slider::new(&mut new.skylight, 0.5..=3.0);
-            ui.add(slider.text("light in the shade"));
+            ui.add(slider.text("light of the sky"));
+            let slider = egui::Slider::new(&mut new.reflection, 0.0..=3.0);
+            ui.add(slider.text("reflections of the sky"));
             let slider = egui::Slider::new(&mut new.canopy, 0.0..=1.0);
             ui.add(slider.text("shade of crowns"));
             if new != now {
@@ -193,7 +221,9 @@ mod tests {
     #[test]
     fn choosing_a_way_shows_that_one() {
         let test = ShadowTest::default();
-        assert_eq!(test.for_renderer(), WAYS[0].2);
+        assert_eq!(WAYS[test.chosen].0, "Soft");
+        assert!(test.for_renderer().is_some());
+        assert_eq!(test.for_renderer(), WAYS[SOFT].2);
         let test = ShadowTest {
             chosen: 4,
             changed: None,

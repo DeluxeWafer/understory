@@ -8,33 +8,40 @@ mod clear;
 mod compress;
 mod forest_data;
 mod ground;
+mod ground_pictures;
 mod impostor;
+mod mist;
 mod outline;
+mod read_back;
 mod scene;
 mod shadows;
+mod sky;
 mod smooth;
 mod terrain;
 mod tree_file;
 mod trees;
 
 pub use branch_file::{
-    BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, Kind, Looks, MOST_SHARING, Place, Twig,
-    TwigPlace,
+    BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, Kind, Looks, MOST_SHARING, Place, Tuft,
+    Twig, TwigPlace,
 };
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use forest_data::ForestData;
-pub use ground::low_plants;
+pub use ground::{low_plants, lushness};
+pub use ground_pictures::{GROUND_PICTURE, GroundImage, GroundPictures};
 pub use impostor::{
     BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
     fill_holes, pictures,
 };
+pub use mist::Mist;
+pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
 pub use terrain::{Ground, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{
-    FADE, Forest, LONGEST_BRANCH, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree,
+    FADE, Foot, Forest, LONGEST_BRANCH, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree,
     TreeMesh, TreeModel, TreeVertex, Wind, leaf_color, tilt,
 };
 
@@ -48,6 +55,34 @@ mod tests {
 
     /// Compilers and other tests don't read shaders. A mistake in one would only
     /// show when the game starts.
+    /// Maps of shadows are drawn with the first group only. The game would stop at its start
+    /// if the ground's shader looked at anything else for them.
+    #[test]
+    fn shadows_of_the_ground_need_only_its_shape() {
+        let source = [
+            include_str!("shared.wgsl"),
+            include_str!("shadows.wgsl"),
+            include_str!("ground.wgsl"),
+            include_str!("terrain.wgsl"),
+        ]
+        .concat();
+        let module = wgsl::parse_str(&source).expect("see `shaders_are_correct`");
+        let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
+            .validate(&module)
+            .expect("see `shaders_are_correct`");
+        let groups = |name| {
+            let is_it = |entry: &wgpu::naga::EntryPoint| entry.name == name;
+            let number = module.entry_points.iter().position(is_it);
+            let uses = info.get_entry_point(number.expect("it exists"));
+            (module.global_variables.iter())
+                .filter(|(handle, _)| !uses[*handle].is_empty())
+                .filter_map(|(_, global)| Some(global.binding.as_ref()?.group))
+                .max()
+        };
+        assert_eq!(groups("depth_vertex"), Some(0));
+        assert_eq!(groups("vertex"), Some(3));
+    }
+
     #[test]
     fn shaders_are_correct() {
         let shared = include_str!("shared.wgsl");
@@ -56,6 +91,9 @@ mod tests {
         let ground = include_str!("ground.wgsl");
         let shaders = [
             vec![include_str!("upscale.wgsl")],
+            vec![include_str!("read_back.wgsl")],
+            vec![include_str!("sky.wgsl")],
+            vec![shared, shadows, include_str!("mist.wgsl")],
             vec![shared, shadows, ground, include_str!("terrain.wgsl")],
             vec![
                 shared,
@@ -94,6 +132,8 @@ mod tests {
                 ("Forest", trees::FOREST_BYTES),
                 ("Shadows", shadows::SHADOWS_BYTES),
                 ("View", terrain::VIEW_BYTES),
+                ("Mist", mist::MIST_BYTES),
+                ("Sky", sky::SKY_BYTES),
                 ("BranchSettings", branches::SETTINGS_BYTES),
                 ("Kind", branches::KIND_BYTES),
             ];

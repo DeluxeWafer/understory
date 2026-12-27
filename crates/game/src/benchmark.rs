@@ -29,7 +29,7 @@ use sim::HeightMap;
 use crate::{
     floor::{self, Floor},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
-    package,
+    ground_pictures, mist, package,
     report::{Machine, Outcome, Report, Section},
     shadows,
     stand_ins::{STAND, STYLES, StandIns, Style},
@@ -132,6 +132,11 @@ enum Way {
     WithFloor(usize),
     /// A dense stand of 18 m firs, with shadows.
     Dense(usize),
+    /// The same as one of the last two, with mist and shafts of light.
+    WithMist {
+        shadows: usize,
+        is_dense: bool,
+    },
     /// One of the `STANDS` with soft shadows, and which of the `WAYS`.
     Model(usize, usize),
 }
@@ -248,7 +253,7 @@ fn branch_steps() -> Vec<Step> {
 }
 
 /// What to call the numbers in `shadows::WAYS` in the log.
-const SHADED: [&str; shadows::WAYS.len()] = [
+pub const SHADED: [&str; shadows::WAYS.len()] = [
     "no shadows",
     "fast shadows",
     "sharp shadows",
@@ -256,6 +261,9 @@ const SHADED: [&str; shadows::WAYS.len()] = [
     "real sun shadows",
     "slow shadows",
 ];
+
+/// Which of those are also measured with mist.
+const MISTY: [(usize, &str); 2] = [(3, "soft shadows and mist"), (5, "slow shadows and mist")];
 
 /// Views of the shadow benchmark. The last one has other trees.
 const SHADOW_VIEW_NAMES: [&str; 3] = ["Low forest", "Beside a stream", "Dense firs"];
@@ -281,7 +289,10 @@ fn shadow_steps() -> Vec<Step> {
             };
             (way, *name)
         });
-        bare.into_iter().chain(shaded).map(move |way| Step {
+        let is_dense = view == last;
+        let misty = MISTY.map(|(shadows, name)| (Way::WithMist { shadows, is_dense }, name));
+        let ways = bare.into_iter().chain(shaded).chain(misty);
+        ways.map(move |way| Step {
             name,
             view,
             size: None,
@@ -319,7 +330,7 @@ fn small_trees(map: &HeightMap, stand: &WorldPosition, one_of: Option<usize>) ->
 
 /// So many metres from the nearest trunk of a stand, on the open side, and looking at it.
 /// Also where to plant the stand: see `trees::stand_of`.
-fn trunk_view(map: &HeightMap, one_of: Option<usize>, away: f32) -> (Camera, WorldPosition) {
+pub fn trunk_view(map: &HeightMap, one_of: Option<usize>, away: f32) -> (Camera, WorldPosition) {
     let [x, z] = HILLS_VIEW;
     let stand = WorldPosition::from_metres(x, 0.0, z);
     let nearest = (small_trees(map, &stand, one_of).iter())
@@ -349,7 +360,7 @@ fn outside_view(map: &HeightMap, stand: &WorldPosition) -> Camera {
 }
 
 /// The second view's place in metres: a slope with a view over many ridges.
-const HILLS_VIEW: [i32; 2] = [5250, 5250];
+pub const HILLS_VIEW: [i32; 2] = [5250, 5250];
 /// High enough for the narrower side of the picture to show all of the world.
 const TOP_DOWN_HEIGHT: f32 = 16_000.0;
 
@@ -485,6 +496,7 @@ struct Benchmark {
     models: Vec<[Grown; PLANTED.len()]>,
     /// Only for the shadow benchmark.
     floor: Floor,
+    ground_pictures: ground_pictures::Making,
     schedule: Schedule,
     power_before: Power,
     report: Report,
@@ -510,6 +522,7 @@ impl Benchmark {
             forests: None,
             models: Vec::new(),
             floor,
+            ground_pictures: ground_pictures::Making::start(),
             schedule: Schedule::new(steps.len(), kind.times()),
             steps,
             power_before: Power::Unknown,
@@ -628,8 +641,8 @@ impl App for Benchmark {
         let step = *self.step();
         if let (Some(land), Some(view)) = (self.world.land(), self.views.get(step.view)) {
             let pool = jobs::background();
-            (self.floor).update(&land.map, &land.patches, &view.position, pool);
-            // Only the whole world has undergrowth.
+            (self.floor).update(land, &view.position, pool);
+            // Only the whole world has small trees that follow the camera.
             let worlds = (self.forests.iter_mut().flatten())
                 .chain(self.trees.iter_mut().map(|(_, _, world)| world));
             for world in worlds {
@@ -643,8 +656,8 @@ impl App for Benchmark {
         let is_grown = (self.forests.iter().flatten())
             .chain(self.trees.iter().map(|(_, _, world)| world))
             .all(Grown::is_ready);
-        if !self.floor.is_ready() || !is_grown {
-            // A slow PC may need longer for it than the warm-up.
+        if !self.floor.is_ready() || !is_grown || self.ground_pictures.get().is_none() {
+            // A slow PC may need longer for them than the warm-up.
             self.schedule.restart();
         } else if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded)
             && !self.schedule.is_finished()
@@ -702,7 +715,8 @@ impl App for Benchmark {
             }
             _ => {
                 if let Some([world, dense]) = &self.forests {
-                    let is_dense = matches!(way, Way::Dense(_));
+                    let is_dense =
+                        matches!(way, Way::Dense(_) | Way::WithMist { is_dense: true, .. });
                     let trees = if is_dense { dense } else { world };
                     return Some((Some(trees), trees.for_renderer(false)));
                 }
@@ -732,13 +746,24 @@ impl App for Benchmark {
             // As in the game.
             smooth: true,
             overlay: None,
+            ground_pictures: self.ground_pictures.get(),
             floor: (step.trees)
-                .filter(|(way, _)| matches!(way, Way::WithFloor(_)))
+                .filter(|(way, _)| {
+                    let is_misty = matches!(way, Way::WithMist { is_dense, .. } if !is_dense);
+                    is_misty || matches!(way, Way::WithFloor(_))
+                })
                 .and_then(|_| (self.floor).for_renderer(trees::wind(trees::BREEZE, self.seconds))),
+            mist: step.trees.and_then(|(way, _)| {
+                let height = self.views.get(step.view)?.position.metres()[1] as f32;
+                matches!(way, Way::WithMist { .. }).then(|| mist::morning(height))
+            }),
             shadows: step.trees.and_then(|(way, _)| match way {
-                Way::Shaded(number) | Way::WithFloor(number) | Way::Dense(number) => {
-                    shadows::WAYS[number].2
-                }
+                Way::Shaded(number)
+                | Way::WithFloor(number)
+                | Way::Dense(number)
+                | Way::WithMist {
+                    shadows: number, ..
+                } => shadows::WAYS[number].2,
                 Way::Model(..) => shadows::WAYS[SOFT_SHADOWS].2,
                 _ => None,
             }),
@@ -994,7 +1019,11 @@ mod tests {
     fn shadows_are_measured_in_every_view() {
         let steps = steps(Kind::Shadows);
         let ways = shadows::WAYS.len();
-        assert_eq!(steps.len(), 2 * (ways + 1) + ways);
+        let misty = SHADOW_VIEW_NAMES.len() * MISTY.len();
+        assert_eq!(steps.len(), 2 * (ways + 1) + ways + misty);
+        for (number, name) in MISTY {
+            assert_eq!(name, format!("{} and mist", SHADED[number]));
+        }
         for (name, way) in SHADED.iter().zip(shadows::WAYS).skip(1) {
             assert!(name.starts_with(&way.0.to_lowercase()), "{name}");
         }

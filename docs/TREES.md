@@ -218,6 +218,9 @@ This is the newest version, and replaces the four files above. `cargo run --rele
 - **Brown needles** belong to the place, not to the branch, so the same branch can be green on one tree and half brown on another.
 - **Folded tops** are the same branches, turned over with the trunk.
 - **A knee in long limbs:** from 4 m on, the pictures of a whole branch bend halfway, so that they follow a crooked limb. That takes two more cards but no more pictures.
+- **Bumps on trunks:** in the near model, trunks from 25 cm on have soft bumps and hollows up to 10 m high, each 0.5 to 2 m long and tilted by 0.5 to 5 degrees on average, as Ales asked. Short ones are at the foot. About two small lumps per metre of trunk interrupt it, such as old knots; on each side, one every 3 m or so is at the outline. Every side of a trunk is different, and some trees are rougher.
+- **Bellies:** a conifer without buttresses bulges out downhill, most at 1 m above the ground and up to 3.5 m high. The steeper the slope, the larger: 0.55 m for each metre that the ground falls on 1 m, at most, and trees differ. Trunks up to 40 cm have all of it, and from 80 cm on there is none, because the baker gives those buttresses. The GPU moves the trunk (`belly` in `trees.wgsl`). A tree's slope and belly are in the last 8 bits of its height above the sea, which had no use for them: see `tree_bytes` in `trees.rs`.
+- **Dirt:** up to 90 cm above the ground, bark takes on the russet of the needles there: first in its cracks, and near the ground on the plates too (`with_dirt` in `trees.wgsl`).
 - **On slopes**, the game turns every tree so that its strong buttresses are uphill, up to 28 degrees off (`turn_on_slope` in `forest.rs`). On level ground any side can be anywhere.
 - **Whole branches** become pictures further away the longer they are, because a picture of an 8 m limb has fewer pixels for every metre.
 
@@ -251,6 +254,14 @@ Foliage in ms of 4.0, RX 6600 XT, 1920 x 1080, soft shadows. "All sizes" is a st
 | Potato | 2.3, 3.1, 3.3 | 9.9, 6.2, 7.1 |
 
 So Potato is the setting for the Deck. Shadows of the 18 m stand are over budget there in every setting: 27 to 29 ms with shared branches and 39 to 41 now, of 10. That is an estimated 14 ms on the Deck, of 5.0.
+
+### Moss and lichen on them
+
+The firs with twigs from the lab carry hanging lichen, leafy lichen and moss on limbs that are old and bare enough. `EPIPHYTES.md` has the measurements and the guesses.
+
+- **One model for all places.** Every tuft has the least dampness that it needs. The game gives each tree the dampness of its place, and the graphics card leaves out what doesn't grow there.
+- **Slider "Moss and lichen"** in "Trees": 0 is dry, 1 is very wet. The default is 0.4, a typical place on our map.
+- **Up to 60 m away**, and only while a tuft is at least 7 pixels large. Tufts throw no shadows, and pictures of far trees don't have them.
 
 ### What needles cost
 

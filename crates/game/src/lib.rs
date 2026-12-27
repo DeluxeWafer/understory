@@ -1,13 +1,21 @@
 //! Everything specific to this game.
 
 mod benchmark;
+mod compare;
+mod damp;
 mod floor;
 mod fly_camera;
 mod forest;
 mod ground;
+mod ground_pictures;
 mod leaf_colors;
+mod low_plants;
+mod low_trees;
+mod mist;
 mod package;
 mod panels;
+mod parity;
+mod png;
 mod random;
 mod report;
 mod shadows;
@@ -19,6 +27,7 @@ mod undergrowth;
 mod world;
 
 /// For the baker, so that it wears down the same rock that the game shows.
+pub use floor::WOOD_METRES;
 pub use ground::{bedrock, units};
 /// For the baker too.
 pub use random::Random;
@@ -27,7 +36,7 @@ use debug_ui::DebugUi;
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
-use sim::{GroundMaps, Simulation};
+use sim::Simulation;
 
 use benchmark::Kind;
 use fly_camera::FlyCamera;
@@ -58,9 +67,11 @@ struct Game {
     /// Whether edges are smoothed. Changed by the debug panel.
     smooth: bool,
     overlay: MapOverlay,
+    ground_pictures: ground_pictures::Making,
     trees: PlantedTrees,
     floor: floor::Floor,
     shadows: shadows::ShadowTest,
+    mist: mist::MistTest,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -78,15 +89,14 @@ struct MapOverlay {
 
 impl MapOverlay {
     /// Makes the colours if another map was chosen.
-    fn update(&mut self, maps: &GroundMaps) {
+    fn update(&mut self, land: &world::Land) {
         if let Some(shown) = self.shown
             && self.made != self.shown
         {
             self.colors.clear();
-            let colors = maps
-                .patches()
-                .iter()
-                .map(|patch| ground::color(shown, patch));
+            let colors = (land.patches.patches().iter())
+                .zip(land.undergrowth.patches())
+                .map(|(patch, undergrowth)| ground::color(shown, patch, *undergrowth));
             self.colors.extend(colors);
             self.made = self.shown;
             self.version += 1;
@@ -116,10 +126,10 @@ impl App for Game {
         self.trees.update(seconds);
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
-            self.overlay.update(&land.patches);
+            self.overlay.update(land);
             let camera = self.camera.position();
             let pool = jobs::background();
-            (self.floor).update(&land.map, &land.patches, &camera, pool);
+            (self.floor).update(land, &camera, pool);
             self.trees.follow(land, &camera);
         }
     }
@@ -139,8 +149,10 @@ impl App for Game {
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
             undergrowth: (forest.as_ref()).and_then(|forest| self.trees.undergrowth(forest)),
             forest,
+            ground_pictures: self.ground_pictures.get(),
             floor: (self.floor).for_renderer(self.trees.wind()),
             shadows: self.shadows.for_renderer(),
+            mist: self.mist.for_renderer(),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -170,6 +182,9 @@ impl App for Game {
                 plant = tree_panel::trees_panel(context, &mut self.trees);
                 floor::panel(context, &mut self.floor);
                 shadows::panel(context, &mut self.shadows);
+                let height = self.camera.position().metres()[1] as f32;
+                let has_shadows = self.shadows.for_renderer().is_some();
+                mist::panel(context, &mut self.mist, height, has_shadows);
                 tree_panel::leaves_panel(context, &mut self.trees);
             }
             panels::budget(context, &mut estimate_deck, &mut self.resolution);
@@ -273,9 +288,11 @@ pub fn run() -> Result<(), Error> {
         match argument.as_str() {
             "--sites" => return print_sites(),
             "--pack" => return pack(),
+            "--parity-test" => return parity::run(),
             _ => {
                 return Err("the options are --benchmark, --tree-benchmark, \
-                            --shadow-benchmark, --branch-benchmark, --sites and --pack"
+                            --shadow-benchmark, --branch-benchmark, --parity-test, \
+                            --sites and --pack"
                     .into());
             }
         }
@@ -307,9 +324,11 @@ pub fn run() -> Result<(), Error> {
             grid_lines: false,
             smooth: true,
             overlay: MapOverlay::default(),
+            ground_pictures: ground_pictures::Making::start(),
             trees: PlantedTrees::default(),
             floor: floor::Floor::default(),
             shadows: shadows::ShadowTest::default(),
+            mist: mist::MistTest::default(),
             scene: None,
         },
     )?;

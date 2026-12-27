@@ -140,6 +140,6 @@ Tests in `forest.rs` check these. Old stands are thicker on average than those o
 The whole world would have about 11 million trees, and the renderer has room for 4.19 million. Even with room, drawing small ones on far hills would cost time for nothing: big ones hide them. So there are two groups, and both follow the same rules:
 
 - **The canopy**, 174 per hectare, is planted in the whole world: big trees, middle ones that need light, and all middle ones in young stands.
-- **The undergrowth**, everything below, is planted up to 640 m around the camera, on another thread. See `undergrowth.rs`.
+- **The undergrowth**, everything below, is planted up to 640 m around the camera, on another thread. See `low_trees.rs`.
 
 `DENSITY` in `forest.rs` lowers the number of all trees at once, if a forest like this is too slow. It is at 100%: every tree that was measured.

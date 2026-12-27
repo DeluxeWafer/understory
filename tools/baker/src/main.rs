@@ -2,10 +2,12 @@
 //! `terrain.rs`, its rock, see `geology.rs`, and its trees, see `species.rs` and `trees.rs`.
 
 mod bark;
+mod epiphytes;
 mod evolve;
 mod floor;
 mod floor_images;
 mod geology;
+mod ground_plants;
 mod growth;
 mod leaf_files;
 mod shared_branches;

@@ -14,13 +14,13 @@
 //! planted alone, and always looks the same.
 //!
 //! Trees of the canopy are planted in the whole world. Those below it can't be seen from
-//! far away and are many more, so they are planted around the camera: see undergrowth.rs.
+//! far away and are many more, so they are planted around the camera: see low_trees.rs.
 //!
 //! Where trees stand is part of the world, so all the maths uses whole numbers.
 
 use ecs::WorldPosition;
 use jobs::Pool;
-use render::Tree;
+use render::{Foot, Tree};
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, PATCH, Patch, STEPS_PER_METRE};
 
 use crate::{ground, random::Random};
@@ -622,6 +622,11 @@ fn pull(map: &HeightMap, tree: &Tree, light: [i32; 2]) -> [i8; 2] {
 /// downhill: see `Tree::ribs` in the baker. `luck` is any turn. It decides everything on
 /// level ground, and up to 28 degrees on a slope.
 pub fn turn_on_slope(map: &HeightMap, at: [f32; 2], luck: u8) -> u8 {
+    stand_on_slope(map, at, luck).0
+}
+
+/// The same, and how steep the slope is: see [`Foot::slope`].
+pub fn stand_on_slope(map: &HeightMap, at: [f32; 2], luck: u8) -> (u8, u8) {
     /// How many sixteenths of a metre up on 8 m: 11%.
     const LEVEL: i32 = 14;
     let height = |x: f32, z: f32| {
@@ -634,9 +639,35 @@ pub fn turn_on_slope(map: &HeightMap, at: [f32; 2], luck: u8) -> u8 {
         height(x, z + 4.0) - height(x, z - 4.0),
     ];
     if uphill[0].abs().max(uphill[1].abs()) < LEVEL {
-        return luck;
+        return (luck, 0);
     }
-    (steps_towards(uphill) + (i32::from(luck) - 128) * 20 / 128).rem_euclid(256) as u8
+    let turn = steps_towards(uphill) + (i32::from(luck) - 128) * 20 / 128;
+    // On 8 m, in sixteenths of a metre.
+    let rise = (uphill[0] * uphill[0] + uphill[1] * uphill[1]).isqrt();
+    let slope = (rise * 25 + 64) / 128;
+    (turn.rem_euclid(256) as u8, slope.min(31) as u8)
+}
+
+/// For test scenes, whose trees have no belly.
+pub fn foot_on_slope(map: &HeightMap, at: [f32; 2]) -> Foot {
+    Foot {
+        slope: stand_on_slope(map, at, 0).1,
+        belly: 0,
+    }
+}
+
+/// How much the trunk of a tree bulges out downhill: see [`Foot::belly`]. Trees with
+/// buttresses have none. In the baker those begin on trunks of 40 cm, and are strong from
+/// 80 cm on.
+pub fn belly(tree: &Tree) -> u8 {
+    let (species, shape) = species_and_shape(tree);
+    if species >= CONIFERS {
+        return 0;
+    }
+    let radius = TRUNKS[species][shape as usize];
+    // From 4 to 7, before the buttresses.
+    let much = 4 + i32::from(tree.turn) % 4;
+    (much * (40 - radius).clamp(0, 20) / 20) as u8
 }
 
 /// The [`Tree::turn`] that brings the x axis of a model to a direction in the world, at
@@ -1013,18 +1044,21 @@ impl Piece {
             shape = other;
         }
         let models: i32 = NEEDS[..species].iter().map(|needs| needs.all_shapes).sum();
+        let (turn, slope) = stand_on_slope(map, at, seedling.turn);
         let mut tree = Tree {
             at,
             ground: height_at(map, seedling.at),
-            turn: turn_on_slope(map, at, seedling.turn),
+            turn,
             // 128 is the size of the model: see `Tree::size`.
             size: (size - 128).clamp(0, 255) as u8,
             tint: seedling.tint,
             model: (models + shape) as u8,
             pull: [0; 2],
+            foot: Foot { slope, belly: 0 },
         };
         // A stump has nothing left to lean.
         if let Some((light, _)) = shade {
+            tree.foot.belly = belly(&tree);
             tree.pull = pull(map, &tree, light.map(|part| part.clamp(-ALL * 4, ALL * 4)));
         }
         tree
@@ -1354,6 +1388,22 @@ mod tests {
         };
         let there = undergrowth(map, ground, [7100, 8400], 300, &one_thread);
         assert!(near(trees) == near(there));
+    }
+
+    #[test]
+    fn trunks_without_buttresses_have_bellies_on_slopes() {
+        let (map, _, trees) = world();
+        let mut bellies = 0;
+        for tree in trees.iter().step_by(97) {
+            let (species, shape) = species_and_shape(tree);
+            let radius = TRUNKS[species][shape as usize];
+            let expected = species < CONIFERS && radius < 37;
+            assert_eq!(tree.foot.belly > 0, expected, "{tree:?}");
+            bellies += usize::from(expected && tree.foot.slope > 5);
+            let (_, slope) = stand_on_slope(map, tree.at, tree.turn);
+            assert_eq!(slope, tree.foot.slope);
+        }
+        assert!(bellies > trees.len() / 97 / 10, "{bellies}");
     }
 
     #[test]

@@ -1287,6 +1287,293 @@ Known issues: Nothing compares the patches of the shader with those of the CPU b
 Concepts: ground cover, the same maths in two places
 Unsafe / new dependencies: none
 
+## 2026-12-26: Half plants, half dead wood (feat/ground-by-survey)
+What changed: Plants now cover 53% of the ground, and dead material fills the rest. Dead wood comes in all thicknesses that surveys count, with as many metres of each as in eight measured plots of old Cascades forest. New are large branches and trunks of small dead trees, 5 and 9 m long, and fine twigs with cones. Fine twigs lie where nothing larger has fallen. Dry twigs are nearly white, wet ones dark grey, and long-fallen wood is dark and lumpy.
+Why: Ales wants every amount to have a reason. The version before had 73% below plants, and no wood at all between 8 and 23 cm.
+Measured: see the entry of the branch that joins all of tonight's work.
+Tests: Cover of all plants together, counted once where they overlap: 47 to 57%. Metres of wood in each class: within a quarter of the average of the plots, and within their range. The baker's models have as much wood as the game thinks. The test for bare ground stays, but its two lower limits for the number of low plants and litter are gone: they stood for the denser version, and the new tests replace them. The hash of the floor is new on purpose. Plants moved a little, because the old sticks are gone.
+Known issues: Rain doesn't make wood darker yet.
+Concepts: size classes of dead wood, calibration
+Unsafe / new dependencies: none
+
+## 2026-12-26: Moss on stones only where it is wet (feat/moss-by-wetness)
+What changed: How many stones have moss follows the wetness of the map: 3% on dry ground, up to 85% on the wettest, 60% in streams. Before, it was about half everywhere.
+Why: Ales's rule: large moss is rare, except in very wet places.
+Measured: nothing new to draw, so no change is expected.
+Tests: Less than 15% of the stones on dry ground have moss, and more than 55% on wet ground. The hash of the floor is new on purpose.
+Known issues: Old logs still have the same moss everywhere. That needs models of dry logs.
+Concepts: none
+## 2026-12-26: Settings parity test (feat/settings-parity)
+What changed: `game.exe --parity-test` draws nine fixed views in every setting and compares them with the best one: what is covered up to 10, 25, 50 and 100 m, how much of imaginary people at those distances is hidden, and light, colour and contrast. It writes a log and pictures, and ends with exit code 1 if a setting fails. `tools/harness/parity_test.ps1` starts it. How to read it and where the limits are from is in `PARITY.md`.
+How: The pictures and their depths are copied into buffers that the CPU reads some frames later, never in the same one. The wind stands still, and every result is the average of 16 pictures. The game itself draws as before: only the test uses the copies.
+Why: `DESIGN.md` asks for it from P2 on. Low settings may cut decoration, but never sight lines.
+Measured: RX 6600 XT, two full runs with the same failures. **20 of 98 comparisons fail**, and the limits stay as they are. Without shadows, all nine views are too light. Fast and Slow shadows have patches of light in other places in two views. At 960 x 600, one person at 50 m is 94% hidden instead of 72 to 74%. Better, Potato, Sharp, Soft and rough edges pass everywhere. Frame times don't apply: nothing in the game's frame changed.
+Tests: The comparing maths with made-up pictures: equal ones, a bush that disappears, leaves that move a little, darker, flatter and greener ones. Every view has people on the ground at every distance. The checksums of the picture files are those of the standard.
+Known issues: Five of the eight limits are guesses, and so is how much of a person has to change to count. There are no animals to look at yet, and nothing that moves is compared.
+Concepts: settings parity, CIE L*a*b*
+## 2026-12-26: Leaves in the wind stay sharp (feat/moving-leaves)
+What changed: With smooth edges on, branches that sway close to the camera are no longer smeared. Everything is also sharper while walking and turning, and a little sharper when standing still.
+Why: The blend finds a leaf on the last picture from its distance and the movement of the camera. It didn't know that the wind had moved the leaf too. In a breeze, the end of a 3 m branch moves by 1.6 pixels per frame at 1 m, and by 0.16 at 10 m (1080p, 60 fps). Nine frames of the past count on average, so even 0.05 pixels per frame, which is at about 30 m, blur by half a pixel.
+How:
+- **Wind:** the shader of trees and floor works out where the wind had the branch one frame ago. How far it rose goes to the blend in the fourth number of the colour, which nothing else used. So it needs no memory. It covers up and down only: sideways swaying is much less close to the camera, except in the tops of the smallest trees.
+- **Walking and turning:** looking between the pixels of the old picture blurs it a little every time. Where things move by a pixel or more per frame, the new picture counts 20% and not 10%, so fewer of these looks add up.
+- **Standing still:** old colours may be further from those around them before they are pulled back.
+Alternatives, measured: an image of its own for motion in all directions was as sharp, but foliage took up to 0.31 ms longer instead of up to 0.17. Trusting the past less where leaves move, without knowing how far, helped less (error 8.09 in a breeze, against 7.77 with their motion and 8.86 before). Counting the new picture 30% was sharper still, but trees that fade in showed dots, and a slow turn flickered more than it should.
+Measured, sharpness: the truth is the average of 256 frames of the same frozen moment. Average error of 255 steps, and in brackets how much of the fine detail is left. Two places in the forest, before and after:
+
+| | Beside a conifer | In front of a fir |
+| --- | --- | --- |
+| Breeze | 8.86 (81%), now 7.58 (89%) | 8.26 (78%), now 7.01 (87%) |
+| Storm | 11.93 (65%), now 9.40 (75%) | 11.45 (59%), now 9.17 (70%) |
+| Walking sideways | 13.12 (45%), now 11.35 (57%) | 11.38 (56%), now 9.97 (69%) |
+| Walking ahead | 11.52 (53%), now 9.93 (63%) | 11.36 (51%), now 10.16 (60%) |
+| Turning, 0.5 rad/s | 9.36 (54%), now 8.01 (73%) | 8.90 (53%), now 7.19 (71%) |
+| Standing still, no wind | 6.27 (93%), now 6.09 (97%) | 5.37 (92%), now 5.22 (96%) |
+
+Measured, time: RX 6600 XT, 1920 x 1080, shadow benchmark, two runs each that agree. Foliage of 4.0 ms takes 0.03 to 0.17 ms longer: 2.56 before 2.42 in low forest with soft shadows, 1.34 before 1.27 in dense firs. **Over budget: 4.07 before 3.93 in low forest with "Real sun" shadows.** Post-processing of 1.5 ms: 0.49 to 0.52, before 0.46 to 0.51. Not measured on the laptop, so there is no estimate for the Steam Deck.
+Tests: While the camera walks and turns in a storm, a leaf is found on the last picture within 0.15 pixels, with a copy of the shader's formulas in Rust. Rounding the motion to 256 steps is too small to see.
+Known issues: Walking still costs a third or more of the fine detail. Trees that fade show slightly more dots while the camera moves slowly. New movement in the wind that isn't up and down, such as hanging lichen, needs more than this one number.
+Concepts: motion vector, resampling
+## 2026-12-26: Mist and shafts of light (feat/light-shafts)
+What changed: A panel "Mist" turns on mist, and with it shafts of light where the sun gets through gaps between trees. It is off by default. "visibility here" sets how far one can see at the height of the camera, from 200 m to 35 km, and "depth" how fast the mist gets thinner on the way up. At 35 km only today's haze is left. Mist stays at its height when the camera moves, so valleys have more of it.
+How:
+- **The light of all mist along the way to a pixel is added up,** in ten steps that get longer with distance. Each step looks up whether the sun gets there: first on the shadow maps, further away in the light below crowns, which also knows the shade of hills. Droplets send most light nearly straight on, so shafts are bright towards the sun and weak away from it.
+- **Only a share is worked out at half the resolution.** How much mist is in the way has an exact formula, so that part is done for every pixel and trunks stay sharp. The share of it that is lit is blended from nine neighbours, but only those about as far away.
+- **The haze isn't counted twice.** While mist is on, the ground and trees leave out their haze, and the mist adds both.
+Why: Ales asked for god rays. They were planned for P4, and this is an early version. Drawing blurred streaks around the sun would be cheaper, but only works while the sun is in the picture, and doesn't follow the real gaps.
+Measured: RX 6600 XT, 1920 x 1080, Vulkan, shadow benchmark, two runs that agree, visibility 1000 m. Lighting, sky and fog of 2.0 ms: low forest 0.45 with "Soft" and 0.43 with "Slow" shadows, beside a stream 0.50 and 0.43, dense firs 0.40 and 0.39. Before, and with mist off, 0.01. The goal was 0.5. Against the sun, the graph in the game shows 0.55. With mist off, no other stage has changed. Also run on DirectX 12, with the same picture. Steam Deck: about 1.1 of 4.0 ms (estimated from the number of pixels and the factor of 8 used before, not from the laptop). Memory, calculated: 4 MB at 1080p.
+Benchmark: The shadow benchmark has two new ways per view, "soft" and "slow shadows and mist". The other ways are the same as before.
+Tests: Light is only sent elsewhere and none is lost, 2% of the contrast is left at the visibility, the formula for mist equals adding it up in small steps, the steps add up to exactly the haze, and at the end of the slider it is the haze from before. The formula also has no jumps: that caused single black pixels at the horizon while moving, which none of the 60 pictures taken since show. These use a copy of the shader's formulas in Rust. The test that counts the steps of the shadow benchmark expects the new ones too.
+Known issues: See "What is simplified" in `LIGHT.md`. Without smooth edges, shafts have a slight grain. Mist needs shadows for its shafts, and says so. Very bright mist near the sun turns white, because the picture doesn't adapt to brightness yet. Not run on the laptop.
+Concepts: phase function, single scattering
+## 2026-12-26: Low plants of real species (feat/ground-plants)
+What changed: With "Stones, logs and plants" on, the low plants are 15 real species of old forests in the western Oregon Cascades, instead of three general kinds of leaves. Among them are Oregon oxalis, vanilla leaf, twinflower, bunchberry, inside-out flower, deer fern and beargrass. Each has its own leaves, height and way of growing. Most of them grow in patches of one kind, and each prefers certain heights above the sea and a certain wetness.
+How: The baker draws 14 new leaf pictures and builds 18 models from them. Creeping plants are mats of many shoots, tussocks are single plants. In the game, a table says for each species where it grows and how common it is. Every species has its own smooth noise, and at each spot the one that suits best wins. Trillium and deer fern stand singly between the others. The sizes, sources and guesses are in GROUND_PLANTS.md. There is room for 64 models now, before 40.
+Why: Plants on the forest floor should be recognisable, and grow where they really grow.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, while other programs were compiling. Averages in ms:
+- **Foliage of 4.0:** without shadows 1.65 before 1.62 in low forest, 1.52 before 1.51 beside a stream, 0.99 in both runs in dense firs. With "Real sun" shadows in low forest 4.00 before 3.91, so that setting is right at its budget.
+- **Culling of 0.5:** at most 0.110 before 0.104.
+- **Terrain of 1.0 and shadows of 2.5:** the averages differ by 0.04 or less.
+- **Render prep on the CPU of 1.0:** over budget in low forest with sharp, soft and real sun shadows, at 1.07 to 1.10 before 0.88 to 0.90. Beside a stream it was between 0.95 and 1.05 in both runs with real sun and soft shadows. The compiling may be the reason, so this needs another run on a quiet PC.
+- **Memory, calculated:** about 14 MB more on the GPU. About 9 MB of that are pictures for far away, which are never drawn for low plants.
+After these runs, beargrass leaves got another bend, and beadlily leaves got flatter and wider. The number of triangles is the same. Not measured on the laptop yet.
+Tests: Heights of the models against the sources, their triangles, and that patches get thinner at the edge. Species grow at their heights and wetness, and neighbours are mostly of one kind. The hash of the floor is new on purpose. The test for bare ground now uses a reach of 0.6 m for the new mats, because they are wider than the old ones, and the limit of 12% is the same. Bare ground is 5.5%, before about 1%.
+Known issues: Mats don't follow bumps and float a little on steep ground. Blackberry and twinflower hardly stand out from the green ground. The full list is in GROUND_PLANTS.md. The game needs `cargo run --release -p baker floor assets/experiments` once again.
+Concepts: rhizome, plant association
+Unsafe / new dependencies: none
+
+## 2026-12-26: Soft shadows from the start (feat/tonight)
+What changed: The game starts with soft shadows instead of none. The panel "Shadows" still offers all ways. STATUS.md has the decisions about shadows, mist and darker ground.
+Why: Ales decided that shadows are always on while testing, unless there is a good reason. Without them the forest is far too light to judge.
+Measured: Nothing new. Benchmarks and the parity test choose their own shadows, so they are the same as before. Soft shadows took at most 2.91 of 2.5 ms on the RX 6600 XT, on a steep shady slope: over budget there, as before.
+Tests: The test for the setting at the start expected no shadows. It now wants "Soft", because of this decision.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-26: Decisions about density, plants and logs (feat/tonight)
+What changed: STATUS.md has four things from Ales: yes to the denser forest, 27% plant cover instead of 52%, "Real sun" may go slightly over budget, and big nurse logs are missing. Only documents: nothing is built yet.
+Why: So that the next steps don't wait for these answers.
+Measured: 298 cubic metres of logs per hectare in the game, within the 219 to 324 of real old forest. No log is thicker than about 1.1 m.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-26: Big nurse logs, with moss on top (feat/nurse-logs)
+What changed: Fallen logs are now up to 37 m long and 1.4 m thick, with about 5 per hectare over 1.1 m. There are fewer small ones, so the volume stays about the same. Old logs are green on top and have small bushes growing on them. Long logs bridge dips, and lie the same wherever the camera is.
+Also fixed: the surface of all logs pointed inwards. So their tops were lit as if they faced the ground, and the moss was on the underside.
+Why: Ales missed big nurse logs. Old firs are 1.2 to 1.4 m thick, but no log was over 1.1 m, and none looked mossy.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Foliage with soft shadows 2.51 before and after in low forest, and 2.32 before 2.22 beside a stream, of 4.0 ms. With "Real sun" in low forest 4.02 before and after: over budget, as it was. Soft shadows 1.83 before 1.84, and 1.77 before 1.71, of 2.5 ms. Terrain at most 0.98 before 0.96 of 1.0 ms. The small differences are chance: other programs were busy during the first run, so its CPU times beside the stream mean nothing. Render prep after the change is at most 1.02 of 1.0 ms, with soft shadows and mist in low forest: slightly over. Not measured on the laptop.
+Tests: Logs over 1.1 m per hectare, long logs are the same from two places 30 m apart, the surface of logs points outwards, and moss lies on top. The volume of logs is still tested against the survey. The hash of the floor changes on purpose.
+Known issues: The edge of the moss is jagged. The bushes are red huckleberry only: no young hemlocks yet. A log fades by the distance to its middle, so the near end of a long one can fade from about 47 m. Every log of the last stages has moss, also on dry ground. The game needs `cargo run --release -p baker floor assets/experiments` once again.
+Concepts: normal (which way a surface faces)
+
+## 2026-12-26: Moss and lichen on old limbs (feat/hanging-lichen)
+What changed: Old Douglas-firs with lab twigs carry pale green and dark brown lichen that hangs from bare and dead limbs, leafy lichen in the middle of the crown, and moss around thick limbs further down. In "Trees" there is a slider "Moss and lichen" from dry to very wet. At its default there is little of it, and in very wet places a lot.
+How: The baker decides for every possible tuft where it is, how large, and how damp a place has to be for it to grow. That follows from the age of the tree, how long the limb has been bare, the height, and measured zones. The game then knows from the map's wetness how damp each tree stands, and the graphics card skips tufts that need more. So one model does for the whole map. Lichens are smaller where it is only just damp enough. Moss isn't: at first it was, and since it is several cards that have to meet around the limb, that left strips of bare wood. A mark in the file now tells the shader which tufts are wrapped around wood. A tuft is one card with a picture that is drawn in code. Those further than 60 m or smaller than 7 pixels are left out.
+Why: Ales asked for furry and hanging moss and lichen on older dead branches, only on large wood, and large ones only where it is very wet. The alternative was several models of each tree, from dry to wet, but each would need memory of its own and the steps between them would show.
+Measured: RX 6600 XT, 1920 x 1080, branch benchmark, before, at the default and at the wettest. Foliage of 4.0 ms. No difference at the default. At the wettest, 0.02 to 0.05 ms more: looking up into the crowns of all sizes with Best, 0.99 before and 1.03 after. The 5 and 18 m firs are too young for any. Best is still over budget beside an 18 m fir, 4.4 and 5.7 ms at 1.3 and 0.6 m, as before. The benchmark has no view from inside an old crown, where most of it is. Four fixed views in a stand of 64 m firs, read from the overlay once each, at the default and at the wettest: 3.14 and 3.25, 2.82 and 2.90, 2.49 and 2.55, 2.34 and 2.41 ms. Those views have Soft shadows, which took 2.1 to 3.4 of 2.5 ms: over budget in two of the four. Tufts aren't drawn in shadows. The file of models grew from 307 to 314 MB. Not measured on the laptop yet.
+Tests: The zones follow each other from the ground up. Moss and leafy lichen are rare in a typical place. Lengths of strands have the distribution that growth and breaking give. Young trees have next to nothing. Hair hangs straight down and starts outside of the trunk. Moss stays outside of the wood on steep limbs, and the mat on its side begins further up than the roof ends. The dead limbs that the baker lists are where their wood gets drawn. Only tufts for the dampest tree are drawn. Baking twice gives the same file. One old test now expects the six new pictures.
+Known issues: Old models have to be baked again: `cargo run --release -p baker branches assets/experiments`, about a minute. Older files still load, without moss and lichen. Small flecks of bare wood still show along the ridge of the moss. Mats differ in thickness, so there are steps between them, and they are very dark in shade. Far limbs are pictures that follow the real limb only roughly, so moss may not fit them exactly. Tufts throw no shadows, and pictures of far trees don't have them. Only the firs with lab twigs have any. The amounts, and how they rise with dampness, are guesses: see EPIPHYTES.md. Real old forests nearby have more than our default.
+Concepts: epiphyte, exponential distribution
+
+## 2026-12-26: Needles, soil and leaves one can see (feat/ground-texture)
+What changed: Close to the camera, the ground shows single needles, crumbs of soil and small leaves instead of blurry noise. It gets coarser with the distance on purpose, and ends 8 to 14 m away. Further away it looks as before.
+How: When the game starts, it lets thousands of simple shapes fall on a square of 1.6 m, for three pictures. Heights, shade in gaps and slopes follow from how they come to rest. The shader moves the pictures differently in every winding patch, so they don't visibly repeat, and the higher of two materials is on top. Mounds at trunks have their own shader now, with the same look. `GROUND.md` has the reasons for the sizes.
+Why: Ales asked for a fine texture of the forest floor that gets coarser fast with the distance. The noise was coarse up close and slow.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after. Terrain of 1.0 ms:
+
+| Shadows | Low forest | Beside a stream | Dense firs |
+| --- | --- | --- | --- |
+| None | 0.53, now 0.41 | 0.47, now 0.39 | 0.24, now 0.23 |
+| Fast | 0.54, now 0.46 | 0.51, now 0.43 | 0.25, now 0.25 |
+| Sharp | 0.55, now 0.47 | 0.52, now 0.45 | 0.26, now 0.25 |
+| Soft | 0.61, now 0.59 | 0.61, now 0.57 | 0.28, now 0.29 |
+| Real sun | 0.96, now 0.93 | 0.96, now 0.94 | 0.33, now 0.34 |
+| Slow | 0.55, now 0.46 | 0.51, now 0.44 | 0.26, now 0.25 |
+
+Looking straight at the ground without shadows: 0.71, now 0.36. Foliage of 4.0 ms, for the version before this branch, for this branch at first, and now:
+
+| Shadows | Low forest | Beside a stream | Dense firs |
+| --- | --- | --- | --- |
+| None | 1.62, 1.64, now 1.60 | 1.51, 1.54, now 1.53 | 0.99, 0.99, now 1.00 |
+| Soft | 2.41, 2.66, now 2.34 | 2.13, 2.31, now 2.11 | 1.25, 1.26, now 1.27 |
+| Real sun | 3.91, **4.21**, now 3.77 | 3.16, 3.36, now 3.05 | 1.60, 1.59, now 1.59 |
+
+At first "Real sun" was over the budget in low forest, because the graphics driver made a slower program of the leaves' shader once the ground was no longer part of it. Why exactly is not known. Two changes make up for it: sides of leaves and wood that the sun can't light no longer look at its shadows, and leaves and wood now each have their own look at the shadows, so that the driver can leave out what leaves don't need. With Fast, Sharp and Slow shadows, foliage takes at most 0.02 ms more than before the branch, and up to 0.08 less. Memory, calculated: 24 MB on the GPU. Making the pictures: 5.4 s in the background. Not measured on the laptop, so nothing is known about the Steam Deck.
+Tests: The same pictures come out with any number of threads. Things come to rest on what is highest, and what falls over an edge comes in on the other side. Pictures are as bright as the colours for far away at every size, and fit into 32 MB. Only models made of ground get its shader. No limit was changed.
+Pictures of the forest before and after the faster leaves differ no more than two pictures of the same version, with "Soft" and "Real sun", at two places.
+Known issues: At two fuller spots than those of the benchmark, with everything on the floor, "Real sun" is still over budget: foliage 4.29 (before the faster leaves 4.78) and 4.14 ms (before 4.48) of 4.0, and terrain 1.06 of 1.0 at the second. With "Soft" both spots fit: 2.76 and 2.61. The faster leaves were only measured with AMD's Vulkan driver on Windows. Pictures are stretched on very steep ground, as the noise was. Graphics cards that can't read compressed pictures were not tried.
+Concepts: height blending, texel
+Unsafe / new dependencies: none
+
+## 2026-12-26: Nurse logs, hanging moss and the ground texture joined (feat/tonight)
+What changed: `feat/nurse-logs`, `feat/hanging-lichen` and `feat/ground-texture` are part of `feat/tonight`. Two things needed more than putting lines together. Moss on branches tells the smoothing how far it rose with its branch, like leaves do, so that it stays sharp in the wind. The parity test draws the new ground, and waits for its pictures.
+Why: Ales asked for it.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before the three joins and after, averages. Low forest with soft shadows: foliage 2.51 before 2.42 of 4.0 ms, terrain 0.61 before 0.59 of 1.0, shadows 1.83 and 1.84 of 2.5. With "Real sun": foliage 4.02 before 3.88, terrain 0.96 before 0.94. No GPU stage is over budget on average in any of the 26 cases. CPU render prep is 1.00 to 1.03 of 1.0 ms in four cases, all in low forest or with mist: slightly over. Not measured on the laptop, so there is no estimate for the Deck.
+Known issues: Both model files have to be baked again: `floor.trees` and `douglas_firs_twigs.branches`.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-26: A quarter plants, and dead wood where trees shed it (feat/plant-cover)
+What changed: Plants cover 27% of the ground on average instead of 52%, and places differ much more: most have between 8 and 53%. Twigs, piles and fallen limbs lie where the trees around a place shed much: every tree sheds as much as its trunk has area, within 10 m. Before, there was a fixed amount more near thick trunks. In all, there is about as much dead wood as before, and as in the survey. Gaps without trees can be bare soil and needles.
+Why: Ales decided on the average of the eight measured plots, and that dead material follows what the plants of the area shed.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.42 before 2.37 of 4.0 ms, shadows 1.84 before 1.75 of 2.5, terrain 0.59 before 0.60 of 1.0. With "Real sun": foliage 3.88 before 3.75, terrain 0.94 both times. No GPU stage is over budget on average. CPU render prep is up to 1.01 of 1.0 ms with soft shadows and mist; the first three cases of this run were disturbed (up to 2.11) and don't count. How long planting takes in the background wasn't measured on its own. Not measured on the laptop.
+Tests: Two tests have new targets because of the decision: all plants together 24 to 30% (was 47 to 57%), and the larger ones alone 17 to 25% (was 43 to 62%). New: how much places differ, trees shed as much as their trunks have area, and more lies where more is shed. The hash of the floor changes on purpose.
+Known issues: The green of the ground doesn't know about trees, so plants don't get fewer in deep shade. All trees shed alike, and shrubs nothing. The ground's picture shows needles in gaps too.
+Concepts: litterfall
+Unsafe / new dependencies: none
+
+## 2026-12-26: Undergrowth that follows the land (feat/undergrowth-map)
+What changed: A map says for every 16 m how well shrubs and herbs grow there. It follows from rock, soil, wetness and height. Warm, dry slopes have more shrubs, moist ones more ferns and herbs, and high ground has less of both. Planting and the green of the ground use the same map. Chance still makes the small patches. Two new layers in the panel "Ground" show it. `UNDERGROWTH.md` explains where the numbers come from, and what makes real undergrowth patchy.
+Why: Ales asked to compare undergrowth with the local geology and to build the result in.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.40, before 2.34 of 4.0 ms, terrain 0.60, before 0.59 of 1.0. With "Real sun": foliage 3.86, before 3.72, because there are more ferns at this spot. No GPU stage is over budget on average. CPU render prep is up to 1.01 of 1.0 ms with soft shadows and mist, before 1.00. Memory, calculated: 0.9 MB on the GPU. How long making the map takes wasn't measured on its own. Not measured on the laptop.
+Tests: The same map with any number of threads, and a hash. Shrubs like it warm and dry, and herbs moist. What gets planted follows the map: shrubs cover 10, 15 and 22% from the poorest third of 100 places to the richest. Twice the herbs are twice the green. All plants together still cover 28%, and no limit was changed. The hash of the floor changes on purpose.
+Known issues: Gaps between crowns and past fires are what makes undergrowth patchy at 10 m and from stand to stand, and noise still stands in for both. The formula for herbs is weak.
+Concepts: lookup table, moisture stress
+Unsafe / new dependencies: none
+
+## 2026-12-26: The sky lights the forest (feat/sky-light)
+What changed: The sky is a source of light. It is deep blue above, pale at the horizon and brighter around the sun, and those same colours light everything. Shade is bluish and has shape: things are brighter above and on the side of a gap between crowns, and get a little brown light from the ground. The sun's shadows take away 95% of its light instead of all. One sees the sky instead of one flat colour. The panel "Shadows" has a new slider, "strength of sun shadows", and "light in the shade" is now "light of the sky".
+How: What the sky gives to a surface is added up once and kept as four colours. The map of light below crowns, which is only made again after 192 m, now also knows from which side more sky comes. `LIGHT.md` explains it.
+Why: Ales asked for it. All shade had the same colour, whichever way it faced.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before (`feat/undergrowth-map`) and after, averages. Low forest with soft shadows: foliage 2.52, before 2.40 of 4.0 ms; terrain 0.61, before 0.60 of 1.0; shadows 1.77 both times of 2.5; light and sky 0.02 of 2.0. With "Real sun": foliage 3.97, before 3.86, which is just within the budget. No GPU stage is over budget on average. CPU render prep is up to 1.01 of 1.0 ms with soft shadows and mist, as before. No more memory: two unused numbers of the map are used now. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: Four colours are within 0.02 of the exact sum for 60 directions. The sky gives a small, blue part of all light. The horizon has the colour of the haze, so that there is no seam. Shaders and Rust have the same numbers. The parity test fails 14 of 98 comparisons, before 17.
+Known issues: Hills don't take away sky. The sun's disc isn't drawn. "Real sun" goes over the foliage budget at fuller spots than those of the benchmark, as before, and now by about 0.1 ms more.
+Concepts: irradiance
+Unsafe / new dependencies: none
+
+## 2026-12-26: Two tries at a cheaper "Real sun", and less wind (feat/cheaper-real-sun)
+What changed: Pictures of trees and shared branches that face away from the sun no longer look at the shadow maps, as nearby models already didn't. The default wind is 0.1 instead of 0.3. The benchmarks and the parity test use the same wind.
+Why: Ales asked for both, and for stopping early in full shade, without any added grain. Stopping early is not in the game, because no version was both free of grain and faster.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, "Real sun", one or two runs each, averages, in ms. The picture is the same: in nine views, no pixel is off by more than 2 of 255.
+
+| | Foliage, low forest (4.0) | Terrain (1.0) | Shadows (2.5) | GPU total | Foliage, dense firs |
+| --- | --- | --- | --- | --- | --- |
+| Before | 3.95 to 3.97 | 0.95 | 1.76 | 7.38 to 7.41 | 1.72 |
+| Now | 3.97 | 0.95 | 1.76 | 7.41 | 1.69 |
+
+So skipping sides that face away saves nothing that one can measure in the forest. Less wind doesn't change the times either. CPU render prep is up to 1.02 of 1.0 ms with soft shadows and mist, as before. Not measured on the laptop, so there is no estimate for the Deck. The parity test fails 14 of 98 comparisons, as before.
+Tried and taken out, stopping early in full shade:
+- **If all 6 looks of the search find something in the way:** foliage 3.51 and GPU total 6.79 ms. But the search misses small patches of light by chance, and neighbouring pixels miss different ones. Their edges get dots: single frames are up to 20% rougher there. The average over the whole picture hid that, and only looking at the picture showed it.
+- **Also asking the first few of the 12 looks:** up to 7% rougher with 4 of them and 3% with 6 or 8. With 6 and 8, foliage took 4.04 and 4.16 ms, so not faster at all.
+- **Knowing for certain,** from the lowest and highest depth around every 8 x 8 pixels of a map: the picture is the same, foliage 3.88 and terrain 0.86 ms. But working those out takes 0.37 ms per frame, so the GPU total rises to 7.60 ms.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-26: Simpler edges on far shadows for "Real sun" (feat/cheaper-real-sun)
+What changed: With "Real sun", trunks, stones and the ground on the two far shadow maps, from about 30 m on, get the edges of "Soft": 9 looks in a fixed pattern instead of up to 18 random ones. Nearby shadows, leaves and needles are as before.
+Why: Ales asked for a cheaper "Real sun" without added grain. One pixel of those maps covers 14 cm or more. The real sun's edges could only be 0.8 to 1.5 of those pixels wide there, so finding the exact width was hardly visible.
+How: One condition in `light_on_map` in `shadows.wgsl`. It asks whether the widest edge is wider than a pixel and a half of the map, not which map it is. With a larger sun, far maps get the real sun's edges back.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, "Real sun", one run each before and after, averages, in ms. Not measured on the laptop, so there is no estimate for the Deck.
+
+| | Foliage (4.0) | Terrain (1.0) | Shadows (2.5) | GPU total |
+| --- | --- | --- | --- | --- |
+| Low forest | 3.81, before 3.97 | 0.87, before 0.95 | 1.77, before 1.76 | 7.16, before 7.40 |
+| Beside a stream | 2.98, before 3.06 | 0.87, before 0.96 | 1.66, before 1.65 | 6.22, before 6.41 |
+| Dense firs | 1.70 both times | 0.36 both times | 1.56 both times | 4.30 both times |
+
+The other kinds of shadows take as long as before, within 0.02 ms per stage in nearly all cases.
+Grain: single frames of nine views, without smooth edges. Where the picture changed, it is 1 to 2% smoother in six views, and the other three hardly change. At most 0.05% of the pixels are off by more than 10 of 255. The parity test fails 14 of 98 comparisons, as before.
+Tried and left out: the same for leaves and needles, with one look instead of three. Another 0.05 ms faster, but up to 0.7% rougher where the picture changed.
+Tests: only the two far maps of the game's four count as too coarse.
+Known issues: The two fuller spots where "Real sun" was over the foliage budget weren't measured again.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-26: Leaves, wood and stones reflect the sky (feat/sky-reflection)
+What changed: What sees the sky now also reflects a little of it, without colouring it. Fern fronds, salal, logs and stones get paler, most of all at a slant. Moss does so less. Trees get an even, small share. The panel "Shadows" has a slider for it, "reflections of the sky", from 0 (matt, as before) to 3.
+Why: Ales asked for it. In photos of the area, the tops of things that see the sky are markedly paler, and every surface in the game was matt.
+How: The view is mirrored at the surface, and the blurred light of the sky from there is added, by a known formula for how much gets reflected. The shader now knows which materials have no holes, to tell moss and wood from leaves. `LIGHT.md` explains it, and compares it to a traced picture.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before (`feat/cheaper-real-sun`) and after, averages, in ms. Not measured on the laptop, so there is no estimate for the Deck.
+
+| | Foliage (4.0) | GPU total |
+| --- | --- | --- |
+| Low forest, soft shadows | 2.72, before 2.54 | 5.78, before 5.59 |
+| Low forest, "Real sun" | 4.00, before 3.80 | 7.30, before 7.09 |
+| Beside a stream, soft shadows | 2.30, before 2.18 | 5.23, before 5.12 |
+| Beside a stream, "Real sun" | 3.10, before 2.97 | 6.31, before 6.19 |
+| Dense firs, "Real sun" | 1.73, before 1.70 | 4.31, before 4.28 |
+
+Terrain and shadows take as long as before. CPU render prep is up to 1.04 of 1.0 ms with soft shadows and mist, before 1.03, so still slightly over.
+Grain: single frames of nine views, without smooth edges, are 3 to 9% less rough than before, and flicker 1 to 9% less. The parity test fails 13 of 98 comparisons, before 14.
+Tried and changed: at first, all wood on trees had the full formula too. That took "Real sun" to 4.09 to 4.11 ms, which is over the budget, and near trunks would have looked different from far ones.
+Tests: The shader has the numbers of the formula. Needles reflect the average of leaves that lie in all ways. Surfaces reflect 2 to 5% head-on, and more at a slant. Only materials without holes count as solid.
+Known issues: "Real sun" has no room left in low forest. It was already over the foliage budget at two fuller spots, and will be further over now: they weren't measured again. The ground is still matt, and the sun isn't reflected. The roughness of everything is a guess.
+Concepts: Fresnel effect, roughness
+
+## 2026-12-26: Crooked sticks (feat/crooked-sticks)
+What changed: Twigs, litter, branch piles and fallen limbs bend up and down and not only sideways. They have knots, and ends that are torn at different thicknesses. Side twigs start on the bent wood instead of beside it.
+Why: Ales saw that all sticks look straight. From the side they were: they rose evenly and only turned left and right. A surface can't hide that, because the outline comes from the triangles alone.
+How: Longer sticks have more pieces, and those in piles have 3 sides instead of 4, so they need about as many triangles. The simple models from about 13 m on got a bend too. Bends up and down are weaker, because a bent stick rolls over until it lies flat, and they never stick out of a pile. How much they bend is a guess, by eye.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.37 before 2.36 of 4.0 ms, shadows 1.75 before 1.74 of 2.5. With "Real sun": foliage 3.75 before 3.73. The differences are chance. CPU render prep with soft shadows and mist up to 1.08 of 1.0 ms, before 1.01: slightly over both times, and other programs were compiling at the end of the second run. Not measured on the laptop.
+Tests: New: sticks are crooked from the side as well, and still end as high as they should. The metres of wood in each class match the same numbers as before, with other random numbers for six of the seven models. No limit was changed.
+Known issues: Up close, bends are corners and not curves. The game needs `cargo run --release -p baker floor assets/experiments` once again.
+Concepts: silhouette
+Unsafe / new dependencies: none
+
+## 2026-12-27: Bumps on trunks (feat/rough-trunks)
+What changed: Trunks from 25 cm on have soft bumps and hollows, 0.5 to 2 m long, up to 10 m high. A few small lumps interrupt them, such as old knots. Every side and every tree is different. Red alder has them too.
+Why: Ales asked for uneven outlines of trunks, with bumps that tilt by 0.5 to 5 degrees on average, and the occasional small interruption.
+How: It is real shape, made by the baker. The near model has 38 rings of corners instead of 22, most of them below 10 m. A first version put narrow strips along every edge and cut the bark's cracks into them. Ales wanted something broader, and the strips took three times as long to draw (0.07 ms), so they are gone.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.36 before 2.37 of 4.0 ms, shadows 1.74 before 1.75 of 2.5. With "Real sun": foliage 3.73 before 3.75. No GPU stage is over budget on average. CPU render prep up to 1.02 of 1.0 ms with soft shadows and mist, before up to 1.08: slightly over both times. Near models have at most 14,784 triangles of 16,000. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: New: every trunk tilts by 0.5 to 5 degrees on average. They have 1.0 to 2.7, and 5% of their surface has more than 2.7 to 7.3. No limit was changed.
+Known issues: The simpler model from further away has no bumps. Trunks above 10 m, dead tops and roots are smooth. The game needs `cargo run --release -p baker branches assets/experiments` once again for the firs with twigs from the lab.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-27: Bellies on slopes, and dirt in the bark (feat/slope-trunks)
+What changed: Conifers without buttresses bulge out downhill, most at 1 m above the ground, and more on steeper slopes. Near the ground, bark takes on the russet of the needles there: from 90 cm down in its cracks, and further down on its plates too.
+Why: Ales has seen both on real firs.
+How: The game stores how steep the ground is at every tree and how much belly the tree has. The 16 bytes per tree were full, so this is in the last 8 bits of its height above the sea, which moves a tree up or down by at most 3 cm. The vertex shader moves the trunk, and the pixel shader compares the bark with the bark around it to find cracks. How large the belly is and how high the dirt climbs are guesses, by eye.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.37 before 2.45 of 4.0 ms, shadows 1.75 both times of 2.5. With "Real sun": foliage 3.75 before 3.83. No GPU stage is over budget on average. CPU render prep 1.02 of 1.0 ms with soft shadows and mist, the same as before: slightly over. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: New: conifers without buttresses have bellies, no other tree does, and slopes are the same again from the same map. The forest's hash is the same as before; it does not cover the new numbers. Parity test: 16 comparisons fail. All of them failed before too, when there were 17.
+Known issues: Only trunks under about 75 cm have a belly, because the models of all thicker firs have buttresses. The light on a belly is still that of a straight trunk. Pictures of far trees have neither.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-27: Larger bellies (feat/slope-trunks)
+What changed: Bellies of trunks on slopes are nearly twice as large: up to 0.55 m for each metre that the ground falls on 1 m, instead of 0.3 m. Firs with buttresses still have none.
+Why: Ales wants them more prominent, and confirmed that firs with buttresses don't seem to have them.
+Measured: Not again: only one number changed, and the work is the same.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-26: Sky, reflections and undergrowth joined with the new trunks (feat/sky-reflection)
+What changed: `feat/undergrowth-map`, `feat/sky-light`, `feat/cheaper-real-sun` and `feat/sky-reflection` are together with the crooked sticks and the bumps, bellies and dirt of trunks, and all of it is in `main`.
+Why: Ales asked for the merge.
+How: Two places had changed on both sides. Bark now has its dirt and reflects the sky, and the changelog has all entries.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run, averages. Low forest with soft shadows: foliage 2.78 of 4.0 ms, terrain 0.61 of 1.0, shadows 1.77 of 2.5, GPU total 5.88. With "Real sun": foliage 4.06 of 4.0 ms, so slightly over; 4.00 without the new trunks. CPU render prep is up to 1.02 of 1.0 ms with soft shadows and mist, slightly over as before. Not measured on the laptop, so there is no estimate for the Deck. The parity test fails 15 of 98 comparisons; `main` had 16 and the branch 13.
+Known issues: "Real sun" is over the foliage budget in low forest.
+Concepts: none
+Unsafe / new dependencies: none
+
+## 2026-12-26: Stronger reflections of the sky (feat/sky-reflection)
+What changed: "Reflections of the sky" starts at 2.4 instead of 1, for all kinds of shadows. No shader changed. Also written down: "Real sun" shadows belong to the "best" setting and "Soft" to "better". The game already starts with "Soft".
+Why: Ales compared the game with photos of shaded places on sunny days, and about 80% of the slider's range came closest.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.80, before 2.78 of 4.0 ms. With "Real sun": 4.08, before 4.06, so still slightly over. The differences are chance. CPU render prep is up to 1.02 of 1.0 ms with soft shadows and mist, as before. Not measured on the laptop, so there is no estimate for the Deck. The parity test fails 15 of 98 comparisons, as before.
+Known issues: 2.4 is more than the formula says for such surfaces. Grain wasn't measured again.
+Concepts: none
+Unsafe / new dependencies: none
+
 ## 2026-12-26: As many trees as a real forest (feat/denser-forest)
 What changed: The forest has about 440 living trees per hectare instead of 100, or 820 on ordinary ground where it is young. How many there are, how thick, and which kind, follows from how long ago the place burned. Old stands have about 60 firs of 1.3 m, many middle trees and clumps of small ones. 78% of the land is old, 29% has young firs between old ones after a weaker fire.
 How: Each 4 m square has a candidate for a tree in each of three layers. Of two big ones that are too close, one goes. Small ones are fewer near big ones and more in gaps. Each square only depends on its surroundings, so any part of the world can be planted on its own. The canopy, 3.97 million trees, is planted in the whole world. The trees below it are planted up to 640 m around the camera, on another thread, and share the canopy's models.
@@ -1304,3 +1591,13 @@ Measured: Nothing in the game. The numbers were worked out from the study's own 
 Known issues: Real small hemlocks there have living branches on only 15% of their height. Ours have them down to the ground.
 Concepts: none
 Unsafe / new dependencies: none. The data is CC BY 4.0: whoever uses it must credit Franklin and others 2026.
+
+## 2026-12-26: The denser forest joined with the forest floor (feat/denser-forest)
+What changed: The denser forest is in `main`, together with the new trunks, the forest floor and the sky light. Small trees below the canopy stand on slopes like the big ones. The settings parity test shows them too.
+Why: Ales approved the merge before its two open points were solved: see "Known issues".
+How: With real trunk thicknesses, 1.6 times as much was shed, so the floor's constants changed until it fit the surveys again. No test or limit changed, only the expected hash of the floor. A log or limb that has no room between the trunks now tries other directions. Trunks are sorted into squares of 16 m, so a place only looks at those close by. Planting the floor takes 0.05 s in the background, and took 0.18 s in the dense forest before that. The small trees are in `low_trees.rs`, because `undergrowth.rs` is the map of shrubs and herbs.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages for low forest and beside a stream, with soft shadows. **Shadows are over budget:** 3.37 (before: 1.76) and 3.78 (1.66) of 2.5 ms. **CPU render prep is over budget:** 1.19 (0.98) of 1.0 ms. **Foliage is slightly over beside the stream:** 4.03 (2.35) of 4.0 ms; in low forest 3.73 (2.78). With "Real sun" foliage takes 5.2 ms. "Slow" shadows take 0.9 to 1.0 ms, within budget. GPU total 8.6 (5.9) and 9.3 (5.3) of 16.6 ms. Not measured on the laptop, so there is no estimate for the Deck. The parity test fails 16 of 98 comparisons; `main` had 15.
+Tests: All pass. The floor has 294 m³ of logs per hectare, 27% of it is below plants, and there are as many branches as in surveys.
+Known issues: Small hemlocks and silver firs have branches down to the ground, so some places are walls of green. Shadows, render prep and foliage are over budget as listed. It is dark inside.
+Concepts: none
+Unsafe / new dependencies: none

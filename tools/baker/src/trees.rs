@@ -4,7 +4,7 @@
 //! Always the same trees from the same code. Nothing in the game's world
 //! depends on their exact shape.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use game::Random;
 use render::{BARK_STEPS, GROWN_BARK, Species, TreeMesh, TreeShape, TreeVertex};
@@ -77,6 +77,9 @@ pub struct Cut {
     pub wood: Vec<(Vector, f32)>,
     /// The part of its needles that is brown, near the trunk and at the tip: see `browned`.
     pub brown: [f32; 2],
+    /// How old it is, and how high up in the crown, from 0 to 1.
+    pub years: f32,
+    pub up: f32,
     /// Whether it is on the folded part of the trunk. All places here are where they were
     /// before that: see `Tree::folded_place`.
     pub hanging: bool,
@@ -103,6 +106,23 @@ pub fn cut_apart(kind: &Kind, tree: &Tree) -> (TreeMesh, Vec<Cut>) {
     maker.cuts = Some(Vec::new());
     maker.grow();
     (maker.mesh, maker.cuts.unwrap_or_default())
+}
+
+/// A dead branch, or what is left of it.
+#[derive(Clone, Debug)]
+pub struct DeadLimb {
+    /// The middle and radius of its wood, from inside the trunk to its end.
+    pub wood: Vec<(Vector, f32)>,
+    /// Where it grew from the trunk, before a top was folded over.
+    pub height: f32,
+}
+
+/// All dead branches of the near mesh.
+pub fn dead_limbs(kind: &Kind, tree: &Tree) -> Vec<DeadLimb> {
+    let mut maker = Maker::new(kind, tree, true);
+    maker.dead = Some(Vec::new());
+    maker.grow();
+    maker.dead.unwrap_or_default()
 }
 
 /// The colour of a living branch, to multiply its bark with.
@@ -195,6 +215,22 @@ pub const BROWN: Vector = [255.0, 150.0, 128.0];
 /// How far trunks and roots go into the ground at most, in metres.
 const DEEPEST: f32 = 1.4;
 
+/// Trunks have bumps and hollows this long, in metres: short ones at the foot, long ones further
+/// up. Each tilts the bark by this many degrees on average. Ales chose both.
+const BUMP_LONG: [f32; 2] = [0.5, 2.0];
+const BUMP_TILT: [f32; 2] = [0.5, 5.0];
+/// No deeper than this part of the radius, for thin trunks. And there are none higher up than
+/// this, in metres, where nobody sees them.
+const BUMP_DEEP: f32 = 0.12;
+const BUMPS_END: f32 = 10.0;
+/// How many of them lie over each other, on average.
+const BUMPS_OVERLAP: f32 = 3.0;
+/// Thinner trunks stay smooth, in metres.
+const BUMPY: f32 = 0.25;
+/// How many small lumps there are on every metre of trunk, such as old knots and loose plates.
+/// About one in seven is at the outline on each side.
+const LUMPS: f32 = 2.0;
+
 /// How narrow buttresses are: each is about a seventh of the way around.
 const RIDGE: f32 = 13.0;
 
@@ -206,6 +242,36 @@ struct Rib {
     /// From 0 for one that holds on uphill, to 1.
     downhill: f32,
     strong: f32,
+}
+
+/// A soft bump on a trunk, or a hollow if `deep` is negative.
+struct Bump {
+    height: f32,
+    turn: f32,
+    /// From end to end, in metres. As wide as it is long, at most half the way around.
+    long: f32,
+    deep: f32,
+}
+
+/// How far bumps move the bark outwards at a place, in metres. And how fast that changes, per
+/// metre upwards and per metre around.
+fn bumped(bumps: &[Bump], height: f32, turn: f32, radius: f32) -> Vector {
+    let mut all = [0.0; 3];
+    for bump in bumps {
+        let up = (height - bump.height) / bump.long;
+        // The short way around.
+        let around = (turn - bump.turn + 0.5).rem_euclid(1.0) - 0.5;
+        let wide = bump.long.min(PI * radius);
+        let across = around * TAU * radius / wide;
+        if up.abs() < 0.5 && across.abs() < 0.5 {
+            let bell = |place: f32| 0.5 + 0.5 * (place * TAU).cos();
+            let slope = |place: f32| -PI * (place * TAU).sin();
+            all[0] += bump.deep * bell(up) * bell(across);
+            all[1] += bump.deep * slope(up) * bell(across) / bump.long;
+            all[2] += bump.deep * bell(up) * slope(across) / wide;
+        }
+    }
+    all
 }
 
 impl Rib {
@@ -292,6 +358,26 @@ impl Tree {
         let over = ((height - self.height) / nod.max(0.01) + 1.0).max(0.0);
         let aside = add(place, outwards(seed * 0.37), nod * 0.6 * over * over);
         add(aside, [0.0, -1.0, 0.0], nod * 0.5 * over * over)
+    }
+
+    /// Its age. The height curve gives it.
+    pub fn years(&self) -> f32 {
+        self.grown().years(self.height)
+    }
+
+    /// How long ago the lower end of the crown went past a height, and killed the limbs there
+    /// with its shade. 0 in the crown.
+    pub fn years_below_crown(&self, height: f32) -> f32 {
+        let dies = self.grown().years(height / self.crown.max(0.01));
+        (self.years() - dies).max(0.0)
+    }
+
+    /// How long ago a limb lost its needles at a part of its length: `bare` the other way
+    /// around. 0 where there still are some.
+    pub fn bare_years(&self, years: f32, up: f32, part: f32) -> f32 {
+        let lost = (part / (1.0 - up * 0.8) - 0.05) / 0.4;
+        let bare_at = -70.0 * (1.0 - lost.clamp(0.0, 0.999)).ln();
+        (years - bare_at).max(0.0)
     }
 
     fn grown(&self) -> Height {
@@ -403,6 +489,42 @@ impl Tree {
             })
     }
 
+    /// Bumps and hollows that make its outline uneven. Every side has its own.
+    fn bumps(&self) -> Vec<Bump> {
+        let mut bumps = Vec::new();
+        if self.trunk < BUMPY || self.stems > 0 {
+            return bumps;
+        }
+        let mut random = Random(self.seed + 7000);
+        // Trees differ.
+        let rough = random.between(0.6, 1.0);
+        let mut height = -0.5;
+        while height < BUMPS_END.min(self.upright() * 0.8) {
+            let up = (height / BUMPS_END).clamp(0.0, 1.0);
+            let [short, tall] = BUMP_LONG;
+            let long = random.between(mix(short, 1.0, up), mix(1.2, tall, up));
+            let radius = self.trunk_radius(height);
+            let [least, most] = BUMP_TILT.map(f32::to_radians);
+            // It rises by this much in half its length.
+            let deep = random.between(least, most * rough) * long / 2.0;
+            let sign = if random.between(0.0, 1.0) < 0.5 {
+                -1.0
+            } else {
+                1.0
+            };
+            bumps.push(Bump {
+                height,
+                turn: random.between(0.0, 1.0),
+                long,
+                deep: deep.min(radius * BUMP_DEEP) * sign,
+            });
+            // So many that they overlap, or there would be smooth places between them.
+            let wide = long.min(PI * radius);
+            height += long * wide / (TAU * radius) / BUMPS_OVERLAP;
+        }
+        bumps
+    }
+
     /// The same for one near the top of something that only has begun to grow.
     fn young_limb(&self, years: f32, ring: f32, trunk: f32) -> Limb {
         let mut across = self.habit.wood[0] * STOUT;
@@ -505,6 +627,8 @@ struct Maker<'a> {
     mesh: TreeMesh,
     /// Whether the tube that is added now is the trunk, which has buttresses.
     is_trunk: bool,
+    /// The trunk's bumps, only in the detailed mesh.
+    bumps: Vec<Bump>,
     /// Whether everything that is added now belongs to a top that hangs down.
     hanging: bool,
     /// Where the branch that is being made begins and ends.
@@ -515,6 +639,8 @@ struct Maker<'a> {
     cards: Vec<CutCard>,
     /// Living branches go here instead of into the mesh, if this is there.
     cuts: Option<Vec<Cut>>,
+    /// Dead ones are listed here, if this is there.
+    dead: Option<Vec<DeadLimb>>,
 }
 
 /// How bright the living branches of a species are.
@@ -681,11 +807,13 @@ impl<'a> Maker<'a> {
             sides: Sides::new(tree),
             mesh: TreeMesh::default(),
             is_trunk: false,
+            bumps: Vec::new(),
             hanging: false,
             branch: None,
             moment: 0.0,
             cards: Vec::new(),
             cuts: None,
+            dead: None,
         }
     }
 
@@ -800,13 +928,36 @@ impl<'a> Maker<'a> {
                 let end = add(from, unit(add(out, [0.0, 1.0, 0.0], -0.2)), radius + long);
                 let path = [(add(from, out, radius * 0.7), thick), (end, thick * 0.6)];
                 self.tube(&path, 4, Material::YoungBark, self.wood[1], 1.0);
+                self.list_dead(&path, height);
             }
         }
+    }
+
+    fn list_dead(&mut self, path: &[(Vector, f32)], height: f32) {
+        let Some(dead) = &mut self.dead else { return };
+        let mut wood = path.to_vec();
+        if self.hanging {
+            for (place, _) in &mut wood {
+                *place = self.tree.folded_place(*place);
+            }
+        }
+        dead.push(DeadLimb { wood, height });
     }
 
     fn trunk(&mut self) {
         let tree = self.tree;
         let (sides, rings) = if self.detailed { (12, 22) } else { (6, 8) };
+        // Enough rings for its bumps, as far up as they go.
+        let bumps = if self.detailed {
+            tree.bumps()
+        } else {
+            Vec::new()
+        };
+        let (low_rings, rings) = if bumps.is_empty() {
+            (0, rings)
+        } else {
+            (28, 38)
+        };
         // Enough corners for its buttresses.
         let is_wide = tree.trunk > 0.4 && tree.habit.buttress > 0.0;
         let sides = if is_wide { sides * 2 } else { sides };
@@ -823,11 +974,18 @@ impl<'a> Maker<'a> {
                 let part = part.powf(if is_wide { 2.3 } else { 1.6 });
                 // The foot is below the ground, for places that slope.
                 let deep = if is_wide { 1.0 } else { 0.6 };
-                let height = mix(
-                    -(deep * tree.trunk + 0.15).min(DEEPEST),
-                    tree.upright(),
-                    part,
-                );
+                let foot = -(deep * tree.trunk + 0.15).min(DEEPEST);
+                let height = if low_rings == 0 {
+                    mix(foot, tree.upright(), part)
+                } else {
+                    let bumpy = BUMPS_END.min(tree.upright() * 0.6);
+                    if ring < low_rings {
+                        mix(foot, bumpy, (ring as f32 / low_rings as f32).powf(1.3))
+                    } else {
+                        let part = (ring - low_rings) as f32 / (rings - low_rings) as f32;
+                        mix(bumpy, tree.upright(), part.powf(1.2))
+                    }
+                };
                 (tree.trunk_at(height), tree.trunk_radius(height))
             })
             .collect();
@@ -845,8 +1003,13 @@ impl<'a> Maker<'a> {
             [245, 250, 255]
         };
         self.is_trunk = true;
+        self.bumps = bumps;
+        let first = self.mesh.vertices.len();
         self.tube(&path, sides, material, color, around);
         self.is_trunk = false;
+        if !self.bumps.is_empty() {
+            self.lumps(first, &path, sides);
+        }
         if is_wide {
             self.roots(material, color);
         }
@@ -886,6 +1049,89 @@ impl<'a> Maker<'a> {
                 color,
                 1.0,
             );
+        }
+    }
+
+    /// A few small lumps on the trunk whose first corner is `first`: old knots and loose plates.
+    /// They lie on its real surface, bumps and all, and go on with its bark.
+    fn lumps(&mut self, first: usize, path: &[(Vector, f32)], sides: u32) {
+        const CORNERS: u32 = 5;
+        let mut random = Random(self.tree.seed + 7500);
+        let highest = BUMPS_END.min(self.tree.upright() * 0.6) - 0.3;
+        let mut height = 0.4;
+        loop {
+            height += random.between(0.3, 1.7) / LUMPS;
+            if height > highest {
+                return;
+            }
+            let radius = self.tree.trunk_radius(height);
+            // Half as long and as wide as the lump, in metres, and how far it stands out.
+            let long = random.between(0.05, 0.14);
+            let wide = random.between(0.04, 0.09).min(radius * 0.35);
+            let high = random.between(0.012, 0.035).min(radius * 0.12);
+            // Not across the edge of the bark's picture.
+            let wide_sides = wide / (TAU * radius) * sides as f32;
+            let side = random.between(wide_sides + 0.01, sides as f32 - wide_sides - 0.01);
+            let lean = random.between(0.0, TAU);
+            let outer = self.mesh.vertices.len() as u32;
+            for (size, out) in [(1.0, -0.006), (0.6, high)] {
+                for corner in 0..CORNERS {
+                    let (sin, cos) = (lean + corner as f32 / CORNERS as f32 * TAU).sin_cos();
+                    let place = [side + cos * size * wide_sides, height + sin * size * long];
+                    let mut on_bark = self.on_trunk(first, path, sides, place);
+                    on_bark.position = add(on_bark.position, on_bark.normal, out);
+                    if out > 0.0 {
+                        // Rounded, for the light.
+                        let from = self.on_trunk(first, path, sides, [side, height]).position;
+                        let aside = unit(add(on_bark.position, from, -1.0));
+                        on_bark.normal = unit(add(on_bark.normal, aside, 0.5));
+                    }
+                    self.mesh.vertices.push(on_bark);
+                }
+            }
+            for corner in 0..CORNERS {
+                let next = (corner + 1) % CORNERS;
+                let [a, b, c, d] = [corner, next, next + CORNERS, corner + CORNERS];
+                let slope = [a, b, c, a, c, d].map(|corner| outer + corner);
+                self.mesh.indices.extend(slope);
+            }
+            self.mesh.indices.extend(fan(outer + CORNERS).take(9));
+        }
+    }
+
+    /// The corner that the trunk would have at a place: which side, and how high.
+    fn on_trunk(
+        &self,
+        first: usize,
+        path: &[(Vector, f32)],
+        sides: u32,
+        [side, height]: [f32; 2],
+    ) -> TreeVertex {
+        let ring = path.partition_point(|(middle, _)| middle[1] <= height);
+        let ring = ring.clamp(1, path.len() - 1) - 1;
+        let [low, high] = [ring, ring + 1].map(|ring| path[ring].0[1]);
+        let up = (height - low) / (high - low);
+        let start = first + ring * (sides as usize + 1) + side as usize;
+        let above = start + sides as usize + 1;
+        let across = side.fract();
+        let blend = |of: fn(&TreeVertex) -> Vector| -> Vector {
+            let [a, b, c, d] =
+                [start, start + 1, above, above + 1].map(|corner| of(&self.mesh.vertices[corner]));
+            std::array::from_fn(|axis| {
+                mix(
+                    mix(a[axis], b[axis], across),
+                    mix(c[axis], d[axis], across),
+                    up,
+                )
+            })
+        };
+        let [u, v, moment] = blend(|corner| [corner.uv[0], corner.uv[1], corner.moment]);
+        TreeVertex {
+            position: blend(|corner| corner.position),
+            normal: unit(blend(|corner| corner.normal)),
+            uv: [u, v],
+            moment,
+            ..self.mesh.vertices[start]
         }
     }
 
@@ -1056,6 +1302,7 @@ impl<'a> Maker<'a> {
             let tip = add(end, unit(add(along, [0.0, 1.0, 0.0], 0.5)), radius * 2.0);
             let path = [(from, thick), (end, radius), (tip, 0.003)];
             self.tube(&path, sides, Material::YoungBark, self.wood[1], 1.0);
+            self.list_dead(&path, height);
             return;
         }
         // Only the thick ones are left on a dead tree.
@@ -1084,6 +1331,7 @@ impl<'a> Maker<'a> {
             })
             .collect();
         self.tube(&path, 3, Material::YoungBark, self.wood[1], 1.0);
+        self.list_dead(&path, height);
         if long > 1.0 {
             let across = unit(cross(along, [0.0, 1.0, 0.0]));
             let start = add(from, along, long * 0.4);
@@ -1245,6 +1493,8 @@ impl<'a> Maker<'a> {
                     cards: std::mem::take(&mut self.cards),
                     wood: path,
                     brown: [0.0, 1.0].map(|part| tree.browned(up, part)),
+                    years,
+                    up,
                     hanging: self.hanging,
                 });
             }
@@ -1599,9 +1849,12 @@ impl<'a> Maker<'a> {
                     let turn = normal[2].atan2(normal[0]) / TAU;
                     let [wider, change] = self.tree.buttress(middle[1], turn);
                     radius *= 1.0 + wider;
+                    let [out, tilt, turned] = bumped(&self.bumps, middle[1], turn, radius);
                     // It faces away from where it gets wider.
                     let aside = [-normal[2], 0.0, normal[0]];
-                    normal = unit(add(normal, aside, -change / (1.0 + wider)));
+                    normal = add(normal, aside, -change / (1.0 + wider) - turned);
+                    normal = unit(add(normal, [0.0, 1.0, 0.0], -tilt));
+                    radius += out;
                 }
                 let mut position = add(*middle, outward, radius);
                 if self.hanging {
@@ -1753,6 +2006,37 @@ mod tests {
                 let most = mesh.vertices.iter().map(|corner| corner.along_branch);
                 assert!(most.fold(0.0, f32::max) < render::LONGEST_BRANCH);
             }
+        }
+    }
+
+    #[test]
+    fn outlines_of_trunks_tilt_a_little_all_the_way_up() {
+        for (_, tree) in all().filter(|(_, tree)| tree.trunk >= BUMPY && tree.stems == 0) {
+            let bumps = tree.bumps();
+            let end = BUMPS_END.min(tree.upright() * 0.6);
+            let mut tilts = Vec::new();
+            for side in 0..16 {
+                let mut height = 0.0;
+                while height < end {
+                    let radius = tree.trunk_radius(height);
+                    let [out, tilt, _] = bumped(&bumps, height, side as f32 / 16.0, radius);
+                    assert!(
+                        out.abs() < radius * 0.4 && out.abs() < 0.12,
+                        "{tree:?} {out}"
+                    );
+                    tilts.push(tilt.atan().to_degrees().abs());
+                    height += 0.05;
+                }
+            }
+            tilts.sort_by(f32::total_cmp);
+            let mean = tilts.iter().sum::<f32>() / tilts.len() as f32;
+            let steep = tilts[tilts.len() * 95 / 100];
+            println!(
+                "{} m, {} m thick: {mean:.2} on average, 5% over {steep:.1}",
+                tree.height, tree.trunk
+            );
+            assert!((0.5..5.0).contains(&mean), "{tree:?} {mean}");
+            assert!(steep < 10.0, "{tree:?} {steep}");
         }
     }
 
@@ -1997,7 +2281,7 @@ mod tests {
             // Turning over doesn't change the size.
             let turned = tree.turned_over([0.6, 0.0, 0.8]);
             assert!((turned.map(|part| part * part).iter().sum::<f32>() - 1.0).abs() < 1e-5);
-            assert!(fold.angle < std::f32::consts::PI);
+            assert!(fold.angle < PI);
         }
     }
 

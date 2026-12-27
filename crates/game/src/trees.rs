@@ -5,19 +5,19 @@ use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc, time::Instant};
 use ecs::WorldPosition;
 use jobs::Pool;
 use render::{
-    BARK_TALL, BranchChange, BranchedTree, BranchedTrees, Forest, ForestData, GROWN_BARK,
+    BARK_TALL, BranchChange, BranchedTree, BranchedTrees, Foot, Forest, ForestData, GROWN_BARK,
     LeafColors, Materials, Species, Tree, TreeMesh, TreeModel, TreeVertex, Wind, leaf_color,
     pictures,
 };
 use sim::{GroundMaps, HeightMap};
 
 use crate::{
-    forest as natural,
+    damp, forest as natural,
     leaf_colors::{Color, Palette},
+    low_trees::LowTrees,
     package,
     random::Random,
     stand_ins::{self, Stand},
-    undergrowth::Undergrowth,
 };
 
 /// Made by `baker trees`: see `tools/baker/src/species.rs`.
@@ -60,8 +60,8 @@ const DOUGLAS_FIR: usize = 0;
 /// Trees up to this far away keep every twig, whatever their size.
 pub const NEAR_METRES: [f32; 2] = [30.0; 2];
 
-/// How strongly the wind blows on an ordinary day, from 0 to 1.
-pub const BREEZE: f32 = 0.3;
+/// How strongly the wind blows on an ordinary day, from 0 to 1. Ales chose it.
+pub const BREEZE: f32 = 0.1;
 
 /// The wind at a moment, given how much time has passed. It comes from the
 /// southwest, like the wind that has shaped the trees: see forest.rs.
@@ -231,7 +231,7 @@ pub struct Grown {
     /// See [`Forest`].
     pub near_metres: [f32; 2],
     /// What grows below them, if these are the trees of the whole world.
-    undergrowth: Option<Undergrowth>,
+    undergrowth: Option<LowTrees>,
     /// Only for trees that share their branches.
     pub branch_change: Option<BranchChange>,
     /// Whether the palette has none for these leaves.
@@ -319,7 +319,8 @@ impl Grown {
         let mut data =
             ForestData::new(&models.models, &materials, &trees, pool).with_canopy(&trees);
         if let Some(shared) = &branched {
-            data = data.with_branches(shared, pool);
+            let damper = |tree: &Tree| (*tree, damp::at(ground, tree.at) - damp::TYPICAL);
+            data = data.with_branches(shared, trees.iter().map(damper), pool);
         }
         let has_own_colors = branched
             .as_ref()
@@ -335,7 +336,7 @@ impl Grown {
             leaf_averages[*number] = *average;
         }
         let model_species = models.species.iter().map(|species| numbers[*species]);
-        let undergrowth = Undergrowth::new(&data, version);
+        let undergrowth = LowTrees::new(&data, version);
         let mut grown = Self {
             data,
             version,
@@ -379,7 +380,7 @@ impl Grown {
 
     /// Whether the undergrowth belongs to where `update` was last called.
     pub fn is_ready(&self) -> bool {
-        (self.undergrowth.as_ref()).is_none_or(Undergrowth::is_ready)
+        (self.undergrowth.as_ref()).is_none_or(LowTrees::is_ready)
     }
 
     /// `forest` is what `for_renderer` has returned, with any changes.
@@ -394,6 +395,7 @@ impl Grown {
             depth_first,
             near_metres: self.near_metres,
             branch_change: self.branch_change,
+            tufts: damp::TYPICAL,
             wind: Wind::default(),
             are_trees: true,
             leaf_colors: &self.leaf_colors,
@@ -657,6 +659,7 @@ pub fn grove(map: &HeightMap, around: &WorldPosition) -> Vec<Tree> {
             tint: 80 + (tint * 90.0) as u8,
             model,
             pull: any_pull(&mut random),
+            foot: natural::foot_on_slope(map, at),
         })
     });
     trees.collect()
@@ -741,6 +744,7 @@ pub fn stand_of(
                 tint: 80 + (tint * 90.0) as u8,
                 model: number(which),
                 pull: [0; 2],
+                foot: natural::foot_on_slope(map, at),
             });
         }
     }
@@ -787,6 +791,7 @@ fn in_front(
         tint: 128,
         model,
         pull: [0; 2],
+        foot: Foot::default(),
     }
 }
 

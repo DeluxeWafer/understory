@@ -30,9 +30,9 @@ struct Forest {
     // Pointing into the view: left, right, bottom and top edge, and how far it is from
     // there to the camera.
     planes: array<vec4f, 4>,
-    models: array<Model, 40>,
+    models: array<Model, 64>,
     // For every model.
-    leaves: array<LeafColors, 40>,
+    leaves: array<LeafColors, 64>,
     count: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,
@@ -52,6 +52,10 @@ struct Forest {
     near_metres: vec2f,
     // 0 for things on the ground: see `Forest` in trees.rs.
     are_trees: f32,
+    // What `time` was one frame ago.
+    time_before: f32,
+    // Which materials have no holes, with one bit for each.
+    solid: vec4u,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -100,6 +104,8 @@ fn shares(tree: Tree) -> vec2f {
     if forest.are_trees == 0.0 {
         // What is low can't be seen from as far: 33 m for 15 cm.
         ends.y = min(ends.y, LOW_ENDS + 50.0 * tall);
+        // Someone can stand at the end of a long log, far from its middle.
+        ends.x += max(measure(tree).y - 5.0, 0.0);
     }
     let by_distance = saturate((ends / max(away, 0.1) - 1.0) / forest.fade + 1.0);
     if forest.are_trees == 0.0 {
@@ -117,6 +123,18 @@ fn size(tree: Tree) -> f32 {
 }
 
 const TURN = 6.2831853;
+
+// How a tree stands on a slope: metres down for each metre downhill, and how much its trunk
+// bulges out there, from 0 to 1. Must match `tree_bytes` in trees.rs.
+fn foot(tree: Tree) -> vec2f {
+    let bits = bitcast<u32>(tree.place.y);
+    return forest.are_trees * vec2f(f32(bits & 31) * 0.04, f32((bits >> 5) & 7) / 7.0);
+}
+
+// Along x and z. The game turns a tree so that its x axis points uphill, or nearly.
+fn downhill(tree: Tree) -> vec2f {
+    return turned(vec3f(-1.0, 0.0, 0.0), turn(tree) / 256.0 * TURN).xz;
+}
 
 fn turned(v: vec3f, angle: f32) -> vec3f {
     let s = sin(angle);

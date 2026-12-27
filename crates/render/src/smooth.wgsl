@@ -46,13 +46,24 @@ fn joined(parts: vec3f) -> vec3f {
     return vec3f(rest + parts.y, parts.x + parts.z, rest - parts.y);
 }
 
-// Where on the picture before this one the same thing was, from 0 to 1. Must match
-// `Motion::before` in smooth.rs.
-fn before(uv: vec2f, depth: f32) -> vec2f {
+// Must match trees.wgsl.
+const MOST_RISEN = 0.03;
+
+// How far the wind has moved something up since the picture before, for each metre between it
+// and the camera. See `with_risen` in trees.wgsl.
+fn risen(stored: f32) -> f32 {
+    let step = (stored * 255.0 - 127.0) / 126.0;
+    return select(step * abs(step) * MOST_RISEN, 0.0, stored > 0.995);
+}
+
+// Where on the picture before this one the same thing was, from 0 to 1. Must match `before`
+// in smooth.rs.
+fn before(uv: vec2f, depth: f32, risen: f32) -> vec2f {
     let at = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     // The sky is as far away as it gets.
     let far = motion.near / max(depth, 1e-7);
-    let place = (motion.forward + motion.right * at.x + motion.up * at.y) * far + motion.moved;
+    let towards = motion.forward + motion.right * at.x + motion.up * at.y;
+    let place = (towards - vec3f(0.0, risen, 0.0)) * far + motion.moved;
     let ahead = max(dot(place, motion.last_forward), 1e-4);
     let last = vec2f(dot(place, motion.last_right), dot(place, motion.last_up)) / ahead;
     return vec2f(last.x + 1.0, 1.0 - last.y) * 0.5;
@@ -83,6 +94,16 @@ fn sharp_history(uv: vec2f, size: vec2f) -> vec3f {
     return max(sum.rgb / sum.w, vec3f());
 }
 
+// How much of the new picture to take where things move by a pixel or more in each frame.
+// There, every look at the history falls between its pixels and blurs it a little. With 0.1,
+// about ten such looks add up. With this it is five, and walking keeps more detail. With 0.3
+// even more, but then the dots of trees that fade show.
+const MOVING_SHARE = 0.2;
+// How many times the usual spread of colours an old one may be off, where things stand still
+// and where they move. Still pictures can trust the past more.
+const STILL_ROOM = 2.0;
+const MOVING_ROOM = 1.4;
+
 @fragment
 fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let pixel = vec2i(position.xy);
@@ -94,30 +115,41 @@ fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
     var sum = vec3f();
     var squares = vec3f();
     var nearest = 0.0;
+    var stored = 1.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let place = clamp(pixel + vec2i(x, y), vec2i(), size - 1);
-            let color = split(textureLoad(scene, place, 0).rgb);
+            let texel = textureLoad(scene, place, 0);
+            let color = split(texel.rgb);
             sum += color;
             squares += color * color;
             // Edges move with what is in front.
-            nearest = max(nearest, textureLoad(depths, place, 0));
+            let depth = textureLoad(depths, place, 0);
+            if depth > nearest {
+                nearest = depth;
+                stored = texel.a;
+            }
         }
     }
-    let last_uv = before(position.xy / vec2f(size), nearest);
+    let uv = position.xy / vec2f(size);
+    let last_uv = before(uv, nearest, risen(stored));
     if any(last_uv < vec2f()) || any(last_uv > vec2f(1.0)) {
         return vec4f(joined(now), 1.0);
     }
-    // What was there before may be hidden now, or have moved in the wind. So its colour must
-    // be one that the pixels around here have as well, or nearly.
+    // 1 from one pixel per frame on.
+    let moving = saturate(length((last_uv - uv) * vec2f(size)));
+    // What was there before may be hidden now, or have other light. So its colour must be one
+    // that the pixels around here have as well, or nearly.
     let middle = sum / 9.0;
-    let spread = sqrt(max(squares / 9.0 - middle * middle, vec3f())) * 1.4 + 0.002;
+    let room = mix(STILL_ROOM, MOVING_ROOM, moving);
+    let spread = sqrt(max(squares / 9.0 - middle * middle, vec3f())) * room + 0.002;
     let old = split(sharp_history(last_uv, vec2f(size))) - middle;
     let past = max(max(abs(old.x) / spread.x, abs(old.y) / spread.y), abs(old.z) / spread.z);
     let kept = middle + old / max(past, 1.0);
     // Single bright pixels between leaves count less, or they would flicker.
-    let new_weight = motion.share / (1.0 + now.x);
-    let old_weight = (1.0 - motion.share) / (1.0 + kept.x);
+    let share = mix(motion.share, MOVING_SHARE, moving);
+    let new_weight = share / (1.0 + now.x);
+    let old_weight = (1.0 - share) / (1.0 + kept.x);
     let color = (now * new_weight + kept * old_weight) / (new_weight + old_weight);
     return vec4f(max(joined(color), vec3f()), 1.0);
 }
