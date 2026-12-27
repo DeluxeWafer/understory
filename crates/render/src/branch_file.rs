@@ -5,6 +5,7 @@
 
 use crate::{
     impostor::{ALL_SIDES, HEIGHT, Pictures, ROWS, SIDES, WIDTH},
+    lying,
     tree_file::{Rest, image_bytes, mesh_bytes},
     trees::TreeMesh,
 };
@@ -23,8 +24,11 @@ pub(crate) const MOST_REACHES: usize = 6;
 pub const MOST_SHARING: usize = 16;
 
 /// The first bytes, with a version at the end: from the lab, and from the baker.
-const FROM_LAB: &[u8; 8] = b"BRANCH02";
-const FROM_BAKER: &[u8; 8] = b"BRANCH07";
+const FROM_LAB: &[u8; 8] = b"BRANCH03";
+const FROM_BAKER: &[u8; 8] = b"BRANCH08";
+/// Before groups and sprays had pictures of how things on them lie.
+const LAB_WITHOUT_LYING: &[u8; 8] = b"BRANCH02";
+const WITHOUT_LYING: &[u8; 8] = b"BRANCH07";
 /// From the baker before its pictures were compressed.
 const RAW_PICTURES: &[u8; 8] = b"BRANCH06";
 /// Before there were tufts, too. Everything else is the same.
@@ -54,8 +58,12 @@ pub struct BranchedTrees {
     /// Of whole branches: two for every kind.
     pub branches: Vec<Image>,
     pub branch_side: usize,
-    /// Which way what is on those faces, half as large. 0 to 255 for -2 to 2.
+    /// How everything on those lies, half as large: see lying.rs.
     pub facing: Vec<Image>,
+    /// The same for groups, and for the first sprays, which show twigs. Or none, from older
+    /// files and for twigs that aren't from the lab.
+    pub group_facing: Vec<Image>,
+    pub spray_facing: Vec<Image>,
 }
 
 /// One of them: all that it doesn't share.
@@ -282,6 +290,10 @@ impl BranchedTrees {
         ];
         numbers(&mut bytes, &sides);
         numbers(&mut bytes, &counts);
+        numbers(
+            &mut bytes,
+            &[self.group_facing.len(), self.spray_facing.len()],
+        );
         for pair in [change.small, change.sprays, change.groups] {
             floats(&mut bytes, &pair);
         }
@@ -326,6 +338,8 @@ impl BranchedTrees {
             (&self.sprays, self.spray_side),
             (&self.branches, self.branch_side),
             (&self.facing, self.branch_side / 2),
+            (&self.group_facing, self.group_side / 2),
+            (&self.spray_facing, self.spray_side / 2),
         ];
         for (images, side) in images {
             for image in images {
@@ -369,13 +383,17 @@ impl BranchedTrees {
         let mut rest = Rest(bytes);
         let start = rest.take(FROM_LAB.len())?;
         let trees = if start == FROM_LAB {
-            Self::from_lab(&mut rest)?
+            Self::from_lab(&mut rest, true)?
+        } else if start == LAB_WITHOUT_LYING {
+            Self::from_lab(&mut rest, false)?
         } else if start == FROM_BAKER {
-            Self::from_baker(&mut rest, true, Rest::image)?
+            Self::from_baker(&mut rest, 8, Rest::image)?
+        } else if start == WITHOUT_LYING {
+            Self::from_baker(&mut rest, 7, Rest::image)?
         } else if start == RAW_PICTURES {
-            Self::from_baker(&mut rest, true, Rest::raw_image)?
+            Self::from_baker(&mut rest, 6, Rest::raw_image)?
         } else if start == WITHOUT_TUFTS {
-            Self::from_baker(&mut rest, false, Rest::raw_image)?
+            Self::from_baker(&mut rest, 5, Rest::raw_image)?
         } else {
             return Err("not a tree from this version of the twig lab or the baker");
         };
@@ -416,9 +434,11 @@ impl BranchedTrees {
 
     fn from_baker<'a>(
         rest: &mut Rest<'a>,
-        has_tufts: bool,
+        version: u32,
         image: ReadImage<'a>,
     ) -> Result<Self, &'static str> {
+        let has_tufts = version > 5;
+        let has_lying = version > 7;
         let images = |rest: &mut Rest<'a>, count: usize, size: [usize; 2]| {
             (0..count)
                 .map(|_| image(rest, size))
@@ -428,6 +448,7 @@ impl BranchedTrees {
         check_sides(&sides)?;
         let [small_side, group_side, spray_side, branch_side] = sides;
         let [groups, sprays, branches, planes, kinds, twigs, trees] = rest.numbers()?;
+        let lying = if has_lying { rest.numbers()? } else { [0; 2] };
         let change = BranchChange {
             small: rest.floats()?,
             sprays: rest.floats()?,
@@ -485,7 +506,12 @@ impl BranchedTrees {
         let groups = images(rest, groups, [group_side; 2])?;
         let sprays = images(rest, sprays, [spray_side; 2])?;
         let pictures = images(rest, branches, [branch_side; 2])?;
-        let facing = images(rest, branches, [branch_side / 2; 2])?;
+        let mut facing = images(rest, branches, [branch_side / 2; 2])?;
+        if !has_lying {
+            only_leaning(&mut facing);
+        }
+        let group_facing = images(rest, lying[0], [group_side / 2; 2])?;
+        let spray_facing = images(rest, lying[1], [spray_side / 2; 2])?;
         let trees = (0..trees)
             .map(|_| {
                 let [height, radius] = rest.floats()?;
@@ -531,11 +557,13 @@ impl BranchedTrees {
             branches: pictures,
             branch_side,
             facing,
+            group_facing,
+            spray_facing,
         })
     }
 
     /// One tree, with branches of its own.
-    fn from_lab(rest: &mut Rest) -> Result<Self, &'static str> {
+    fn from_lab(rest: &mut Rest, has_lying: bool) -> Result<Self, &'static str> {
         let [recipe, small_side, group_side, groups, branch_side] = rest.numbers()?;
         let [branches, planes, kinds, places, trunk] = rest.numbers()?;
         check_sides(&[small_side, group_side, branch_side])?;
@@ -564,13 +592,15 @@ impl BranchedTrees {
                 }
                 Ok(kind)
             })
-            .collect::<Result<_, &'static str>>()?;
+            .collect::<Result<Vec<_>, &'static str>>()?;
         let places = (0..places)
             .map(|_| rest.place(false))
             .collect::<Result<_, _>>()?;
         let square = |side: usize| side * side;
         let small = rest.images(4, square(small_side))?;
         let mut groups = rest.images(groups, square(group_side))?;
+        let count = if has_lying { groups.len() } else { 0 };
+        let lying = rest.images(count, square(group_side))?;
         let mut pictures = rest.images(branches, square(branch_side))?;
         let mut facing = rest.images(branches, square(branch_side / 2))?;
         let colors = rest.images(ROWS * SIDES, WIDTH * HEIGHT)?;
@@ -582,6 +612,8 @@ impl BranchedTrees {
         for pixel in facing.iter_mut().flatten() {
             *pixel = undiluted(*pixel);
         }
+        only_leaning(&mut facing);
+        let group_facing = lying_groups(&kinds, &lying, group_side);
         // The recipe itself is last, for people.
         rest.take(recipe)?;
         Ok(Self {
@@ -621,6 +653,8 @@ impl BranchedTrees {
             branches: pictures,
             branch_side,
             facing,
+            group_facing,
+            spray_facing: Vec::new(),
             kinds,
             twigs: Vec::new(),
         })
@@ -646,6 +680,13 @@ impl BranchedTrees {
         });
         let twigs = (self.twigs.iter())
             .all(|twig| small(&twig.small) && pictures(&twig.groups, &self.groups));
+        let lying = [
+            (&self.group_facing, &self.groups),
+            (&self.spray_facing, &self.sprays),
+        ];
+        if (lying.iter()).any(|(lying, images)| lying.len() > images.len()) {
+            return Err("there are more pictures of how things lie than of the things");
+        }
         if !(1..=MOST_REACHES).contains(&self.looks.reach.len()) {
             return Err("the small cards have too many planes");
         }
@@ -678,6 +719,28 @@ impl BranchedTrees {
             Ok(())
         }
     }
+}
+
+/// Older files, and the lab for whole branches, have only directions.
+fn only_leaning(facing: &mut [Image]) {
+    for pixel in facing.iter_mut().flatten() {
+        *pixel = lying::from_direction(*pixel);
+    }
+}
+
+/// How everything on the pictures of groups from the lab lies.
+fn lying_groups(kinds: &[Kind], raw: &[Image], side: usize) -> Vec<Image> {
+    // Some card with each picture says how large that is. They are all alike.
+    let mut metres = vec![[1.0; 2]; raw.len()];
+    for card in kinds.iter().flat_map(|kind| &kind.groups) {
+        let long = |at: usize| card[at].hypot(card[at + 1]).hypot(card[at + 2]);
+        if let Some(metres) = metres.get_mut(card[3].max(0.0) as usize) {
+            *metres = [long(8), long(4)];
+        }
+    }
+    (raw.iter().zip(metres))
+        .map(|(raw, metres)| lying::from_lab(raw, side, metres))
+        .collect()
 }
 
 /// Smaller versions of images are made by halving them, in blocks of 4 pixels.
@@ -774,7 +837,7 @@ pub(crate) mod tests {
 
     /// A file with one kind of branch in two places.
     pub fn file() -> Vec<u8> {
-        let mut bytes = b"BRANCH02".to_vec();
+        let mut bytes = b"BRANCH03".to_vec();
         let numbers = |bytes: &mut Vec<u8>, all: &[u32]| {
             bytes.extend(all.iter().flat_map(|number| number.to_le_bytes()));
         };
@@ -806,6 +869,8 @@ pub(crate) mod tests {
         }
         bytes.extend([10, 20, 5, 255].repeat(4 * 64));
         bytes.extend([10, 20, 5, 128].repeat(3 * 64));
+        // Half covered, and leaning to the side.
+        bytes.extend([96, 64, 64, 128].repeat(3 * 64));
         bytes.extend([10, 20, 5, 255].repeat(2 * 256 + 2 * 64));
         for _ in 0..2 * ROWS * SIDES {
             // The first row is at the bottom.
@@ -830,6 +895,10 @@ pub(crate) mod tests {
         assert_eq!(one.places[1].at, [0.0, 2.0, 0.0, 1.0]);
         assert_eq!(one.places[1].side[3], 0.9);
         assert_eq!([tree.groups.len(), tree.facing.len()], [3, 2]);
+        assert_eq!(tree.group_facing.len(), 3);
+        let ([along, _, side], sky) = lying::direction(tree.group_facing[0][5]);
+        assert!(along.abs() < 0.03 && (side - 1.0).abs() < 0.03, "{side}");
+        assert!((sky - 1.0).abs() < 0.03);
     }
 
     #[test]
@@ -854,7 +923,9 @@ pub(crate) mod tests {
                 .chain(&mut tree.groups)
                 .chain(&mut tree.sprays)
                 .chain(&mut tree.branches)
-                .chain(&mut tree.facing);
+                .chain(&mut tree.facing)
+                .chain(&mut tree.group_facing)
+                .chain(&mut tree.spray_facing);
             let far = (tree.trees.iter_mut())
                 .flat_map(|tree| tree.far.colors.iter_mut().chain(&mut tree.far.normals));
             shared.chain(far).collect()
@@ -885,6 +956,7 @@ pub(crate) mod tests {
             assert!(BranchedTrees::read(&bytes[..bytes.len() - 1]).is_err());
         }
         tree.sprays = vec![vec![[1, 2, 3, 4]; 64]];
+        tree.spray_facing = vec![vec![[7, 80, 200, 255]; 16]];
         tree.kinds[0].sprays = vec![[0.0; 16]];
         tree.change.sprays = [1.0, 2.0];
         tree.change.picture_heights = 3.6;

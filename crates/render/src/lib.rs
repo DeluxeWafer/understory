@@ -10,6 +10,7 @@ mod forest_data;
 mod ground;
 mod ground_pictures;
 mod impostor;
+mod lying;
 mod mist;
 mod outline;
 mod read_back;
@@ -34,6 +35,7 @@ pub use impostor::{
     BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
     fill_holes, pictures,
 };
+pub use lying::{EVEN, direction, picture as lying};
 pub use mist::Mist;
 pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};

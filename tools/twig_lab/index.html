@@ -382,7 +382,10 @@ precision highp float;precision highp sampler2DShadow;
 uniform mat4 vp,sunvp;uniform vec3 eye,sun,mossc,underc,tipc;uniform vec3 inner;uniform float root,ylen,blunt,mode,fat,asCards,deep,lamp;uniform vec4 fade;`;
 // Both are there while needles change to cards: each pixel shows one of them, by
 // the noise the game uses between two levels of a tree.
-const FADE=`float real(vec3 p){return 1.-smoothstep(fade.x-fade.y,fade.x,distance(p,eye));}
+// `lie` is for pictures of how things lie: how far they lean to the side and along the twig,
+// from -2 to 2 for each step up, and how high they are. `way` has those three directions.
+const FADE=`uniform mat3 way;uniform float tall;vec4 lie(vec3 n){vec3 w=normalize(n)*way;return vec4(clamp(.5+w.xy/max(w.z,.35)*.25,0.,1.),clamp(.5+(.5-gl_FragCoord.z)*tall,0.,1.),1.);}
+float real(vec3 p){return 1.-smoothstep(fade.x-fade.y,fade.x,distance(p,eye));}
 float small(vec3 p){return 1.-smoothstep(fade.z-fade.w,fade.z,distance(p,eye));}
 float grain(){return fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));}`;
 const LIGHT=FADE+`in vec3 P,N,C;in float K,S,E,M;out vec4 result;uniform sampler2DShadow shade;
@@ -391,7 +394,7 @@ float bump(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=0.;for(int
 float sunlit(vec3 n){vec4 q=sunvp*vec4(P+n*.0012,1.);vec3 c=q.xyz*.5+.5;c.z-=.0015;float a=0.;for(int k=0;k<4;k++)a+=texture(shade,c+vec3(float(k&1)-.5,float(k>>1)-.5,0.)/1024.);return a*.25;}
 void main(){
  if(fade.x>0.&&(abs(K)<.5&&grain()>=real(P)||K<-.5&&K>-2.5&&grain()>=small(P)))discard;
- if(mode==2.){result=vec4(1);return;}
+ if(mode==2.){result=vec4(1);return;}if(mode==5.){result=lie(N);return;}
  vec3 n=normalize(N),v=normalize(eye-P),c=C;float soft=.15,through=0.;
  if(K<-.5){ // wood
   float a=bump(P*vec3(900.,900.,900.)),b=bump(P*vec3(260.,800.,800.));
@@ -443,7 +446,7 @@ bool gone(float a,vec2 t,vec3 at){vec2 x=dFdx(t*${size}),y=dFdy(t*${size});float
 // little darker, as their needles don't shade each other.
 const CARDF=(kind,at,group)=>HEAD+FADE+(group?GONE('128.','.3','2.5'):GONE('512.','2.5','5.'))+`precision highp ${kind};in vec3 P,N;in vec2 T;${kind=='sampler2DArray'?'flat in float L;':''}${kind=='sampler2DArray'&&!group?'in float V;uniform float uneven;':''}out vec4 result;uniform ${kind} pic;uniform sampler2DShadow shade;
 float sunlit(){vec4 q=sunvp*vec4(P,1.);vec3 c=q.xyz*.5+.5;c.z-=.006;float a=0.;for(int k=0;k<4;k++)a+=texture(shade,c+vec3(float(k&1)-.5,float(k>>1)-.5,0.)/1024.);return a*.25;}
-void main(){vec4 t=texture(pic,${at});if(gone(t.a,T,P)${kind=='sampler2DArray'&&!group?'||mod(L,2.)>.5&&T.y>.985':''})discard;if(fade.x>0.&&${group?'grain()<small(P)':'(grain()<real(P)||grain()>=small(P))'})discard;${group?'t.rgb*=.96/max(t.a,.004);':''}${kind=='sampler2DArray'&&!group?'t.rgb*=1.+uneven*V*(abs(T.x-.5)*3.2-.8);':''}if(mode==1.){result=vec4(clamp(t.rgb,0.,1.),1.);return;}if(mode==2.){result=vec4(1);return;}vec3 c=pow(t.rgb,vec3(2.2)),n=normalize(N);float d=max(0.,(dot(n,sun)+.35)/1.35)*sunlit();vec3 sky=mix(vec3(.10,.13,.08),vec3(.55,.68,.72),n.y*.5+.5);vec3 o=c*(sky*.95+vec3(1.9,1.8,1.55)*d);result=vec4(pow(o/(o*.32+.95),vec3(1./2.2)),1.);}`;
+void main(){vec4 t=texture(pic,${at});if(gone(t.a,T,P)${kind=='sampler2DArray'&&!group?'||mod(L,2.)>.5&&T.y>.985':''})discard;if(fade.x>0.&&${group?'grain()<small(P)':'(grain()<real(P)||grain()>=small(P))'})discard;${group?'t.rgb*=.96/max(t.a,.004);':''}${kind=='sampler2DArray'&&!group?'t.rgb*=1.+uneven*V*(abs(T.x-.5)*3.2-.8);':''}if(mode==1.){result=vec4(clamp(t.rgb,0.,1.),1.);return;}if(mode==5.){result=lie(N);return;}if(mode==2.){result=vec4(1);return;}vec3 c=pow(t.rgb,vec3(2.2)),n=normalize(N);float d=max(0.,(dot(n,sun)+.35)/1.35)*sunlit();vec3 sky=mix(vec3(.10,.13,.08),vec3(.55,.68,.72),n.y*.5+.5);vec3 o=c*(sky*.95+vec3(1.9,1.8,1.55)*d);result=vec4(pow(o/(o*.32+.95),vec3(1./2.2)),1.);}`;
 // How strong the gradient is changes along a shoot. Both ends of a card get a number
 // from their place, so cards that follow each other agree where they meet.
 const PIECE=HEAD+`float dice(vec3 p){uvec3 v=floatBitsToUint(p);uint h=v.x*73856093u^v.y*19349663u^v.z*83492791u;h=(h^(h>>15))*2246822519u;h=(h^(h>>13))*3266489917u;return float((h^(h>>16))&65535u)/32767.5-1.;}out float V;layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;layout(location=3)in vec4 g;layout(location=4)in vec4 c;uniform vec2 reach[6];out vec3 P,N;out vec2 T;flat out float L;void main(){L=mod(a.w,4.);vec2 e=reach[int(a.w/4.)*2+int(mod(L,2.))];float m=mix(-e.x,e.y,q.x),x=m/(2.*max(e.x,e.y)),j=floor(a.w/4.);V=mix(dice(a.xyz+j),dice(b.xyz+j),q.y);P=mix(a.xyz,b.xyz,q.y)+g.xyz*m*b.w;N=normalize(c.xyz+g.xyz*x*1.4);T=vec2(.5+(g.w<0.?-x:x),c.w+q.y*abs(g.w));gl_Position=vp*vec4(P,1.);}`;
@@ -480,7 +483,7 @@ const look=(r,u,b,e)=>[r[0],u[0],b[0],0,r[1],u[1],b[1],0,r[2],u[2],b[2],0,-dot(r
 const FOV=60*Math.PI/180,cam={yaw:-.55,pitch:.62,far:.6,at:[.2,0,0],sun:[.55,1.05]};
 let shown=null;
 const looks=s=>({moss:rgb(s.c.moss),under:rgb(s.c.un),tip:rgb(s.c.tip),ylen:s.p.ylen,blunt:s.p.blunt,uneven:s.p.cgrad});
-const uniforms=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniformMatrix4fv(q.at('sunvp'),false,o.sunvp||o.vp);gl.uniform3fv(q.at('eye'),o.eye||[0,9,0]);gl.uniform3fv(q.at('sun'),o.sun||[0,1,0]);gl.uniform3fv(q.at('mossc'),o.moss);gl.uniform3fv(q.at('underc'),o.under);gl.uniform3fv(q.at('tipc'),o.tip);gl.uniform1f(q.at('ylen'),o.ylen);gl.uniform1f(q.at('root'),o.root||0);gl.uniform1f(q.at('lamp'),o.lamp||1);gl.uniform3fv(q.at('inner'),o.inner||[0,1,0]);gl.uniform1f(q.at('blunt'),o.blunt);gl.uniform1f(q.at('mode'),o.mode);gl.uniform1f(q.at('fat'),o.fat||1);gl.uniform1f(q.at('asCards'),o.asCards||0);gl.uniform4fv(q.at('fade'),o.fade||[0,1,1e6,1]);gl.uniform1f(q.at('deep'),o.deep||0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,o.mode==2?null:shadeTex);gl.uniform1i(q.at('shade'),0)};
+const uniforms=(q,o)=>{gl.useProgram(q.p);gl.uniformMatrix4fv(q.at('vp'),false,o.vp);gl.uniformMatrix4fv(q.at('sunvp'),false,o.sunvp||o.vp);gl.uniform3fv(q.at('eye'),o.eye||[0,9,0]);gl.uniform3fv(q.at('sun'),o.sun||[0,1,0]);gl.uniform3fv(q.at('mossc'),o.moss);gl.uniform3fv(q.at('underc'),o.under);gl.uniform3fv(q.at('tipc'),o.tip);gl.uniform1f(q.at('ylen'),o.ylen);gl.uniform1f(q.at('root'),o.root||0);gl.uniform1f(q.at('lamp'),o.lamp||1);gl.uniform3fv(q.at('inner'),o.inner||[0,1,0]);gl.uniform1f(q.at('blunt'),o.blunt);gl.uniform1f(q.at('mode'),o.mode);gl.uniform1f(q.at('fat'),o.fat||1);gl.uniform1f(q.at('asCards'),o.asCards||0);gl.uniform4fv(q.at('fade'),o.fade||[0,1,1e6,1]);gl.uniform1f(q.at('deep'),o.deep||0);gl.uniformMatrix3fv(q.at('way'),false,o.way||[1,0,0,0,1,0,0,0,1]);gl.uniform1f(q.at('tall'),o.tall||0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,o.mode==2?null:shadeTex);gl.uniform1i(q.at('shade'),0)};
 const things=(g,o)=>{uniforms(progC,o);gl.bindVertexArray(vCone.o);gl.drawElementsInstanced(gl.TRIANGLES,vCone.n,gl.UNSIGNED_SHORT,0,g.nc);uniforms(progB,o);gl.bindVertexArray(vBlade.o);gl.drawElementsInstanced(gl.TRIANGLES,vBlade.n,gl.UNSIGNED_SHORT,0,g.nb)};
 const send=g=>{for(const[v,a,n]of[[vBlade,blades,g.nb*BLADE],[vCone,cones,g.nc*CONE],[vPiece,g.cards,g.cards?.length]])if(a){gl.bindBuffer(gl.ARRAY_BUFFER,v.b);gl.bufferData(gl.ARRAY_BUFFER,a.subarray(0,n),gl.DYNAMIC_DRAW)}};
 const middle=g=>[0,1,2].map(i=>(g.low[i]+g.high[i])/2),radius=g=>Math.hypot(...[0,1,2].map(i=>g.high[i]-g.low[i]))/2;
@@ -566,12 +569,14 @@ function blocks(s){const whole=[0,1].map(i=>block(s,i)),made=[0,1,2,3].map(i=>{c
 let fat=1.3,pics=null,four=null;
 const paint=(id,pic)=>{const c=$(id);c.width=c.height=SIDE;c.getContext('2d').putImageData(new ImageData(pic.data,SIDE,SIDE),0,0)};
 /// Two pictures for every group, of its small cards and thick wood: one from above
-/// the plane its shoots lie in, and one from the side, for a card through its spine.
-function loadGroups(s,g){
+/// the plane its shoots lie in, and one from the side, for a card through its spine. With
+/// `lying`, also pictures of how everything on them lies: see `lie`.
+function loadGroups(s,g,lying){
  let most=s.p.many,all;for(;;most*=1.5){all=groupsOf(g.units,most);if(all.length*2<=MOST_LAYERS)break}
- g.groups=all.length;g.sizes=all.map(l=>l.length);if(!all.length)return;
+ g.lying=null;g.groups=all.length;g.sizes=all.map(l=>l.length);if(!all.length)return;
  if(groupTex)gl.deleteTexture(groupTex);groupTex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,groupTex);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,8,gl.RGBA8,GSIDE,GSIDE,all.length*2);
  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);
+ if(lying)g.lying=layers(null,GSIDE,GSIDE,all.length*2);
  const large=new Float32Array(all.length*32),join=(list,from,key,n)=>{const parts=list.map(i=>from.subarray(g.units[i][key][0]*n,g.units[i][key][1]*n)),out=new Float32Array(parts.reduce((k,l)=>k+l.length,0));let at=0;for(const l of parts){out.set(l,at);at+=l.length}return out};
  gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
  all.forEach((list,i)=>{
@@ -586,10 +591,12 @@ function loadGroups(s,g){
   const mid=[0,1,2].map(k=>(low[k]+high[k])/2),half=[0,1,2].map(k=>(high[k]-low[k])/2*1.03),point=(a,b,c)=>add(add(add([0,0,0],d,a),side,b),n,c),deep=Math.max(...half)*4;
   for(const up of[0,1]){
    const k=up?2:1,right=up?n:side,to=cross(right,d),eye=point(...mid),o={...looks(s),mode:1,vp:mul(ortho(half[k],half[0],deep),look(right,d,to,eye)),eye:add(eye,to,9),asCards:1};
-   gl.bindFramebuffer(gl.FRAMEBUFFER,gFb);gl.viewport(0,0,GBIG,GBIG);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-   pieces(g,o,vSome,some.length/16);uniforms(progC,o);gl.bindVertexArray(vSomeCones.o);gl.drawElementsInstanced(gl.TRIANGLES,vSomeCones.n,gl.UNSIGNED_SHORT,0,wood.length/CONE);
-   gl.bindTexture(gl.TEXTURE_2D,gTex);gl.generateMipmap(gl.TEXTURE_2D);
-   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,gFrom);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,gTo);gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,groupTex,0,i*2+up);gl.blitFramebuffer(0,0,GSIDE,GSIDE,0,0,GSIDE,GSIDE,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+   // Heights are from -1 to 1 times the larger half of the picture.
+   for(const[tex,how]of[[groupTex,o],[g.lying,{...o,mode:5,way:[...side,...d,...n],tall:deep/Math.max(half[0],half[k])}]])if(tex){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,gFb);gl.viewport(0,0,GBIG,GBIG);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    pieces(g,how,vSome,some.length/16);uniforms(progC,how);gl.bindVertexArray(vSomeCones.o);gl.drawElementsInstanced(gl.TRIANGLES,vSomeCones.n,gl.UNSIGNED_SHORT,0,wood.length/CONE);
+    gl.bindTexture(gl.TEXTURE_2D,gTex);gl.generateMipmap(gl.TEXTURE_2D);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,gFrom);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,gTo);gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,0,i*2+up);gl.blitFramebuffer(0,0,GSIDE,GSIDE,0,0,GSIDE,GSIDE,gl.COLOR_BUFFER_BIT,gl.NEAREST);}
    const corner=up?point(mid[0]-half[0],spine[0],mid[2]-half[2]):point(mid[0]-half[0],mid[1]-half[1],spine[1]);
    large.set([...corner,i*2+up,...add([0,0,0],d,half[0]*2),0,...add([0,0,0],right,half[k]*2),0,...n,0],(i*2+up)*16);
   }
@@ -788,13 +795,13 @@ function library(){
  const s={...now,p:{...now.p}},key=JSON.stringify([s.seed,s.c,{...s.p,age:0,until:0,blend:0,guntil:0,gblend:0}]);if(key==libKey)return lib;
  four=blocks(s);loadBlocks();const twigs=[],texs=[],cuts=[];let n=0;
  for(const age of [1,2,3,4,5])for(let i=0;i<2;i++){
-  const t={seed:s.seed+i,c:s.c,p:{...s.p,age}},g=grow(t);send(g);loadGroups(t,g);const k=(g.groups||0)*2;
+  const t={seed:s.seed+i,c:s.c,p:{...s.p,age}},g=grow(t);send(g);loadGroups(t,g,true);const k=(g.groups||0)*2;
   twigs.push({age,first:n,small:g.cards.slice(),large:k?g.large.slice():new Float32Array(0),long:g.high[0],wood:g.units.flatMap(u=>{const[a,b]=u.cones,x=a*CONE,y=(b-1)*CONE;return cones[x+13]>.5?[[...cones.subarray(x,x+4),...cones.subarray(y+4,y+11),0,0,0,0]]:[]})});
-  if(k){texs.push([groupTex,k]);cuts.push([...groupCut]);groupTex=null}n+=k}
- const tex=layers(lib?.tex,GSIDE,GSIDE,n);let at=0;
- for(const[t,k]of texs){for(let i=0;i<k;i++){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,tTo);gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,t,0,i);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,at++,0,0,GSIDE,GSIDE)}gl.deleteTexture(t)}
+  if(k){texs.push([groupTex,k,g.lying]);cuts.push([...groupCut]);groupTex=null}n+=k}
+ const tex=layers(lib?.tex,GSIDE,GSIDE,n),lying=layers(lib?.lying,GSIDE,GSIDE,n);
+ for(const[into,j]of[[tex,0],[lying,2]]){let at=0;for(const l of texs){for(let i=0;i<l[1];i++){gl.bindFramebuffer(gl.READ_FRAMEBUFFER,tTo);gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,l[j],0,i);gl.bindTexture(gl.TEXTURE_2D_ARRAY,into);gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,at++,0,0,GSIDE,GSIDE)}gl.deleteTexture(l[j])}}
  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
- lib={twigs,tex,layers:n,cut:Float32Array.from({length:10},(_,l)=>cuts.reduce((m,c)=>m+c[l],0)/Math.max(1,cuts.length))};libKey=key;picsOld=true;return lib}
+ lib={twigs,tex,lying,layers:n,cut:Float32Array.from({length:10},(_,l)=>cuts.reduce((m,c)=>m+c[l],0)/Math.max(1,cuts.length))};libKey=key;picsOld=true;return lib}
 // ---- growing
 const dices=seed=>{let n=0;return(a,b)=>a+(b-a)*luck(seed,n++)};
 const placeAt=(at,along,up,size)=>{const x=unit(along),z=unit(cross(x,up));return{at,x,y:cross(z,x),z,s:size}};
@@ -897,7 +904,7 @@ function treeForGame(){
  const parts=[],whole=(...n)=>parts.push(new Uint8Array(new Uint32Array(n).buffer)),real=a=>parts.push(new Uint8Array(new Float32Array(a).buffer)),text=new TextEncoder().encode(JSON.stringify({twig:now,tree}));
  const texels=(tex,w,h,n)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,gTo);for(let i=0;i<n;i++){const b=new Uint8Array(w*h*4);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,0,i);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,b);parts.push(b)}gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
  const small=blocks(now),trunk=g.trunk.length/WS;
- parts.push(new TextEncoder().encode('BRANCH02'));whole(text.length,SIDE,GSIDE,lib.layers,p.px,branchLayers,small.reach.length/2,g.list.length,g.places.length,trunk);
+ parts.push(new TextEncoder().encode('BRANCH03'));whole(text.length,SIDE,GSIDE,lib.layers,p.px,branchLayers,small.reach.length/2,g.list.length,g.places.length,trunk);
  real([g.top,g.R,Math.max(0,p.s1-p.s1b),p.s1,now.p.cgrad*.5,p.gmin,Math.max(p.gmin,p.gmax),p.pop,p.soft,p.s3,p.f2,p.b2,p.f3,p.b3,p.f4,p.b4,...mix3(rgb(now.c.w1),[.5,.49,.47],.5)]);real(small.reach);real(LOOKS_AT.flat());
  for(let i=0;i<trunk;i++)real(g.trunk.slice(i*WS,i*WS+8));
  for(const b of g.list){
@@ -907,7 +914,7 @@ function treeForGame(){
   real(b.cards.flatMap(c=>{const q=c.part||[0,1];return[...c.at,c.layer,...c.along,q[0],...c.across,q[1]]}))}
  for(const{b,m,light}of g.places){whole(g.list.indexOf(b));real([...m.at,m.s,...m.x,light[0],...m.z,light[1]])}
  for(const q of small)parts.push(versions(q)[0]);
- texels(lib.tex,GSIDE,GSIDE,lib.layers);texels(branchTex,p.px,p.px,branchLayers);texels(branchFacing,p.px/2,p.px/2,branchLayers);for(const t of farTex)texels(t,128,256,24);
+ texels(lib.tex,GSIDE,GSIDE,lib.layers);texels(lib.lying,GSIDE,GSIDE,lib.layers);texels(branchTex,p.px,p.px,branchLayers);texels(branchFacing,p.px/2,p.px/2,branchLayers);for(const t of farTex)texels(t,128,256,24);
  parts.push(text);g.bottom=was;picsOld=treePics=treeFresh=true;return new Blob(parts);
 }
 const farView=(a,h)=>{const to=[Math.sin(a)*Math.cos(h),Math.sin(h),Math.cos(a)*Math.cos(h)],right=[Math.cos(a),0,-Math.sin(a)],up=cross(to,right),{R,top,bottom}=wood3;return{to,right,up,low:bottom*Math.cos(h)-R*Math.abs(Math.sin(h)),high:top*Math.cos(h)+R*Math.abs(Math.sin(h))}};
@@ -1022,6 +1029,10 @@ function treeCheck(){const bad=[],info=[],say=(ok,t)=>{if(!ok)bad.push(t)},T0=pe
  set(PRESETS[PRESETS.length-1][1]);let g=with_({});const first=sum(g.large);say(first==sum(with_({}).large),'the same recipe gives another tree');say(first!=sum(with_({},2).large),'the seed does nothing');g=with_({});say([...g.large,...g.wood,...g.trunk].every(Number.isFinite),'not a number');
  say(Math.abs(g.top-5)<.4&&g.R>1.2&&g.R<2.4&&!g.full,'size: '+[g.top,g.R]);growSmall();treePictures();const t=triangles();info.push('triangles '+t.slice(1));say(t[1]>t[2]*3&&t[2]>t[3]*8&&t[3]>t[4],'stages don\'t get simpler: '+t);
  for(const[k,v]of[['high',8],['reach',3],['ring',8],['more',0],['old',2],['byear',.3],['mid',0],['size',1.4],['ang',80],['hang',1],['cone',.4],['rise0',.6],['low',.4],['bare',0],['kinds',1],['luck',0]])say(sum(with_({[k]:v}).large)!=first,k+' does nothing');say(with_({high:9}).top>8.5,'height');
+ // How things lie in the pictures of groups: solid where the colours are, on both sides of twigs, at many heights.
+ {let apart=0,sides=[0,0],low=255,high=0;const read=(t,i)=>{const b=new Uint8Array(GSIDE*GSIDE*4);gl.bindFramebuffer(gl.FRAMEBUFFER,gTo);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,t,0,i);gl.readPixels(0,0,GSIDE,GSIDE,gl.RGBA,gl.UNSIGNED_BYTE,b);gl.bindFramebuffer(gl.FRAMEBUFFER,null);return b};
+  for(let i=0;i<Math.min(20,lib.layers);i+=2){const c=read(lib.tex,i),l=read(lib.lying,i);for(let k=3;k<c.length;k+=4){apart=Math.max(apart,Math.abs(c[k]-l[k]));if(l[k]==255){sides[l[k-3]<128?0:1]++;low=Math.min(low,l[k-1]);high=Math.max(high,l[k-1])}}}
+  info.push('lying '+[apart,...sides,low,high]);say(apart<2,'groups lie elsewhere than their colours: '+apart);say(Math.min(...sides)>Math.max(...sides)*.5,'groups lean to one side: '+sides);say(high-low>40,'groups are flat: '+[low,high])}
  g=with_({});treePictures();const show=l=>l.map(r=>`${STAGE[r.k]} ${r.d.toFixed(1)} m ${percent(r.size)} ${percent(r.light)} ${percent(r.contrast)}`).join(', ');info.push('before: '+show(compare()));matchAll();const c=compare();info.push('matched: '+show(c)+' with '+['f2','b2','f3','b3','f4','b4'].map(k=>tree.p[k]));
  c.forEach((r,i)=>{const most=i%2?.25:.06;say(Math.abs(r.size-1)<most&&Math.abs(r.light-1)<most,`not matched: ${STAGE[r.k]} at ${r.d.toFixed(1)} m`)});
  {const l=bendOf([[0,0,0,0,1,.2,0,0,0,0,.1],[1,.2,0,0,1,.8,0,0,0,0,.1]],0,2,.5);say(Math.abs(l[0])<.02&&Math.abs(l[1]-.2)<.02&&Math.abs(l[2]-1)<.02,'the fold misses the needles: '+l)}

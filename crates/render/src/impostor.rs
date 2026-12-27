@@ -245,7 +245,7 @@ fn bark_step(corners: [&TreeVertex; 3], weights: [f32; 3]) -> f32 {
 pub type Seen = [[f32; 3]; 2];
 
 /// The average, and the sum of the weights.
-fn average(parts: impl Iterator<Item = (Seen, f32)>) -> (Seen, f32) {
+pub(crate) fn average(parts: impl Iterator<Item = (Seen, f32)>) -> (Seen, f32) {
     let mut sum = [[0.0; 3]; 2];
     let mut weights = 0.0;
     for (seen, weight) in parts {

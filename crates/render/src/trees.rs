@@ -1065,7 +1065,7 @@ pub(crate) fn send_image(
 }
 
 /// What to call them in lists of the GPU's memory, in the order of `ForestData::images`.
-const IMAGE_NAMES: [&str; 8] = [
+const IMAGE_NAMES: [&str; 10] = [
     "tree materials",
     "tree pictures",
     "tree picture normals",
@@ -1074,6 +1074,8 @@ const IMAGE_NAMES: [&str; 8] = [
     "whole branches",
     "whole branch facing",
     "branch sprays",
+    "branch group facing",
+    "branch spray facing",
 ];
 
 /// Room for images with one or more layers, and smaller versions of each.

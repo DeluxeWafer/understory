@@ -9,8 +9,8 @@ use std::{collections::BTreeSet, f32::consts::TAU};
 
 use render::{
     BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, GROWN_BARK, Kind, Looks, Materials,
-    Pictures, Place, ROWS, SIDES, Seen, TreeMesh, TreeVertex, Twig, TwigPlace, draw, fill_holes,
-    pictures,
+    Pictures, Place, ROWS, SIDES, Seen, TreeMesh, TreeVertex, Twig, TwigPlace, direction, draw,
+    fill_holes, lying, pictures,
 };
 
 use crate::{
@@ -122,12 +122,15 @@ pub fn share(
         twigs.collect()
     };
     let wood = living_wood(kind).map(|part| (f32::from(part) / 255.0).powi(2));
+    let group_facing = lab.map_or(Vec::new(), |lab| lab.group_facing.clone());
     let looks = Look {
         groups: &groups,
+        lying: &group_facing,
         bark: &images[Material::YoungBark as usize],
         wood,
     };
     let mut sprays = Vec::new();
+    let mut spray_facing = Vec::new();
     let mut twigs = Vec::new();
     if let Some(lab) = lab {
         // Twigs of the same length are as thick on all trees of a species.
@@ -137,6 +140,7 @@ pub fn share(
         }
         for twig in lab {
             sprays.push(twig.picture);
+            spray_facing.push(twig.facing);
             twigs.push(Twig {
                 small: twig.kind.small,
                 groups: twig.kind.groups,
@@ -199,6 +203,8 @@ pub fn share(
         branches,
         branch_side: BRANCH_SIDE,
         facing,
+        group_facing,
+        spray_facing,
     };
     // Pictures of moss and lichen come after those of twigs.
     let first_tuft = shared.sprays.len();
@@ -365,6 +371,7 @@ const SPRAY_SIDE: usize = 512;
 struct LabTwig {
     kind: Kind,
     picture: Image,
+    facing: Image,
     /// Where the picture is: like `Kind::groups`.
     card: [f32; 16],
 }
@@ -418,6 +425,7 @@ fn photograph_flat(kind: Kind, number: usize, look: &Look) -> LabTwig {
         [u * fine as f32, v * fine as f32, place[1]]
     };
     let seen = seen_by(&triangles, [fine; 2], on_picture, |_| true);
+    let metres = [0, 1].map(|axis| high[axis] - low[axis]);
     let mut card = [0.0; 16];
     card[..4].copy_from_slice(&[low[1], sum[0] / sum[1], low[0], number as f32]);
     card[4] = high[1] - low[1];
@@ -426,9 +434,16 @@ fn photograph_flat(kind: Kind, number: usize, look: &Look) -> LabTwig {
     card[15] = 1.0;
     LabTwig {
         kind,
-        picture: colors(&averages(&seen, fine, FINER), SPRAY_SIDE),
+        picture: colors(&averages(&seen, fine, FINER, Pixel::color), SPRAY_SIDE),
+        facing: how_it_lies(&seen, fine, metres),
         card,
     }
+}
+
+/// How everything on a picture lies, half as large as its colours.
+fn how_it_lies(seen: &[Option<Pixel>], fine: usize, metres: [f32; 2]) -> Image {
+    let averages = averages(seen, fine, FINER * 2, Pixel::lying);
+    lying(&averages, fine / FINER / 2, metres)
 }
 
 /// Averages as a picture for the game: the square root of the colour.
@@ -948,6 +963,8 @@ fn local(cut: &Cut) -> Kind {
 /// What is needed to draw a branch.
 struct Look<'a> {
     groups: &'a [Image],
+    /// How everything on groups lies. Empty for twigs that aren't from the lab.
+    lying: &'a [Image],
     bark: &'a Image,
     wood: [f32; 3],
 }
@@ -967,6 +984,31 @@ struct Triangle<'a> {
     image: &'a Image,
     /// What to multiply its colour with.
     color: [f32; 3],
+    /// How everything on the picture lies, and the directions of the twig it shows: along,
+    /// up and to its side. Without it, the corners say which way they face.
+    lying: Option<(&'a Image, [Vector; 3])>,
+}
+
+/// What is in a pixel.
+#[derive(Clone, Copy)]
+struct Pixel {
+    color: Vector,
+    normal: Vector,
+    /// Metres above the picture.
+    height: f32,
+    /// How much of the sky it sees past what is on the same card, compared to all of that.
+    sky: f32,
+}
+
+impl Pixel {
+    fn color(&self) -> Seen {
+        [self.color, [0.0; 3]]
+    }
+
+    /// As `lying` wants it.
+    fn lying(&self) -> Seen {
+        [self.normal, [self.height, self.sky, 0.0]]
+    }
 }
 
 /// The four corners of a card, like `corner_of` in branches.wgsl.
@@ -1001,11 +1043,15 @@ fn close_up<'a>(kind: &Kind, look: &Look<'a>) -> Vec<Triangle<'a>> {
     let mut triangles = Vec::new();
     for row in &kind.groups {
         let normal = part(row, 12).map(|part| part * CARD_FACING);
+        let (along, up) = (unit(part(row, 4)), part(row, 12));
+        let axes = [along, up, unit(cross(along, up))];
+        let lying = look.lying.get(row[3] as usize).map(|image| (image, axes));
         for corners in quad(card(row, normal)) {
             triangles.push(Triangle {
                 corners,
                 image: &look.groups[row[3] as usize],
                 color: [row[15]; 3],
+                lying,
             });
         }
     }
@@ -1032,6 +1078,7 @@ fn close_up<'a>(kind: &Kind, look: &Look<'a>) -> Vec<Triangle<'a>> {
                     corners,
                     image: look.bark,
                     color: look.wood,
+                    lying: None,
                 });
             }
         }
@@ -1057,7 +1104,7 @@ fn seen_by(
     size: [usize; 2],
     place: impl Fn(Vector) -> Vector,
     inside: impl Fn(Vector) -> bool,
-) -> Vec<Option<Seen>> {
+) -> Vec<Option<Pixel>> {
     let mut nearest = vec![(f32::MIN, None); size[0] * size[1]];
     for triangle in triangles {
         let corners = &triangle.corners;
@@ -1066,17 +1113,26 @@ fn seen_by(
             if depth <= nearest[at].0 {
                 return;
             }
-            let color = pixel(
-                triangle.image,
-                blend(corners.map(|corner| corner.uv), weights),
-            );
+            let uv = blend(corners.map(|corner| corner.uv), weights);
+            let color = pixel(triangle.image, uv);
             if color[3] < 128 || !inside(blend(corners.map(|corner| corner.place), weights)) {
                 return;
             }
             // Out of the square root, or averages get too dark.
             let lit = |part: usize| (f32::from(color[part]) / 255.0).powi(2) * triangle.color[part];
-            let normal = blend(corners.map(|corner| corner.normal), weights);
-            nearest[at] = (depth, Some([[0, 1, 2].map(lit), normal]));
+            let (normal, sky) = if let Some((image, axes)) = triangle.lying {
+                let (way, sky) = direction(pixel(image, uv));
+                (on_tree(axes, way).map(|part| part * CARD_FACING), sky)
+            } else {
+                (blend(corners.map(|corner| corner.normal), weights), 1.0)
+            };
+            let found = Pixel {
+                color: [0, 1, 2].map(lit),
+                normal,
+                height: depth,
+                sky,
+            };
+            nearest[at] = (depth, Some(found));
         });
     }
     nearest.into_iter().map(|(_, seen)| seen).collect()
@@ -1356,16 +1412,9 @@ fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usi
             [u * fine as f32, v * fine as f32, above]
         };
         let seen = seen_by(triangles, [fine; 2], on_picture, is_here);
-        let whole = averages(&seen, fine, FINER);
-        let small = averages(&seen, fine, FINER * 2);
-        let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let color = colors(&whole, pixels);
-        let facing = (fill_holes(&small, pixels / 2).iter())
-            .map(|[_, normal]| {
-                let [x, y, z] = normal.map(|part| byte(part / 4.0 + 0.5));
-                [x, y, z, 255]
-            })
-            .collect();
+        let color = colors(&averages(&seen, fine, FINER, Pixel::color), pixels);
+        let metres = [0, 1].map(|axis| high[axis] - low[axis]);
+        let facing = how_it_lies(&seen, fine, metres);
         // One strip of the picture for each part of the ridge.
         let knee = roof
             .knee
@@ -1396,7 +1445,12 @@ fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usi
 }
 
 /// A picture that is `times` smaller, and how much of each pixel is covered.
-fn averages(seen: &[Option<Seen>], wide: usize, times: usize) -> Vec<(Seen, f32)> {
+fn averages(
+    seen: &[Option<Pixel>],
+    wide: usize,
+    times: usize,
+    part_of: impl Fn(&Pixel) -> Seen,
+) -> Vec<(Seen, f32)> {
     let side = wide / times;
     (0..side * side)
         .map(|index| {
@@ -1404,7 +1458,8 @@ fn averages(seen: &[Option<Seen>], wide: usize, times: usize) -> Vec<(Seen, f32)
             let mut sum = Seen::default();
             let mut count = 0.0f32;
             for part in 0..times * times {
-                if let Some(one) = seen[corner + part / times * wide + part % times] {
+                if let Some(one) = &seen[corner + part / times * wide + part % times] {
+                    let one = part_of(one);
                     for (sum, part) in sum.as_flattened_mut().iter_mut().zip(one.as_flattened()) {
                         *sum += part;
                     }
@@ -1436,6 +1491,7 @@ fn whole<'a>(cards: &[[f32; 12]], branches: &'a [Image]) -> Vec<Triangle<'a>> {
             corners,
             image: &branches[row[3] as usize],
             color: [1.0; 3],
+            lying: None,
         })
     });
     cards.collect()
@@ -1593,6 +1649,7 @@ fn whole_tree(shared: &BranchedTrees, number: usize, level: Level, tree: &Tree) 
         let blank = Vec::new();
         let look = Look {
             groups: &empty,
+            lying: &empty,
             bark: &blank,
             wood: [1.0; 3],
         };
@@ -1870,6 +1927,7 @@ mod tests {
             kinds: kinds.into(),
             // Enough of them that they need sheets.
             groups: (0..70).map(|number| picture(number == 0)).collect(),
+            group_facing: vec![vec![render::EVEN; side * side / 4]; 70],
             group_side: side,
             looks: Looks {
                 reach: vec![[0.5; 2]; 2],
@@ -1929,7 +1987,8 @@ mod tests {
             let shared = [&all.small, &all.groups, &all.sprays, &all.branches];
             let far = all.trees.iter().map(|tree| &tree.far);
             let far = far.flat_map(|far| far.colors.iter().chain(&far.normals));
-            let shared = shared.into_iter().flatten().chain(&all.facing);
+            let lying = [&all.facing, &all.group_facing, &all.spray_facing];
+            let shared = shared.into_iter().chain(lying).flatten();
             shared.chain(far).cloned().collect::<Vec<_>>()
         };
         let (new, old) = (pictures(&read), pictures(&twigs));
@@ -1944,6 +2003,8 @@ mod tests {
         (read.small, read.groups) = (twigs.small.clone(), twigs.groups.clone());
         (read.sprays, read.branches) = (twigs.sprays.clone(), twigs.branches.clone());
         read.facing.clone_from(&twigs.facing);
+        read.group_facing.clone_from(&twigs.group_facing);
+        read.spray_facing.clone_from(&twigs.spray_facing);
         for (new, old) in read.trees.iter_mut().zip(&twigs.trees) {
             new.far.clone_from(&old.far);
         }

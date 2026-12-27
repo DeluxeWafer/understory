@@ -13,9 +13,11 @@
 // Several pictures of groups on each.
 @group(1) @binding(4) var group_pictures: texture_2d_array<f32>;
 @group(1) @binding(5) var branch_pictures: texture_2d_array<f32>;
-// Which way everything on those faces, in the branch's own directions.
+// How everything on those lies: see lying.rs, and `lying`.
 @group(1) @binding(6) var branch_facing: texture_2d_array<f32>;
 @group(1) @binding(7) var spray_pictures: texture_2d_array<f32>;
+@group(1) @binding(8) var group_facing: texture_2d_array<f32>;
+@group(1) @binding(9) var spray_facing: texture_2d_array<f32>;
 
 // Around a piece of wood. Must match branches.rs.
 const WOOD_SIDES = 6u;
@@ -35,11 +37,13 @@ struct BranchCorner {
     // The place on the tree without wind.
     @location(6) still: vec3f,
     @location(7) uneven: f32,
-    // For whole branches: to its side. For groups: the corner of their picture on the
-    // image, and its size. For small cards: whether it is the tip of a twig.
+    // For whole branches, groups and sprays: to their side. For small cards: whether it is
+    // the tip of a twig.
     @location(8) @interpolate(flat) side: vec3f,
     // See `risen` in trees.wgsl.
     @location(9) risen: f32,
+    // For groups and sprays: along them. Then which picture of its image a group shows.
+    @location(10) @interpolate(flat) along: vec4f,
 }
 
 // A branch on a tree.
@@ -104,7 +108,7 @@ fn branch_corner(
     }
     return BranchCorner(clip, position, turned(normal, branch.angle),
         vec4f(color * tint(tree), light), uv, u32(layer), share, part, 0.0, vec3f(0.0),
-        risen(tree, along, moment, up_down));
+        risen(tree, along, moment, up_down), vec4f(0.0));
 }
 
 // The colour of leaves at a corner, given how far along their twig they are. Thin wood
@@ -130,6 +134,8 @@ fn away_from_trunk(at: vec3f) -> vec3f {
     return vec3f(at.x / away, 0.25, at.z / away);
 }
 const CARD_FACING = 0.8;
+// How much more needles at the edges of a twig lean aside. Must match `PIECE` in the lab.
+const ROUND = 1.4;
 
 // Needles face away from their branch, and a bit away from the trunk.
 fn needle_normal(branch: Branch, at: vec3f, up: vec3f) -> vec3f {
@@ -198,7 +204,8 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
         + turn_on_branch(branch.place, across.xyz) * x * 0.7;
     if settings.is_model > 0 {
         normal = away_from_trunk(on_tree(branch.place, start.xyz))
-            + normalize(turned_up) * CARD_FACING;
+            + (normalize(turned_up) + turn_on_branch(branch.place, across.xyz) * x * ROUND)
+                * CARD_FACING;
     }
     let uv = vec2f(0.5 + select(x, -x, across.w < 0.0), up.w + corner.y * abs(across.w));
     var result = branch_corner(branch, on_branch, on_tree(branch.place, on_branch), normal,
@@ -248,6 +255,10 @@ fn card_corner(vertex: u32, branch: Branch, first: u32) -> BranchCorner {
         vec3f(settings.groups.y * rows[row + 3].w * twig.bright), corner, start.w,
         groups_share(branch));
     result.color = with_leaves(result, branch, corner.y, on_branch.x);
+    // Upright cards show the same twigs, so directions aren't those of the card.
+    let way = normalize(turn_on_branch(branch.place, along));
+    result.along = vec4f(turned(way, branch.angle), 0.0);
+    result.side = turned(normalize(cross(way, up)), branch.angle);
     return result;
 }
 
@@ -308,7 +319,7 @@ fn tuft_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) ->
     return BranchCorner(to_clip(position, view), position, turned(normal, angle),
         vec4f(vec3f(abs(look.w)) * tint(tree), across.w), corner, u32(start.w),
         vec2f(0.0, saturate(share)), part, 0.0, vec3f(0.0),
-        risen(tree, look.x * size, look.y, up_down));
+        risen(tree, look.x * size, look.y, up_down), vec4f(0.0));
 }
 
 @fragment
@@ -336,8 +347,7 @@ fn group_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     let number = result.layer;
     let cell = number % (settings.across * settings.across);
     result.layer = number / (settings.across * settings.across);
-    result.side = vec3f(f32(cell % settings.across), f32(cell / settings.across), 1.0)
-        / f32(settings.across);
+    result.along.w = f32(cell);
     return result;
 }
 
@@ -457,6 +467,26 @@ fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
     return with_risen(light, corner.position, corner.risen);
 }
 
+// How something in a picture lies: how much it leans along the twig and to its side adds to
+// the direction of the card. `sky` is how much more of the sky it sees than the average of
+// its picture. Must match `direction` in lying.rs.
+struct Lying {
+    direction: vec3f,
+    sky: f32,
+}
+
+fn lying(facing: vec4f, along: vec3f, side: vec3f) -> Lying {
+    let aside = (facing.rb - 0.5) * 4.0 * CARD_FACING;
+    return Lying(along * aside.x + side * aside.y, facing.g * 2.0);
+}
+
+// The light on something that lies like this.
+fn leaning_light(corner: BranchCorner, color: vec3f, normal: vec3f, lying: Lying) -> vec4f {
+    var shaded = corner;
+    shaded.color.a *= lying.sky;
+    return branch_light(shaded, color, normal + lying.direction);
+}
+
 // How fast something changes from pixel to pixel has to be known before an "if", so all
 // of these start with that.
 
@@ -479,11 +509,15 @@ fn small_fragment(corner: BranchCorner) -> @location(0) vec4f {
 
 @fragment
 fn group_fragment(corner: BranchCorner) -> @location(0) vec4f {
-    let side = f32(textureDimensions(group_pictures).x) * corner.side.z;
+    let part = 1.0 / f32(settings.across);
+    let row = floor(corner.along.w * part);
+    let cell = vec2f(corner.along.w - row * f32(settings.across), row);
+    let side = f32(textureDimensions(group_pictures).x) * part;
     // This stays away from the edge, where the next picture begins.
-    let within = clamp(corner.uv, vec2f(0.5 / side), vec2f(1.0 - 0.5 / side));
-    let uv = corner.side.xy + within * corner.side.z;
+    let within = clamp(corner.uv, vec2f(1.0 / side), vec2f(1.0 - 1.0 / side));
+    let uv = (cell + within) * part;
     let picture = textureSample(group_pictures, material_sampler, uv, corner.layer);
+    let facing = textureSample(group_facing, material_sampler, uv, corner.layer);
     let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
         max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
     if picture.a * settings.groups.x < least || is_other_level(corner) || is_for_small(corner)
@@ -491,12 +525,14 @@ fn group_fragment(corner: BranchCorner) -> @location(0) vec4f {
         discard;
         return vec4f();
     }
-    return branch_light(corner, picture.rgb, corner.normal);
+    return leaning_light(corner, picture.rgb, corner.normal,
+        lying(facing, corner.along.xyz, corner.side));
 }
 
 @fragment
 fn spray_fragment(corner: BranchCorner) -> @location(0) vec4f {
     let picture = textureSample(spray_pictures, picture_sampler, corner.uv, corner.layer);
+    let facing = textureSample(spray_facing, picture_sampler, corner.uv, corner.layer);
     let side = f32(textureDimensions(spray_pictures).x);
     let least = least_solid(dpdx(corner.uv) * side, dpdy(corner.uv) * side, corner.still,
         max(abs(dpdx(corner.still)), abs(dpdy(corner.still))), LARGE_NOISE);
@@ -504,7 +540,8 @@ fn spray_fragment(corner: BranchCorner) -> @location(0) vec4f {
         discard;
         return vec4f();
     }
-    return branch_light(corner, picture.rgb, corner.normal);
+    return leaning_light(corner, picture.rgb, corner.normal,
+        lying(facing, corner.along.xyz, corner.side));
 }
 
 @fragment
@@ -519,13 +556,11 @@ fn whole_fragment(corner: BranchCorner) -> @location(0) vec4f {
         return vec4f();
     }
     // The picture says how needles lie on the branch. Away from the trunk comes on top.
-    let on_branch = (facing.xyz - 0.5) * 4.0;
     let away = max(length(corner.still.xz), 0.05);
     let lab = vec3f(corner.still.x / away * 0.55, 0.3, corner.still.z / away * 0.55);
     let normal = select(lab, away_from_trunk(corner.still), settings.is_model > 0)
-        + corner.normal * on_branch.x + cross(corner.side, corner.normal) * on_branch.y
-        + corner.side * on_branch.z;
-    return branch_light(corner, picture.rgb, normal);
+        + cross(corner.side, corner.normal) * CARD_FACING;
+    return leaning_light(corner, picture.rgb, normal, lying(facing, corner.normal, corner.side));
 }
 
 // For shadows.

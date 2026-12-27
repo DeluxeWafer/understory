@@ -17,6 +17,7 @@ use crate::{
     branch_file::{BranchChange, BranchedTrees, CARDS, Image, Kind, MOST_SHARING},
     forest_data::Images,
     impostor::Cards,
+    lying::EVEN,
     outline,
     scene::DEPTH_FORMAT,
     terrain::EYES,
@@ -112,6 +113,9 @@ struct BranchShapes {
     branches: Images,
     facing: Images,
     sprays: Images,
+    /// How everything on groups and sprays lies.
+    group_facing: Images,
+    spray_facing: Images,
     /// The draw calls before any branch has been counted.
     /// See `call_of`. None of them knows yet where its list begins.
     empty_draws: Vec<[u32; DRAW_BYTES / 4]>,
@@ -395,6 +399,24 @@ impl BranchData {
             } else {
                 images(&shared.sprays, shared.spray_side, 1, true, pool)
             },
+            // A single picture is enough where everything lies the same way: for any other
+            // number, the GPU reads the last one.
+            group_facing: if shared.group_facing.is_empty() {
+                images(&[vec![EVEN; 64]], 8, 1, false, pool)
+            } else {
+                images(
+                    &sheets(&shared.group_facing, shared.group_side / 2, across),
+                    shared.group_side / 2 * across,
+                    across,
+                    false,
+                    pool,
+                )
+            },
+            spray_facing: if shared.spray_facing.is_empty() {
+                images(&[vec![EVEN; 64]], 8, 1, false, pool)
+            } else {
+                images(&shared.spray_facing, shared.spray_side / 2, 1, false, pool)
+            },
             empty_draws,
             has_sprays: !shared.sprays.is_empty(),
             tufts: (shared.trees.iter())
@@ -494,14 +516,17 @@ impl BranchData {
         [&shapes.rows, &shapes.indices, &shapes.places, &self.kinds]
     }
 
-    /// Of groups and of whole branches, which way those face, and of sprays.
-    pub fn images(&self) -> [&Images; 4] {
+    /// Of groups and of whole branches, how those lie, of sprays, and how groups and sprays
+    /// lie.
+    pub fn images(&self) -> [&Images; 6] {
         let shapes = &self.shapes;
         [
             &shapes.groups,
             &shapes.branches,
             &shapes.facing,
             &shapes.sprays,
+            &shapes.group_facing,
+            &shapes.spray_facing,
         ]
     }
 
@@ -1111,7 +1136,7 @@ fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let storage = buffer(wgpu::BufferBindingType::Storage { read_only: true });
     let uniform = buffer(wgpu::BufferBindingType::Uniform);
     let types = [
-        uniform, storage, storage, storage, images, images, images, images,
+        uniform, storage, storage, storage, images, images, images, images, images, images,
     ];
     let entries: Vec<_> = (types.into_iter().enumerate())
         .map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
