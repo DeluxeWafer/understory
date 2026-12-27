@@ -18,7 +18,7 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 
 ## For a new session
 
-**Next: less memory for shared branches, and light in the close pictures,** in the order agreed on 2026-12-27: [TREES.md](TREES.md#memory-and-light-of-shared-branches), steps 2 and 3. Step 1 is built on `feat/shared-branch-lists`, and waits for Ales to merge it. **Then western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Species come before everything else, as Ales decided. At the same time, Ales works on the next species in the labs, and sends recipes as text from the button "Recipe".
+**Less memory for shared branches, and light in the close pictures:** steps 1 to 4 and 8 of [TREES.md](TREES.md#memory-and-light-of-shared-branches) are built on `feat/branch-light`, which contains `feat/shared-branch-lists`. They wait for Ales to judge and merge. **The game doesn't show the new light until its file of firs is baked and committed:** see [Decide](#decide). **Next: western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Species come before everything else, as Ales decided. At the same time, Ales works on the next species in the labs, and sends recipes as text from the button "Recipe".
 
 **Good to know:**
 
@@ -26,8 +26,8 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 - **Files in `assets/experiments/` may be hard links:** worktrees share them with the main folder, so writing into one changes it everywhere. Delete the link in the worktree first, or bake into another folder.
 - **Only one of those files is in the repository:** `douglas_firs_twigs.branches`. Each new version adds 36 MB to the history for good, so commit it only when a species is finished, and ask Ales first. The others can be baked again, but `lab_twigs.branches`, which the baker needs for it, comes from the button in the lab's "Whole tree" and is only on Ales's PC.
 - **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
-- **Over budget today** (RX 6600 XT, 1920 x 1080, soft shadows): foliage 4.56 of 4.0 ms among young firs and 4.08 at the stream, shadows 3.3 to 3.8 of 2.5 ms everywhere. Report such misses, and never change the budget.
-- **The parity test** last failed 11 of 108 comparisons: nine of "No shadows", and two of "On a slope". More than that is new.
+- **Over budget today** (RX 6600 XT, 1920 x 1080, soft shadows): foliage 4.56 of 4.0 ms among young firs and 4.08 at the stream, shadows 3.3 to 3.8 of 2.5 ms everywhere. On `feat/branch-light`, with the new file of firs, foliage takes 4.79 among young firs. Report such misses, and never change the budget.
+- **The parity test** last failed 11 of 108 comparisons: nine of "No shadows", and two of "On a slope". More than that is new. On `feat/branch-light`, with the new file of 64 kinds, it fails 19: six of the new ones are one person more or less that can be seen, and two are contrast with fast shadows.
 - **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
 ## Decide
@@ -38,6 +38,8 @@ These hold up the most work:
 | --- | --- | --- |
 | Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
 | How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Western hemlock's twig is done. Next silver fir: with Douglas-fir those are most of our forest | Their final recipes and bark, and putting them into the forest |
+| How many kinds of branches for each species: 64, 96 or 128? With 64, three or four of the largest firs miss the limits of the outline test by 1 to 4 points: see `TREES.md`, step 2 | 64, with wider limits for the largest firs, because pictures show no difference | The new file of firs with light and shade, and the memory of the next species |
+| May the Deck leave out the largest size of every tree picture? Ales wants good shade there more than the newest effects | Yes | Memory on the Deck |
 | What is wrong in the list of undergrowth plants? See `UNDERGROWTH_SPECIES.md` | Start with stems for shrubs | New models of shrubs and ferns |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
 
@@ -82,6 +84,7 @@ These hold up the most work:
 - [ ] **Light shafts:** turn on shadows, then the checkbox in the panel "Mist", and look towards the sun. Try 1000 m of visibility.
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
 - [ ] **Douglas-firs with lab twigs in the forest** (in `main`): walk up to firs of all sizes. "Detail" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
+- [ ] **Dense stands** (`feat/branch-light`): walk through young firs. Do branches change too visibly 2 m away? The slider "m of detail in the densest stands" in "Trees" moves it. In sunlight, long branches look blurry there.
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
@@ -144,6 +147,8 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 - **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Slightly over is accepted for foliage there. Stopping early in full shade was tried, and either adds grain or costs more than it saves: see the changelog of 2026-12-26. Simpler edges from 30 m on save 0.24 ms per frame in low forest (`feat/cheaper-real-sun`). The two spots weren't measured again since.
 - **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0 with "Soft". "Slow" takes 29% of that on the reference PC, which would be about 4 ms. The laptop has to confirm it: P2 ends with a decision about Deck performance.
 - **Best** is over the foliage budget right beside an 18 m fir on the reference PC (4.53 of 4.0 ms). It is meant for faster PCs. Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
+
+**Whole branches as pictures cost too much up close:** cut their cards to the outline of what they show, and draw the nearest first. Without that, less detail in dense stands doesn't save time: see `TREES.md`, step 8 of the plan for shared branches.
 
 **Memory that could be saved** (from the new list in benchmark logs): "chosen trees" takes 46 MB, because every tree of the world has a place in the list of each of its three levels. A pool like the one for branches would need a small part of that.
 

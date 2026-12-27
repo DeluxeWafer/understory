@@ -14,7 +14,7 @@ use jobs::Pool;
 use wgpu::util::DeviceExt;
 
 use crate::{
-    branch_file::{BranchChange, BranchedTrees, CARDS, Image, Kind, MOST_SHARING},
+    branch_file::{BranchChange, BranchedTrees, CARDS, Image, Kind, MOST_SHARING, Standing},
     forest_data::Images,
     impostor::Cards,
     lying::EVEN,
@@ -56,7 +56,7 @@ const ACROSS: usize = 8;
 /// Must match branches.wgsl.
 const WOOD_SIDES: u32 = 6;
 /// Must match `BranchSettings` in branch_data.wgsl.
-pub(crate) const SETTINGS_BYTES: usize = 192 + MOST_SHARING * 16;
+pub(crate) const SETTINGS_BYTES: usize = 208 + MOST_SHARING * 16;
 /// Must match `Kind` there.
 pub(crate) const KIND_BYTES: usize = 272;
 
@@ -131,14 +131,14 @@ const ENTRY_BYTES: u64 = 8;
 
 impl BranchData {
     /// For a forest in which the `shared` trees have these numbers among all `models`, and so
-    /// many `trees` of each of those. `own` says for every tree how much damper it stands than
-    /// the forest: see [`crate::Forest::tufts`]. `small_first` is the first picture of small
+    /// many `trees` of each of those. `own` has the model of every tree, and
+    /// how it stands. `small_first` is the first picture of small
     /// cards among its materials.
     pub fn new(
         shared: &BranchedTrees,
         models: &[usize],
         trees: &[u32],
-        own: &[(u8, f32)],
+        own: &[(u8, Standing)],
         small_first: usize,
         pool: &Pool,
     ) -> Self {
@@ -335,7 +335,7 @@ impl BranchData {
         let all_tufts = || shared.trees.iter().flat_map(|tree| &tree.tufts);
         settings[45] = whole_number((tuft_row + all_tufts().count() * 4) as u32);
         let mut first_place = 0;
-        let of_models = settings[48..].as_chunks_mut::<4>().0;
+        let of_models = settings[52..].as_chunks_mut::<4>().0;
         for ((tree, model), number) in shared.trees.iter().zip(of_models).zip(models) {
             let count = tree.places.len() as u32;
             *model = [first_place, count, 0, *number as u32].map(whole_number);
@@ -343,7 +343,7 @@ impl BranchData {
         }
         let dampest = models.iter().map(|number| {
             let trees = (own.iter()).filter(|(model, _)| usize::from(*model) == *number);
-            trees.map(|(_, damper)| *damper).fold(0.0, f32::max)
+            trees.map(|(_, own)| own.damper).fold(0.0, f32::max)
         });
         let dampest = dampest.collect();
         for (number, reach) in settings[20..].iter_mut().zip(looks.reach.as_flattened()) {
@@ -366,9 +366,9 @@ impl BranchData {
             rows.extend(floats(&tuft.row()));
         }
         // Whole rows, and at least one.
-        let mut damper: Vec<f32> = own.iter().map(|(_, damper)| *damper).collect();
-        damper.resize(damper.len().next_multiple_of(4).max(4), 0.0);
-        rows.extend(floats(&damper));
+        let mut standing: Vec<u32> = own.iter().map(|(_, own)| own.packed()).collect();
+        standing.resize(standing.len().next_multiple_of(4).max(4), 0);
+        rows.extend(standing.into_iter().flat_map(u32::to_le_bytes));
         let directions: Vec<_> = (shared.directions.iter())
             .flat_map(|[x, y, z]| [*x, *y, *z, 0.0])
             .collect();
@@ -581,7 +581,7 @@ impl BranchData {
             // As many trees as a dispatch can have on every GPU.
             settings[15] = f32::from_bits(65_535 / self.trees.len().max(1) as u32);
         }
-        let models = settings[48..].as_chunks_mut::<4>().0;
+        let models = settings[52..].as_chunks_mut::<4>().0;
         for (settings, list) in models.iter_mut().zip(&lists.tufts) {
             settings[2] = f32::from_bits(first_in(list));
         }
@@ -597,6 +597,7 @@ impl BranchData {
         };
         settings[36..38].copy_from_slice(&sprays);
         settings[43] = damp;
+        settings[48] = change.crowded;
         let mut bytes = [0; SETTINGS_BYTES];
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(settings) {
             *place = number.to_le_bytes();
@@ -1292,12 +1293,12 @@ mod tests {
         let places = settings(&lists);
         assert_eq!(places[46], 0);
         assert_eq!(places[18], 4120);
-        assert_eq!(places[48..56], [0, 2, 5150, 2, 2, 1, 5153, 1]);
+        assert_eq!(places[52..60], [0, 2, 5150, 2, 2, 1, 5153, 1]);
         let places = settings(&data.lists(true));
         assert_eq!([places[18], places[46]], [POOL; 2]);
         let whole = 2 * 3 + 100_000;
         assert_eq!(
-            [places[50], places[54]],
+            [places[54], places[58]],
             [whole, whole + 3].map(|at| POOL + at)
         );
         assert_eq!(places[47], POOL + whole + 3 + MOST_TREES);
@@ -1317,7 +1318,10 @@ mod tests {
         second.tufts.truncate(1);
         shared.trees.push(second);
         // Of three trees, one stands damper than the forest and one drier.
-        let own = [(0, -0.2), (1, 0.0), (0, 0.25)];
+        let own = [(0, -0.2), (1, 0.0), (0, 0.25)].map(|(model, damper)| {
+            let crowded = 0.5;
+            (model, Standing { damper, crowded })
+        });
         let data = BranchData::new(&shared, &[0, 1], &[2, 1], &own, 0, jobs::background());
         let drawn = |damp| [0, 1].map(|model| data.tufts_on(model, damp));
         // In the driest forest there are none on the damper one either.
@@ -1335,12 +1339,18 @@ mod tests {
             .collect();
         assert_eq!(rooms, [2 * ENTRY_BYTES, ENTRY_BYTES]);
         assert_eq!(lists.tufts[0].start, lists.whole.end);
-        // How damp each tree stands comes last, in a whole row.
+        // How each tree stands comes last, in a whole row.
         let settings = data.settings.map(f32::to_bits);
         assert_eq!(settings[45], settings[44] + 5 * 4);
         assert_eq!(data.shapes.rows.len(), (settings[45] as usize + 1) * 16);
         let last = whole_numbers(&data.shapes.rows[settings[45] as usize * 16..]);
-        assert_eq!(last, [-0.2f32, 0.0, 0.25, 0.0].map(f32::to_bits));
+        let damper = last
+            .iter()
+            .map(|own| f32::from(*own as u16 as i16) / 32767.0);
+        for (found, right) in damper.zip([-0.2, 0.0, 0.25, 0.0]) {
+            assert!((found - right).abs() < 1e-4);
+        }
+        assert_eq!([last[0] >> 16, last[2] >> 16, last[3]], [16384, 16384, 0]);
     }
 
     #[test]
@@ -1432,6 +1442,8 @@ mod tests {
             f32::from_le_bytes(bytes.as_chunks().0[0])
         };
         assert_eq!(scale(500.0), 2000.0);
+        let bytes = data.settings(data.change(), 1000.0, 0.5, &data.lists(true));
+        assert_eq!(bytes.as_chunks().0[48], data.change().crowded.to_le_bytes());
         // The distance is the root of this.
         assert_eq!(scale(125.0), 8000.0);
     }

@@ -172,6 +172,9 @@ pub struct BranchChange {
     /// Closer than the first number a branch is always groups, and further away than the
     /// second never. Those longer than 4 m have a longer second one.
     pub groups: [f32; 2],
+    /// Where trees stand as crowded as they get, a branch is never groups further away than
+    /// this. See [`Standing::crowded`]. Files don't have it: [`ANYWHERE`].
+    pub crowded: f32,
     /// In between, a branch becomes groups where so many pixels would appear, in a
     /// picture 1080 pixels tall. Less is clearer, and takes longer.
     pub pixels: f32,
@@ -181,6 +184,28 @@ pub struct BranchChange {
     /// if that is further away.
     pub picture: f32,
     pub picture_heights: f32,
+}
+
+/// Metres, for [`BranchChange::crowded`]: it makes no difference how trees stand.
+pub const ANYWHERE: f32 = 1e9;
+
+/// What is different about the place where one tree stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Standing {
+    /// How much damper it is than [`crate::Forest::tufts`] says, and less than 0 if it is
+    /// drier.
+    pub damper: f32,
+    /// From 0, where trees show all their detail, to 1, where they stand so close that
+    /// [`BranchChange::crowded`] is the limit.
+    pub crowded: f32,
+}
+
+impl Standing {
+    /// As `standing` in choose_branches.wgsl reads it.
+    pub(crate) fn packed(self) -> u32 {
+        let part = |part: f32| (part.clamp(-1.0, 1.0) * 32767.0).round() as i16 as u16;
+        u32::from(part(self.damper)) | u32::from(part(self.crowded)) << 16
+    }
 }
 
 /// How to draw the cards.
@@ -453,6 +478,7 @@ impl BranchedTrees {
             small: rest.floats()?,
             sprays: rest.floats()?,
             groups: rest.floats()?,
+            crowded: ANYWHERE,
             pixels: rest.float()?,
             fade: rest.float()?,
             picture: rest.float()?,
@@ -630,6 +656,7 @@ impl BranchedTrees {
                 small: [near, far],
                 sprays: [0.0; 2],
                 groups: [least, most],
+                crowded: ANYWHERE,
                 pixels,
                 fade,
                 picture,

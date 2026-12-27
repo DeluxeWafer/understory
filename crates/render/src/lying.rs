@@ -73,6 +73,8 @@ fn open_sky(seen: &[(Seen, f32)], wide: usize, metres: [f32; 2]) -> Vec<f32> {
     const STEPS: [f32; 7] = [1.4, 3.1, 5.2, 8.3, 13.3, 21.4, 34.2];
     /// Which part of the light a covered pixel takes.
     const DENSE: f32 = 0.6;
+    /// Never less than this: needles let light through, and pass on what falls on them.
+    const LEAST: f32 = 0.35;
     let tall = seen.len() / wide;
     let step = [metres[0] / wide as f32, metres[1] / tall as f32];
     // Things at about the same height don't shade each other.
@@ -102,7 +104,7 @@ fn open_sky(seen: &[(Seen, f32)], wide: usize, metres: [f32; 2]) -> Vec<f32> {
                 light += left * share / AROUND as f32;
             }
         }
-        light * close
+        (LEAST + (1.0 - LEAST) * light) * close
     };
     (0..seen.len()).map(one).collect()
 }
@@ -159,7 +161,7 @@ mod tests {
         let image = picture(&below_a_twig(), WIDE, [0.32; 2]);
         let [beside, twig, far] = [12, 16, 1].map(|x| sky(&image, x));
         println!("{beside} beside it, {twig} on it, {far} far away");
-        assert!(beside < 0.85 * far && far <= twig * 1.01);
+        assert!(beside < 0.9 * far && far <= twig * 1.01);
         // The same on both sides.
         assert!((sky(&image, 12) - sky(&image, 19)).abs() < 0.02);
     }

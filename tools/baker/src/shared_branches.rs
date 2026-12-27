@@ -356,6 +356,7 @@ const OWN_CHANGE: BranchChange = BranchChange {
     small: [0.0, 1e-3],
     sprays: [0.0; 2],
     groups: [1.5, 15.0],
+    crowded: render::ANYWHERE,
     pixels: 600.0,
     fade: 0.16,
     picture: 0.0,

@@ -446,6 +446,10 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
                 .text("pixels may appear"),
         );
         ui.label("Less is clearer, and takes longer.");
+        ui.add(
+            egui::Slider::new(&mut change.crowded, 1.0..=15.0)
+                .text("m of detail in the densest stands"),
+        );
     }
     layout
 }

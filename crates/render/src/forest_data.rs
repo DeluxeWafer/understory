@@ -6,7 +6,7 @@ use std::{ops::Range, sync::Arc};
 use jobs::Pool;
 
 use crate::{
-    branch_file::BranchedTrees,
+    branch_file::{BranchedTrees, Standing},
     branches::{BranchData, SHARED_BUFFERS},
     canopy::{Canopy, covers},
     compress::Blocks,
@@ -245,19 +245,19 @@ impl ForestData {
     /// Adds branches to the trees of some models, which have none in their meshes, only a
     /// trunk. `models` are their numbers here, for every one of `shared`. The last images of
     /// the materials are those of small cards. `trees` are the same as those here, each with
-    /// how much damper it stands than [`Forest::tufts`] says, and less than 0 if it is drier.
+    /// how it stands.
     pub fn with_branches(
         mut self,
         shared: &BranchedTrees,
         models: &[usize],
-        trees: impl Iterator<Item = (Tree, f32)>,
+        trees: impl Iterator<Item = (Tree, Standing)>,
         pool: &Pool,
     ) -> Self {
         assert!(models.len() == shared.trees.len(), "other models");
         // Pictures of small cards come last, if they are there.
         let small_first = (self.shapes.materials.layers.len()).saturating_sub(shared.small.len());
         let counts = rooms(&self.lists);
-        let own: Vec<_> = trees.map(|(tree, damper)| (tree.model, damper)).collect();
+        let own: Vec<_> = trees.map(|(tree, own)| (tree.model, own)).collect();
         assert!(own.len() == self.count as usize, "other trees");
         self.branches = Some(BranchData::new(
             shared,

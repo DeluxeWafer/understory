@@ -23,8 +23,8 @@ mod tree_file;
 mod trees;
 
 pub use branch_file::{
-    BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, Kind, Looks, MOST_SHARING, Place, Tuft,
-    Twig, TwigPlace,
+    ANYWHERE, BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, Kind, Looks, MOST_SHARING,
+    Place, Standing, Tuft, Twig, TwigPlace,
 };
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;

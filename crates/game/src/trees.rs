@@ -6,13 +6,13 @@ use ecs::WorldPosition;
 use jobs::Pool;
 use render::{
     BARK_TALL, BranchChange, BranchedTree, BranchedTrees, Foot, Forest, ForestData, GROWN_BARK,
-    LeafColors, Materials, Species, Tree, TreeMesh, TreeModel, TreeVertex, Wind, leaf_color,
-    pictures,
+    LeafColors, Materials, Species, Standing, Tree, TreeMesh, TreeModel, TreeVertex, Wind,
+    leaf_color, pictures,
 };
 use sim::{GroundMaps, HeightMap};
 
 use crate::{
-    damp, forest as natural,
+    crowded, damp, forest as natural,
     leaf_colors::{Color, Palette},
     low_trees::LowTrees,
     package,
@@ -206,12 +206,17 @@ impl Quality {
             small,
             sprays,
             groups,
+            crowded: CROWDED_METRES,
             pixels,
             fade,
             ..tree
         }
     }
 }
+
+/// Where trees stand as crowded as they get, branches further away than this are whole ones.
+/// Ales asked for this.
+const CROWDED_METRES: f32 = 2.0;
 
 /// Which Douglas-firs stand in a grove: 5, 18 and 64 m tall.
 const GROVE_TREES: [u8; 3] = [0, 1, 5];
@@ -343,12 +348,17 @@ impl Grown {
                     has_own_colors[*number] = true;
                 }
             }
-            let damper = |tree: &Tree| {
+            let density = crowded::density(&trees, pool);
+            let standing = |(tree, density): (&Tree, f32)| {
                 let has_branches = numbers.contains(&usize::from(tree.model));
-                let damper = has_branches.then(|| damp::at(ground, tree.at) - damp::TYPICAL);
-                (*tree, damper.unwrap_or(0.0))
+                let own = has_branches.then(|| Standing {
+                    damper: damp::at(ground, tree.at) - damp::TYPICAL,
+                    crowded: crowded::share(density),
+                });
+                (*tree, own.unwrap_or_default())
             };
-            data = data.with_branches(shared, &numbers, trees.iter().map(damper), pool);
+            let trees = trees.iter().zip(density).map(standing);
+            data = data.with_branches(shared, &numbers, trees, pool);
         }
         let branch_change = branched.map(|shared| match layout {
             Layout::World | Layout::LabTwigs(_) => Quality::Better.change(shared.change),
@@ -990,6 +1000,7 @@ mod tests {
             small: [0.0; 2],
             sprays: [0.0; 2],
             groups: [0.0; 2],
+            crowded: render::ANYWHERE,
             pixels: 0.0,
             fade: 0.0,
             picture: 64.8,

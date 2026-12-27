@@ -81,6 +81,7 @@ Terms are added the first time they come up in a change.
 - **Moisture stress:** how hard a plant has to pull to get water out of the ground, measured in bars. High numbers mean dry.
 - **Motion vector:** how far something on the picture has moved since the frame before. Smooth edges need it to find the same leaf on the last picture. Here it is only one number, because branches close to the camera move almost only up and down.
 - **Normal:** the direction a surface faces. Comparing it with the direction to the sun says how brightly the surface is lit.
+- **Lean (of needles):** in this project, how far what a picture shows is tilted along the twig and to its side. It is a normal map that leaves out the part up from the card, which is always 1, so it needs two colours instead of three.
 - **Normal map:** a texture that stores which way a surface faces at every point, so that light can show more detail than the triangles have.
 - **Octave:** one layer of noise. Adding layers that are each half as wide and about half as high as the one before gives large hills with smaller bumps on them.
 - **`OnceLock`:** a Rust box that is filled in once, the first time anything asks for it, and shared from then on. Later askers wait for the first to finish and then get the same value. The tests use one so that the world is built once instead of once per test.

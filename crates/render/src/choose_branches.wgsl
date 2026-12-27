@@ -289,26 +289,39 @@ fn choose_branches(
     let middle = place.at + turn_on_branch(place, kind.tip.xyz) * place.size * 0.55;
     let away = eye - middle;
     let far = max(length(away), 0.1);
-    let towards = away / far;
-    let seen = vec3f(dot(towards, place.along), dot(towards, place_up(place)), dot(towards, place.side));
-    // How much a whole branch lacks from here: mostly what the nearest directions say.
-    // Opposite directions are the same, and an even power makes them so.
-    var sum = 0.0;
-    var all = 1e-30;
-    for (var i = 0u; i < 49; i++) {
-        var weight = dot(directions[i].xyz, seen);
-        for (var doubled = 0; doubled < 6; doubled++) {
-            weight *= weight;
+    // No branch shows details from further away than this. The picture of a long one has fewer
+    // pixels for every metre, so it only does from further away.
+    let long = max(kind.tip.w * place.size * size / WHOLE_LONG, 1.0);
+    let most = settings.most * long;
+    // Among crowded trees, there are too many branches this close, and they hide each other.
+    let crowded = standing(id).y;
+    let end = mix(most, min(most, settings.crowded * long), crowded);
+    var share = 0.0;
+    // Shadows have no details. Branches that are too far away could skip this too, but then
+    // they would be in the lists before the near ones, and get drawn for nothing: foliage took
+    // 0.17 ms more, and choosing 0.03 ms less.
+    if end > 0.0 {
+        let towards = away / far;
+        let seen =
+            vec3f(dot(towards, place.along), dot(towards, place_up(place)), dot(towards, place.side));
+        // How much a whole branch lacks from here: mostly what the nearest directions say.
+        // Opposite directions are the same, and an even power makes them so.
+        var sum = 0.0;
+        var all = 1e-30;
+        for (var i = 0u; i < 49; i++) {
+            var weight = dot(directions[i].xyz, seen);
+            for (var doubled = 0; doubled < 6; doubled++) {
+                weight *= weight;
+            }
+            sum += weight * kind.lacks[i / 4][i % 4];
+            all += weight;
         }
-        sum += weight * kind.lacks[i / 4][i % 4];
-        all += weight;
+        // Up to there, more than the allowed number of pixels would appear.
+        let appear = sqrt(settings.scale * sum / all) * place.size * size;
+        var limit = clamp(appear, settings.least, most);
+        limit = mix(limit, min(limit, settings.crowded * long), crowded);
+        share = saturate((limit / (far * size) - 1.0) / settings.fade + 1.0);
     }
-    // Up to there, more than the allowed number of pixels would appear.
-    // The picture of a long branch has fewer pixels for every metre, so it only does from
-    // further away.
-    let most = settings.most * max(kind.tip.w * place.size * size / WHOLE_LONG, 1.0);
-    let limit = clamp(sqrt(settings.scale * sum / all) * place.size * size, settings.least, most);
-    var share = saturate((limit / (far * size) - 1.0) / settings.fade + 1.0);
     let nearest = length(ball) - radius;
     if settings.pool > 0 {
         // All of them, unless there is too little room. Then details fade over the last metre.
@@ -351,16 +364,21 @@ fn choose_branches(
     }
 }
 
+// How much damper a tree stands than the forest, and how crowded, from 0 to 1. Must match
+// `Standing::packed`. Trees below the canopy stand like the forest.
+fn standing(id: u32) -> vec2f {
+    if settings.own_row == 0 {
+        return vec2f();
+    }
+    return unpack2x16snorm(bitcast<u32>(rows[settings.own_row + id / 4][id % 4]));
+}
+
 // Once for every tree: whether anything on its wood could be visible.
 fn add_tufts_of(tree: Tree, id: u32, model: u32) {
     if settings.tufts < 0.0 {
         return;
     }
-    // Trees below the canopy stand as damp as the forest.
-    var own = 0.0;
-    if settings.own_row > 0 {
-        own = rows[settings.own_row + id / 4][id % 4];
-    }
+    let own = standing(id).x;
     let measure = measure(tree);
     let foot = relative_place(tree);
     let nearest = length(vec3f(foot.x, clamp(0.0, foot.y, foot.y + measure.x), foot.z));
