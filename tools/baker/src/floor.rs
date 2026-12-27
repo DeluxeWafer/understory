@@ -98,7 +98,7 @@ fn shapes() -> Vec<TreeShape> {
         };
         shapes.push(log.shape(40 + u64::from(decay)));
     }
-    shapes.push(wooden(50, twigs));
+    shapes.push(wooden(SEEDS[0], twigs));
     shapes.extend([
         // Fronds: 23 of 87 cm on moist ground, and 14 of 60 cm on dry ground.
         plant(60, &fern(23, 0.87)),
@@ -116,12 +116,12 @@ fn shapes() -> Vec<TreeShape> {
         carpet(80, &TRAILING),
         carpet(81, &WHORLS),
         carpet(82, &SPROUTS),
-        wooden(84, |wood, detailed| litter(wood, detailed, 0.3)),
-        wooden(85, |wood, detailed| litter(wood, detailed, 0.8)),
-        wooden(86, |wood, detailed| pile(wood, detailed, 0.26, 0.95)),
-        wooden(87, |wood, detailed| pile(wood, detailed, 0.40, 0.6)),
-        wooden(88, |wood, detailed| limb(wood, detailed, [5.0, 0.11])),
-        wooden(89, |wood, detailed| limb(wood, detailed, [9.0, 0.15])),
+        wooden(SEEDS[1], |wood, detailed| litter(wood, detailed, 0.3)),
+        wooden(SEEDS[2], |wood, detailed| litter(wood, detailed, 0.8)),
+        wooden(SEEDS[3], |wood, detailed| pile(wood, detailed, 0.26, 0.95)),
+        wooden(SEEDS[4], |wood, detailed| pile(wood, detailed, 0.40, 0.6)),
+        wooden(SEEDS[5], |wood, detailed| limb(wood, detailed, [5.0, 0.11])),
+        wooden(SEEDS[6], |wood, detailed| limb(wood, detailed, [9.0, 0.15])),
     ]);
     shapes.extend(ground_plants::shapes());
     shapes
@@ -911,10 +911,32 @@ enum State {
     Grown,
 }
 
+/// The random numbers for twigs, two kinds of litter, two piles and two limbs. Found by trying
+/// until each had as much wood of every thickness as `game::WOOD_METRES` says, which is what
+/// makes the forest match the survey.
+const SEEDS: [u64; 7] = [50, 115, 111, 719, 525, 324, 118];
+
+/// How much a stick can turn from one piece to the next, in radians, if it had only one. A
+/// guess, by eye.
+const BEND: f32 = 0.9;
+/// How much of that goes up and down. A bent stick rolls over until most of its bend lies flat.
+const FLATTER: f32 = 0.6;
+
+/// The place on a crooked piece of wood that is nearest to a part of its length, from 0 to 1.
+/// Twigs grow where it bends.
+fn knot(path: &[Vector], part: f32) -> Vector {
+    path[(part * (path.len() - 1) as f32).round() as usize]
+}
+
 /// Dead wood on the ground, and how much of it there is.
 struct Wood<'a> {
     mesh: &'a mut TreeMesh,
     random: Random,
+    /// Its own random numbers for the shape of sticks, so that a stick with more bends doesn't
+    /// move all others.
+    bends: Random,
+    /// Bends don't rise above this, in metres.
+    highest: f32,
     /// Metres of wood up to 6, 25, 76 and 229 mm thick: the classes of surveys.
     lengths: [f32; 4],
 }
@@ -934,8 +956,8 @@ impl Wood<'_> {
         }
     }
 
-    /// A crooked piece that starts at `from`, and where it ends. `up` is how much it rises for
-    /// each metre, and `thick` is half of its thickness at the start.
+    /// A crooked piece that starts at `from`, and the places along it. `up` is how much it
+    /// rises for each metre, and `thick` is half of its thickness at the start.
     fn stick(
         &mut self,
         from: Vector,
@@ -943,24 +965,50 @@ impl Wood<'_> {
         [long, thick]: [f32; 2],
         [pieces, sides]: [u32; 2],
         state: State,
-    ) -> Vector {
+    ) -> Vec<Vector> {
+        let each = long / pieces as f32;
+        // Up and down as well, or it would be a straight line for someone who looks at it from
+        // the side.
+        let mut turns = |much: f32| -> Vec<f32> {
+            let mut now = 0.0;
+            let turn = |_| {
+                let before = now;
+                now += self.bends.between(-much, much);
+                before
+            };
+            (0..pieces).map(turn).collect()
+        };
+        // Many small bends or a few large ones: it ends up about as crooked.
+        let much = BEND / (pieces as f32).sqrt();
+        let (aside, rises) = (turns(much), turns(much * FLATTER));
+        // Without what they have in common, it still ends as high as it should.
+        let average = rises.iter().sum::<f32>() / pieces as f32;
         let mut place = from;
-        let mut heading = heading;
+        let mut off = 0.0;
         let mut path = vec![(place, thick)];
         for piece in 1..=pieces {
+            let number = piece as usize - 1;
+            let heading = heading + aside[number];
+            place = add(place, [heading.cos(), 0.0, heading.sin()], each);
             let part = piece as f32 / pieces as f32;
-            let ahead = [heading.cos(), up, heading.sin()];
-            place = add(place, ahead, long / pieces as f32);
-            let mut half = thick * (1.0 - 0.6 * part);
+            let half = thick * (1.0 - 0.6 * part);
+            // It lies on the ground and doesn't go through it.
+            let line = from[1] + up * long * part;
+            off += (rises[number] - average) * each;
+            place[1] = (line + off)
+                .min(self.highest.max(line))
+                .max(line.min(half * 0.6));
             // Thickness between the two ends, in millimetres.
             let wide = (path[path.len() - 1].1 + half) * 1000.0;
             let class = [6.4, 25.4, 76.2].iter().position(|most| wide < *most);
-            self.lengths[class.unwrap_or(3)] += long / pieces as f32;
-            if state == State::Grown && piece < pieces {
-                half *= self.random.between(0.8, 1.5);
-            }
-            path.push((place, half));
-            heading += self.random.between(-0.5, 0.5);
+            self.lengths[class.unwrap_or(3)] += each;
+            // Thicker where twigs once grew, and torn at the end.
+            let lumps = match (state, piece < pieces) {
+                (State::Grown, true) => [0.8, 1.5],
+                (_, true) => [0.85, 1.3],
+                (_, false) => [0.3, 1.1],
+            };
+            path.push((place, half * self.bends.between(lumps[0], lumps[1])));
         }
         let first = self.mesh.vertices.len();
         tube(self.mesh, &path, sides, [255; 3]);
@@ -980,7 +1028,7 @@ impl Wood<'_> {
             vertex.color = color.map(|part| part.min(255.0) as u8);
             vertex.material = Picture::BareWood as u8;
         }
-        place
+        path.into_iter().map(|(place, _)| place).collect()
     }
 }
 
@@ -991,6 +1039,8 @@ fn wooden(seed: u64, make: impl Fn(&mut Wood, bool)) -> TreeShape {
             &mut Wood {
                 mesh,
                 random: Random(seed),
+                bends: Random(seed + 9000),
+                highest: f32::MAX,
                 lengths: [0.0; 4],
             },
             detailed,
@@ -1015,7 +1065,9 @@ fn twigs(wood: &mut Wood, detailed: bool) {
         let up = wood.random.between(0.0, 0.1);
         let state = wood.state(0.0, 0.45);
         if detailed {
-            wood.stick(from, [heading, up], [long, thick], [1, 3], state);
+            // Nobody sees a bend in the shortest ones.
+            let pieces = 1 + u32::from(long > 0.16) + u32::from(long > 0.24);
+            wood.stick(from, [heading, up], [long, thick], [pieces, 3], state);
         } else if number % 7 == 0 {
             wood.stick(from, [heading, up], [long, thick * 2.0], [1, 3], state);
         }
@@ -1072,15 +1124,17 @@ fn litter(wood: &mut Wood, detailed: bool, wet: f32) {
         ];
         let state = wood.state(from[1] + up * long * 0.5, wet);
         if detailed {
-            let end = wood.stick(from, [heading, up], [long, thick], [2, 3], state);
+            let pieces = if long > 0.3 { 4 } else { 2 };
+            let path = wood.stick(from, [heading, up], [long, thick], [pieces, 3], state);
             if number % 4 == 0 {
-                let middle = scaled(add(from, end, 1.0), 0.5);
+                let middle = knot(&path, 0.5);
                 let size = [long * 0.4, thick * 0.6];
                 wood.stick(middle, [heading + 0.7, 0.1], size, [1, 3], state);
             }
         } else if number % 3 == 0 {
             // Fewer and thicker, to look as dense.
-            wood.stick(from, [heading, up], [long, thick * 1.7], [1, 3], state);
+            let pieces = if long > 0.55 { 2 } else { 1 };
+            wood.stick(from, [heading, up], [long, thick * 1.7], [pieces, 3], state);
         }
     }
     for number in 0..if detailed { 6 } else { 2 } {
@@ -1098,6 +1152,7 @@ fn litter(wood: &mut Wood, detailed: bool, wet: f32) {
 /// Fallen branches that lie across each other, up to `high` metres. Old piles have sunk down
 /// and stay wet, and in new ones the air dries what lies on top.
 fn pile(wood: &mut Wood, detailed: bool, high: f32, wet: f32) {
+    wood.highest = high - 0.03;
     // Most of them came down the same way.
     let main = wood.random.between(0.0, TAU);
     const COUNT: u32 = 26;
@@ -1123,18 +1178,18 @@ fn pile(wood: &mut Wood, detailed: bool, high: f32, wet: f32) {
             continue;
         }
         let (wider, shape) = if detailed {
-            (1.0, [4, 4])
+            (1.0, [6, 3])
         } else {
-            (1.4, [1, 3])
+            (1.4, [2, 3])
         };
-        let end = wood.stick(from, [heading, up], [long, thick * wider], shape, state);
+        let path = wood.stick(from, [heading, up], [long, thick * wider], shape, state);
         for twig in 0..if detailed { 3 } else { 1 } {
             let along = 0.35 + twig as f32 * 0.17;
-            let start = add(from, add(end, from, -1.0), along);
+            let start = knot(&path, along);
             let side = if twig % 2 == 0 { 0.8 } else { -0.8 };
             let to = [heading + side, wood.random.between(-0.1, 0.15)];
             let size = [long * wood.random.between(0.15, 0.35), thick * 0.35 * wider];
-            wood.stick(start, to, size, [1, 3], state);
+            wood.stick(start, to, size, [if detailed { 2 } else { 1 }, 3], state);
         }
     }
 }
@@ -1189,7 +1244,7 @@ fn limb(wood: &mut Wood, detailed: bool, [long, wide]: [f32; 2]) {
         let near = |corner: &&TreeVertex| (corner.position[0] - along * long).abs();
         let start = middle.iter().min_by(|a, b| near(a).total_cmp(&near(b)));
         let z = start.map_or(0.0, |corner| corner.position[2]);
-        wood.stick([along * long, half * 0.7, z], to, size, [2, 3], state);
+        wood.stick([along * long, half * 0.7, z], to, size, [3, 3], state);
     }
 }
 
@@ -1662,13 +1717,15 @@ mod tests {
             let tall = top(&carpet(seed, plants));
             assert!((0.06..0.22).contains(&tall), "{seed}: {tall}");
         }
-        for (seed, high) in [(86, 0.26), (87, 0.40)] {
+        for (seed, high) in [(SEEDS[3], 0.26), (SEEDS[4], 0.40)] {
             let tall = top(&wooden(seed, |wood, detailed| {
                 pile(wood, detailed, high, 0.6)
             }));
             assert!((high * 0.75..high + 0.06).contains(&tall), "{seed}: {tall}");
         }
-        let tall = top(&wooden(84, |wood, detailed| litter(wood, detailed, 0.3)));
+        let tall = top(&wooden(SEEDS[1], |wood, detailed| {
+            litter(wood, detailed, 0.3)
+        }));
         assert!((0.03..0.2).contains(&tall), "{tall}");
     }
 
@@ -1680,19 +1737,21 @@ mod tests {
             let mut wood = Wood {
                 mesh: &mut mesh,
                 random: Random(seed),
+                bends: Random(seed + 9000),
+                highest: f32::MAX,
                 lengths: [0.0; 4],
             };
             make(&mut wood);
             wood.lengths
         };
         let models = [
-            lengths(50, &|wood| twigs(wood, true)),
-            lengths(84, &|wood| litter(wood, true, 0.3)),
-            lengths(85, &|wood| litter(wood, true, 0.8)),
-            lengths(86, &|wood| pile(wood, true, 0.26, 0.95)),
-            lengths(87, &|wood| pile(wood, true, 0.40, 0.6)),
-            lengths(88, &|wood| limb(wood, true, [5.0, 0.11])),
-            lengths(89, &|wood| limb(wood, true, [9.0, 0.15])),
+            lengths(SEEDS[0], &|wood| twigs(wood, true)),
+            lengths(SEEDS[1], &|wood| litter(wood, true, 0.3)),
+            lengths(SEEDS[2], &|wood| litter(wood, true, 0.8)),
+            lengths(SEEDS[3], &|wood| pile(wood, true, 0.26, 0.95)),
+            lengths(SEEDS[4], &|wood| pile(wood, true, 0.40, 0.6)),
+            lengths(SEEDS[5], &|wood| limb(wood, true, [5.0, 0.11])),
+            lengths(SEEDS[6], &|wood| limb(wood, true, [9.0, 0.15])),
         ];
         println!("{models:.1?}");
         for (model, expected) in models.iter().zip(game::WOOD_METRES) {
@@ -1705,14 +1764,46 @@ mod tests {
         }
     }
 
+    /// From the side, a stick once was a straight line, however it bent on the ground.
+    #[test]
+    fn sticks_are_crooked_from_the_side_too() {
+        let mut mesh = TreeMesh::default();
+        let mut wood = Wood {
+            mesh: &mut mesh,
+            random: Random(1),
+            bends: Random(2),
+            highest: f32::MAX,
+            lengths: [0.0; 4],
+        };
+        let mut offs = [0.0; 2];
+        const COUNT: usize = 200;
+        for _ in 0..COUNT {
+            let path = wood.stick([0.0, 0.2, 0.0], [0.0, 0.0], [1.0, 0.01], [6, 3], State::Dry);
+            // It ends as high as it should, so that piles keep their height.
+            assert!((path[6][1] - 0.2).abs() < 0.001, "{path:?}");
+            for (off, axis) in offs.iter_mut().zip([1, 2]) {
+                let line = |place: &Vector| place[0] / path[6][0] * (path[6][axis] - path[0][axis]);
+                let far = |place: &Vector| (place[axis] - path[0][axis] - line(place)).abs();
+                *off += path.iter().map(far).fold(0.0, f32::max) / COUNT as f32;
+            }
+        }
+        // Parts of its length: 4 to 15 cm on a stick of 1 m.
+        assert!(
+            offs.iter().all(|off| (0.04..0.15).contains(off)),
+            "{offs:?}"
+        );
+    }
+
     /// There are thousands of these around the camera.
     #[test]
     fn what_covers_the_ground_is_cheap() {
         let mut shapes = [(80, &TRAILING), (81, &WHORLS), (82, &SPROUTS)]
             .map(|(seed, plants)| carpet(seed, plants))
             .to_vec();
-        shapes.push(wooden(84, |wood, detailed| litter(wood, detailed, 0.3)));
-        shapes.push(wooden(50, twigs));
+        shapes.push(wooden(SEEDS[1], |wood, detailed| {
+            litter(wood, detailed, 0.3)
+        }));
+        shapes.push(wooden(SEEDS[0], twigs));
         for shape in shapes {
             let [near, far] = [0, 1].map(|mesh| shape.meshes[mesh].indices.len() / 3);
             assert!(near < 900 && far < 140, "{near} {far}");

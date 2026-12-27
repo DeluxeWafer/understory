@@ -1441,3 +1441,13 @@ Tests: Two tests have new targets because of the decision: all plants together 2
 Known issues: The green of the ground doesn't know about trees, so plants don't get fewer in deep shade. All trees shed alike, and shrubs nothing. The ground's picture shows needles in gaps too.
 Concepts: litterfall
 Unsafe / new dependencies: none
+
+## 2026-12-26: Crooked sticks (feat/crooked-sticks)
+What changed: Twigs, litter, branch piles and fallen limbs bend up and down and not only sideways. They have knots, and ends that are torn at different thicknesses. Side twigs start on the bent wood instead of beside it.
+Why: Ales saw that all sticks look straight. From the side they were: they rose evenly and only turned left and right. A surface can't hide that, because the outline comes from the triangles alone.
+How: Longer sticks have more pieces, and those in piles have 3 sides instead of 4, so they need about as many triangles. The simple models from about 13 m on got a bend too. Bends up and down are weaker, because a bent stick rolls over until it lies flat, and they never stick out of a pile. How much they bend is a guess, by eye.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.37 before 2.36 of 4.0 ms, shadows 1.75 before 1.74 of 2.5. With "Real sun": foliage 3.75 before 3.73. The differences are chance. CPU render prep with soft shadows and mist up to 1.08 of 1.0 ms, before 1.01: slightly over both times, and other programs were compiling at the end of the second run. Not measured on the laptop.
+Tests: New: sticks are crooked from the side as well, and still end as high as they should. The metres of wood in each class match the same numbers as before, with other random numbers for six of the seven models. No limit was changed.
+Known issues: Up close, bends are corners and not curves. The game needs `cargo run --release -p baker floor assets/experiments` once again.
+Concepts: silhouette
+Unsafe / new dependencies: none
