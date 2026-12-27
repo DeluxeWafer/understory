@@ -38,9 +38,11 @@ A matt surface takes in light and gives it back in its own colour. Nearly everyt
 | Moss (green, and without holes) | As above | 0.65, and 40% of the strength |
 | Trees, both needles and wood, near and far | All ways at once: 5% of the light that they get from the sky | 0.5 |
 
-What is reflected is the blurred light of the sky, dimmed by the crowns. That suits rough surfaces, and it can't add grain, because nothing in it is random. The slider "reflections of the sky" in the panel "Shadows" goes from 0 for matt to 3.
+What is reflected is the blurred light of the sky, dimmed by the crowns. That suits rough surfaces, and it can't add grain, because nothing in it is random. The slider "reflections of the sky" in the panel "Shadows" goes from 0 for matt to 3, where 1 is what the formula says.
 
-**Compared to a traced picture.** Blender rendered a small scene of our models, matt and reflective. "Colour" is how colourful it is, from 0 for grey to 1. The scenes and the places measured aren't the same, so only the size of the change can be compared.
+**Ales chose 2.4**, because that looks most like photos of shaded places on sunny days. It is more than such surfaces really reflect. Real shade also has light that the game lacks, such as what sunlit leaves around it give off, and that may be a part of the reason.
+
+**Compared to a traced picture, at 1.** Blender rendered a small scene of our models, matt and reflective. "Colour" is how colourful it is, from 0 for grey to 1. The scenes and the places measured aren't the same, so only the size of the change can be compared.
 
 | | Brighter, traced | Brighter, game | Colour, traced | Colour, game |
 | --- | --- | --- | --- | --- |

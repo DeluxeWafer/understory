@@ -1565,3 +1565,11 @@ Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run, averages. Low fore
 Known issues: "Real sun" is over the foliage budget in low forest.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-26: Stronger reflections of the sky (feat/sky-reflection)
+What changed: "Reflections of the sky" starts at 2.4 instead of 1, for all kinds of shadows. No shader changed. Also written down: "Real sun" shadows belong to the "best" setting and "Soft" to "better". The game already starts with "Soft".
+Why: Ales compared the game with photos of shaded places on sunny days, and about 80% of the slider's range came closest.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each before and after, averages. Low forest with soft shadows: foliage 2.80, before 2.78 of 4.0 ms. With "Real sun": 4.08, before 4.06, so still slightly over. The differences are chance. CPU render prep is up to 1.02 of 1.0 ms with soft shadows and mist, as before. Not measured on the laptop, so there is no estimate for the Deck. The parity test fails 15 of 98 comparisons, as before.
+Known issues: 2.4 is more than the formula says for such surfaces. Grain wasn't measured again.
+Concepts: none
+Unsafe / new dependencies: none

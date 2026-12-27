@@ -35,7 +35,7 @@ These hold up the most work:
 
 **Light and settings**
 - **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
-- **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. Ales still has to judge it. Together with the new trunks, "Real sun" is slightly over the foliage budget in low forest, 4.06 of 4.0 ms. "Soft" takes 2.78. The ground is still matt.
+- **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. Ales chose a strength of 2.4, from photos of shade on sunny days. The ground is still matt.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
 - The parity test finds 15 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
@@ -59,7 +59,7 @@ These hold up the most work:
 - **Darker ground:** fine for now.
 - **Denser forest:** yes, about 440 living trees per hectare. Merge it once small hemlocks and silver firs have bare lower trunks, and shadows fit. Simpler models may start closer to the camera to pay for it, because they stand out less among so many trees.
 - **Plant cover:** 27% on average instead of 52%, as in the eight measured plots. In `main`. The dead material on the ground follows how much the plants around it shed.
-- **"Real sun" shadows** may go slightly over the foliage budget (4.07 of 4.0 ms). They will probably belong to a "best" setting for faster PCs. The budget stays.
+- **"Real sun" shadows** belong to the "best" setting, for faster PCs, and "Soft" to "better". "Real sun" may go slightly over the foliage budget (4.08 of 4.0 ms in low forest); "Soft" takes 2.80. The budget stays. The settings for detail and for shadows are still chosen separately.
 
 ## Test
 

@@ -16,7 +16,7 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
             sun_size: 1.0,
             strength: STRENGTH,
             skylight: 1.0,
-            reflection: 1.0,
+            reflection: REFLECTION,
             every_twig: 0,
             meshes: 2,
             turns: Turns::NearestAndOne,
@@ -55,7 +55,7 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
             sun_size: 1.0,
             strength: STRENGTH,
             skylight: 1.0,
-            reflection: 1.0,
+            reflection: REFLECTION,
             every_twig: 0,
             meshes: 1,
             turns: Turns::One,
@@ -67,6 +67,10 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
 /// How much of the sun a full shadow takes away. Ales chose it.
 const STRENGTH: f32 = 0.95;
 
+/// How strongly things reflect the sky, where 1 is what the formula says. Ales chose it from
+/// photos of shade on sunny days.
+const REFLECTION: f32 = 2.4;
+
 const DETAILED: Shadows = Shadows {
     reach: [8.0, 30.0, 110.0, 420.0],
     size: 2048,
@@ -74,7 +78,7 @@ const DETAILED: Shadows = Shadows {
     sun_size: 1.0,
     strength: STRENGTH,
     skylight: 1.0,
-    reflection: 1.0,
+    reflection: REFLECTION,
     every_twig: 1,
     meshes: 2,
     turns: Turns::NearestAndOne,
