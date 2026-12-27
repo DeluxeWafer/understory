@@ -18,7 +18,7 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 
 ## For a new session
 
-**Next: western hemlock in the forest, with Ales's twig.** Species come before everything else, as Ales decided. What to do is in [TREES.md](TREES.md#the-next-species-with-lab-twigs). At the same time, Ales works on the next species in the labs, and sends recipes as text from the button "Recipe".
+**Next: less memory for shared branches, and light in the close pictures,** in the order agreed on 2026-12-27: [TREES.md](TREES.md#memory-and-light-of-shared-branches), steps 1 to 3. **Then western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Species come before everything else, as Ales decided. At the same time, Ales works on the next species in the labs, and sends recipes as text from the button "Recipe".
 
 **Good to know:**
 

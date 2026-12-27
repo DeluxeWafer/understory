@@ -1645,3 +1645,10 @@ Known issues: Older programs can't read the new file; the new one reads older fi
 Later that day: Ales approved this branch. The file is in the repository now, as an exception in `.gitignore`. `docs/STATUS.md` has a part for new sessions, `docs/TREES.md` says what the next species needs, and `CLAUDE.md` names both and the phase P2.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-27: A plan for the memory and light of branches (feat/branch-memory-plan)
+What changed: Documents only. `TREES.md` has the order in which shared branches get smaller and get more detail in their light, before the next species.
+Why: Ales asked how to deal with the memory, decided on 64 kinds of branches for every species, and asked for pictures that help light and reflections.
+Measured: Nothing. Sizes of pictures are calculated.
+Concepts: none
+Unsafe / new dependencies: none

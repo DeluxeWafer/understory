@@ -209,6 +209,18 @@ Shadows take 1.5 ms with shared branches of any kind, and 2.0 to 2.1 now, of 2.5
 
 Those of Better are from before far twigs were skipped.
 
+### Memory and light of shared branches
+
+Agreed with Ales on 2026-12-27, before the next species. In this order:
+
+1. **Lists:** the firs added about 260 MB of graphics memory, but by calculation their pictures are only 91 MB. The rest is not measured. Probably most of it is lists of branches to draw: they have room for 1,024 near trees (`MOST_TREES` in `branches.rs`) of each model, and there are separate ones for shadows and for trees below the canopy. Measure first. Then let all models and species share one pool, sized for the trees that can be near. If it ever gets full, the nearest trees must win, and nothing may flicker.
+2. **64 kinds of branches for every species,** the Douglas-firs too, instead of 128. Decided by Ales: only branches that a player can get close to need variety, and for others, turning, size and place hide that they are the same. So `choose` should prefer kinds for limbs within about 3 m of the ground. Compare before and after in pictures. This saves about 28 MB of pictures for each species.
+3. **Light in the close pictures:** whole branches have a second picture that says which way needles face (`branch_facing`). Groups and sprays, the closest levels, have none: every pixel takes the direction of its flat card. Give them one, for sunlight, sky and shine. By calculation about 5 MB for groups and 4 MB for sprays of one species, as BC1 with mip levels. The lab makes the pictures of groups, so it has to save this as well, in a new version of `BRANCH02`. **Do this before Ales saves the hemlock tree for the game,** or it has to be saved again.
+4. **Depth, for shade:** the lab and the baker know how deep in a twig each pixel lies. Store from that how much of the sky it sees, so that needles inside are darker. `branch_facing` has an unused fourth channel for it, but BC3 needs twice the memory of BC1. Do not move the depth of pixels in the shader at first: it makes the GPU skip fewer hidden pixels, and foliage is over budget already. Measure it as an extra for "Best" later.
+5. **Steam Deck:** leave out the largest size of every picture, for a quarter of the memory. Ales judges the look.
+6. **RAM:** the game unpacks the pictures of a file and compresses them again. Pictures with all their sizes in the file could go almost straight to the GPU, for a file about a third larger.
+7. **Only if needed:** load only species that grow near the player.
+
 ### The next species with lab twigs
 
 Written on 2026-12-27, after the Douglas-firs. Western hemlock is first: Ales's twig is the lab's "Original". Its whole tree there is still a draft, but the forest only takes the twigs. Trunks, places and lengths of limbs come from `species.rs`.
@@ -216,8 +228,8 @@ Written on 2026-12-27, after the Douglas-firs. Western hemlock is first: Ales's 
 1. **Make the library of twigs:** in the lab, choose the species, "Original", "Whole tree", "Save this tree for the game". An older `western_hemlock.branches` in `assets/experiments` has the old draft twig, so it has to be replaced.
 2. **Baker:** `["branches", folder]` in `main.rs` only knows the first species, `MODELS` and one lab file. `share` itself takes any conifer with limbs. Hemlock has no barks of its own (`barks: &[]`), which the firs have, so look at what the near trunks need. The tests in `shared_branches.rs` use `SPECIES[0]`: let them run for hemlock too.
 3. **Game:** `load_with_branches` relies on the Douglas-firs being the first species, for the numbers of models and of materials. Another species needs its numbers moved, as `load` does.
-4. **Renderer:** it takes one `BranchedTrees`. The firs already fill all 256 layers of the pictures of branches, the most that some GPUs allow. So a second species needs textures of its own, and draw calls of its own.
-5. **Memory:** the firs added about 260 MB of graphics memory and 360 MB of RAM. Eight species like that don't fit into the 2 GB of a Steam Deck. Fewer kinds of branches for each species is the first thing to try: 128 for hemlock alone may be more than needed.
+4. **Renderer:** it takes one `BranchedTrees`. With 128 kinds, the firs fill all 256 layers of the pictures of branches, the most that some GPUs allow. With 64, two species would fit into one texture. Beyond that, species need textures and draw calls of their own.
+5. **Memory:** see the part above. Its steps 1 to 3 come before hemlock.
 6. **Measure and look:** the benchmark's view "Low forest" has hanging branches of hemlock and silver fir close by. The forest's hash must not change.
 
 ### The whole set of living Douglas-firs
