@@ -1856,6 +1856,29 @@ mod tests {
         let mut read = BranchedTrees::read(&twigs.write()).unwrap();
         assert!(read.trees[0].model.is_some());
         read.trees[0].model.clone_from(&twigs.trees[0].model);
+        // Pictures get compressed there, and lose a little.
+        let pictures = |all: &BranchedTrees| {
+            let shared = [&all.small, &all.groups, &all.sprays, &all.branches];
+            let far = all.trees.iter().map(|tree| &tree.far);
+            let far = far.flat_map(|far| far.colors.iter().chain(&far.normals));
+            let shared = shared.into_iter().flatten().chain(&all.facing);
+            shared.chain(far).cloned().collect::<Vec<_>>()
+        };
+        let (new, old) = (pictures(&read), pictures(&twigs));
+        assert_eq!(new.len(), old.len());
+        for (new, old) in new.iter().zip(&old) {
+            assert_eq!(new.len(), old.len());
+            let parts = new.as_flattened().iter().zip(old.as_flattened());
+            let sum: u64 = parts.map(|(new, old)| u64::from(new.abs_diff(*old))).sum();
+            let away = sum as f32 / (old.len() * 4) as f32;
+            assert!(away < 4.0, "{away}");
+        }
+        (read.small, read.groups) = (twigs.small.clone(), twigs.groups.clone());
+        (read.sprays, read.branches) = (twigs.sprays.clone(), twigs.branches.clone());
+        read.facing.clone_from(&twigs.facing);
+        for (new, old) in read.trees.iter_mut().zip(&twigs.trees) {
+            new.far.clone_from(&old.far);
+        }
         assert!(read == twigs);
     }
 }

@@ -23,7 +23,7 @@ These hold up the most work:
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
 | Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
-| How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark, and putting them into the forest |
+| How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Western hemlock's twig is done. Next silver fir: with Douglas-fir those are most of our forest | Their final recipes and bark, and putting them into the forest |
 | What is wrong in the list of undergrowth plants? See `UNDERGROWTH_SPECIES.md` | Start with stems for shrubs | New models of shrubs and ferns |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
 
@@ -110,8 +110,8 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 **Trees, in the agreed order**
 
 1. **27% plant cover:** in `main`, and Ales can still judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.
-2. **The ten Douglas-firs in the forest:** built on `feat/lab-firs-in-forest`, waits for Ales. Still open: `douglas_firs_twigs.branches` has 314 MB, too many for the repository (GitHub allows 100 MB per file), because its pictures aren't compressed. Without the file, the forest has the old firs. Then delete the lab fir.
-3. **The other species** with shared branches and lab twigs. Suggested order: western hemlock and silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
+2. **The ten Douglas-firs in the forest:** built on `feat/lab-firs-in-forest`, waits for Ales. Still open: whether `douglas_firs_twigs.branches`, now 36 MB, goes into the repository. Without the file, the forest has the old firs. Then delete the lab fir.
+3. **The other species** with shared branches and lab twigs. Ales's twig for western hemlock is ready (2026-12-27); its models come next. Then silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
 4. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches already make theirs from their closest level.
 5. **What the denser forest still needs.** It is in `main`, with its sources in [FOREST_STRUCTURE.md](FOREST_STRUCTURE.md). Shadows take 3.4 to 3.8 of 2.5 ms with "Soft", so they need to get cheaper. Small hemlocks and silver firs need models that grew in shade, without branches near the ground.
 6. **Giants:** 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, on low, moist, deep soil that hasn't burned for long.

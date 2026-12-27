@@ -5,7 +5,7 @@
 
 use crate::{
     impostor::{ALL_SIDES, HEIGHT, Pictures, ROWS, SIDES, WIDTH},
-    tree_file::{Rest, mesh_bytes},
+    tree_file::{Rest, image_bytes, mesh_bytes},
     trees::TreeMesh,
 };
 
@@ -24,8 +24,10 @@ pub const MOST_SHARING: usize = 16;
 
 /// The first bytes, with a version at the end: from the lab, and from the baker.
 const FROM_LAB: &[u8; 8] = b"BRANCH02";
-const FROM_BAKER: &[u8; 8] = b"BRANCH06";
-/// From the baker before there were tufts. Everything else is the same.
+const FROM_BAKER: &[u8; 8] = b"BRANCH07";
+/// From the baker before its pictures were compressed.
+const RAW_PICTURES: &[u8; 8] = b"BRANCH06";
+/// Before there were tufts, too. Everything else is the same.
 const WITHOUT_TUFTS: &[u8; 8] = b"BRANCH05";
 
 /// Trees that share their branches, and those. A branch grows along x from the origin, with
@@ -255,7 +257,11 @@ fn floats(bytes: &mut Vec<u8>, all: &[f32]) {
     bytes.extend(all.iter().flat_map(|number| number.to_le_bytes()));
 }
 
+/// How the pictures of a file are stored.
+type ReadImage<'a> = fn(&mut Rest<'a>, [usize; 2]) -> Result<Image, &'static str>;
+
 impl BranchedTrees {
+    /// Pictures lose a little by being compressed.
     pub fn write(&self) -> Vec<u8> {
         let mut bytes = FROM_BAKER.to_vec();
         let (looks, change) = (&self.looks, &self.change);
@@ -314,11 +320,17 @@ impl BranchedTrees {
             floats(&mut bytes, twig.groups.as_flattened());
             floats(&mut bytes, twig.wood.as_flattened());
         }
-        let images = (self.small.iter().chain(&self.groups).chain(&self.sprays))
-            .chain(&self.branches)
-            .chain(&self.facing);
-        for image in images {
-            bytes.extend(image.as_flattened());
+        let images = [
+            (&self.small, self.small_side),
+            (&self.groups, self.group_side),
+            (&self.sprays, self.spray_side),
+            (&self.branches, self.branch_side),
+            (&self.facing, self.branch_side / 2),
+        ];
+        for (images, side) in images {
+            for image in images {
+                bytes.extend(image_bytes(image, side));
+            }
         }
         for tree in &self.trees {
             floats(&mut bytes, &[tree.height, tree.radius]);
@@ -344,7 +356,7 @@ impl BranchedTrees {
                 floats(&mut bytes, &tuft.row());
             }
             for image in tree.far.colors.iter().chain(&tree.far.normals) {
-                bytes.extend(image.as_flattened());
+                bytes.extend(image_bytes(image, ALL_SIDES));
             }
             if let Some(mesh) = &tree.model {
                 bytes.extend(mesh_bytes(mesh));
@@ -359,9 +371,11 @@ impl BranchedTrees {
         let trees = if start == FROM_LAB {
             Self::from_lab(&mut rest)?
         } else if start == FROM_BAKER {
-            Self::from_baker(&mut rest, true)?
+            Self::from_baker(&mut rest, true, Rest::image)?
+        } else if start == RAW_PICTURES {
+            Self::from_baker(&mut rest, true, Rest::raw_image)?
         } else if start == WITHOUT_TUFTS {
-            Self::from_baker(&mut rest, false)?
+            Self::from_baker(&mut rest, false, Rest::raw_image)?
         } else {
             return Err("not a tree from this version of the twig lab or the baker");
         };
@@ -400,7 +414,16 @@ impl BranchedTrees {
         self
     }
 
-    fn from_baker(rest: &mut Rest, has_tufts: bool) -> Result<Self, &'static str> {
+    fn from_baker<'a>(
+        rest: &mut Rest<'a>,
+        has_tufts: bool,
+        image: ReadImage<'a>,
+    ) -> Result<Self, &'static str> {
+        let images = |rest: &mut Rest<'a>, count: usize, size: [usize; 2]| {
+            (0..count)
+                .map(|_| image(rest, size))
+                .collect::<Result<Vec<_>, _>>()
+        };
         let sides = rest.numbers()?;
         check_sides(&sides)?;
         let [small_side, group_side, spray_side, branch_side] = sides;
@@ -458,12 +481,11 @@ impl BranchedTrees {
                 })
             })
             .collect::<Result<_, &'static str>>()?;
-        let square = |side: usize| side * side;
-        let small = rest.images(4, square(small_side))?;
-        let groups = rest.images(groups, square(group_side))?;
-        let sprays = rest.images(sprays, square(spray_side))?;
-        let pictures = rest.images(branches, square(branch_side))?;
-        let facing = rest.images(branches, square(branch_side / 2))?;
+        let small = images(rest, 4, [small_side; 2])?;
+        let groups = images(rest, groups, [group_side; 2])?;
+        let sprays = images(rest, sprays, [spray_side; 2])?;
+        let pictures = images(rest, branches, [branch_side; 2])?;
+        let facing = images(rest, branches, [branch_side / 2; 2])?;
         let trees = (0..trees)
             .map(|_| {
                 let [height, radius] = rest.floats()?;
@@ -475,7 +497,7 @@ impl BranchedTrees {
                     .collect::<Result<_, _>>()?;
                 let tufts = rest.rows(tufts[0])?.into_iter().map(Tuft::from_row);
                 let tufts = tufts.collect();
-                let mut rows = || rest.images(ROWS, ALL_SIDES * HEIGHT);
+                let mut rows = || images(rest, ROWS, [ALL_SIDES, HEIGHT]);
                 let [colors, normals] = [rows()?, rows()?].map(|rows| rows.try_into().ok());
                 let (colors, normals) = colors.zip(normals).ok_or("a tree has no pictures")?;
                 Ok(BranchedTree {
@@ -680,6 +702,10 @@ impl Rest<'_> {
         self.floats().map(|[number]| number)
     }
 
+    fn raw_image(&mut self, [width, height]: [usize; 2]) -> Result<Image, &'static str> {
+        Ok(self.take(width * height * 4)?.as_chunks().0.to_vec())
+    }
+
     fn place(&mut self, has_brown: bool) -> Result<Place, &'static str> {
         let [kind] = self.numbers()?;
         Ok(Place {
@@ -820,6 +846,34 @@ pub(crate) mod tests {
         assert!(pictures.colors[2][last][3] >= 128);
     }
 
+    /// What is left of a tree after writing and reading it. Everything has to be the same,
+    /// but pictures may differ a little.
+    fn after_a_file(tree: &BranchedTrees) -> BranchedTrees {
+        fn pictures(tree: &mut BranchedTrees) -> Vec<&mut Image> {
+            let shared = (tree.small.iter_mut())
+                .chain(&mut tree.groups)
+                .chain(&mut tree.sprays)
+                .chain(&mut tree.branches)
+                .chain(&mut tree.facing);
+            let far = (tree.trees.iter_mut())
+                .flat_map(|tree| tree.far.colors.iter_mut().chain(&mut tree.far.normals));
+            shared.chain(far).collect()
+        }
+        let mut read = BranchedTrees::read(&tree.write()).unwrap();
+        let mut wanted = tree.clone();
+        let (new, old) = (pictures(&mut read), pictures(&mut wanted));
+        assert_eq!(new.len(), old.len());
+        for (new, old) in new.into_iter().zip(old) {
+            assert_eq!(new.len(), old.len());
+            for (new, old) in new.as_flattened().iter().zip(old.as_flattened()) {
+                assert!(new.abs_diff(*old) <= 5, "{new} instead of {old}");
+            }
+            *old = new.clone();
+        }
+        assert_eq!(read, wanted);
+        read
+    }
+
     #[test]
     fn a_tree_from_the_baker_survives_being_written_and_read() {
         let mut tree = BranchedTrees::read(&file()).unwrap();
@@ -827,7 +881,7 @@ pub(crate) mod tests {
         for model in [None, Some(TreeMesh::default())] {
             tree.trees[0].model = model;
             let bytes = tree.write();
-            assert_eq!(BranchedTrees::read(&bytes).as_ref(), Ok(&tree));
+            after_a_file(&tree);
             assert!(BranchedTrees::read(&bytes[..bytes.len() - 1]).is_err());
         }
         tree.sprays = vec![vec![[1, 2, 3, 4]; 64]];
@@ -860,7 +914,7 @@ pub(crate) mod tests {
                 ..Tuft::default()
             })
             .to_vec();
-        assert_eq!(BranchedTrees::read(&tree.write()).as_ref(), Ok(&tree));
+        after_a_file(&tree);
         let mut broken = tree.clone();
         broken.trees[1].tufts.swap(0, 1);
         assert!(BranchedTrees::read(&broken.write()).is_err());

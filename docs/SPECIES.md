@@ -71,7 +71,7 @@ For comparison, Douglas-fir: 15 to 30 mm (40), 1.2 to 1.5 wide.
 
 In `tools/twig_lab/recipes/`, and in the list "Species" at the top of the lab. Every species keeps your changes in the browser, and "Original" brings the recipe back. Files opened with "Recipe" work as before. After a change to a file in that folder, the list in the page has to follow by hand.
 
-These are young trees of at most 12 m. The forest doesn't use them yet: it has its own models from `tools/baker/src/species.rs`. Lengths, widths and rows of needles, and the angles of branches, follow the table. Colours, side shoots, growth in a year and trunk thickness are judgement, and are for Ales to turn.
+The twig of western hemlock is Ales's own recipe since 2026-12-27; its tree is still a draft. These are young trees of at most 12 m. The forest doesn't use them yet: it has its own models from `tools/baker/src/species.rs`. Lengths, widths and rows of needles, and the angles of branches, follow the table. Colours, side shoots, growth in a year and trunk thickness are judgement, and are for Ales to turn.
 
 To see one in the game: press "Save this tree for the game" in the lab, put the file into `assets/experiments` under the name below, then "Trees" in the debug panels, and pick it in the list next to "from the tree lab".
 

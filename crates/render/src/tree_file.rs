@@ -136,6 +136,39 @@ pub(crate) fn mesh_bytes(mesh: &TreeMesh) -> Vec<u8> {
     bytes
 }
 
+/// An image as [`Rest::image`] reads it: compressed, and blocks that follow the same one, such
+/// as those of an empty background, are only counted.
+pub(crate) fn image_bytes(image: &[[u8; 4]], width: usize) -> Vec<u8> {
+    let cut_out = image.iter().any(|pixel| pixel[3] < 255);
+    let blocks = blocks(cut_out);
+    let all = blocks.compress(image, width);
+    let all: Vec<&[u8]> = all.chunks_exact(blocks.bytes()).collect();
+    let mut bytes = vec![u8::from(cut_out)];
+    let mut before = NO_BLOCK.as_slice();
+    let mut rest = all.as_slice();
+    while !rest.is_empty() {
+        let is_same = |block: &&&[u8]| **block == &before[..blocks.bytes()];
+        let same = rest.iter().take(MOST_BLOCKS).take_while(is_same).count();
+        rest = &rest[same..];
+        let mut new = 0;
+        while new < rest.len().min(MOST_BLOCKS) && rest[new] != &before[..blocks.bytes()] {
+            before = rest[new];
+            new += 1;
+        }
+        for count in [same, new] {
+            bytes.extend((count as u16).to_le_bytes());
+        }
+        bytes.extend(rest[..new].concat());
+        rest = &rest[new..];
+    }
+    bytes
+}
+
+/// What the first block of an image is compared with.
+const NO_BLOCK: [u8; 16] = [0; 16];
+/// Their count has two bytes.
+const MOST_BLOCKS: usize = u16::MAX as usize;
+
 fn blocks(cut_out: bool) -> Blocks {
     if cut_out { Blocks::Bc3 } else { Blocks::Bc1 }
 }
@@ -191,6 +224,32 @@ impl<'a> Rest<'a> {
     ) -> Result<Vec<Vec<[u8; 4]>>, &'static str> {
         let image = |_| Ok(self.take(pixels * 4)?.as_chunks().0.to_vec());
         (0..count).map(image).collect()
+    }
+
+    /// Written by [`image_bytes`].
+    pub fn image(&mut self, [width, height]: [usize; 2]) -> Result<Vec<[u8; 4]>, &'static str> {
+        let [cut_out] = self.array()?;
+        let blocks = blocks(cut_out > 0);
+        let count = width.div_ceil(4) * height.div_ceil(4);
+        let mut all: Vec<u8> = Vec::with_capacity(count * blocks.bytes());
+        while all.len() < count * blocks.bytes() {
+            let [same, new] = [self.array()?, self.array()?].map(u16::from_le_bytes);
+            let [same, new] = [same, new].map(usize::from);
+            let left = count - all.len() / blocks.bytes();
+            if same + new == 0 || same + new > left {
+                return Err("a picture has a wrong size");
+            }
+            let mut before = [0; 16];
+            let before = &mut before[..blocks.bytes()];
+            if let Some(last) = all.rchunks_exact(blocks.bytes()).next() {
+                before.copy_from_slice(last);
+            }
+            for _ in 0..same {
+                all.extend_from_slice(before);
+            }
+            all.extend_from_slice(self.take(new * blocks.bytes())?);
+        }
+        Ok(blocks.restore(&all, [width, height]))
     }
 
     /// A mesh whose materials are in another file.
@@ -293,6 +352,49 @@ mod tests {
     #[test]
     fn a_species_survives_being_written_and_read() {
         assert_eq!(Species::read(&species().write()), Ok(species()));
+    }
+
+    #[test]
+    fn repeated_blocks_are_only_counted() {
+        let size = [64, 32];
+        let shade = |index: usize| [8 * (index / 4 % 16) as u8, 0, 0, 255];
+        let mut image = vec![[0; 4]; 64 * 32];
+        let read = |bytes: &[u8]| Rest(bytes).image(size);
+        // Whether it is empty, one line of something, or never the same.
+        let empty = image_bytes(&image, 64);
+        assert_eq!(empty.len(), 1 + 4);
+        assert_eq!(read(&empty).as_ref(), Ok(&image));
+        for (index, pixel) in image[640..896].iter_mut().enumerate() {
+            *pixel = shade(index);
+        }
+        let line = image_bytes(&image, 64);
+        assert!(line.len() < 64 * 32 / 2, "{}", line.len());
+        assert_eq!(
+            read(&line).unwrap(),
+            Blocks::Bc3.restore(&Blocks::Bc3.compress(&image, 64), size)
+        );
+        let full: Vec<_> = (0..64 * 32).map(shade).collect();
+        let bytes = image_bytes(&full, 64);
+        assert_eq!(bytes[0], 0);
+        assert_eq!(
+            read(&bytes).unwrap(),
+            Blocks::Bc1.restore(&Blocks::Bc1.compress(&full, 64), size)
+        );
+        for length in 0..line.len() {
+            assert!(read(&line[..length]).is_err(), "{length}");
+        }
+        // More blocks than there are, and none at all.
+        assert!(Rest(&empty).image([32, 32]).is_err());
+        assert!(read(&[1, 0, 0, 0, 0]).is_err());
+    }
+
+    #[test]
+    fn more_equal_blocks_than_can_be_counted_at_once() {
+        let mut image = vec![[0; 4]; 1024 * 1200];
+        image[1024 * 1199] = [255; 4];
+        let bytes = image_bytes(&image, 1024);
+        assert!(bytes.len() < 100);
+        assert_eq!(Rest(&bytes).image([1024, 1200]), Ok(image));
     }
 
     #[test]

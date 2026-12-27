@@ -58,7 +58,15 @@ impl Blocks {
             let color: &[u8; 8] = color.try_into().expect("8 bytes are left");
             let ends = [0, 2].map(|at| u16::from_le_bytes([color[at], color[at + 1]]));
             let palette = palette(ends);
+            let palette = palette.map(|color| color.map(|part| part.round() as u8));
             let steps = u32::from_le_bytes([color[4], color[5], color[6], color[7]]);
+            let alpha = <&[u8; 8]>::try_from(alpha).ok();
+            let alpha = alpha.map(|bytes| {
+                (
+                    alphas([bytes[0], bytes[1]]),
+                    u64::from_le_bytes(*bytes) >> 16,
+                )
+            });
             for index in 0..16 {
                 let [x, y] = [corner[0] + index % 4, corner[1] + index / 4];
                 if x >= width || y >= height {
@@ -66,11 +74,9 @@ impl Blocks {
                 }
                 let pixel = &mut image[y * width + x];
                 let color = palette[(steps >> (index * 2) & 3) as usize];
-                pixel[..3].copy_from_slice(&color.map(|part| part.round() as u8));
-                if let Ok(alpha) = <&[u8; 8]>::try_from(alpha) {
-                    let bits = u64::from_le_bytes(*alpha) >> 16;
-                    let step = bits >> (index * 3) & 7;
-                    pixel[3] = alphas([alpha[0], alpha[1]])[step as usize];
+                pixel[..3].copy_from_slice(&color);
+                if let Some((alphas, bits)) = alpha {
+                    pixel[3] = alphas[(bits >> (index * 3) & 7) as usize];
                 }
             }
         }
