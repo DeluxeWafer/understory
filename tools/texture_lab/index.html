@@ -39,9 +39,12 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--rust);curso
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(560px,92vw)}dialog::backdrop{background:#0009}dialog textarea{width:100%;height:220px;font:14px/1.4 ui-monospace,monospace;background:var(--deep)}h2{margin:0 0 8px;font-size:22px}code{overflow-wrap:anywhere;color:var(--moss)}
 #oops{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:20px}#oops[hidden]{display:none}
 @media(max-width:820px){body{height:auto;overflow:visible;grid-template:"top" auto "stage" 56vh "time" auto "shelf" auto "side" auto/minmax(0,1fr)}#side{border:0}header button{padding:6px 10px}h1{flex-basis:100%}}
+#about{flex:1 1 100%;margin:0;color:var(--soft);font-size:15px}
+.now{display:grid;grid-template-columns:1fr 1fr;gap:8px}.now figure{margin:0}.now canvas{width:100%;display:block;border-radius:6px}.now figcaption{color:var(--soft);font-size:14px}.now[hidden]{display:none}
 </style></head><body>
 <header><h1>Bark and noise lab</h1>
-<button id="undo">Undo</button><button id="redo">Redo</button><button id="dice">Surprise me</button><button id="mix" aria-pressed="false">Breed</button><button id="keep">Keep this one</button><button id="recipe">Recipe</button></header>
+<label>Species <select id="kind"></select></label><button id="original">Original</button>
+<button id="undo">Undo</button><button id="redo">Redo</button><button id="dice">Surprise me</button><button id="mix" aria-pressed="false">Breed</button><button id="keep">Keep this one</button><button id="recipe">Recipe</button><p id="about"></p></header>
 <main id="stage"><canvas id="view" tabindex="0" aria-label="The texture. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
 <div id="views"></div><p id="fact" aria-live="off"></p>
 <div id="breed" hidden><div><p>Click the one you like. Its children come next. Groups marked "keep" on the right don't change.</p><label>Wildness <input type="range" id="wild" min="0.03" max="0.6" step="0.01" value="0.18" style="width:140px;vertical-align:middle"></label><button id="again">Other children</button><button id="done" class="go">Done</button></div><div id="kids"></div></div>
@@ -119,6 +122,47 @@ const PRESETS=[
 ['Dry mud',make({...NONE,age:200,pat:1,rx:8,rep:4,ry:8,finen:2.6,fdown:1.6,thin:.2,cross:20,big:1,fine:.3,bend:.5,shape:.6,depth:.9,soft:700,sheet:0,split:0,fx:40,fy:40,amt:3,size:24,long:1,vary:.12,jag:.15,dark:1.2,lich:0},{hard:'#a58b6c',deep:'#3f2f22'})],
 ['Dragon skin',make({...NONE,age:500,pat:1,rx:12,rep:3,ry:14,finen:2.6,fdown:1.6,thin:.9,cross:20,big:1,fine:0,bend:.15,shape:1.6,depth:.4,soft:0,wear:.45,peel:2,shal:0,size:90,sheet:22,split:0,jag:0,amt:.6,cf:.9,vary:.5,fx:12,fy:14,lich:0},{hard:'#2f5a52',old:'#2f6a5a',f1:'#3f8a68',f2:'#7fae5a',f3:'#255a6a',f4:'#c0b45a',deep:'#0d1a1c'})],
 ['Lava crust',make({...NONE,age:430,pat:1,rx:6,rep:5,ry:5,finen:2.6,fdown:1.6,thin:.75,fy:17,cross:60,big:1,fine:.7,bend:1.8,shape:.8,depth:.6,soft:700,jag:.7,amt:14,size:14,long:1,oct:5,kind:3,swirl:.35,glow:1,split:.6,lich:0},{hard:'#3b3534',deep:'#160a08'})]];
+// ---------------------------------------------------------------- species
+// Starting points for the trees in the game. Colours are those of the game now, from
+// tools/baker/src/species.rs. Shapes are drafts that follow docs/SPECIES.md.
+// Then what the game draws now: ridges, plates, cracks, colours of furrow, ridge and
+// weathered patches, two patches of young bark and its blisters. Must match species.rs.
+const hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const like=(p,[,,,furrow,ridge,worn,dark,light],more={})=>make({...NONE,finen:2.6,fdown:1.6,...p},{hard:hex(ridge),old:hex(worn),deep:hex(furrow),film:hex(worn),silv:hex(worn),newc:hex(dark),...more});
+const GAME={
+western_hemlock:[19,7,.7,[48,34,27],[112,92,78],[126,117,106],[96,80,68],[122,108,96],[66,50,40]],
+pacific_silver_fir:[15,8,.8,[78,74,68],[142,138,130],[168,166,158],[118,116,110],[162,160,152],[88,80,70]],
+western_redcedar:[27,2,.15,[66,44,34],[132,102,84],[142,130,118],[104,76,60],[132,108,92],[74,52,42]],
+noble_fir:[17,8,.9,[66,58,54],[132,122,116],[146,140,134],[112,110,106],[146,144,138],[92,82,72]],
+mountain_hemlock:[14,6,1,[44,38,34],[106,98,90],[120,116,108],[88,82,76],[116,110,102],[62,54,48]],
+red_alder:[12,5,.5,[98,94,86],[152,150,142],[184,182,174],[128,126,118],[188,186,178],[86,82,74]],
+vine_maple:[12,5,.5,[84,76,56],[124,116,88],[140,134,110],[100,96,68],[132,124,92],[78,70,50]]};
+const KINDS=[
+['douglas_fir','Douglas-fir','Smooth and grey with blisters while young. Later thick, corky ridges with deep furrows, up to about 35 cm after 600 years.',make(FIR,GREY)],
+['western_hemlock','Western hemlock','Grey-brown and scaly, with shallow furrows.',like({age:260,girth:1.6,depth:.3,first:.2,pat:1,rx:9,rep:4,ry:9,tall:1.6,cross:60,thin:.5,bend:.8,shape:.7,big:.75,fine:.7,jag:1,soft:80,wear:.5,peel:.9,shal:.4,fx:20,fy:12,split:.8,size:90,amt:3,lich:.35,vary:.35,cf:.35},GAME.western_hemlock)],
+['pacific_silver_fir','Pacific silver fir','Pale grey and smooth, with resin blisters. Reddish-grey scales when old.',like({age:170,girth:1.6,depth:.25,first:.8,pat:1,rx:7,rep:3,ry:8,tall:1.6,soft:700,peel:0,fx:18,fy:12,split:.15,big:.5,fine:.3,size:60,long:1,amt:1.2,blis:3.2,band:.5,bandn:14,lich:.75,vary:.2},GAME.pacific_silver_fir)],
+['western_redcedar','Western redcedar','Long fibres, 10 to 25 mm thick, reddish to grey.',like({age:260,lay:.4,dome:2,tall:2.8,rx:12,rep:3,ry:2,sw:16,cross:60,bend:.5,shape:.8,depth:.22,soft:700,fib:5,fibn:80,split:0,fx:14,fy:4,vary:.4,amt:1.5,long:9,lich:.15},GAME.western_redcedar)],
+['noble_fir','Noble fir','Thick, furrowed, reddish brown.',like({age:320,girth:1.6,depth:.35,first:.22,rx:6,rep:4,lw:14,sw:8,tall:1.6,cross:90,thin:.9,bend:.25,shape:.9,big:.95,fine:.7,jag:.6,sep:14,segl:3,soft:120,wear:.45,peel:.8,shal:.4,fx:16,fy:12,split:.7,size:90,amt:3,lich:.2,vary:.35,cf:.5},GAME.noble_fir)],
+['mountain_hemlock','Mountain hemlock','Rough, dark and furrowed.',like({age:300,girth:1.1,depth:.5,first:.14,rx:5,rep:3,lw:10,sw:6,tall:1.6,cross:80,thin:1.2,bend:.4,shape:1.1,big:1,fine:.9,jag:1,sep:16,segl:2.5,soft:120,wear:.4,peel:.8,shal:.4,fx:14,fy:12,split:.8,size:90,amt:4,lich:.35,vary:.35,cf:.35},GAME.mountain_hemlock)],
+['red_alder','Red alder','Smooth, pale grey bark, with lichen.',like({age:45,rep:1,rx:10,fx:24,fy:11,first:.8,girth:1.6,soft:700,band:2.2,bandn:22,blis:1.5,amt:2.5,size:30,long:.6,lich:.9,split:0,vary:.2},GAME.red_alder,{lichc:'#dfe2d8'})],
+['vine_maple','Vine maple','Thin and smooth. One source calls it bright reddish brown, another says young twigs are green. The game has it greenish now.',like({age:50,girth:.7,rep:1,rx:8,first:.8,soft:700,band:.4,bandn:12,blis:.4,amt:1,size:40,long:3,lich:.5,split:0,vary:.15,fx:16,fy:6},GAME.vine_maple)]];
+// ---------------------------------------------------------------- the game's bark
+// The same as "old_bark" and "young_bark" in tools/baker/src/tree_images.rs.
+const BITS=(1n<<64n)-1n;
+const luck=seed=>{let v=(BigInt(seed)+0x9E3779B97F4A7C15n)&BITS;v=((v^(v>>30n))*0xBF58476D1CE4E5B9n)&BITS;v=((v^(v>>27n))*0x94D049BB133111EBn)&BITS;v^=v>>31n;return Number(v>>40n)/(1<<24)};
+const lumps=(w,h,seed)=>{const t=Float32Array.from({length:w*h},(_,i)=>luck(BigInt(seed)^(BigInt(Math.floor(i/w)*4096+i%w)<<20n))),ease=f=>f*f*(3-2*f),turn=v=>v-Math.floor(v);
+ return(x,y)=>{const X=turn(x)*w,Y=turn(y)*h,i=Math.floor(X)%w,j=Math.floor(Y)%h,I=(i+1)%w,J=(j+1)%h,r=ease(X-Math.floor(X)),d=ease(Y-Math.floor(Y)),a=t[j*w+i],c=t[J*w+i],top=a+(t[j*w+I]-a)*r;return top+(c+(t[J*w+I]-c)*r-top)*d}};
+const lerp=(a,b,t)=>a+(b-a)*t,tint=(a,b,t)=>{t=Math.min(1,Math.max(0,t));return a.map((v,i)=>v+(b[i]-v)*t)};
+function gameBark([ridges,plates,cracks,furrow,ridgeC,worn,dark,light,blister],young,n=512){
+ const N=young?[lumps(5,9,11),lumps(90,130,12),lumps(150,60,14),lumps(34,60,13)]:[lumps(6,3,1),lumps(22,9,2),lumps(16,7,3),lumps(20,10,7),lumps(13,6,9),lumps(170,60,4),lumps(90,31,5),lumps(230,110,8),lumps(5,7,6)];
+ const start=Array.from({length:Math.ceil(ridges)},(_,i)=>luck(i+50)),px=new Uint8ClampedArray(n*n*4),mod=(a,b)=>a-b*Math.floor(a/b);
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+.5)/n,y=(j+.5)/n;let c;
+  if(young){const grain=N[1](x+y,y)*.5+N[2](x-y,y)*.5;c=tint(tint(dark,light,N[0](x,y)),blister,Math.max(0,N[3](x,y)-.72)*3).map(v=>v*(.8+grain*.35))}
+  else{const across=mod(x*ridges+(N[0](x,y)-.5)*1.3+(N[1](x,y)-.5)*.7,ridges),part=across%1;let r=Math.min(1,Math.min(part,1-part)*lerp(1.8,7,N[2](x,y)));
+   const along=y*plates+start[Math.floor(across)]+(part-.5)*.35+(N[3](x,y)-.5)*.5;r=Math.min(r,lerp(1,.35,cracks)+Math.abs(mod(along,1)-.5)*14);r=Math.max(r,N[4](x,y)*1.1-.35);
+   const grain=N[5](x,y)*.4+N[6](x+y*2,y)*.3+N[7](x-y,y)*.3;c=tint(tint(furrow,ridgeC,r*(.65+grain*.5)),worn,N[8](x,y)*r*.55).map(v=>v*(.6+grain*.75))}
+  px.set([Math.trunc(Math.min(255,c[0])),Math.trunc(Math.min(255,c[1])),Math.trunc(Math.min(255,c[2])),255],(j*n+i)*4)}
+ return px}
 // ---------------------------------------------------------------- shaders
 const HEAD='#version 300 es\nprecision highp float;precision highp int;\n';
 const SAME=`uniform float p[${P.length}];uniform vec3 c[${COLORS.length}];uniform int SEED;uniform float T,HM;
@@ -442,9 +486,9 @@ const child=(s,much)=>{const n=clone(s);GROUPS.forEach(([name,,ps])=>{if(keepGro
  if(R()<much*2)n.seed=Math.floor(R()*100000);return n};
 // ---------------------------------------------------------------- controls
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-$('side').innerHTML=GROUPS.map(([name,about,ps],i)=>`<details ${i<4?'open':''}><summary>${name}<label><input type="checkbox" data-keep="${name}" id="k_${i}">keep</label></summary><div class="body">${about?`<p>${about}</p>`:''}${ps.filter(d=>d[0]!='age').map(([k,n,lo,hi,st,,hint])=>LISTS[k]?`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}" hidden></output><select id="p_${k}">${LISTS[k].map((x,j)=>`<option value="${j}">${x}</option>`).join('')}</select></div>`:`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}"></output><input type="range" id="p_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}${name=='Colours'?`<div class="colors">${COLORS.map(([k,n])=>`<label><input type="color" id="c_${k}">${n}</label>`).join('')}</div>`:''}${name=='Noise'?'<div class="row"><label for="seed">Seed</label><span></span><input type="text" inputmode="numeric" id="seed"></div>':''}</div></details>`).join('')+
+$('side').innerHTML=`<details open><summary>In the game now</summary><div class="body"><div class="now" id="now"><figure><canvas id="was0" width="512" height="512"></canvas><figcaption>Thick trunks</figcaption></figure><figure><canvas id="was1" width="512" height="512"></canvas><figcaption>Thin trunks, branches</figcaption></figure></div><p id="wasfact"></p></div></details>`+GROUPS.map(([name,about,ps],i)=>`<details ${i<4?'open':''}><summary>${name}<label><input type="checkbox" data-keep="${name}" id="k_${i}">keep</label></summary><div class="body">${about?`<p>${about}</p>`:''}${ps.filter(d=>d[0]!='age').map(([k,n,lo,hi,st,,hint])=>LISTS[k]?`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}" hidden></output><select id="p_${k}">${LISTS[k].map((x,j)=>`<option value="${j}">${x}</option>`).join('')}</select></div>`:`<div class="row"><label for="p_${k}">${n}</label><output id="o_${k}"></output><input type="range" id="p_${k}" min="${lo}" max="${hi}" step="${st}">${hint?`<small>${hint}</small>`:''}</div>`).join('')}${name=='Colours'?`<div class="colors">${COLORS.map(([k,n])=>`<label><input type="color" id="c_${k}">${n}</label>`).join('')}</div>`:''}${name=='Noise'?'<div class="row"><label for="seed">Seed</label><span></span><input type="text" inputmode="numeric" id="seed"></div>':''}</div></details>`).join('')+
 `<details open><summary>Light and picture</summary><div class="body"><div class="row"><label for="sunx">Sun, left to right</label><input type="range" id="sunx" min="-1.5" max="1.5" step=".01"></div><div class="row"><label for="suny">Sun, low to high</label><input type="range" id="suny" min="-1.5" max="1.5" step=".01"></div><div class="row"><label for="detail">Detail</label><select id="detail"><option value="512">512, fast</option><option value="1024">1024</option><option value="2048">2048, strong graphics card</option></select></div></div></details>
-<details open><summary>Save</summary><div class="body"><p>All pictures repeat without a seam.</p><div class="btns"><button id="s_game" class="go">For the game</button><button id="s_height">Height</button><button id="s_color">Colour</button><button id="s_normal">Normals</button></div><div class="row"><label for="form">File type of the last three</label><select id="form"><option value="png">PNG, 1024 pixels wide</option><option value="tga">TGA, 1024 pixels wide</option></select></div><div class="btns"><button id="fit">Make a tile 1.6 m wide and tall</button></div><p>"For the game" is <code>old_bark.tga</code>, 512 pixels with a little shade. The game shows 1.6 m per tile, so use the button above first. Put the file in <code>assets/tree_images/douglas_fir/</code> (make that folder if it is missing), run <code>cargo run --release -p baker trees assets</code>, and start the game. Leave out moss there: the game takes green for leaves.</p><p id="saved" role="status"></p></div></details>`;
+<details open><summary>Save</summary><div class="body"><p>All pictures repeat without a seam.</p><div class="btns"><button id="s_game" class="go">For the game</button><button id="s_height">Height</button><button id="s_color">Colour</button><button id="s_normal">Normals</button></div><div class="row"><label for="form">File type of the last three</label><select id="form"><option value="png">PNG, 1024 pixels wide</option><option value="tga">TGA, 1024 pixels wide</option></select></div><div class="btns"><button id="fit">Make a tile 1.6 m wide and tall</button></div><p>"For the game" is <code>old_bark.tga</code>, 512 pixels with a little shade. The game shows 1.6 m per tile, so use the button above first. Put the file in <code id="picfolder"></code> (make that folder if it is missing), run <code>cargo run --release -p baker trees assets</code>, and start the game. Leave out moss there: the game takes green for leaves.</p><p id="notfir"></p><p id="saved" role="status"></p></div></details>`;
 const VIEWS=['Trunk','Flat','Height','Colour'];
 $('views').innerHTML=VIEWS.map((n,i)=>`<button data-view="${i}" aria-pressed="${i==0}">${n}</button>`).join('')+'<button id="lightdrag" aria-pressed="false">Drag the sun</button><button id="whole">Fit trunk</button>';
 $('views').onclick=e=>{const b=e.target.closest('[data-view]');if(!b)return;mode=+b.dataset.view;for(const x of $('views').querySelectorAll('[data-view]'))x.setAttribute('aria-pressed',x==b);fresh=true};
@@ -466,6 +510,20 @@ $('alive').onclick=()=>{alive=!alive;$('alive').setAttribute('aria-pressed',aliv
 $('dice').onclick=()=>{stop();const s=PRESETS[Math.floor(R()*PRESETS.length)][1],o=PRESETS[Math.floor(R()*PRESETS.length)][1],n=clone(s);
  // Two parents, and then some mutation.
  GROUPS.forEach(([name,,ps])=>{for(const[k]of ps){if(keepGroups.has(name))n.p[k]=now.p[k];else if(R()<.3)n.p[k]=o.p[k]}});const all=keepGroups.has('Colours')?now.c:R()<.5?o.c:s.c;n.c=clone(all);const m=child(n,.2);if(!keepGroups.has('Growth'))m.p.age=Math.floor(60+R()*600);m.seed=Math.floor(R()*100000);set(m);step_back();settle();if(!$('breed').hidden)litter()};
+// ---- species. Every one keeps its own changes, also while another one is shown.
+let kind=null;
+const drafts=store.get('kinds')||{};
+const keepKind=()=>{if(kind){drafts[kind]=clone(now);store.set('kinds',drafts)}};
+function showKind(name,original){stop();settle();keepKind();kind=name;store.set('kind',name);let s=clone(KINDS.find(k=>k[0]==name)[3]);if(!original)try{s=clean(drafts[name])}catch{}
+ set(s);step_back();settle();keepKind();kindFacts();if(!$('breed').hidden)litter()}
+function kindFacts(){const k=KINDS.find(k=>k[0]==kind),g=GAME[kind];$('kind').value=kind||'';$('original').disabled=!k;
+ $('about').textContent=k?k[2]+(g?' Colours are those of the game now, and shapes are a first draft.':' This is the recipe that you tuned.'):'Choose a species to start from its recipe. What you have now stays under "Undo".';
+ $('picfolder').textContent=`assets/tree_images/${kind||'douglas_fir'}/`;$('notfir').textContent=g?'':'Living Douglas-firs use six barks that the baker makes from this recipe, so this file only changes dead ones.';$('now').hidden=!g;
+ $('wasfact').textContent=g?'Two flat pictures, 1.6 m wide and tall. They are what your recipe replaces.':k?'Six barks from 12 to 600 years, made with this recipe.':'Choose a species above.';
+ if(g)[0,1].forEach(i=>$('was'+i).getContext('2d').putImageData(new ImageData(gameBark(g,i),512,512),0,0))}
+$('kind').innerHTML='<option value="" disabled>Choose one</option>'+KINDS.map(k=>`<option value="${k[0]}">${k[1]}</option>`).join('');
+$('kind').onchange=e=>showKind(e.target.value);$('original').onclick=()=>showKind(kind,true);
+addEventListener('pagehide',keepKind);
 let kids=[];
 $('kids').innerHTML=Array.from({length:9},(_,i)=>`<button data-kid="${i}"><canvas></canvas><span>${i==4?'Parent':''}</span></button>`).join('');
 const litter=()=>{const w=+$('wild').value;kids=Array.from({length:9},(_,i)=>i==4?clone(now):child(now,w));const b=$('kids').firstElementChild.getBoundingClientRect(),q=Math.min(2,devicePixelRatio||1),W=Math.max(80,Math.round(b.width*q)),H=Math.max(60,Math.round(b.height*q));$('kids').querySelectorAll('canvas').forEach((e,i)=>small(kids[i],e,W,H,512))};
@@ -513,12 +571,12 @@ const start=d=>{try{
  detail=[512,1024,2048].includes(store.get('detail'))?store.get('detail'):1024;$('detail').value=detail;
  for(const k of store.get('kept')||[])try{kept.push({name:String(k.name).slice(0,20),s:clean(k.s)})}catch{}
  try{now=clean(d?.now??store.get('now'))}catch{}
- settled=clone(now);fields();step_back();sun();buttons();shelf();if(location.hash=='#check')check();requestAnimationFrame(frame);
+ settled=clone(now);fields();step_back();sun();buttons();shelf();if(KINDS.some(k=>k[0]==store.get('kind')))kind=store.get('kind');kindFacts();if(location.hash=='#check')check();requestAnimationFrame(frame);
 }catch(e){oops(e.message)}};
 view.addEventListener('webglcontextlost',e=>{e.preventDefault();oops('The graphics card was reset. Reload the page: your texture is saved.')});
 // Open the page with #check to test it. The result is written over the picture.
 function check(){const bad=[],info=[],T0=performance.now();const say=(ok,t)=>{if(!ok)bad.push(t)};
- for(const[name,s]of PRESETS){const n=512,px=pixels(s,11,n),at=(x,y)=>px[(y*n+x)*4];
+ for(const[name,s]of[...PRESETS,...KINDS.map(k=>[k[1],k[3]])]){const n=512,px=pixels(s,11,n),at=(x,y)=>px[(y*n+x)*4];
   const jump=(a,b)=>{let t=0;for(let i=0;i<n;i++)t+=Math.abs(a(i)-b(i));return t/n};let across=0,down=0;for(let k=0;k<n-1;k++){across=Math.max(across,jump(i=>at(k,i),i=>at(k+1,i)));down=Math.max(down,jump(i=>at(i,k),i=>at(i,k+1)))}
   say(jump(i=>at(n-1,i),i=>at(0,i))<=across*1.05,name+' has a seam left to right');say(jump(i=>at(i,n-1),i=>at(i,0))<=down*1.05,name+' has a seam top to bottom');
   let lo=255;for(let i=0;i<px.length;i+=4)lo=Math.min(lo,px[i]);say(lo<235,name+' is flat');

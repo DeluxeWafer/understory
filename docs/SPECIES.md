@@ -69,7 +69,9 @@ For comparison, Douglas-fir: 15 to 30 mm (40), 1.2 to 1.5 wide.
 
 ## Draft recipes
 
-In `tools/twig_lab/recipes/`. Open one in the twig lab with "Recipe". Lengths, widths and rows of needles, and the angles of branches, follow the table. Colours, side shoots, growth in a year and trunk thickness are judgement, and are for Ales to turn.
+In `tools/twig_lab/recipes/`, and in the list "Species" at the top of the lab. Every species keeps your changes in the browser, and "Original" brings the recipe back. Files opened with "Recipe" work as before. After a change to a file in that folder, the list in the page has to follow by hand.
+
+These are young trees of at most 12 m. The forest doesn't use them yet: it has its own models from `tools/baker/src/species.rs`. Lengths, widths and rows of needles, and the angles of branches, follow the table. Colours, side shoots, growth in a year and trunk thickness are judgement, and are for Ales to turn.
 
 To see one in the game: press "Save this tree for the game" in the lab, put the file into `assets/experiments` under the name below, then "Trees" in the debug panels, and pick it in the list next to "from the tree lab".
 
@@ -84,6 +86,8 @@ To see one in the game: press "Save this tree for the game" in the lab, put the 
 | `pacific_yew_tree` | `pacific_yew.branches` | 6 m | 0.83, 1.78, 2.35 ms |
 
 On the reference PC at 1920 x 1080, with a budget of 4.0 ms. The true firs are cheap because their stiff, flat sprays need few cards. All trunks still have the bark of Douglas-fir.
+
+**Bark:** the bark lab has a list too, with a draft for all eight species of the game. "In the game now" shows the two flat pictures that a species has today. The draft for Douglas-fir is Ales's own recipe. The other seven take their colours from the game, and their shapes are guesses from the tables above.
 
 ## Sources
 

@@ -24,7 +24,8 @@ These hold up the most work:
 | --- | --- | --- |
 | Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
 | Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
-| Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
+| How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark, and putting them into the forest |
+| What is wrong in the list of undergrowth plants? See `UNDERGROWTH_SPECIES.md` | Start with stems for shrubs | New models of shrubs and ferns |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
 
 **Forest floor** (background in `GROUND.md`)
@@ -69,7 +70,8 @@ These hold up the most work:
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
 - [ ] **Douglas-firs with lab twigs:** "Trees", then "All sizes", and compare "Lab twigs", "Own twigs" and "As now". "Detail" switches between Best, Better and Potato.
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
-- [ ] **Six draft conifers:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
+- [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
+- [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
 - [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor". New: 15 real low plants, dead wood as in measured forests, fallen limbs, and moss on stones only where it is wet. Is it enough, or too much?
 - [ ] **Crooked sticks** (`feat/crooked-sticks`): crouch beside a pile of branches and look at it from the side. Are they bent enough, or too much? `BEND` in `tools/baker/src/floor.rs`.
 - [ ] **Bumps on trunks** (`feat/rough-trunks`): look up along a thick trunk with the sky behind it. Is it uneven enough? `BUMP_TILT` and `BUMP_LONG` in `tools/baker/src/trees.rs`, and `LUMPS` for the small interruptions.

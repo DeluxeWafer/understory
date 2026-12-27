@@ -1615,3 +1615,12 @@ Measured: Nothing to measure; no code changed.
 Known issues: `STORY.md` is the copy of 2026-12-23. The document it was copied from counts where they differ. "Vault site 1" in both files is an old name.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-26: Every species in the labs, and a list of undergrowth plants (feat/species-labs)
+What changed: The branch and tree lab has a list of its seven conifers, and the bark lab one of the eight species in the game. Each species keeps its own changes, and "Original" brings its recipe back. The bark lab also shows the two flat pictures of bark that a species has in the game now. Seven of its recipes are new drafts. `docs/UNDERGROWTH_SPECIES.md` compares the real shapes of the undergrowth plants with our models, for Ales to correct.
+Why: Ales wants to get all tree species right before anything else, and then the undergrowth.
+Fixed: The whole tree was tiny and in a corner when the page opened with it. "By distance" measures branches the first time it draws, and left the graphics card drawing into the small area of that measurement. It now measures first.
+Measured: Nothing in the game changed. The checks of the bark lab, now with the eight species, and both checks of the tree lab pass. The bark lab's copy of the game's bark was compared with the baker's pictures of three species at three places each, and is the same.
+Known issues: Colours of the game's bark are in `species.rs` and copied in the bark lab, and the tree recipes are in files and copied in the tree lab. A change in one has to be made in the other by hand. Lab trees reach the game only through the panel "Trees", not the forest.
+Concepts: viewport
+Unsafe / new dependencies: none

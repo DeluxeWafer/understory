@@ -60,6 +60,8 @@ Two sources say how much of the ground is below plants. One survey of old Dougla
 
 Sizes and heights come from the Forest Service's plant reviews [9]. The upper limits in the game are lower than the highest finds on purpose, because plants get rare long before they stop. How they are divided by wetness is a judgement.
 
+What each of these looks like, and what is wrong with our models, is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md).
+
 **Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), devil's club at streams, and mushrooms.
 
 ## A quarter plants, the rest dead material

@@ -1,0 +1,158 @@
+# Undergrowth species and their shapes
+
+Every plant below the trees: what is known of its shape, what the game draws now, and where the two differ. Written on 2026-12-26 for Ales to correct. Where they grow is in [GROUND.md](GROUND.md), [GROUND_PLANTS.md](GROUND_PLANTS.md) and [UNDERGROWTH.md](UNDERGROWTH.md).
+
+- [In the game: ferns and shrubs](#in-the-game-ferns-and-shrubs)
+- [In the game: low plants](#in-the-game-low-plants)
+- [Not in the game yet](#not-in-the-game-yet)
+- [Suggested order](#suggested-order)
+
+"Drawn" is read from the code, in `tools/baker/src/floor.rs` and `floor_images.rs`. Leaf sizes there are worked out from the size of a picture and of the card it is on. Real sizes come from the sources at the end.
+
+## In the game: ferns and shrubs
+
+All of them except rhododendron and vine maple are made the same way: flat pictures of a frond, a leaf or a leafy shoot, on bent strips that start at the ground. None has wood that you can see, which is the largest mistake for the shrubs.
+
+### Sword fern, *Polystichum munitum*
+
+| | Real | Drawn |
+| --- | --- | --- |
+| Fronds in a plant | 11 to 23 on average, sometimes 75 to 100 [1] | Large: 23, and 5 dead ones. Small: 14, and 3 dead |
+| Length of a frond | 20 to 250 cm. Averages of 48 to 87 cm at seven redwood sites [1] | Large: 65 to 109 cm. Small: 45 to 75 cm |
+| Width of a frond | 5 to 25 cm [2] | A fifth of the length: 9 to 22 cm |
+| Leaflets | 1 to 15 cm long. A small lobe at the base points to the tip of the frond, and each has a short stalk [1][3] | 46 pairs, narrow, without the lobe |
+| Stalk below the leaflets | An eighth to a quarter of the frond, with dense scales [1] | Bare for a fourteenth, without scales |
+| Habit | A crown on a short, upright root stock. It doesn't creep. Leathery and evergreen. In shade all leaflets lie in one plane, in sun they twist and fronds stand more upright [1] | A crown. Flat everywhere |
+
+**To correct:** the lobe at the base of leaflets, a longer scaly stalk, and perhaps shorter fronds for the large one. Low dead fronds are there already.
+
+### Salal, *Gaultheria shallon*
+
+| | Real | Drawn |
+| --- | --- | --- |
+| Height | 0.4 to 3 m. Thickets of 30 to 90 cm in the sun, thin and up to 3 m in shade [4] | 22 shoots of 40 to 85 cm |
+| Leaves | 5 to 10 cm long and 3 to 7 cm wide, egg-shaped, leathery, shining, with fine teeth, on stalks below 1 cm [4][5] | About 8 cm, from 4 to 14, a bit more than half as wide as long, smooth edge |
+| Stems | Woody, and bend at every leaf in a zigzag. Twigs are reddish brown, older bark peels [4] | Only thin lines in the picture, straight |
+| Habit | Spreads by rhizomes: thickets without a middle. Evergreen | A bush 1 m wide at the foot, with a middle |
+
+**To correct:** real stems with a zigzag, a more even leaf size, and a tall, thin form for deep shade.
+**Sources disagree** on whether young stems are hairy.
+
+### Dwarf Oregon grape, *Mahonia nervosa*
+
+| | Real | Drawn |
+| --- | --- | --- |
+| Height | 10 to 60 cm, at most 2.1 m [6] | Up to about 45 cm |
+| Leaves | 25 to 45 cm long with 7 to 21 leaflets of 5 to 7.5 cm, thick, with teeth like spines [6][7] | 9 leaves of 28 to 46 cm with 15 leaflets of 4 to 10 cm, with spines |
+| Stems | Upright and without branches. All leaves are in a tuft at the top [6] | None: leaves start at the ground |
+| Habit | Rhizomes: loose colonies. Evergreen | Single tufts |
+
+**To correct:** one short, upright stem under each tuft, 10 to 40 cm high.
+**Sources disagree** on whether leaves are dull or slightly shining.
+
+### Pacific rhododendron, *Rhododendron macrophyllum*
+
+| | Real | Drawn |
+| --- | --- | --- |
+| Height | 1 to 5 m, up to 9 [8] | 7 stems that end 1 to 2 m up, and twigs that reach up to 2.5 m |
+| Leaves | 7.5 to 20 cm long and 3 to 8 cm wide, leathery, paler or rusty below. Up to 2.5 times larger in deep shade [8][9] | 12 to 19 cm long, 3 to 5 cm wide, the same colour below |
+| Where leaves are | Gathered at the ends of branches. They stay for three years or more [8] | Two flat stars of leaves at the end of every twig |
+| Stems | Long and straggling when crowded, like a small tree in shade. Green and slightly hairy when young, later the bark peels [8][10] | Bent, reddish grey, from one place |
+
+**To correct:** leaves that stand and droop around the tip instead of lying in a flat star, a paler underside, and a taller form for deep shade.
+
+### Huckleberry, taken as thinleaf (big) huckleberry, *Vaccinium membranaceum*
+
+| | Real | Drawn |
+| --- | --- | --- |
+| Height | 30 to 120 cm [11], up to 1.8 m in another source [12] | 20 shoots of 60 to 125 cm |
+| Leaves | 1.3 to 7 cm, thin, with fine teeth [11][12] | About 5 cm, from 2 to 10, smooth edge |
+| Stems | Many branches. Twigs are yellow-green and slightly angled [12] | Only thin lines in the picture |
+| Habit | Rhizomes 8 to 30 cm deep: patches. Loses its leaves in autumn [11] | A bush. Always green |
+
+**To correct:** woody stems with branches, and smaller leaves.
+
+### Vine maple, *Acer circinatum*
+
+The game treats it as a small tree, so its bark is in the bark lab, but its leaves can't be made in the branch lab yet.
+
+| | Real | Drawn |
+| --- | --- | --- |
+| Height | To 9 or 10 m, trunks to 20 or 30 cm [13][14] | 4.5 m with 5 stems, and 7 m with 7 stems |
+| Leaves | Round, with 7 to 9 pointed lobes, on stalks of about 4 cm. In opposite pairs (general knowledge) | Round with pointed lobes, on sprays |
+| Bark | Thin and smooth. Young twigs are green [13][14] | Greenish grey |
+| Habit | In shade about three stems, which lie down and take root. Up to 34 stems in clearings [13] | All stems lean out from one place, and none lies down |
+
+**To correct:** stems that arch down to the ground and root, and real thickets. It covers a lot of ground in reality, and is a rare tree in the game.
+**Sources disagree** on leaf size: 3 to 6 cm long [13], or 5 to 13 cm across [14]. One calls the bark bright reddish brown [13].
+
+## In the game: low plants
+
+All 15 have models of their own. [GROUND_PLANTS.md](GROUND_PLANTS.md) compares each with its real size and way of growing, and lists what still looks wrong.
+
+| Plant | What to recognise it by |
+| --- | --- |
+| Twinflower | Creeping woody threads, pairs of round leaves of 7 to 25 mm |
+| Bunchberry | One whorl of 4 to 7 leaves on a stem of 5 to 20 cm. Veins follow the edge |
+| Vanilla leaf | One flat leaf of three fans, 5 to 20 cm wide, on a bare stalk |
+| Oregon oxalis | Three hearts to a leaf, each up to 4.5 cm wide. Carpets |
+| Cutleaf goldthread | Three leaflets, cut again into three and toothed. Shining, evergreen |
+| Inside-out flower | Nine or more leaflets with three blunt lobes, on wiry stalks. Airy, 20 to 40 cm |
+| Deer fern | A tuft with two kinds of fronds: leafy ones that lie flat, and thin upright ones with spores. Leaflets sit on the stem with their whole base |
+| Foamflower, coolwort | Toothed leaves up to 9 or 12 cm wide, from the ground. The first has three leaflets, the second five lobes |
+| Western trillium | Exactly three large leaves of 5 to 15 cm on a bare stem |
+| Prince's pine | Whorls of narrow, leathery, sharply toothed leaves of 3 to 7 cm |
+| Queencup beadlily | Two or three smooth, strap-like leaves of 7 to 15 cm from the ground |
+| Evergreen violet | Heart-shaped leaves of 1 to 3 cm on runners |
+| Starry Solomon's seal | One arching stem with two rows of leaves. It bends at each leaf |
+| Trailing blackberry | Stems along the ground, up to 6 m, with three toothed leaflets |
+| Beargrass | A tussock of tough leaves like grass, 30 to 100 cm long and only 2 to 6 mm wide |
+
+None has flowers, fruit, holes or brown edges.
+
+## Not in the game yet
+
+| Plant | What is known of its shape | Where |
+| --- | --- | --- |
+| Red huckleberry, *Vaccinium parvifolium* | 1.2 to 3 m. Leaves 1.3 to 3.8 cm, very thin, smooth edge. Bright green, angled twigs [15]. Loses its leaves | General knowledge: often on rotten stumps and logs |
+| Oval-leaf huckleberry, *Vaccinium ovalifolium* | 0.4 to 4 m, lower in shade. Blunt oval leaves of 2.5 to 5 cm, hardly toothed, pale below. Angled twigs [16]. Loses its leaves | Not looked up |
+| Devil's club, *Oplopanax horridus* | 1 to 3 m, few branches. Spines on stems and on the veins of leaves. Leaves with 5 to 7 lobes, 10 to 35 cm wide [17]. Loses its leaves | Wet ground, streams |
+| Lady fern, *Athyrium filix-femina* | Fronds 20 to 90 cm long and 5 to 25 wide, divided two or three times, narrow at both ends, light yellow-green [18]. Dies back in winter | General knowledge: wet ground |
+| Mushrooms | Not looked up | |
+
+## Suggested order
+
+1. **Stems** for salal, Oregon grape and huckleberry. They are why these look like bundles of leaves.
+2. **Sword fern:** lobes, stalk and length. It covers the most ground.
+3. **Vine maple** as arching thickets, once the branch lab can make its leaves.
+4. **Rhododendron:** leaves around the tip.
+5. **New:** red huckleberry for logs and stumps, then devil's club and lady fern for wet ground.
+
+## What is still unknown
+
+- How many stems and leaves a plant of salal, Oregon grape or huckleberry has: no counts were found.
+- Exact colours. The game's come from judgement.
+- How each looks when old, eaten, or in its first years.
+
+## Sources
+
+Most pages were read by an automatic reader, and some only as a summary in search results. Three weren't available, so their facts come from the others: the Forest Service's review of salal, Flora of North America on rhododendron, and the University of British Columbia on devil's club and lady fern.
+
+1. [Sword fern, Forest Service](https://research.fs.usda.gov/feis/species-reviews/polmun)
+2. A plant guide from British Columbia, only as a summary in search results. Its address wasn't kept
+3. [Sword fern, University of British Columbia](https://blogs.ubc.ca/coastal-plants/plants-of-bc/entry/66)
+4. [Salal, Virginia Tech](https://dendro.cnre.vt.edu/dendrology/syllabus/factsheet.cfm?ID=210). The greatest height is from [GROUND.md](GROUND.md)
+5. [Salal, Kwantlen Polytechnic University](https://plantdatabase.kpu.ca/Plant/gash)
+6. [Dwarf Oregon grape, Forest Service](https://research.fs.usda.gov/feis/species-reviews/mahner)
+7. [Dwarf Oregon grape, Virginia Tech](https://dendro.cnre.vt.edu/dendrology/syllabus/factsheet.cfm?ID=195)
+8. [Pacific rhododendron, Forest Service](https://research.fs.usda.gov/feis/species-reviews/rhomac)
+9. [Pacific rhododendron, Oregon State University](https://landscapeplants.oregonstate.edu/plants/rhododendron-macrophyllum)
+10. [Pacific rhododendron, Virginia Tech](https://dendro.cnre.vt.edu/dendrology/syllabus/factsheet.cfm?ID=248)
+11. [Thinleaf huckleberry, Forest Service](https://research.fs.usda.gov/feis/species-reviews/vacmem)
+12. [Thinleaf huckleberry, Virginia Tech](https://dendro.cnre.vt.edu/dendrology/syllabus/factsheet.cfm?ID=460)
+13. [Vine maple, Forest Service](https://research.fs.usda.gov/feis/species-reviews/acecir)
+14. [Vine maple, Trees and Shrubs Online](https://www.treesandshrubsonline.org/articles/acer/acer-circinatum/)
+15. [Red huckleberry, Virginia Tech](https://dendro.cnre.vt.edu/dendrology/syllabus/factsheet.cfm?ID=448)
+16. [Oval-leaf huckleberry, Forest Service](https://research.fs.usda.gov/feis/species-reviews/vacovl)
+17. [Devil's club, Forest Service](https://research.fs.usda.gov/feis/species-reviews/oplhor)
+18. [Lady fern, Wikipedia](https://en.wikipedia.org/wiki/Athyrium_filix-femina)
