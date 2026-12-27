@@ -26,13 +26,24 @@ use crate::{
 /// At most this many trees of a model near the camera have branches. Any more would only be
 /// trunks.
 const MOST_TREES: u32 = 1024;
-/// At most this many twigs of each kind are drawn in detail at once.
+/// All lists of close branches and twigs of a forest together have this many entries. If
+/// more are close, the furthest of them show their pictures.
+const POOL: u32 = 1 << 16;
+/// The same for whole branches. If more are in view, the furthest are left out.
+const WHOLE_POOL: u32 = 1 << 18;
+/// At most this many twigs of each kind are drawn in detail at once, where every list has to
+/// have a fixed place.
 const MOST_TWIGS: u32 = 4096;
 /// Lists for every kind: small cards, groups with the wood of their twigs, sprays, and
 /// the wood of the branch itself.
 const LISTS: usize = 4;
 /// Draw calls for every kind. Must match `STAGES` in branch_data.wgsl.
 const STAGES: usize = 5;
+/// Records after the draw calls for counting, twice: see `ring_call` and `packing` in
+/// choose_branches.wgsl.
+const RINGS: usize = 64;
+/// Must match choose_branches.wgsl.
+const MOST_CALLS: usize = 1280;
 /// The list that each of them draws.
 const LIST_OF: [usize; STAGES] = [0, 1, 1, 2, 3];
 /// Rows of four numbers for every card, and for every piece of wood.
@@ -56,15 +67,30 @@ pub(crate) const SHARED_BUFFERS: usize = 3;
 pub(crate) struct BranchData {
     shapes: Arc<BranchShapes>,
     kinds: Vec<u8>,
-    /// For every kind, and then every twig, which part of the chosen branches each list is.
-    lists: Vec<[Range<u64>; LISTS]>,
-    whole: Range<u64>,
-    /// For every model, which part of the chosen branches its trees with tufts are.
-    tuft_lists: Vec<Range<u64>>,
-    /// All settings but those in `BranchChange`.
+    /// For every kind, and then every twig, how many branches each of its lists needs room
+    /// for if it has a fixed place.
+    rooms: Vec<u32>,
+    /// How many trees of each model with branches there are.
+    trees: Vec<u32>,
+    /// All settings but those in `BranchChange` and `Lists`.
     settings: [f32; SETTINGS_BYTES / 4],
     /// How damp the dampest tree of every model stands, compared to the forest.
     dampest: Vec<f32>,
+}
+
+/// Which part of the chosen branches each list is, in bytes.
+#[derive(Clone, Debug, PartialEq)]
+struct Lists {
+    /// How many entries the lists of all kinds share. The GPU finds places for them in every
+    /// frame. 0 if they have fixed ones.
+    pool: u32,
+    /// Those fixed ones, for every kind and then every twig.
+    kinds: Vec<[Range<u64>; LISTS]>,
+    whole: Range<u64>,
+    /// For every model, those of its trees that have tufts.
+    tufts: Vec<Range<u64>>,
+    /// All entries of the pool again, before they are in order, and where each belongs.
+    unsorted: Range<u64>,
 }
 
 /// What branches look like. By far the most bytes, so forests can share it.
@@ -287,7 +313,7 @@ impl BranchData {
             whole_number(MOST_TREES),
             whole_number((cards.len() * CARD_ROWS) as u32),
             whole_number(kinds.len() as u32),
-            // Where the list of whole branches begins is known with the trees.
+            // Where the list of whole branches begins comes from `Lists`.
             0.0,
             whole_number(across as u32),
         ]);
@@ -395,44 +421,61 @@ impl BranchData {
         let mut kinds = shapes.kinds.clone();
         let mut rooms = vec![MOST_TWIGS; kinds.len() / KIND_BYTES];
         rooms[..shapes.first_twig].fill(0);
-        let mut whole_branches = 0;
         for (model, kinds) in shapes.models.iter().zip(&shapes.kinds_of) {
             for kind in kinds {
                 rooms[*kind] += near(model);
             }
-            whole_branches += kinds.len() as u32 * near(model);
         }
-        let mut first = 0;
-        let mut lists = Vec::new();
-        for (kind, room) in kinds.as_chunks_mut::<KIND_BYTES>().0.iter_mut().zip(rooms) {
-            // All of them may need the same level.
-            lists.push(std::array::from_fn(|list| {
-                let start = first + list as u32 * room;
-                bytes_of(start..start + room)
-            }));
+        let mut first = 0u32;
+        for (kind, room) in kinds.as_chunks_mut::<KIND_BYTES>().0.iter_mut().zip(&rooms) {
             // Must match `lists` in branch_data.wgsl.
             kind[32..36].copy_from_slice(&first.to_le_bytes());
             kind[36..40].copy_from_slice(&room.to_le_bytes());
             first += room * LISTS as u32;
         }
-        let mut settings = shapes.settings;
-        settings[18] = f32::from_bits(first);
-        let mut tufts_end = first + whole_branches;
-        let mut tuft_lists = Vec::new();
-        let models = settings[48..].as_chunks_mut::<4>().0;
-        for (settings, model) in models.iter_mut().zip(&shapes.models) {
-            settings[2] = f32::from_bits(tufts_end);
-            tuft_lists.push(bytes_of(tufts_end..tufts_end + near(model)));
-            tufts_end += near(model);
-        }
         Self {
-            shapes,
             kinds,
-            lists,
-            whole: bytes_of(first..first + whole_branches),
-            tuft_lists,
-            settings,
+            rooms,
+            trees: shapes.models.iter().map(|model| trees[*model]).collect(),
+            settings: shapes.settings,
+            shapes,
             dampest,
+        }
+    }
+
+    /// Where the lists are. `has_pool` is whether draw calls can say where theirs begins.
+    fn lists(&self, has_pool: bool) -> Lists {
+        let mut end = 0;
+        let mut next = |room| {
+            end += room;
+            bytes_of(end - room..end)
+        };
+        let mut kinds = Vec::new();
+        if has_pool {
+            next(POOL);
+        } else {
+            for room in &self.rooms {
+                // All of them may need the same level.
+                kinds.push([0; LISTS].map(|_| next(*room)));
+            }
+        }
+        let near = |trees: &u32| (*trees).min(MOST_TREES);
+        let of_models = self.shapes.kinds_of.iter().zip(&self.trees);
+        let whole = if has_pool {
+            let all = of_models.map(|(kinds, trees)| kinds.len() as u64 * u64::from(*trees));
+            all.sum::<u64>().min(u64::from(WHOLE_POOL)) as u32
+        } else {
+            of_models
+                .map(|(kinds, trees)| kinds.len() as u32 * near(trees))
+                .sum()
+        };
+        let pool = if has_pool { POOL } else { 0 };
+        Lists {
+            pool,
+            kinds,
+            whole: next(whole),
+            tufts: self.trees.iter().map(|trees| next(near(trees))).collect(),
+            unsorted: next(pool * 2),
         }
     }
 
@@ -464,29 +507,29 @@ impl BranchData {
 
     /// Whether draw calls have any triangles, for every stage of every kind.
     fn has_any(&self) -> Vec<[bool; STAGES]> {
-        let kinds = self.lists.len();
+        let kinds = self.rooms.len();
         let has_any = |kind, stage| self.shapes.empty_draws[call_of(kinds, kind, stage)][0] > 0;
         (0..kinds)
             .map(|kind| std::array::from_fn(|stage| has_any(kind, stage)))
             .collect()
     }
 
-    /// The draw calls before branches are counted. If all of them use the same buffer, each
-    /// says where in it its list begins.
-    fn draws(&self, share_buffer: bool) -> Vec<u8> {
+    /// The draw calls before branches are counted, and then what counting needs. With a pool,
+    /// all of them use the same buffer, and each says where in it its list begins.
+    fn draws(&self, lists: &Lists) -> Vec<u8> {
         let mut draws = self.shapes.empty_draws.clone();
-        if share_buffer {
-            let kinds = self.lists.len();
-            let (of_kinds, others) = draws.split_at_mut(STAGES * kinds);
-            for (call, draw) in of_kinds.iter_mut().enumerate() {
-                let list = &self.lists[call % kinds][LIST_OF[call / kinds]];
-                draw[4] = first_in(list);
-            }
-            let lists = std::iter::once(&self.whole).chain(&self.tuft_lists);
+        if lists.pool > 0 {
+            // The GPU does that for all kinds.
+            let others = &mut draws[STAGES * self.rooms.len()..];
+            let lists = std::iter::once(&lists.whole).chain(&lists.tufts);
             for (draw, list) in others.iter_mut().zip(lists) {
                 draw[4] = first_in(list);
             }
         }
+        draws.extend([[0; DRAW_BYTES / 4]; RINGS * 2]);
+        // At first, branches may be at any distance.
+        let any = 1e9f32.to_bits();
+        draws.push([0, 0, any, 0, any]);
         (draws.into_iter().flatten().flat_map(u32::to_le_bytes)).collect()
     }
 
@@ -503,8 +546,20 @@ impl BranchData {
         change: BranchChange,
         pixels_per_metre: f32,
         damp: f32,
+        lists: &Lists,
     ) -> [u8; SETTINGS_BYTES] {
         let mut settings = self.settings;
+        settings[18] = f32::from_bits(first_in(&lists.whole));
+        settings[46] = f32::from_bits(lists.pool);
+        settings[47] = f32::from_bits(first_in(&lists.unsorted));
+        if lists.pool > 0 {
+            // As many trees as a dispatch can have on every GPU.
+            settings[15] = f32::from_bits(65_535 / self.trees.len().max(1) as u32);
+        }
+        let models = settings[48..].as_chunks_mut::<4>().0;
+        for (settings, list) in models.iter_mut().zip(&lists.tufts) {
+            settings[2] = f32::from_bits(first_in(list));
+        }
         let [least, most] = change.groups;
         settings[0] = pixels_per_metre * pixels_per_metre / change.pixels.max(1.0);
         settings[1..4].copy_from_slice(&[least, most.max(least), change.fade.max(1e-3)]);
@@ -646,15 +701,13 @@ pub(crate) struct PlantedBranches {
     chosen: wgpu::Buffer,
     dispatch: wgpu::Buffer,
     count_group: wgpu::BindGroup,
+    pack_group: wgpu::BindGroup,
+    fill_group: wgpu::BindGroup,
     choose_groups: [wgpu::BindGroup; EYES],
     draw_groups: [wgpu::BindGroup; 2],
-    lists: Vec<[Range<u64>; LISTS]>,
-    tuft_lists: Vec<Range<u64>>,
+    lists: Lists,
     /// Whether there is anything to draw, for every stage of every kind.
     has_any: Vec<[bool; STAGES]>,
-    whole: Range<u64>,
-    /// Whether draw calls know where their lists begin: see `BranchData::draws`.
-    share_buffer: bool,
     /// What the settings on the GPU were made for. Sending them takes longer than making them.
     sent: Cell<Option<(BranchChange, f32, f32)>>,
 }
@@ -685,9 +738,10 @@ impl PlantedBranches {
             ..change
         };
         for (buffer, (change, damp)) in self.settings.iter().zip([(change, damp), (whole, -1.0)]) {
-            queue.write_buffer(buffer, 0, &data.settings(change, pixels_per_metre, damp));
+            let settings = data.settings(change, pixels_per_metre, damp, &self.lists);
+            queue.write_buffer(buffer, 0, &settings);
         }
-        for model in 0..self.tuft_lists.len() {
+        for model in 0..self.lists.tufts.len() {
             let indices = data.tufts_on(model, damp) as u32 * 6;
             queue.write_buffer(
                 &self.empty_draws,
@@ -705,7 +759,7 @@ impl PlantedBranches {
 
     /// What a draw call for this list reads.
     fn list(&self, list: &Range<u64>) -> wgpu::BufferSlice<'_> {
-        if self.share_buffer {
+        if self.lists.pool > 0 {
             self.chosen.slice(..)
         } else {
             self.chosen.slice(list.clone())
@@ -714,19 +768,21 @@ impl PlantedBranches {
 
     /// Where the draw call for the tufts of a model is.
     fn tuft_call(&self, model: usize) -> u64 {
-        ((self.lists.len() * STAGES + 1 + model) * DRAW_BYTES) as u64
+        ((self.has_any.len() * STAGES + 1 + model) * DRAW_BYTES) as u64
     }
 
     fn draw_whole(&self, pass: &mut wgpu::RenderPass, pipeline: &wgpu::RenderPipeline) {
         pass.set_pipeline(pipeline);
-        pass.set_vertex_buffer(0, self.list(&self.whole));
-        let call = self.lists.len() * STAGES * DRAW_BYTES;
+        pass.set_vertex_buffer(0, self.list(&self.lists.whole));
+        let call = self.has_any.len() * STAGES * DRAW_BYTES;
         pass.draw_indexed_indirect(&self.draws, call as u64);
     }
 }
 
 pub(crate) struct Branches {
     count: wgpu::ComputePipeline,
+    pack: wgpu::ComputePipeline,
+    fill: wgpu::ComputePipeline,
     choose: wgpu::ComputePipeline,
     /// Small cards, groups, wood of twigs, sprays, the branch itself, and whole branches.
     draw: [wgpu::RenderPipeline; STAGES + 1],
@@ -826,6 +882,8 @@ impl Branches {
         };
         Self {
             count: compute("count_trees"),
+            pack: compute("pack_lists"),
+            fill: compute("fill_lists"),
             choose: compute("choose_branches"),
             draw: [
                 pipeline("small_vertex", "small_fragment", true),
@@ -879,8 +937,14 @@ impl Branches {
         });
         // One call for many kinds is much less work for the CPU, but not every GPU lets a call
         // that it wrote itself begin in the middle of a buffer.
-        let share_buffer = (device.features()).contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
-        let empty_draws = data.draws(share_buffer);
+        let has_pool = (device.features()).contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
+        let has_any = data.has_any();
+        assert!(
+            has_any.len() * STAGES <= MOST_CALLS,
+            "too many kinds of branches"
+        );
+        let lists = data.lists(has_pool);
+        let empty_draws = data.draws(&lists);
         let draws = buffer("branch draw calls", empty_draws.len() as u64, indirect);
         let empty_draws = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("no branches"),
@@ -889,10 +953,10 @@ impl Branches {
         });
         let chosen = buffer(
             "chosen branches",
-            (data.tuft_lists.last()).map_or(data.whole.end, |list| list.end),
+            lists.unsorted.end,
             storage | wgpu::BufferUsages::VERTEX,
         );
-        let dispatch = buffer("near trees with branches", 12, indirect);
+        let dispatch = buffer("near trees with branches", 36, indirect);
         let directions = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("directions"),
             contents: &data.shapes.directions,
@@ -918,6 +982,16 @@ impl Branches {
                 device,
                 &self.count,
                 &[(4, near.draws), (5, &settings[0]), (10, &dispatch)],
+            ),
+            pack_group: buffers_group(
+                device,
+                &self.pack,
+                &[(5, &settings[0]), (8, &draws), (10, &dispatch)],
+            ),
+            fill_group: buffers_group(
+                device,
+                &self.fill,
+                &[(5, &settings[0]), (8, &draws), (9, &chosen)],
             ),
             choose_groups: std::array::from_fn(|eye| {
                 buffers_group(
@@ -946,11 +1020,8 @@ impl Branches {
             empty_draws,
             chosen,
             dispatch,
-            lists: data.lists.clone(),
-            tuft_lists: data.tuft_lists.clone(),
-            has_any: data.has_any(),
-            whole: data.whole.clone(),
-            share_buffer,
+            lists,
+            has_any,
             sent: Cell::new(None),
         }
     }
@@ -960,26 +1031,46 @@ impl Branches {
         pass.set_pipeline(&self.count);
         pass.set_bind_group(0, &planted.count_group, &[]);
         pass.dispatch_workgroups(1, 1, 1);
-        pass.set_pipeline(&self.choose);
-        pass.set_bind_group(0, &planted.choose_groups[eye], &[]);
-        pass.dispatch_workgroups_indirect(&planted.dispatch, 0);
+        let visit = |pass: &mut wgpu::ComputePass, dispatch| {
+            pass.set_pipeline(&self.choose);
+            pass.set_bind_group(0, &planted.choose_groups[eye], &[]);
+            pass.dispatch_workgroups_indirect(&planted.dispatch, dispatch);
+        };
+        visit(pass, 0);
+        // Shadows only need whole branches. Checking whether all of those fit would take 0.03 ms
+        // for each map, and the densest stand needs a third of `WHOLE_POOL`.
+        if planted.lists.pool == 0 || eye > 0 {
+            return;
+        }
+        let pack = |pass: &mut wgpu::ComputePass| {
+            pass.set_pipeline(&self.pack);
+            pass.set_bind_group(0, &planted.pack_group, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        };
+        pack(pass);
+        // Only does something if there was too little room: see `pack_lists`.
+        visit(pass, 12);
+        pack(pass);
+        pass.set_pipeline(&self.fill);
+        pass.set_bind_group(0, &planted.fill_group, &[]);
+        pass.dispatch_workgroups_indirect(&planted.dispatch, 24);
     }
 
     /// Call with what drawing trees needs in bind group 0.
     pub fn draw(&self, pass: &mut wgpu::RenderPass, planted: &PlantedBranches) {
         pass.set_bind_group(1, &planted.draw_groups[0], &[]);
         pass.set_index_buffer(planted.buffers[1].slice(..), wgpu::IndexFormat::Uint32);
-        let kinds = planted.lists.len();
+        let kinds = planted.has_any.len();
         // The nearest level first, because it hides the others.
         for (stage, pipeline) in self.draw[..STAGES].iter().enumerate() {
             pass.set_pipeline(pipeline);
-            if planted.share_buffer {
+            if planted.lists.pool > 0 {
                 pass.set_vertex_buffer(0, planted.chosen.slice(..));
                 let first = (call_of(kinds, 0, stage) * DRAW_BYTES) as u64;
                 pass.multi_draw_indexed_indirect(&planted.draws, first, kinds as u32);
                 continue;
             }
-            for (kind, lists) in planted.lists.iter().enumerate() {
+            for (kind, lists) in planted.lists.kinds.iter().enumerate() {
                 let list = &lists[LIST_OF[stage]];
                 if !list.is_empty() && planted.has_any[kind][stage] {
                     pass.set_vertex_buffer(0, planted.chosen.slice(list.clone()));
@@ -989,7 +1080,7 @@ impl Branches {
             }
         }
         pass.set_pipeline(&self.tufts);
-        for (model, list) in planted.tuft_lists.iter().enumerate() {
+        for (model, list) in planted.lists.tufts.iter().enumerate() {
             if !list.is_empty() {
                 pass.set_vertex_buffer(0, planted.list(list));
                 pass.draw_indexed_indirect(&planted.draws, planted.tuft_call(model));
@@ -1054,9 +1145,10 @@ mod tests {
     #[test]
     fn draw_calls_cover_their_own_cards() {
         let data = data(5);
-        let draws = whole_numbers(&data.draws(false));
+        let draws = whole_numbers(&data.draws(&data.lists(false)));
         let draws: Vec<_> = draws
             .chunks(5)
+            .take(7)
             .map(|draw| [draw[0], draw[1], draw[2]])
             .collect();
         // One small card, two groups, three cards for the whole branch, and one piece
@@ -1117,13 +1209,26 @@ mod tests {
         // Two branches on each tree.
         let data = data(5);
         let room = 5 * 2 * ENTRY_BYTES;
+        let lists = data.lists(false);
         assert_eq!(
-            data.lists,
+            lists.kinds,
             [[0, 1, 2, 3].map(|list| room * list..room * (list + 1))]
         );
-        assert_eq!(data.whole, room * 4..room * 5);
+        assert_eq!(lists.whole, room * 4..room * 5);
         let many = super::tests::data(100_000);
-        assert_eq!(many.whole.end, u64::from(MOST_TREES) * 2 * 5 * ENTRY_BYTES);
+        let whole = u64::from(MOST_TREES) * 2 * ENTRY_BYTES;
+        assert_eq!(many.lists(false).whole.end, whole * 5);
+        // With a pool, more trees or kinds only need room for whole branches.
+        let lists = many.lists(true);
+        let [pool, most] = [POOL, WHOLE_POOL].map(|room| u64::from(room) * ENTRY_BYTES);
+        assert_eq!(
+            lists.whole.end - lists.whole.start,
+            most.min(200_000 * ENTRY_BYTES)
+        );
+        assert_eq!(lists.unsorted.end - lists.unsorted.start, pool * 2);
+        assert_eq!((lists.pool, lists.kinds.len()), (POOL, 0));
+        // Few trees never need all of that.
+        assert_eq!(data.lists(true).whole, pool..pool + room);
         assert_eq!(many.kinds.len(), KIND_BYTES);
         assert_eq!(many.shapes.places.len(), 2 * 64);
         assert_eq!(many.shapes.directions.len(), DIRECTIONS * 16);
@@ -1147,13 +1252,30 @@ mod tests {
             0,
             jobs::background(),
         );
-        let rooms = data.lists.iter().map(|lists| lists[0].end - lists[0].start);
+        let lists = data.lists(false);
+        let rooms = lists
+            .kinds
+            .iter()
+            .map(|lists| lists[0].end - lists[0].start);
         let rooms: Vec<_> = rooms.map(|bytes| bytes / ENTRY_BYTES).collect();
         assert_eq!(rooms, [2 * 3, u64::from(MOST_TREES)]);
-        let whole = (data.whole.end - data.whole.start) / ENTRY_BYTES;
+        let whole = (lists.whole.end - lists.whole.start) / ENTRY_BYTES;
         assert_eq!(whole, 2 * 3 + u64::from(MOST_TREES));
-        let places = data.settings.map(f32::to_bits);
+        let settings = |lists: &Lists| -> Vec<u32> {
+            whole_numbers(&data.settings(data.change(), 1.0, 0.5, lists))
+        };
+        let places = settings(&lists);
+        assert_eq!(places[46], 0);
+        assert_eq!(places[18], 4120);
         assert_eq!(places[48..56], [0, 2, 5150, 2, 2, 1, 5153, 1]);
+        let places = settings(&data.lists(true));
+        assert_eq!([places[18], places[46]], [POOL; 2]);
+        let whole = 2 * 3 + 100_000;
+        assert_eq!(
+            [places[50], places[54]],
+            [whole, whole + 3].map(|at| POOL + at)
+        );
+        assert_eq!(places[47], POOL + whole + 3 + MOST_TREES);
         let last = whole_numbers(&data.shapes.places[2 * 64 + 48..]);
         assert_eq!(last, [1, 0.5f32.to_bits(), 0.25f32.to_bits(), 0]);
     }
@@ -1180,13 +1302,14 @@ mod tests {
         assert_eq!(drawn(1.0), [4, 1]);
         assert_eq!(drawn(-1.0), [0, 0]);
         // Each model has its own list, after those of the branches.
-        let rooms: Vec<_> = data
-            .tuft_lists
+        let lists = data.lists(true);
+        let rooms: Vec<_> = lists
+            .tufts
             .iter()
             .map(|list| list.end - list.start)
             .collect();
         assert_eq!(rooms, [2 * ENTRY_BYTES, ENTRY_BYTES]);
-        assert_eq!(data.tuft_lists[0].start, data.whole.end);
+        assert_eq!(lists.tufts[0].start, lists.whole.end);
         // How damp each tree stands comes last, in a whole row.
         let settings = data.settings.map(f32::to_bits);
         assert_eq!(settings[45], settings[44] + 5 * 4);
@@ -1220,21 +1343,24 @@ mod tests {
             [true, true, true, false, false],
         ];
         assert_eq!(data.has_any(), [branch, twig]);
-        // Every draw call begins where its list does, if it has to.
-        let firsts = |share_buffer| {
-            let draws = whole_numbers(&data.draws(share_buffer));
+        // With a pool, a draw call says where its list begins. The GPU finds places for the
+        // first ten.
+        let [fixed, lists] = [false, true].map(|has_pool| data.lists(has_pool));
+        let firsts = |lists: &Lists| {
+            let draws = whole_numbers(&data.draws(lists));
             draws.chunks(5).map(|draw| draw[4]).collect::<Vec<_>>()
         };
-        assert_eq!(firsts(false), [0; 12]);
-        let first = |kind: usize, list: usize| (data.lists[kind][list].start / ENTRY_BYTES) as u32;
-        let expected = [0, 1, 1, 2, 3].map(|list| [first(0, list), first(1, list)]);
-        assert_eq!(firsts(true)[..10], *expected.as_flattened());
+        assert_eq!(firsts(&fixed)[..12 + RINGS * 2], [0; 12 + RINGS * 2]);
+        assert_eq!(firsts(&lists)[..10], [0; 10]);
         assert_eq!(
-            firsts(true)[10..],
-            [&data.whole, &data.tuft_lists[0]].map(|list| (list.start / ENTRY_BYTES) as u32)
+            firsts(&lists)[10..12],
+            [&lists.whole, &lists.tufts[0]].map(first_in)
         );
-        let draws = whole_numbers(&data.draws(false));
-        let counts: Vec<_> = draws.chunks(5).map(|draw| draw[0]).collect();
+        let draws = whole_numbers(&data.draws(&lists));
+        // At first, details may be at any distance.
+        let any = 1e9f32.to_bits();
+        assert_eq!(draws[draws.len() - 5..], [0, 0, any, 0, any]);
+        let counts: Vec<_> = draws.chunks(5).map(|draw| draw[0]).take(12).collect();
         let wood = WOOD_SIDES * 6;
         assert_eq!(
             counts,
@@ -1256,7 +1382,7 @@ mod tests {
         assert_eq!(whole_numbers(&data.kinds[KIND_BYTES + 48..][..8]), [3, 0]);
         // Trees without sprays keep their groups.
         let far = |data: &BranchData| {
-            let bytes = data.settings(data.change(), 1.0, 0.5);
+            let bytes = data.settings(data.change(), 1.0, 0.5, &data.lists(true));
             f32::from_le_bytes(bytes.as_chunks().0[36])
         };
         assert_eq!(far(&data), data.shapes.change.sprays[0]);
@@ -1277,7 +1403,7 @@ mod tests {
                 pixels,
                 ..data.change()
             };
-            let bytes = data.settings(change, 1000.0, 0.5);
+            let bytes = data.settings(change, 1000.0, 0.5, &data.lists(true));
             f32::from_le_bytes(bytes.as_chunks().0[0])
         };
         assert_eq!(scale(500.0), 2000.0);

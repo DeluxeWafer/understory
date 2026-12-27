@@ -561,7 +561,8 @@ impl Trees {
                 buffer("tree corners", vertices, wgpu::BufferUsages::VERTEX),
                 buffer("tree triangles", indices, wgpu::BufferUsages::INDEX),
             ];
-            let textures = data.images().map(|images| texture(device, images));
+            let textures = (IMAGE_NAMES.iter().zip(data.images()))
+                .map(|(name, images)| texture(device, name, images));
             Models {
                 meshes: buffers,
                 branches: None,
@@ -1063,12 +1064,24 @@ pub(crate) fn send_image(
     );
 }
 
+/// What to call them in lists of the GPU's memory, in the order of `ForestData::images`.
+const IMAGE_NAMES: [&str; 8] = [
+    "tree materials",
+    "tree pictures",
+    "tree picture normals",
+    "tree barks",
+    "branch groups",
+    "whole branches",
+    "whole branch facing",
+    "branch sprays",
+];
+
 /// Room for images with one or more layers, and smaller versions of each.
-pub(crate) fn texture(device: &wgpu::Device, images: &Images) -> wgpu::Texture {
+pub(crate) fn texture(device: &wgpu::Device, label: &str, images: &Images) -> wgpu::Texture {
     let [width, height] = images.size;
     let small = (device.features()).contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
     device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("tree images"),
+        label: Some(label),
         size: wgpu::Extent3d {
             width: width as u32,
             height: height as u32,

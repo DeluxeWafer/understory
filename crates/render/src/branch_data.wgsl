@@ -56,6 +56,11 @@ struct BranchSettings {
     // of how much damper it stands. 0 without those.
     tuft_row: u32,
     own_row: u32,
+    // How many entries all lists of close branches have room for together. 0 if every list has
+    // a fixed place instead: see `Kind.lists`.
+    pool: u32,
+    // Where the list of the same without any order begins: 2 for each. See `pack_lists`.
+    unsorted: u32,
     // For every model with branches the first of its places, how many it has, where its list of
     // trees with tufts begins, and its number among all models of the forest.
     places: array<vec4u, 16>,
@@ -67,8 +72,8 @@ struct Kind {
     tip: vec4f,
     // Around all of it: the middle and the radius.
     ball: vec4f,
-    // Where its lists of branches to draw begin, and how long each is: see `LISTS` in
-    // branches.rs.
+    // Without a pool: where its lists of branches to draw begin, and how long each is. See
+    // `LISTS` in branches.rs.
     lists: vec2u,
     // The first of its rows for a whole branch, and how many cards that is.
     card_row: u32,

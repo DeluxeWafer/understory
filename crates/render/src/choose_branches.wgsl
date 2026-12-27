@@ -15,6 +15,14 @@ struct Dispatch {
     x: u32,
     y: u32,
     z: u32,
+    // The same if branches have to be chosen again, and 0 if not.
+    again_x: u32,
+    again_y: u32,
+    again_z: u32,
+    // For `fill_lists`.
+    fill_x: u32,
+    fill_y: u32,
+    fill_z: u32,
 }
 
 // The lists of near trees, which choose_trees.wgsl has just made, and their lengths.
@@ -25,7 +33,8 @@ struct Dispatch {
 @group(0) @binding(7) var<storage, read> kinds: array<Kind>;
 // First small cards for every kind, then groups for every kind, then wood of twigs, sprays,
 // and the branch itself. After those one for whole branches, and one for the tufts of every
-// model. See `draw_of`.
+// model. See `draw_of`. The last ones are never drawn: in some, `count`
+// is how many branches are at a distance: see `ring_call`. And see `packing` for the last one.
 @group(0) @binding(8) var<storage, read_write> branch_draws: array<Draw>;
 @group(0) @binding(9) var<storage, read_write> chosen: array<vec2u>;
 @group(0) @binding(10) var<storage, read_write> dispatch: Dispatch;
@@ -60,23 +69,185 @@ fn count_trees() {
     dispatch.z = 1u;
 }
 
+// With a pool, all lists of close branches and twigs follow each other in it without gaps.
+// Where each begins is only known once all are counted. So `choose_branches` first puts them
+// into one list without order, each with its draw call and its number there. `pack_lists`
+// then finds places for the lists, and `fill_lists` moves everything to them.
+//
+// If there are too many, `pack_lists` finds out up to which distance there is room, and all
+// branches are chosen once more: the closest keep their details, or are drawn at all.
+
+// Branches at these distances are counted together. The last ring has no end.
+const RINGS = 64u;
+// Metres, for branches with details and for whole ones.
+const RING = 0.5;
+const WHOLE_RING = 5.0;
+// At most this many trees of a model have tufts: there are never more so close. Must match
+// `MOST_TREES` in branches.rs.
+const MOST_TUFTS = 1024u;
+// Most draw calls of kinds. Must match branches.rs.
+const MOST_CALLS = 1280u;
+
+// First the RINGS for details, and then those for whole branches.
+fn ring_call(ring: u32) -> u32 {
+    return settings.kinds * STAGES + 1 + settings.models + ring;
+}
+
+// This one's `count` is how many are in the list without order. `index_count` is 1 if they
+// are being chosen again, and 2 once lists have their places. `first_index` and
+// `first_instance` are up to how many metres away there are details, and whole branches, as
+// bits of an f32.
+fn packing() -> u32 {
+    return ring_call(RINGS * 2);
+}
+
+// How many whole branches there is room for. The first list of tufts comes after them.
+fn whole_room() -> u32 {
+    return settings.places[0].z - settings.whole_first;
+}
+
+var<workgroup> firsts: array<u32, MOST_CALLS>;
+var<workgroup> rings: array<u32, 128>;
+// How many are in the lists that one invocation looks after.
+var<workgroup> sums: array<u32, 128>;
+
+// Up to which distance everything fits.
+fn end_of(first: u32, wide: f32, room: u32) -> f32 {
+    var ring = 0u;
+    var inside = 0u;
+    while ring < RINGS && inside + rings[first + ring] <= room {
+        inside += rings[first + ring];
+        ring++;
+    }
+    if ring == RINGS {
+        return 1e9;
+    }
+    // The camera can be inside of a branch, so the first ring begins below 0.
+    return select(-1e9, f32(ring) * wide, ring > 0);
+}
+
+@compute @workgroup_size(128)
+fn pack_lists(@builtin(local_invocation_index) index: u32) {
+    let state = branch_draws[packing()].index_count;
+    let count = atomicLoad(&branch_draws[packing()].count);
+    let whole = atomicLoad(&branch_draws[settings.kinds * STAGES].count);
+    let is_full = state == 0 && (count > settings.pool || whole > whole_room());
+    // Often nothing is close enough for details.
+    let has_lists = !is_full && state < 2 && count > 0;
+    // One invocation alone would take 0.07 ms for all lists. So each adds up a few that
+    // follow each other.
+    let calls = settings.kinds * STAGES;
+    let share = (calls + 127) / 128;
+    let begin = min(index * share, calls);
+    let end = min(begin + share, calls);
+    // The wood of twigs uses the list of their groups.
+    let wood = settings.kinds * 2;
+    if is_full {
+        rings[index] = atomicLoad(&branch_draws[ring_call(index)].count);
+    }
+    // All have to know how full it is before anything is set to 0.
+    workgroupBarrier();
+    if is_full {
+        // With the calls for whole branches and tufts, the rings, and `packing`.
+        for (var call = index; call <= packing(); call += 128u) {
+            atomicStore(&branch_draws[call].count, 0u);
+        }
+    } else if has_lists {
+        var sum = 0u;
+        for (var call = begin; call < end; call++) {
+            firsts[call] = sum;
+            if call < wood || call >= wood + settings.kinds {
+                sum += atomicLoad(&branch_draws[call].count);
+            }
+        }
+        sums[index] = sum;
+    }
+    workgroupBarrier();
+    if index == 0 {
+        if is_full {
+            let near_end = end_of(0u, RING, settings.pool);
+            let whole_end = end_of(RINGS, WHOLE_RING, whole_room());
+            branch_draws[packing()].first_index = bitcast<u32>(near_end);
+            branch_draws[packing()].first_instance = bitcast<u32>(whole_end);
+            branch_draws[packing()].index_count = 1u;
+            dispatch.again_x = dispatch.x;
+            dispatch.again_y = dispatch.y;
+        } else {
+            dispatch.again_x = 0u;
+            dispatch.again_y = 0u;
+        }
+        dispatch.again_z = 1u;
+        if has_lists {
+            var sum = 0u;
+            for (var i = 0u; i < 128; i++) {
+                let more = sums[i];
+                sums[i] = sum;
+                sum += more;
+            }
+            branch_draws[packing()].index_count = 2u;
+        }
+        if state < 2 {
+            dispatch.fill_x = select(0u, (min(count, settings.pool) + 63) / 64, has_lists);
+            dispatch.fill_y = 1u;
+            dispatch.fill_z = 1u;
+        }
+    }
+    workgroupBarrier();
+    if has_lists {
+        for (var call = begin; call < end; call++) {
+            let is_wood = call >= wood && call < wood + settings.kinds;
+            let list = select(call, call - settings.kinds, is_wood);
+            branch_draws[call].first_instance = sums[list / share] + firsts[list];
+        }
+    }
+}
+
+@compute @workgroup_size(64)
+fn fill_lists(@builtin(global_invocation_id) id: vec3u) {
+    if id.x < atomicLoad(&branch_draws[packing()].count) && id.x < settings.pool {
+        let source = settings.unsorted + id.x * 2;
+        let place = chosen[source + 1];
+        chosen[branch_draws[place.x].first_instance + place.y] = chosen[source];
+    }
+}
+
 // The draw call of a kind in one of the STAGES. Must match `call_of` in branches.rs.
 fn draw_of(kind: u32, stage: u32) -> u32 {
     return stage * settings.kinds + kind;
 }
 
-fn add_to(draw: u32, first: u32, branch: vec2u) {
-    chosen[first + atomicAdd(&branch_draws[draw].count, 1u)] = branch;
+// For whole branches and for tufts, whose lists have a fixed place. There is room for all
+// tufts, or whole branches get chosen again: see `pack_lists`.
+fn add_to(draw: u32, first: u32, room: u32, branch: vec2u) {
+    let at = atomicAdd(&branch_draws[draw].count, 1u);
+    if at < room {
+        chosen[first + at] = branch;
+    }
 }
 
-// There is only room for so many twigs. The rest is left out.
-fn add_twig(draw: u32, first: u32, room: u32, twig: vec2u) -> bool {
+// How many entries this branch needs in the pool.
+var<private> needed: u32;
+
+// Adds a branch or a twig to one of the LISTS of a kind, which this stage draws.
+fn add(kind: u32, stage: u32, list: u32, entry: vec2u) -> bool {
+    let draw = draw_of(kind, stage);
     let at = atomicAdd(&branch_draws[draw].count, 1u);
-    if at >= room {
+    if settings.pool > 0 {
+        needed += 1u;
+        let to = atomicAdd(&branch_draws[packing()].count, 1u);
+        if to < settings.pool {
+            chosen[settings.unsorted + to * 2] = entry;
+            chosen[settings.unsorted + to * 2 + 1] = vec2u(draw, at);
+        }
+        return true;
+    }
+    // There is only room for so many twigs. The rest is left out.
+    let lists = kinds[kind].lists;
+    if at >= lists.y {
         atomicSub(&branch_draws[draw].count, 1u);
         return false;
     }
-    chosen[first + at] = twig;
+    chosen[lists.x + lists.y * list + at] = entry;
     return true;
 }
 
@@ -137,13 +308,20 @@ fn choose_branches(
     // further away.
     let most = settings.most * max(kind.tip.w * place.size * size / WHOLE_LONG, 1.0);
     let limit = clamp(sqrt(settings.scale * sum / all) * place.size * size, settings.least, most);
-    let share = saturate((limit / (far * size) - 1.0) / settings.fade + 1.0);
+    var share = saturate((limit / (far * size) - 1.0) / settings.fade + 1.0);
+    let nearest = length(ball) - radius;
+    if settings.pool > 0 {
+        // All of them, unless there is too little room. Then details fade over the last metre.
+        let ring = u32(clamp(nearest / WHOLE_RING, 0.0, f32(RINGS - 1)));
+        atomicAdd(&branch_draws[ring_call(RINGS + ring)].count, 1u);
+        share = min(share, saturate(bitcast<f32>(branch_draws[packing()].first_index) - nearest));
+        if nearest >= bitcast<f32>(branch_draws[packing()].first_instance) {
+            return;
+        }
+    }
 
     let branch = packed(Entry(id, place_number, 0u, share));
     if share > 0.0 {
-        let nearest = length(ball) - radius;
-        let list = kind.lists.x;
-        let room = kind.lists.y;
         // A range that ends at almost 0 turns a level off.
         let small = settings.small.y > 0.01 && nearest < settings.small.y + 0.3;
         let groups = settings.sprays.y > 0.01 && nearest < settings.sprays.y + 0.3;
@@ -153,19 +331,23 @@ fn choose_branches(
             }
         } else {
             if small {
-                add_to(draw_of(place.kind, 0u), list, branch);
+                add(place.kind, 0u, 0u, branch);
             }
             if groups {
-                add_to(draw_of(place.kind, 1u), list + room, branch);
+                add(place.kind, 1u, 1u, branch);
             }
         }
         if nearest + radius * 2.0 > settings.sprays.x {
-            add_to(draw_of(place.kind, 3u), list + room * 2, branch);
+            add(place.kind, 3u, 2u, branch);
         }
-        add_to(draw_of(place.kind, 4u), list + room * 3, branch);
+        add(place.kind, 4u, 3u, branch);
+        if settings.pool > 0 {
+            let ring = u32(clamp(nearest / RING, 0.0, f32(RINGS - 1)));
+            atomicAdd(&branch_draws[ring_call(ring)].count, needed);
+        }
     }
     if share < 1.0 {
-        add_to(settings.kinds * STAGES, settings.whole_first, branch);
+        add_to(settings.kinds * STAGES, settings.whole_first, whole_room(), branch);
     }
 }
 
@@ -191,7 +373,7 @@ fn add_tufts_of(tree: Tree, id: u32, model: u32) {
     // Must match `how_damp` in branches.rs.
     let ends = min(settings.tufts, 1.0 - settings.tufts);
     let damp = saturate(settings.tufts + own * min(ends * 2.5, 1.0));
-    add_to(draw, settings.places[model].z, vec2u(id, bitcast<u32>(damp)));
+    add_to(draw, settings.places[model].z, MOST_TUFTS, vec2u(id, bitcast<u32>(damp)));
 }
 
 // Most twigs of a large branch are too far away to show more than their picture.
@@ -212,9 +394,9 @@ fn add_twig_of(place: Place, tree: Tree, entry: Entry) {
     }
     let packed = packed(entry);
     if settings.small.y > 0.01 && nearest < settings.small.y + 0.3 {
-        add_twig(draw_of(number, 0u), kind.lists.x, kind.lists.y, packed);
+        add(number, 0u, 0u, packed);
     }
-    if add_twig(draw_of(number, 1u), kind.lists.x + kind.lists.y, kind.lists.y, packed) {
+    if add(number, 1u, 1u, packed) {
         // The wood of twigs uses the same list.
         atomicAdd(&branch_draws[draw_of(number, 2u)].count, 1u);
     }

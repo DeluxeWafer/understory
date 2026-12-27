@@ -30,7 +30,7 @@ use crate::{
     floor::{self, Floor},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
     ground_pictures, mist, package,
-    report::{Machine, Outcome, Report, Section},
+    report::{Machine, Memory, Outcome, Report, Section},
     shadows,
     stand_ins::{STAND, STYLES, StandIns, Style},
     trees::{self, Grown, Layout, Quality},
@@ -472,6 +472,12 @@ impl Schedule {
         self.started.take().is_some()
     }
 
+    /// Whether the second half of a warm-up has begun. All that a step needs is there by then.
+    fn is_half_warm(&self, now: Instant) -> bool {
+        let half = self.times[0] / 2;
+        !self.measuring && (self.started).is_some_and(|started| now - started >= half)
+    }
+
     fn is_finished(&self) -> bool {
         self.step == self.steps
     }
@@ -501,6 +507,8 @@ struct Benchmark {
     ground_pictures: ground_pictures::Making,
     schedule: Schedule,
     power_before: Power,
+    /// Of the current step, once everything is on the GPU.
+    memory: Option<Memory>,
     report: Report,
     /// How long the wind has blown.
     seconds: f64,
@@ -528,6 +536,7 @@ impl Benchmark {
             schedule: Schedule::new(steps.len(), kind.times()),
             steps,
             power_before: Power::Unknown,
+            memory: None,
             report,
             save_error: None,
             seconds: 0.0,
@@ -681,6 +690,7 @@ impl App for Benchmark {
                         size: self.size(&step),
                         power: [self.power_before, platform::power()],
                         recording: self.profiler.stop_recording(),
+                        memory: self.memory.take(),
                     });
                     self.save();
                 }
@@ -775,6 +785,14 @@ impl App for Benchmark {
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
+            // It takes a moment, so not while measuring.
+            if self.memory.is_none() && self.schedule.is_half_warm(Instant::now()) {
+                self.memory = frame.device.generate_allocator_report().map(|report| {
+                    let things = report.allocations.into_iter();
+                    let things = things.map(|thing| (thing.name, thing.size));
+                    Memory::new(things, report.total_reserved_bytes)
+                });
+            }
         }
         self.profiler.draw_graph(frame, &self.message);
         self.profiler.end_drawing(frame);

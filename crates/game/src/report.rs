@@ -2,6 +2,8 @@
 //! send to anyone, so it never contains names of people or computers, or paths.
 
 use std::{
+    cmp::Reverse,
+    collections::BTreeMap,
     fmt::Write,
     fs,
     path::{Path, PathBuf},
@@ -38,6 +40,40 @@ pub struct Section {
     /// Before and after measuring.
     pub power: [Power; 2],
     pub recording: Recording,
+    /// `None` if this GPU's driver can't say.
+    pub memory: Option<Memory>,
+}
+
+/// What takes the memory of the GPU.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Memory {
+    /// Everything with the same name together, and how many of those there are. The largest
+    /// come first.
+    pub used: Vec<(String, u64, usize)>,
+    /// Including room that nothing uses yet.
+    pub reserved: u64,
+}
+
+impl Memory {
+    /// Of things with these names and bytes.
+    pub fn new(things: impl Iterator<Item = (String, u64)>, reserved: u64) -> Self {
+        let mut names = BTreeMap::<String, (u64, usize)>::new();
+        for (name, bytes) in things {
+            let sum = names.entry(name).or_default();
+            sum.0 += bytes;
+            sum.1 += 1;
+        }
+        let used = names.into_iter();
+        let mut used: Vec<_> = used
+            .map(|(name, (sum, count))| (name, sum, count))
+            .collect();
+        used.sort_by_key(|(_, bytes, _)| Reverse(*bytes));
+        Self { used, reserved }
+    }
+
+    fn total(&self) -> u64 {
+        self.used.iter().map(|(_, bytes, _)| bytes).sum()
+    }
 }
 
 pub struct Report {
@@ -194,8 +230,13 @@ impl Report {
              which our thread was running, instead of waiting for something. If the whole\n\
              computer stands still for a moment, that counts as running too."
         )?;
+        let mut before = None;
         for section in &self.sections {
             self.write_section(text, section)?;
+            if let Some(memory) = &section.memory {
+                write_memory(text, memory, before != Some(memory))?;
+                before = Some(memory);
+            }
         }
         Ok(())
     }
@@ -265,6 +306,24 @@ impl Report {
         }
         Ok(())
     }
+}
+
+/// If `all`, with a line for everything that takes at least 1 MB.
+fn write_memory(text: &mut String, memory: &Memory, all: bool) -> std::fmt::Result {
+    let mb = |bytes: u64| bytes as f64 / f64::from(1 << 20);
+    let (total, reserved) = (mb(memory.total()), mb(memory.reserved));
+    writeln!(
+        text,
+        "GPU memory: {total:.0} MB used, {reserved:.0} MB reserved"
+    )?;
+    let large = memory
+        .used
+        .iter()
+        .filter(|(_, bytes, _)| all && *bytes >= 1 << 20);
+    for (name, bytes, count) in large {
+        writeln!(text, "  {name:<30}{:>9.1} MB  in {count}", mb(*bytes))?;
+    }
+    Ok(())
 }
 
 fn write_slowest(text: &mut String, frames: &[SlowFrame]) -> std::fmt::Result {
@@ -406,6 +465,7 @@ mod tests {
             view: "Top down".to_owned(),
             size,
             power: [power; 2],
+            memory: None,
             recording: Recording {
                 timings: vec![
                     (Series::Stage(Stage::Terrain), summary(3.0)),
@@ -467,6 +527,48 @@ mod tests {
             "9.75", "3.50", "0.00", "0.00", "0.00", "0.00", "0.00", "0.00", "3.50", "25%",
         ];
         assert_eq!(words(), frame);
+    }
+
+    #[test]
+    fn memory_is_added_up_by_name_and_listed_when_it_changes() {
+        let things = |sizes: &[(&str, u64)]| {
+            let things = sizes.iter().map(|(name, mb)| (name.to_string(), mb << 20));
+            Some(Memory::new(
+                things.collect::<Vec<_>>().into_iter(),
+                64 << 20,
+            ))
+        };
+        let mut report = report(Tier::Reference, [1920, 1080], Power::PluggedIn);
+        let memories = [
+            things(&[("trees", 3), ("lists", 8), ("trees", 9), ("tiny", 0)]),
+            things(&[("lists", 8), ("trees", 12)]),
+            None,
+        ];
+        let section = report.sections[0].clone();
+        report.sections = [0, 0, 1, 2]
+            .map(|number: usize| Section {
+                memory: memories[number].clone(),
+                ..section.clone()
+            })
+            .to_vec();
+        let text = report.text();
+        let lines: Vec<_> = (text.lines())
+            .filter(|line| line.contains(" MB"))
+            .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect();
+        let total = "GPU memory: 20 MB used, 64 MB reserved";
+        assert_eq!(
+            lines,
+            [
+                total,
+                "trees 12.0 MB in 2",
+                "lists 8.0 MB in 1",
+                total,
+                total,
+                "trees 12.0 MB in 1",
+                "lists 8.0 MB in 1",
+            ]
+        );
     }
 
     #[test]

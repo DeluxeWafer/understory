@@ -1652,3 +1652,13 @@ Why: Ales asked how to deal with the memory, decided on 64 kinds of branches for
 Measured: Nothing. Sizes of pictures are calculated.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-27: One small pool for all lists of branches (feat/shared-branch-lists)
+What changed: The lists of branches that the GPU makes in every frame take 7.1 MB instead of 52.5. More kinds of branches or more species need no more room. If there are ever too many close branches, the nearest keep their details, and the others become pictures. Benchmark logs list what takes the GPU's memory, by name.
+Why: Step 1 of the plan for shared branches. Every list had room for 1,024 near trees of every model, but the densest young stand uses about 2,000 of 4.7 million places for details, and 88,000 of 1.2 million for whole branches.
+How: Close branches first go into one list without order. A second step adds up how long each list is, which says where each begins, and a third moves everything there. There is room for 65,536 details (at most 8,288 were needed, with "Best" beside the 18 m fir) and 262,144 whole branches. A first version went through all branches twice and took 0.53 ms for culling, over its budget of 0.5. A second one added up the lists on a single thread of the GPU, which took 0.07 ms each time. GPUs that can't let a draw call begin in the middle of a list keep the old lists.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, one run each, averages with soft shadows, in ms for young firs / low forest / beside a stream; the last two compare with the entry about lab twigs. Culling 0.34 (before: 0.27) / 0.26 (0.21) / 0.31 (0.26) of 0.5. **Over budget as before:** foliage 4.58 (4.56) / 3.76 (3.76) / 4.07 (4.08) of 4.0, shadows 3.78 (3.76) / 3.32 (3.33) / 3.60 (3.61) of 2.5. CPU render prep 0.89 to 0.91 of 1.0, up to 0.97 with mist. GPU memory in the first view 592 MB, before 638. Not measured on the laptop, so there is no estimate for the Deck. The parity test fails the same number as before, 11 of 108 comparisons.
+Tests: Lists with and without a pool, and where they are. Memory is added up by name. By hand: with room for only 900 details and 12,000 whole branches, those up to 3.5 m and 45 m stayed, and the lists held 884 and 10,547. The old way still works on a GPU that is told to use it.
+Known issues: The GPU steps have no automatic test, because tests don't open a GPU. Shadows don't check whether there is too little room, since that would take 0.03 ms for each map: beyond 262,144 whole branches, some would have no shadow. "Chosen trees", the lists of whole trees, take 46 MB and could shrink in the same way.
+Concepts: memory pool, prefix sum
+Unsafe / new dependencies: none

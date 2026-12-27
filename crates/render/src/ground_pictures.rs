@@ -225,7 +225,7 @@ impl GroundTextures {
                 blocks,
                 layers: vec![vec![blocks.compress(&[pixel; 16], 4)]; KINDS],
             };
-            let texture = texture(device, &images);
+            let texture = texture(device, "ground pictures", &images);
             for layer in 0..KINDS {
                 send_image(queue, &texture, &images, layer, 0);
             }
@@ -278,7 +278,9 @@ impl GroundTextures {
             let can_read = (device.features()).contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
             let smaller = (!can_read).then(|| pictures.halved());
             let images = &smaller.as_ref().unwrap_or(pictures).images;
-            let textures = images.each_ref().map(|images| texture(device, images));
+            let textures = images
+                .each_ref()
+                .map(|images| texture(device, "ground pictures", images));
             self.loading = Loading::Sending(textures, 0, smaller);
         }
         let Loading::Sending(textures, sent, smaller) = &mut self.loading else {

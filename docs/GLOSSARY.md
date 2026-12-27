@@ -95,7 +95,9 @@ Terms are added the first time they come up in a change.
 - **Plant association:** plants that are usually found together, because they like the same warmth, wetness and soil. Foresters name one after its most typical members, such as "western hemlock / sword fern - Oregon oxalis".
 - **Render pass:** a group of drawing work aimed at one set of images. It says what happens to each image at the start (clear it or keep it) and at the end (store it or discard it).
 - **`Result` and `?`:** a `Result` is a Rust value that is either what you wanted (`Ok`) or what went wrong (`Err`). A `?` behind it takes the value out, or leaves the function at once and hands the error to the caller.
+- **Memory pool:** one piece of memory that many things share, each taking as much as it needs at the moment. It only has to be large enough for all together, not for the largest case of each.
 - **Pair correlation:** how many pairs of trees stand a certain distance apart, compared to trees that stand anywhere. Below 1 they avoid each other, above 1 they stand in clumps.
+- **Prefix sum:** adding up a row of numbers so that each place holds the sum of all before it. If the numbers are the lengths of lists, the result says where each list begins when they are packed without gaps.
 - **Reprojection:** working out where on the last picture something was, from its distance and the movement of the camera.
 - **Resampling:** reading a picture at places between its pixels. That mixes neighbours, so doing it again and again makes a picture blurry.
 - **Reversed depth:** storing 1 for near and 0 for infinitely far, the opposite of the usual order. An f32 is most precise near 0, which is where distant things need it.

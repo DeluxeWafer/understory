@@ -18,7 +18,7 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 
 ## For a new session
 
-**Next: less memory for shared branches, and light in the close pictures,** in the order agreed on 2026-12-27: [TREES.md](TREES.md#memory-and-light-of-shared-branches), steps 1 to 3. **Then western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Species come before everything else, as Ales decided. At the same time, Ales works on the next species in the labs, and sends recipes as text from the button "Recipe".
+**Next: less memory for shared branches, and light in the close pictures,** in the order agreed on 2026-12-27: [TREES.md](TREES.md#memory-and-light-of-shared-branches), steps 2 and 3. Step 1 is built on `feat/shared-branch-lists`, and waits for Ales to merge it. **Then western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Species come before everything else, as Ales decided. At the same time, Ales works on the next species in the labs, and sends recipes as text from the button "Recipe".
 
 **Good to know:**
 
@@ -144,6 +144,8 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 - **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Slightly over is accepted for foliage there. Stopping early in full shade was tried, and either adds grain or costs more than it saves: see the changelog of 2026-12-26. Simpler edges from 30 m on save 0.24 ms per frame in low forest (`feat/cheaper-real-sun`). The two spots weren't measured again since.
 - **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0 with "Soft". "Slow" takes 29% of that on the reference PC, which would be about 4 ms. The laptop has to confirm it: P2 ends with a decision about Deck performance.
 - **Best** is over the foliage budget right beside an 18 m fir on the reference PC (4.53 of 4.0 ms). It is meant for faster PCs. Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
+
+**Memory that could be saved** (from the new list in benchmark logs): "chosen trees" takes 46 MB, because every tree of the world has a place in the list of each of its three levels. A pool like the one for branches would need a small part of that.
 
 **What the parity test found:** 960 x 600 hides one person more at 50 m, probably because trees change to pictures sooner. Slow and fast shadows put patches of light elsewhere in two of nine views. See `PARITY.md`. Run it after every change to trees, plants, shadows or settings.
 
