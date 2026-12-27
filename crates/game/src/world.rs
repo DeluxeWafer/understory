@@ -1,12 +1,17 @@
 //! Making the ground on other threads, while the window already responds.
 
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 
 use jobs::{Pool, Task};
 use render::Ground;
-use sim::{Erosion, HeightMap, Hills, Survey};
+use sim::{Erosion, GroundMaps, HeightMap, Hills, Survey};
 
-use crate::fly_camera::WORLD_METRES;
+use crate::{
+    fly_camera::WORLD_METRES,
+    ground,
+    sites::{self, Sites},
+    undergrowth::{self, Undergrowth},
+};
 
 /// Enough tiles to cover the world. The last ones stick out by 104 m, so there
 /// is still ground past the place where the player is stopped.
@@ -16,28 +21,30 @@ pub const WORLD_TILES: u32 = (WORLD_METRES as u32).div_ceil(ecs::TILE_SIZE as u3
 pub const GROUND_SIDE: usize = HeightMap::side_for(WORLD_TILES);
 
 /// The land the world is based on: the Old Cascades around Bagby Hot Springs in
-/// Oregon. Made by `tools/baker/fetch_terrain.ps1` from elevation data of the
-/// USGS 3D Elevation Program. North is towards lower z.
+/// Oregon. Made by `tools/baker/fetch_terrain.ps1` from laser measurements by
+/// the Oregon Department of Geology and Mineral Industries, and then worn down
+/// for 300,000 years by the baker's `evolve.rs`. North is towards lower z.
 const SURVEY: &[u8] = include_bytes!("../../../assets/old_cascades.heights");
 
 /// Decides the small bumps, which are too small for the survey.
 const SEED: u64 = 1;
 const BUMPS: Hills = Hills {
-    // 64 m and 32 m wide.
-    widest_log2: 6,
-    strength: 3,
+    // 16 m and 8 m wide.
+    widest_log2: 4,
+    strength: 1,
     roughness: 50,
     octaves: 2,
 };
 
-/// Real rivers have already shaped this land. Here it also rises about as fast
-/// as it wears down, so 300,000 years change its shape very little.
+/// The baker has already worn this land down.
 const EROSION: Erosion = Erosion {
     strength: 0,
-    steepest: 110,
+    // Real cliffs: 63 degrees. Only 1 place in 5000 is steeper.
+    steepest: 200,
 };
 
 /// Somewhere to look at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place {
     pub name: &'static str,
     /// Metres along x and z.
@@ -67,9 +74,18 @@ pub const PLACES: [Place; 3] = [
 
 /// The finished ground.
 pub struct Land {
-    pub map: HeightMap,
+    /// Shared with work on other threads.
+    pub map: Arc<HeightMap>,
+    /// Rock, water, sunlight and soil.
+    pub patches: Arc<GroundMaps>,
+    /// How well shrubs and herbs grow.
+    pub undergrowth: Arc<Undergrowth>,
+    /// Where a vault or its power station could stand.
+    pub sites: Sites,
     /// The same, averaged for the renderer. See [`render::coarser_heights`].
     coarser: Vec<Vec<f32>>,
+    /// Which way it faces everywhere. See [`render::normals`].
+    normals: Vec<Vec<u32>>,
     /// How long it took to make.
     pub seconds: f32,
 }
@@ -85,13 +101,24 @@ impl World {
         let task = jobs::background().start(|| {
             let start = Instant::now();
             let map = make(jobs::background());
+            let patches = ground::make(&map, jobs::background());
+            let undergrowth = undergrowth::make(&map, &patches, jobs::background());
+            let sites = sites::find(&map, &patches, jobs::background());
+            for site in sites.places() {
+                log::info!("{}", site.describe());
+            }
             let [lowest, highest] = map.range();
             let coarser = render::coarser_heights(map.heights(), map.side());
+            let normals = render::normals(map.heights(), map.side(), sim::SPACING);
             let seconds = start.elapsed().as_secs_f32();
             log::info!("ground ready after {seconds:.2} s: {lowest:.0} to {highest:.0} m high");
             Land {
-                map,
+                map: Arc::new(map),
+                patches: Arc::new(patches),
+                undergrowth: Arc::new(undergrowth),
+                sites,
                 coarser,
+                normals,
                 seconds,
             }
         });
@@ -109,7 +136,12 @@ impl World {
 
 /// Makes the whole ground. Always the same, whatever the number of threads.
 pub fn make(pool: &Pool) -> HeightMap {
-    let survey = Survey::read(SURVEY).expect("the survey file is damaged");
+    make_from(SURVEY, pool)
+}
+
+/// The same from other heights.
+pub fn make_from(survey: &[u8], pool: &Pool) -> HeightMap {
+    let survey = Survey::read(survey).expect("the survey file is damaged");
     HeightMap::from_survey(&survey, &EROSION, SEED, &BUMPS, pool)
 }
 
@@ -119,9 +151,11 @@ pub fn for_renderer(land: &Land) -> Ground<'_> {
     Ground {
         heights: map.heights(),
         coarser: &land.coarser,
+        normals: &land.normals,
         side: map.side(),
         spacing: sim::SPACING,
         range: map.range(),
+        growth: land.undergrowth.low_plants(),
     }
 }
 

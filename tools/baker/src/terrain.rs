@@ -1,29 +1,36 @@
 //! Real elevation data to the heights the world starts from.
 //!
-//! `fetch_terrain.ps1` downloads the input: heights in metres as f32, 8 m apart,
-//! with 64 m extra on every side. The output is for `sim::Survey`: heights 16 m
-//! apart as u16, in steps of 1/16 m. Both are rows from north to south, each
-//! from west to east.
+//! `fetch_terrain.ps1` downloads the input: heights as f32, 4 m apart, with
+//! 32 m extra on every side. The output is for `sim::Survey`: heights 8 m apart
+//! as u16, in steps of 1/16 m. Both are rows from north to south, each from
+//! west to east.
 
 /// Heights in the input for each one in the output, along one side.
 const STEP: usize = 2;
 /// Extra heights around the input.
 const MARGIN: usize = 8;
-/// How far smoothing reaches, in heights of the input. In parts of the area the
-/// data was once made from contour lines, which left steps in the slopes.
-/// Smoothing over about 16 m takes most of them away.
-const SPREAD: f64 = 2.0;
+/// How far smoothing reaches, in heights of the input. Just enough that ground
+/// too fine for the output doesn't show up in it as false bumps: about 4 m.
+const SPREAD: f64 = 1.0;
 /// Must match `sim::Survey`.
 const STEPS_PER_METRE: f64 = 16.0;
 
-pub fn bake(input: &[u8]) -> Result<Vec<u8>, String> {
+/// `metres` is how long one unit of the input's heights is.
+pub fn bake(input: &[u8], metres: f64) -> Result<Vec<u8>, String> {
     let side = side_of(input.len()).ok_or("the input has the wrong size")?;
+    // One bit for every height, after the last of them.
+    let has_data = &input[side * side * 4..];
+    let missing = (0..side * side).filter(|at| has_data[at / 8] >> (7 - at % 8) & 1 == 0);
+    let missing = missing.count();
+    if missing > 0 {
+        return Err(format!("{missing} heights are missing"));
+    }
     let heights: Vec<f64> = input
         .as_chunks()
         .0
         .iter()
         .take(side * side)
-        .map(|bytes| f64::from(f32::from_le_bytes(*bytes)))
+        .map(|bytes| f64::from(f32::from_le_bytes(*bytes)) * metres)
         .collect();
     let most = f64::from(u16::MAX) / STEPS_PER_METRE;
     if let Some(bad) = heights
@@ -81,7 +88,7 @@ mod tests {
     }
 
     fn baked(side: usize, height: impl Fn(usize, usize) -> f32) -> Vec<f32> {
-        let bytes = bake(&input(side, height)).unwrap();
+        let bytes = bake(&input(side, height), 1.0).unwrap();
         let steps = bytes.as_chunks().0.iter().map(|b| u16::from_le_bytes(*b));
         steps.map(|steps| f32::from(steps) / 16.0).collect()
     }
@@ -111,7 +118,18 @@ mod tests {
     fn incomplete_data_is_refused() {
         let mut short = input(25, |_, _| 1.0);
         short.pop();
-        assert!(bake(&short).is_err());
-        assert!(bake(&input(25, |x, _| if x == 3 { -9999.0 } else { 1.0 })).is_err());
+        assert!(bake(&short, 1.0).is_err());
+        let hole = input(25, |x, _| if x == 3 { -9999.0 } else { 1.0 });
+        assert!(bake(&hole, 1.0).is_err());
+        let mut gap = input(25, |_, _| 1.0);
+        gap[25 * 25 * 4 + 7] = 0b1111_0111;
+        assert!(bake(&gap, 1.0).is_err());
+    }
+
+    #[test]
+    fn feet_become_metres() {
+        let bytes = bake(&input(25, |_, _| 1000.0), 0.3048).unwrap();
+        let first = u16::from_le_bytes([bytes[0], bytes[1]]);
+        assert_eq!(f64::from(first) / STEPS_PER_METRE, 304.8125);
     }
 }

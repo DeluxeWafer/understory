@@ -2,14 +2,19 @@
 //! So far, the loop, a clock and the ground.
 
 mod erosion;
+mod ground_maps;
 mod height_map;
 mod noise;
 mod simulation;
 mod survey;
 
 pub use erosion::Erosion;
+pub use ground_maps::{
+    Bedrock, Beds, Climate, FLAT_SUNLIGHT, Geology, GroundMaps, HotSpring, OPEN_WATER,
+    ORDINARY_COLD, PATCH, Patch, Rock, Sun, Unit,
+};
 pub use height_map::{HeightMap, SPACING};
-pub use noise::Hills;
+pub use noise::{Hills, Noise, STEPS_PER_METRE};
 pub use simulation::{Clock, DAY_MINUTES, Simulation, TICKS_PER_SECOND, move_clock};
 pub use survey::Survey;
 

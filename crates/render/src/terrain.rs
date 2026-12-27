@@ -12,6 +12,7 @@ use crate::{
     LinearColor,
     camera::Camera,
     scene::{DEPTH_FORMAT, NEAR, Target},
+    shadows::MAX_MAPS,
 };
 
 /// Heights covering a square of the world, starting at its origin.
@@ -21,12 +22,31 @@ pub struct Ground<'a> {
     pub heights: &'a [f32],
     /// Made from `heights` by [`coarser_heights`].
     pub coarser: &'a [Vec<f32>],
+    /// Made from `heights` by [`normals`].
+    pub normals: &'a [Vec<u32>],
     /// How many heights there are along each side.
     pub side: usize,
     /// Whole metres between neighbouring heights.
     pub spacing: i32,
     /// The lowest and highest point.
     pub range: [f32; 2],
+    /// How well low plants grow in each square patch, covering all of the ground: 128 is as
+    /// usual, 0 is worst. Row after row. If it is empty, that is the same everywhere.
+    pub growth: &'a [u8],
+}
+
+/// Colours to show on the ground instead of its own, to look at a map. One for
+/// each square patch, covering all of the ground.
+#[derive(Clone, Copy)]
+pub struct Overlay<'a> {
+    /// Red, green, blue and an unused byte, as in a colour picker. Row after
+    /// row: x changes fastest, then z.
+    pub colors: &'a [[u8; 4]],
+    /// How many patches there are along each side. More than 1.
+    pub side: usize,
+    /// Another number for other colours. They are sent to the GPU only when it
+    /// changes, which holds up that frame a little.
+    pub version: u32,
 }
 
 /// Averaged heights for the coarser levels of detail, finest first. Each has
@@ -73,6 +93,78 @@ fn halve(heights: &[f32], side: usize) -> Vec<f32> {
         .collect()
 }
 
+/// How wide the textures are for ground with `side` heights along each side.
+///
+/// Each level of a texture is exactly half as wide as the one before, rounded
+/// down. Some space at the end makes room for the extra point that every level of
+/// the heights has.
+fn texture_width(side: usize) -> usize {
+    side.next_multiple_of(1 << LEVELS)
+}
+
+/// Which way the ground faces at every height, for its light, and then averages
+/// for further away: each level has one for every 2 x 2 of the one before, as the
+/// GPU expects. `spacing` is as in [`Ground`]. Takes a while, so do it once and
+/// not while drawing.
+///
+/// These don't follow the mesh's levels of detail. Light can then show ridges
+/// that are narrower than the triangles.
+pub fn normals(heights: &[f32], side: usize, spacing: i32) -> Vec<Vec<u32>> {
+    let width = texture_width(side);
+    let last = side - 1;
+    let up = 2.0 * spacing as f32;
+    let mut finest = Vec::with_capacity(width * width);
+    for z in 0..width {
+        // Past the edge, the last ones are repeated.
+        let z = z.min(last);
+        let row = |z: usize| &heights[z * side..][..side];
+        let (before, here, after) = (row(z.saturating_sub(1)), row(z), row((z + 1).min(last)));
+        // Twice as steep at the edge, where one neighbour is missing.
+        let edge = |at: usize| if at == 0 || at == last { 2.0 } else { 1.0 };
+        let edge_z = edge(z);
+        finest.extend((0..width).map(|x| {
+            let x = x.min(last);
+            let across = (here[x.saturating_sub(1)] - here[(x + 1).min(last)]) * edge(x);
+            let along = (before[x] - after[x]) * edge_z;
+            let scale = 511.0 / (across * across + up * up + along * along).sqrt();
+            // Never below 0, so cutting off the fraction rounds to the nearest.
+            pack([across, up, along].map(|part| (part * scale + 512.5) as i32))
+        }));
+    }
+    let mut levels: Vec<Vec<u32>> = vec![finest];
+    for level in 1..LEVELS {
+        let finer = &levels[level as usize - 1];
+        let width = width >> (level - 1);
+        let mut averaged = Vec::with_capacity(finer.len() / 4);
+        for rows in finer.chunks_exact(2 * width) {
+            let (upper, lower) = rows.split_at(width);
+            let pairs = upper
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .zip(lower.as_chunks::<2>().0);
+            averaged.extend(pairs.map(|([a, b], [c, d])| {
+                let [a, b, c, d] = [*a, *b, *c, *d].map(unpack);
+                pack(std::array::from_fn(|axis| {
+                    (a[axis] + b[axis] + c[axis] + d[axis] + 2) / 4
+                }))
+            }));
+        }
+        levels.push(averaged);
+    }
+    levels
+}
+
+/// Three numbers from 0 to 1023 in 4 bytes: x, y and z, where 512 means 0 and
+/// 1023 means 1. This is what `Rgb10a2Unorm` textures hold.
+fn pack([x, y, z]: [i32; 3]) -> u32 {
+    (x | y << 10 | z << 20) as u32
+}
+
+fn unpack(packed: u32) -> [i32; 3] {
+    [0, 10, 20].map(|bits| (packed >> bits & 1023) as i32)
+}
+
 /// Squares along one side of a block.
 const BLOCK_SQUARES: i32 = 32;
 /// Must match `BLOCK_CORNERS` in terrain.wgsl.
@@ -82,17 +174,17 @@ const BLOCK_INDICES: usize = (BLOCK_SQUARES * BLOCK_SQUARES) as usize * 6;
 /// finer levels are.
 const LEVEL_BLOCKS: i32 = 8;
 /// Enough to see across a 15 km world from any place in it.
-const LEVELS: u32 = 6;
+pub(crate) const LEVELS: u32 = 6;
 /// All of level 0, and the other levels without their holes.
 const MAX_BLOCKS: usize = 64 + 48 * (LEVELS as usize - 1);
 
-/// Must match `View` in terrain.wgsl.
-const VIEW_BYTES: usize = 6 * 4 * 4;
+/// Must match `View` in shared.wgsl.
+pub(crate) const VIEW_BYTES: usize = 8 * 4 * 4;
 /// Three 4-byte numbers.
 const PLACED_BLOCK_BYTES: usize = 12;
 
-/// The heights go to the GPU in slices, one per frame, because sending all at
-/// once would hold up a frame. This many rows are about 0.6 MB. Coarser levels have
+/// The heights and normals go to the GPU in slices, one per frame, because sending
+/// all at once would hold up a frame. This many rows are about 0.6 MB. Coarser levels have
 /// shorter rows, and send more of them.
 const ROWS_PER_FRAME: usize = 40;
 
@@ -103,24 +195,37 @@ struct Block {
     level: u32,
 }
 
-/// The heights on the GPU.
-struct Heights {
-    texture: wgpu::Texture,
-    bind_group: wgpu::BindGroup,
+/// The heights and normals on the GPU.
+struct Shape {
+    heights: wgpu::Texture,
+    heights_view: wgpu::TextureView,
+    normals: wgpu::Texture,
     /// How many heights there are along each side at level 0.
     side: usize,
-    /// The level being sent, and how many of its rows have been. Finished once
-    /// there are no more levels.
+    /// The level being sent, and how many of its rows have been. All levels of
+    /// the heights come first, then those of the normals.
     level: u32,
     rows_sent: usize,
 }
 
+/// The camera, and every map of shadows.
+pub(crate) const EYES: usize = 1 + MAX_MAPS;
+
 pub(crate) struct Terrain {
     pipeline: wgpu::RenderPipeline,
-    view: wgpu::Buffer,
+    /// Draws only depths, for shadows.
+    depth_pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
     indices: wgpu::Buffer,
-    placed: wgpu::Buffer,
-    heights: Heights,
+    /// First for the camera, and then for every map of shadows.
+    views: [wgpu::Buffer; EYES],
+    placed: [wgpu::Buffer; EYES],
+    shape: Shape,
+    /// The normals are blended between the nearest ones with this.
+    sampler: wgpu::Sampler,
+    /// Which [`Overlay::version`] is on the GPU.
+    overlay: Option<u32>,
+    bind_groups: [wgpu::BindGroup; EYES],
     /// Kept from frame to frame, so that filling them needs no new memory.
     blocks: Vec<Block>,
     bytes: Vec<u8>,
@@ -133,44 +238,73 @@ impl Terrain {
         queue: &wgpu::Queue,
         format: wgpu::TextureFormat,
         side: usize,
+        shadows: &wgpu::BindGroupLayout,
+        pictures: &wgpu::BindGroupLayout,
     ) -> Self {
-        let shader = device.create_shader_module(wgpu::include_wgsl!("terrain.wgsl"));
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("terrain"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vertex"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: PLACED_BLOCK_BYTES as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Sint32x2, 1 => Uint32],
-                })],
-            },
-            primitive: wgpu::PrimitiveState {
-                // Skips the far sides of hills.
-                cull_mode: Some(wgpu::Face::Back),
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH_FORMAT,
-                depth_write_enabled: Some(true),
-                // Nearer things have the *larger* depth: see `NEAR`.
-                depth_compare: Some(wgpu::CompareFunction::Greater),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fragment"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(
+                    include_str!("shared.wgsl"),
+                    include_str!("shadows.wgsl"),
+                    include_str!("ground.wgsl"),
+                    include_str!("terrain.wgsl")
+                )
+                .into(),
+            ),
         });
+        let layout = layout(device);
+        let with_shadows = [Some(&layout), None, Some(shadows), Some(pictures)];
+        let targets = [Some(format.into())];
+        // While shadows are drawn, they can't be looked at.
+        let pipeline = |label, has_color: bool| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(
+                    &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                        label: Some(label),
+                        bind_group_layouts: if has_color {
+                            &with_shadows
+                        } else {
+                            &with_shadows[..1]
+                        },
+                        immediate_size: 0,
+                    }),
+                ),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some(if has_color { "vertex" } else { "depth_vertex" }),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: PLACED_BLOCK_BYTES as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &wgpu::vertex_attr_array![0 => Sint32x2, 1 => Uint32],
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    // Skips the far sides of hills.
+                    cull_mode: Some(wgpu::Face::Back),
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(true),
+                    // Nearer things have the *larger* depth: see `NEAR`.
+                    depth_compare: Some(wgpu::CompareFunction::Greater),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                fragment: has_color.then(|| wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fragment"),
+                    compilation_options: Default::default(),
+                    targets: &targets,
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
         let buffer = |label, size: usize, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -186,52 +320,94 @@ impl Terrain {
         );
         let index_bytes: Vec<u8> = block_indices().flat_map(u16::to_le_bytes).collect();
         queue.write_buffer(&indices, 0, &index_bytes);
-        let view = buffer("terrain view", VIEW_BYTES, wgpu::BufferUsages::UNIFORM);
+        let views = std::array::from_fn(|_| {
+            buffer("terrain view", VIEW_BYTES, wgpu::BufferUsages::UNIFORM)
+        });
+        let shape = create_shape(device, side);
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("normals"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            // Ground seen at a flat angle needs more detail across than along.
+            anisotropy_clamp: 4,
+            ..Default::default()
+        });
+        let no_overlay = create_overlay(device, queue, None);
         Self {
-            heights: create_heights(device, &pipeline, &view, side),
-            pipeline,
-            view,
+            bind_groups: bind(device, &layout, &views, &shape, &sampler, &no_overlay),
+            overlay: None,
+            shape,
+            sampler,
+            pipeline: pipeline("terrain", true),
+            depth_pipeline: pipeline("terrain shadows", false),
+            layout,
+            views,
             indices,
-            placed: buffer(
-                "terrain block places",
-                MAX_BLOCKS * PLACED_BLOCK_BYTES,
-                wgpu::BufferUsages::VERTEX,
-            ),
+            placed: std::array::from_fn(|_| {
+                buffer(
+                    "terrain block places",
+                    MAX_BLOCKS * PLACED_BLOCK_BYTES,
+                    wgpu::BufferUsages::VERTEX,
+                )
+            }),
             blocks: Vec::with_capacity(MAX_BLOCKS),
             bytes: Vec::new(),
         }
     }
 
-    pub fn is_loaded(&self) -> bool {
-        self.heights.level == LEVELS
+    /// What the camera sees, and then the same for every map of shadows, as `View` in
+    /// shared.wgsl. Written by [`Terrain::draw`] and [`Terrain::draw_depths`].
+    pub fn view_buffers(&self) -> &[wgpu::Buffer; EYES] {
+        &self.views
     }
 
-    /// Sends the next slice of heights to the GPU. Returns true once they are
+    /// The heights on the GPU, and how many there are along each side.
+    pub fn for_canopy(&self) -> (&wgpu::TextureView, usize) {
+        (&self.shape.heights_view, self.shape.side)
+    }
+
+    pub fn is_loaded(&self) -> bool {
+        self.shape.level == 2 * LEVELS
+    }
+
+    /// Sends the next slice of the ground to the GPU. Returns true once they are
     /// all there. The ground can't be replaced by another one afterwards.
     pub fn load(&mut self, queue: &wgpu::Queue, ground: &Ground) -> bool {
-        let heights = &mut self.heights;
-        assert_eq!(ground.side, heights.side, "the ground has the wrong size");
-        let level = heights.level;
-        if level == LEVELS {
+        if self.is_loaded() {
             return true;
         }
-        let values = match level {
-            0 => ground.heights,
-            _ => &ground.coarser[level as usize - 1],
+        let shape = &mut self.shape;
+        assert_eq!(ground.side, shape.side, "the ground has the wrong size");
+        let _zone = profiler::zone!("send ground");
+        let is_normals = shape.level >= LEVELS;
+        let level = shape.level % LEVELS;
+        let (texture, side) = if is_normals {
+            (&shape.normals, texture_width(ground.side) >> level)
+        } else {
+            (&shape.heights, side_of(ground.side, level))
         };
-        let side = side_of(ground.side, level);
-        let first = heights.rows_sent;
-        let _zone = profiler::zone!("send heights");
+        let first = shape.rows_sent;
         let rows = (ROWS_PER_FRAME << level).min(side - first);
+        let slice = first * side..(first + rows) * side;
         self.bytes.clear();
-        self.bytes.extend(
-            values[first * side..][..rows * side]
-                .iter()
-                .flat_map(|height| height.to_le_bytes()),
-        );
+        if is_normals {
+            let normals = &ground.normals[level as usize][slice];
+            (self.bytes).extend(normals.iter().flat_map(|normal| normal.to_le_bytes()));
+        } else {
+            let heights = match level {
+                0 => ground.heights,
+                _ => &ground.coarser[level as usize - 1],
+            };
+            (self.bytes).extend(
+                heights[slice]
+                    .iter()
+                    .flat_map(|height| height.to_le_bytes()),
+            );
+        }
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &heights.texture,
+                texture,
                 mip_level: level,
                 origin: wgpu::Origin3d {
                     x: 0,
@@ -252,17 +428,39 @@ impl Terrain {
                 depth_or_array_layers: 1,
             },
         );
-        heights.rows_sent += rows;
-        if heights.rows_sent == side {
-            heights.level += 1;
-            heights.rows_sent = 0;
+        shape.rows_sent += rows;
+        if shape.rows_sent == side {
+            shape.level += 1;
+            shape.rows_sent = 0;
         }
-        if heights.level < LEVELS {
+        if !self.is_loaded() {
             return false;
         }
         // Not needed again.
         self.bytes = Vec::with_capacity(MAX_BLOCKS * PLACED_BLOCK_BYTES);
         true
+    }
+
+    /// Shows these colours from now on, or the ground's own.
+    pub fn show_overlay(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        overlay: Option<Overlay>,
+    ) {
+        let version = overlay.map(|overlay| overlay.version);
+        if version != self.overlay {
+            let texture = create_overlay(device, queue, overlay);
+            self.bind_groups = bind(
+                device,
+                &self.layout,
+                &self.views,
+                &self.shape,
+                &self.sampler,
+                &texture,
+            );
+            self.overlay = version;
+        }
     }
 
     /// Call only once [`Terrain::load`] has returned true.
@@ -276,16 +474,7 @@ impl Terrain {
         profiler: &mut Profiler,
     ) {
         let _zone = profiler::zone!("terrain");
-        queue.write_buffer(&self.view, 0, &view.bytes(look));
-
-        choose_blocks(view, &mut self.blocks);
-        self.bytes.clear();
-        for Block { origin, level } in &self.blocks {
-            self.bytes.extend(origin[0].to_le_bytes());
-            self.bytes.extend(origin[1].to_le_bytes());
-            self.bytes.extend(level.to_le_bytes());
-        }
-        queue.write_buffer(&self.placed, 0, &self.bytes);
+        self.place(queue, 0, view, look);
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("terrain"),
@@ -311,62 +500,183 @@ impl Terrain {
             multiview_mask: None,
         });
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.heights.bind_group, &[]);
+        pass.set_bind_group(2, target.shadows, &[]);
+        pass.set_bind_group(3, target.ground, &[]);
+        self.draw_blocks(&mut pass, 0);
+    }
+
+    /// Draws the ground as an eye sees it that isn't the camera.
+    pub fn draw_depths(
+        &mut self,
+        pass: &mut wgpu::RenderPass,
+        queue: &wgpu::Queue,
+        eye: usize,
+        view: &View,
+        look: Look,
+    ) {
+        self.place(queue, eye, view, look);
+        pass.set_pipeline(&self.depth_pipeline);
+        self.draw_blocks(pass, eye);
+    }
+
+    /// Finds the blocks in view, and sends them to the GPU.
+    fn place(&mut self, queue: &wgpu::Queue, eye: usize, view: &View, look: Look) {
+        queue.write_buffer(&self.views[eye], 0, &view.bytes(look));
+        choose_blocks(view, &mut self.blocks);
+        self.bytes.clear();
+        for Block { origin, level } in &self.blocks {
+            self.bytes.extend(origin[0].to_le_bytes());
+            self.bytes.extend(origin[1].to_le_bytes());
+            self.bytes.extend(level.to_le_bytes());
+        }
+        queue.write_buffer(&self.placed[eye], 0, &self.bytes);
+    }
+
+    fn draw_blocks(&self, pass: &mut wgpu::RenderPass, eye: usize) {
+        pass.set_bind_group(0, &self.bind_groups[eye], &[]);
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
-        pass.set_vertex_buffer(0, self.placed.slice(..));
+        pass.set_vertex_buffer(0, self.placed[eye].slice(..));
         // One draw call for all blocks, each one an "instance" of the same mesh.
         pass.draw_indexed(0..BLOCK_INDICES as u32, 0, 0..self.blocks.len() as u32);
     }
 }
 
-fn create_heights(
+/// A texture with the colours, or with a single pixel if there are none.
+fn create_overlay(
     device: &wgpu::Device,
-    pipeline: &wgpu::RenderPipeline,
-    view: &wgpu::Buffer,
-    side: usize,
-) -> Heights {
-    // Each level of a texture is exactly half as wide as the one before, rounded
-    // down. Some space at the end makes room for the extra point that every
-    // level of the heights has.
-    let width = side.next_multiple_of(1 << LEVELS) as u32;
+    queue: &wgpu::Queue,
+    overlay: Option<Overlay>,
+) -> wgpu::Texture {
+    let (colors, side) =
+        overlay.map_or((&[[0; 4]][..], 1), |overlay| (overlay.colors, overlay.side));
+    let size = wgpu::Extent3d {
+        width: side as u32,
+        height: side as u32,
+        depth_or_array_layers: 1,
+    };
     let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("heights"),
-        size: wgpu::Extent3d {
-            width,
-            height: width,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: LEVELS,
+        label: Some("ground overlay"),
+        size,
+        mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::R32Float,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("terrain"),
-        layout: &pipeline.get_bind_group_layout(0),
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: view.as_entire_binding(),
+    queue.write_texture(
+        texture.as_image_copy(),
+        colors.as_flattened(),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(side as u32 * 4),
+            rows_per_image: None,
+        },
+        size,
+    );
+    texture
+}
+
+fn create_shape(device: &wgpu::Device, side: usize) -> Shape {
+    let width = texture_width(side) as u32;
+    let texture = |label, format| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width,
+                height: width,
+                depth_or_array_layers: 1,
             },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(
-                    &texture.create_view(&Default::default()),
-                ),
-            },
-        ],
-    });
-    Heights {
-        texture,
-        bind_group,
+            mip_level_count: LEVELS,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+    };
+    let heights = texture("heights", wgpu::TextureFormat::R32Float);
+    Shape {
+        heights_view: heights.create_view(&Default::default()),
+        heights,
+        normals: texture("normals", wgpu::TextureFormat::Rgb10a2Unorm),
         side,
         level: 0,
         rows_sent: 0,
     }
+}
+
+/// What terrain.wgsl can read, in the order of its bindings.
+fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let texture = |filterable| wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable },
+        view_dimension: wgpu::TextureViewDimension::D2,
+        multisampled: false,
+    };
+    let types = [
+        wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        texture(false),
+        texture(true),
+        texture(true),
+        wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+    ];
+    let mut binding = 0..;
+    let entries = types.map(|ty| wgpu::BindGroupLayoutEntry {
+        binding: binding.next().unwrap_or(0),
+        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+        ty,
+        count: None,
+    });
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("terrain"),
+        entries: &entries,
+    })
+}
+
+/// One for every view.
+fn bind(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    views: &[wgpu::Buffer; EYES],
+    shape: &Shape,
+    sampler: &wgpu::Sampler,
+    overlay: &wgpu::Texture,
+) -> [wgpu::BindGroup; EYES] {
+    let whole = |texture: &wgpu::Texture| texture.create_view(&Default::default());
+    views.each_ref().map(|view| {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("terrain"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: view.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&whole(&shape.heights)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&whole(overlay)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&whole(&shape.normals)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
+            ],
+        })
+    })
 }
 
 /// The corners of every triangle in a block. Seen from above they go
@@ -392,12 +702,20 @@ pub(crate) struct Look {
 }
 
 /// What the camera sees, in the numbers the ground needs.
+#[derive(Clone)]
 pub(crate) struct View {
     /// Scaled so that a point's place in the picture is the dot product with
     /// `right` or `up`, divided by the one with `forward`: from -1 to 1.
     right: [f32; 3],
     up: [f32; 3],
+    /// 0 long for a parallel view: there, nothing gets smaller with the distance.
     forward: [f32; 3],
+    /// What depth measures along, and what to add to all four: see `to_clip` in
+    /// shared.wgsl.
+    deep: [f32; 3],
+    /// See `View` in shared.wgsl.
+    moment: f32,
+    shift: [f32; 4],
     height: f32,
     spacing: i32,
     /// The last height before the camera, and metres past it, along x and z.
@@ -432,6 +750,9 @@ impl View {
             right: axes.right.map(|number| number / (to_top * aspect)),
             up: axes.up.map(|number| number / to_top),
             forward: axes.forward,
+            deep: [0.0; 3],
+            moment: 0.0,
+            shift: [0.0, 0.0, NEAR, 0.0],
             height,
             spacing,
             index: [index_x, index_z],
@@ -442,7 +763,44 @@ impl View {
         }
     }
 
-    /// The contents of `View` in terrain.wgsl.
+    /// The same, but with the whole picture moved, as a part of its size from -1 to 1. See
+    /// `Smoother::next`.
+    pub fn moved(mut self, [x, y]: [f32; 2], moment: f32) -> Self {
+        for axis in 0..3 {
+            // Everything is divided by the distance along `forward` later.
+            self.right[axis] += self.forward[axis] * x;
+            self.up[axis] += self.forward[axis] * y;
+        }
+        self.moment = moment;
+        self
+    }
+
+    /// The same place, but seen without getting smaller with the distance. A point's
+    /// place in the picture is the dot product with one of the `axes`, plus `shift`:
+    /// across, up and depth.
+    pub fn parallel(&self, axes: [[f32; 3]; 3], shift: [f32; 3]) -> Self {
+        let [right, up, deep] = axes;
+        Self {
+            right,
+            up,
+            forward: [0.0; 3],
+            deep,
+            moment: 0.0,
+            shift: [shift[0], shift[1], shift[2], 1.0],
+            ..self.clone()
+        }
+    }
+
+    /// Metres between neighbouring heights.
+    pub fn spacing(&self) -> i32 {
+        self.spacing
+    }
+
+    fn is_parallel(&self) -> bool {
+        self.forward == [0.0; 3]
+    }
+
+    /// The contents of `View` in shared.wgsl.
     fn bytes(&self, look: Look) -> [u8; VIEW_BYTES] {
         let float = f32::to_le_bytes;
         let [right_x, right_y, right_z] = self.right.map(float);
@@ -453,9 +811,10 @@ impl View {
         let [phase_x, phase_z] = self.phase.map(float);
         let [red, green, blue] =
             [look.haze.r, look.haze.g, look.haze.b].map(|part| float(part as f32));
+        let [deep_x, deep_y, deep_z] = self.deep.map(float);
         let numbers = [
             [right_x, right_y, right_z, float(self.height)],
-            [up_x, up_y, up_z, float(NEAR)],
+            [up_x, up_y, up_z, float(f32::from(self.is_parallel()))],
             [forward_x, forward_y, forward_z, float(self.spacing as f32)],
             [index_x, index_z, past_x, past_z],
             [
@@ -465,10 +824,38 @@ impl View {
                 float(f32::from(look.lines)),
             ],
             [red, green, blue, (LEVELS - 1).to_le_bytes()],
+            [deep_x, deep_y, deep_z, float(self.moment)],
+            self.shift.map(float),
         ];
         let mut bytes = [0; VIEW_BYTES];
         bytes.copy_from_slice(numbers.as_flattened().as_flattened());
         bytes
+    }
+
+    /// Directions that point into the view from its left, right, bottom and top
+    /// edge, 1 long, and how far it is from there to the camera.
+    pub fn sides(&self) -> [[f32; 4]; 4] {
+        [
+            (self.right, self.shift[0], 1.0),
+            (self.right, self.shift[0], -1.0),
+            (self.up, self.shift[1], 1.0),
+            (self.up, self.shift[1], -1.0),
+        ]
+        .map(|(axis, shift, sign)| {
+            let inwards: [f32; 3] = std::array::from_fn(|i| self.forward[i] + sign * axis[i]);
+            let length = inwards.iter().map(|part| part * part).sum::<f32>().sqrt();
+            // A view without any direction sees everything.
+            let length = length.max(f32::MIN_POSITIVE);
+            let [x, y, z] = inwards.map(|part| part / length);
+            [x, y, z, (self.shift[3] + sign * shift) / length]
+        })
+    }
+
+    /// How many pixels tall something of 1 m is at 1 m away, in a picture with
+    /// this height.
+    pub fn pixels_per_metre(&self, height: u32) -> f32 {
+        let up = self.up.iter().map(|part| part * part).sum::<f32>().sqrt();
+        up * height as f32 / 2.0
     }
 
     /// False if a box is certainly out of view. The box is given by its lowest
@@ -480,15 +867,8 @@ impl View {
                 .map(|axis| (direction[axis] * low[axis]).max(direction[axis] * high[axis]))
                 .sum()
         };
-        let edge = |axis: [f32; 3], sign: f32| {
-            let inwards = std::array::from_fn(|i| self.forward[i] + sign * axis[i]);
-            reach(inwards) >= 0.0
-        };
-        reach(self.forward) >= 0.0
-            && edge(self.right, 1.0)
-            && edge(self.right, -1.0)
-            && edge(self.up, 1.0)
-            && edge(self.up, -1.0)
+        let inside = |[x, y, z, away]: &[f32; 4]| reach([*x, *y, *z]) + away >= 0.0;
+        reach(self.forward) >= 0.0 && self.sides().iter().all(inside)
     }
 }
 
@@ -553,9 +933,11 @@ mod tests {
     const GROUND: Ground = Ground {
         heights: &[],
         coarser: &[],
+        normals: &[],
         side: SIDE,
         spacing: 4,
         range: [-200.0, 300.0],
+        growth: &[],
     };
 
     fn view(x: i32, z: i32, yaw: f32, pitch: f32) -> View {
@@ -625,7 +1007,7 @@ mod tests {
 
     #[test]
     fn every_level_fits_its_part_of_the_texture() {
-        let width = SIDE.next_multiple_of(1 << LEVELS);
+        let width = texture_width(SIDE);
         for level in 0..LEVELS {
             assert!(side_of(SIDE, level) <= width >> level, "{level}");
             assert_eq!((SIDE - 1) % (1 << level), 0, "ends on a point");
@@ -654,6 +1036,49 @@ mod tests {
             }
             assert_eq!(teeth[side + 1], 0.0);
         }
+    }
+
+    fn direction(packed: u32) -> [f32; 3] {
+        unpack(packed).map(|part| (part - 512) as f32 / 511.0)
+    }
+
+    #[test]
+    fn normals_point_away_from_the_slope() {
+        let side = 65;
+        // 3 m up for every 4 m east, and 2 m for every 4 m north.
+        let heights: Vec<f32> = (0..side * side)
+            .map(|i| (i % side) as f32 * 3.0 - (i / side) as f32 * 2.0)
+            .collect();
+        let levels = normals(&heights, side, 4);
+        assert_eq!(levels.len(), LEVELS as usize);
+        let length = f32::sqrt(3.0 * 3.0 + 4.0 * 4.0 + 2.0 * 2.0);
+        for (level, normals) in levels.iter().enumerate() {
+            let width = texture_width(side) >> level;
+            assert_eq!(normals.len(), width * width);
+            // The same everywhere, up to and past the edges.
+            for normal in normals {
+                for (part, right) in direction(*normal).into_iter().zip([-3.0, 4.0, 2.0]) {
+                    assert!((part - right / length).abs() < 0.003, "{part}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn far_away_both_sides_of_a_ridge_become_flat_ground() {
+        let side = 65;
+        // Diagonal ridges, 8 points apart.
+        let heights: Vec<f32> = (0..side * side)
+            .map(|i: usize| ((i % side + i / side) % 8).abs_diff(4) as f32 * 4.0)
+            .collect();
+        let levels = normals(&heights, side, 4);
+        let sideways = |level: usize| {
+            let middle = (texture_width(side) >> level) / 4;
+            direction(levels[level][middle * (texture_width(side) >> level) + middle])[0].abs()
+        };
+        let steepest = levels[0].iter().map(|normal| direction(*normal)[0].abs());
+        assert!(steepest.fold(0.0, f32::max) > 0.5);
+        assert!(sideways(3) < 0.01, "{}", sideways(3));
     }
 
     #[test]
@@ -721,6 +1146,28 @@ mod tests {
         // At 90 degrees, a point as high as it is far is on the top edge.
         assert!((view.up[1] - 1.0).abs() < 1e-6);
         assert!((view.right[0] * 1.5 - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn sides_and_sizes_match_the_picture() {
+        let camera = Camera {
+            position: WorldPosition::default(),
+            yaw: 0.0,
+            pitch: 0.0,
+            vertical_fov: FRAC_PI_2,
+        };
+        let view = View::new(&camera, 1.5, &GROUND);
+        // 1 m up at 1 m away is the top edge, half the picture from its middle.
+        assert!((view.pixels_per_metre(600) - 300.0).abs() < 0.01);
+        let inside = |point: [f32; 3]| {
+            let dot = |side: [f32; 4]| -> f32 { (0..3).map(|i| side[i] * point[i]).sum() };
+            view.sides().map(|side| dot(side) + side[3] >= 0.0)
+        };
+        assert_eq!(inside([0.0, 0.0, -10.0]), [true; 4]);
+        assert_eq!(inside([-16.0, 0.0, -10.0]), [false, true, true, true]);
+        assert_eq!(inside([16.0, 0.0, -10.0]), [true, false, true, true]);
+        assert_eq!(inside([0.0, -11.0, -10.0]), [true, true, false, true]);
+        assert_eq!(inside([0.0, 11.0, -10.0]), [true, true, true, false]);
     }
 
     #[test]

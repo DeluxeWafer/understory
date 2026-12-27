@@ -32,7 +32,7 @@ A custom game engine and a first-person survival and ecology game set in a Pacif
 - **World positions:** a tile index (i32 pair) plus a local f32 offset. Rendering is camera-relative, so precision holds at the edge of a 15 × 15 km world.
 - **Time:** the simulation runs on a fixed 60 Hz tick, separate from the frame rate. One game day lasts 45 real minutes by default (a tunable constant). Sleep fast-forwards by running the coarse ecology tiers only.
 - **Platforms:** Windows (primary dev machine) and Steam Deck. No Deck is available yet. Always label Deck numbers "estimated", never "measured".
-- **Low-end test laptop:** Ryzen 3 7320U, Radeon 610M. It is available only through benchmark logs (`--benchmark`, zipped by `tools/harness/package_benchmark.ps1`). Estimate Deck GPU time as half the laptop's GPU time at 960×600, plugged in.
+- **Low-end test laptop:** Ryzen 3 7320U, Radeon 610M. It is available only through benchmark logs (`--benchmark`, zipped by `tools/harness/package_benchmark.ps1`). Estimate Deck GPU time as half the laptop's GPU time at 960×600. Runs on battery count: that is the slowest and most common case, so the estimate is a cautious one.
 - **WSL:** Linux compatibility and determinism checks only. It renders on the CPU, so never report its timings against a budget or tune for it.
 
 ## Crate layout

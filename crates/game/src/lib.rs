@@ -1,33 +1,56 @@
 //! Everything specific to this game.
 
 mod benchmark;
+mod compare;
+mod damp;
+mod floor;
 mod fly_camera;
+mod forest;
+mod ground;
+mod ground_pictures;
+mod leaf_colors;
+mod low_plants;
+mod low_trees;
+mod mist;
+mod package;
+mod panels;
+mod parity;
+mod png;
+mod random;
 mod report;
+mod shadows;
+mod sites;
+mod stand_ins;
+mod tree_panel;
+mod trees;
+mod undergrowth;
 mod world;
 
-use debug_ui::{DebugUi, egui};
+/// For the baker, so that it wears down the same rock that the game shows.
+pub use floor::WOOD_METRES;
+pub use ground::{bedrock, units};
+/// For the baker too.
+pub use random::Random;
+
+use debug_ui::DebugUi;
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
-use render::{LinearColor, Resolution, Scene, SceneRenderer};
-use sim::{Clock, Simulation};
+use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
+use sim::Simulation;
 
-use fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED};
+use benchmark::Kind;
+use fly_camera::FlyCamera;
+use ground::Layers;
+use tree_panel::{Choice, PlantedTrees};
+use trees::Layout;
 use world::{PLACES, World};
 
 /// This crate's name, filled in by Cargo at compile time.
 const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
-/// Dark forest green: red, green and blue as in a colour picker.
-const BACKGROUND: [u8; 3] = [0x10, 0x38, 0x19];
-
-/// What the scene can be drawn at. The window can't always be made this size:
-/// it may not fit on the screen.
-const RESOLUTIONS: [(Resolution, &str); 3] = [
-    (Resolution::Window, "Window size"),
-    (Resolution::Fixed(1920, 1080), "1920 x 1080 (reference)"),
-    // A Steam Deck stand-in: see "Platforms" in CLAUDE.md.
-    (Resolution::Fixed(960, 600), "960 x 600 (Steam Deck)"),
-];
+/// The sky, and what distant hills fade to: red, green and blue from 0 to 255, as
+/// in a colour picker. Here a light blue.
+const BACKGROUND: [u8; 3] = [220, 220, 255];
 
 struct Game {
     world: World,
@@ -41,8 +64,53 @@ struct Game {
     resolution: Resolution,
     /// Changed by the debug panel.
     grid_lines: bool,
+    /// Whether edges are smoothed. Changed by the debug panel.
+    smooth: bool,
+    overlay: MapOverlay,
+    ground_pictures: ground_pictures::Making,
+    trees: PlantedTrees,
+    floor: floor::Floor,
+    shadows: shadows::ShadowTest,
+    mist: mist::MistTest,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
+}
+
+/// A ground map shown as colours on the ground.
+#[derive(Default)]
+struct MapOverlay {
+    /// Changed by the debug panel.
+    shown: Option<Layers>,
+    /// What `colors` were made for.
+    made: Option<Layers>,
+    colors: Vec<[u8; 4]>,
+    version: u32,
+}
+
+impl MapOverlay {
+    /// Makes the colours if another map was chosen.
+    fn update(&mut self, land: &world::Land) {
+        if let Some(shown) = self.shown
+            && self.made != self.shown
+        {
+            self.colors.clear();
+            let colors = (land.patches.patches().iter())
+                .zip(land.undergrowth.patches())
+                .map(|(patch, undergrowth)| ground::color(shown, patch, *undergrowth));
+            self.colors.extend(colors);
+            self.made = self.shown;
+            self.version += 1;
+        }
+    }
+
+    fn for_renderer(&self, side: usize) -> Option<Overlay<'_>> {
+        // Nothing until the first `update`.
+        (self.shown.is_some() && self.made == self.shown).then_some(Overlay {
+            colors: &self.colors,
+            side,
+            version: self.version,
+        })
+    }
 }
 
 impl App for Game {
@@ -55,35 +123,84 @@ impl App for Game {
     fn update(&mut self, seconds: f32) {
         self.simulation.advance(seconds);
         self.camera.update(seconds);
+        self.trees.update(seconds);
         if let Some(land) = self.world.land() {
             self.camera.stay_in_world(|place| land.map.height_at(place));
+            self.overlay.update(land);
+            let camera = self.camera.position();
+            let pool = jobs::background();
+            (self.floor).update(land, &camera, pool);
+            self.trees.follow(land, &camera);
         }
     }
 
     fn draw(&mut self, frame: &mut Frame) {
         self.profiler.begin_drawing();
+        let land = self.world.land();
+        let forest = self.trees.for_renderer();
         let scene = Scene {
             camera: self.camera.view(),
             background: LinearColor::from_srgb(self.background),
             resolution: self.resolution,
             aspect: None,
-            ground: self.world.land().map(world::for_renderer),
+            ground: land.map(world::for_renderer),
             grid_lines: self.grid_lines,
+            smooth: self.smooth,
+            overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
+            undergrowth: (forest.as_ref()).and_then(|forest| self.trees.undergrowth(forest)),
+            forest,
+            ground_pictures: self.ground_pictures.get(),
+            floor: (self.floor).for_renderer(self.trees.wind()),
+            shadows: self.shadows.for_renderer(),
+            mist: self.mist.for_renderer(),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
         }
         self.profiler.draw_graph(frame, "");
+        let patch = land.map(|land| {
+            let position = self.camera.position();
+            let unit = ground::unit_name(&land.patches, &position);
+            (land.patches.at(&position), unit)
+        });
+        let mut jump_to = None;
+        let mut plant = None;
+        let mut estimate_deck = self.profiler.estimate_deck;
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
-            background_panel(context, &mut self.background);
-            camera_panel(
+            panels::background(context, &mut self.background);
+            panels::camera(
                 context,
                 self.simulation.clock(),
                 &mut self.camera,
                 &mut self.resolution,
                 &mut self.grid_lines,
+                &mut self.smooth,
             );
+            panels::ground(context, patch, &mut self.overlay.shown);
+            if let Some(land) = land {
+                panels::sites(context, &land.sites, &mut jump_to);
+                plant = tree_panel::trees_panel(context, &mut self.trees);
+                floor::panel(context, &mut self.floor);
+                shadows::panel(context, &mut self.shadows);
+                let height = self.camera.position().metres()[1] as f32;
+                let has_shadows = self.shadows.for_renderer().is_some();
+                mist::panel(context, &mut self.mist, height, has_shadows);
+                tree_panel::leaves_panel(context, &mut self.trees);
+            }
+            panels::budget(context, &mut estimate_deck, &mut self.resolution);
         });
+        self.profiler.estimate_deck = estimate_deck;
+        if land.is_some() && self.trees.is_new() {
+            // The world begins with its forest.
+            plant = Some(Choice::Grown(Layout::World));
+        }
+        if let (Some(choice), Some(land)) = (plant, land) {
+            let here = (self.camera.position(), self.camera.view().yaw);
+            self.trees.plant(choice, land, here);
+        }
+        if let Some(place) = jump_to {
+            self.camera.jump_to(&place);
+        }
         self.profiler.end_drawing(frame);
     }
 
@@ -112,91 +229,6 @@ impl App for Game {
     }
 }
 
-/// A small window with sliders for the background colour.
-fn background_panel(context: &egui::Context, color: &mut [u8; 3]) {
-    egui::Window::new("Background")
-        // To the right of the frame graph.
-        .default_pos([450.0, 10.0])
-        // Without this, egui first assumes a much wider window and moves it
-        // left to make that fit.
-        .default_width(200.0)
-        // Just the title bar, to leave room for the camera panel.
-        .default_open(false)
-        .resizable(false)
-        .show(context, |ui| {
-            color_sliders(ui, color);
-            if ui.button("Reset").clicked() {
-                *color = BACKGROUND;
-            }
-        });
-}
-
-/// Where the camera is and how fast it goes, and what the scene is drawn at.
-fn camera_panel(
-    context: &egui::Context,
-    clock: Clock,
-    camera: &mut FlyCamera,
-    resolution: &mut Resolution,
-    grid_lines: &mut bool,
-) {
-    egui::Window::new("Camera")
-        // Below the title bar of the background colours.
-        .default_pos([450.0, 60.0])
-        .default_width(300.0)
-        .resizable(false)
-        .show(context, |ui| {
-            let [x, y, z] = camera.position().metres();
-            let [tile_x, tile_z] = camera.position().tile();
-            let [local_x, _, local_z] = camera.position().local();
-            let (day, hour, minute) = clock.time();
-            ui.monospace(format!("Day {day}, {hour:02}:{minute:02}"));
-            // Fixed widths, so that the text doesn't jump around.
-            ui.monospace(format!("x {x:9.2} m = tile {tile_x:2} + {local_x:6.2} m"));
-            ui.monospace(format!("z {z:9.2} m = tile {tile_z:2} + {local_z:6.2} m"));
-            ui.monospace(format!("y {y:9.2} m (height)"));
-            ui.add(
-                egui::Slider::new(&mut camera.speed, WALKING_SPEED..=TOP_SPEED)
-                    .logarithmic(true)
-                    .suffix(" m/s")
-                    .text("Speed"),
-            );
-            ui.horizontal(|ui| {
-                if ui.button("Jump to far corner").clicked() {
-                    camera.jump_to_far_corner();
-                }
-                if ui.button("Back to start").clicked() {
-                    camera.jump_to(&PLACES[0]);
-                }
-            });
-            ui.separator();
-            ui.label("Draw the scene at");
-            for (choice, name) in RESOLUTIONS {
-                ui.radio_value(resolution, choice, name);
-            }
-            ui.checkbox(grid_lines, "Grid lines every 1 m and 100 m");
-            ui.separator();
-            ui.label("Go to");
-            ui.horizontal_wrapped(|ui| {
-                for place in &PLACES {
-                    if ui.button(place.name).clicked() {
-                        camera.jump_to(place);
-                    }
-                }
-            });
-            ui.separator();
-            ui.label("Click the scene to fly, Escape to stop.");
-            ui.label("WASD: move. Mouse or arrow keys: look.");
-            ui.label("Mouse wheel or - and =: speed.");
-        });
-}
-
-/// One slider per channel. Returns where each one is, for the tests.
-fn color_sliders(ui: &mut egui::Ui, color: &mut [u8; 3]) -> [egui::Rect; 3] {
-    let [red, green, blue] = color;
-    [(red, "Red"), (green, "Green"), (blue, "Blue")]
-        .map(|(channel, name)| ui.add(egui::Slider::new(channel, 0..=255).text(name)).rect)
-}
-
 /// Where Android starts the app. It only has the benchmark so far.
 // SAFETY: `android-activity`, which is part of winit, calls this once, by this
 // name and with this argument. Nothing else in the app has the name.
@@ -205,12 +237,44 @@ fn color_sliders(ui: &mut egui::Ui, color: &mut [u8; 3]) -> [egui::Rect; 3] {
 fn android_main(app: platform::AndroidApp) {
     platform::start_android(app);
     // The log has the reason too, if there is a log.
-    if let Err(error) = benchmark::run() {
+    if let Err(error) = benchmark::run(Kind::Ground) {
         println!("Something went wrong: {error}");
     }
 }
 
+/// Prints where a vault or its power station could stand, and stops. Needs no
+/// window and no graphics card.
+fn print_sites() -> Result<(), Error> {
+    let pool = jobs::background();
+    let map = world::make(pool);
+    let maps = ground::make(&map, pool);
+    println!("Best places for a vault and for its power station, best first.");
+    println!("Only a shortlist: every one of these meets the requirements.");
+    for site in sites::find(&map, &maps, pool).places() {
+        println!("{}", site.describe());
+    }
+    Ok(())
+}
+
 /// Runs the game, or the benchmark if that was asked for.
+/// Makes one program of a benchmark and its files, which starts it when it is opened:
+/// `--pack <benchmark's option> <new program>`.
+fn pack() -> Result<(), Error> {
+    let mut arguments = std::env::args().skip(2);
+    let (Some(option), Some(to)) = (arguments.next(), arguments.next()) else {
+        return Err("--pack needs the option of a benchmark and a name for the new program".into());
+    };
+    let kind = Kind::from_option(&option).ok_or("there is no such benchmark")?;
+    let files: Vec<_> = (kind.files().into_iter())
+        .map(|name| {
+            let path = trees::experiment(&name);
+            (name, path)
+        })
+        .collect();
+    package::write(&std::env::current_exe()?, to.as_ref(), &option, &files)?;
+    Ok(())
+}
+
 pub fn run() -> Result<(), Error> {
     // Our own messages at `info`, everyone else's at `warn`. Set the RUST_LOG
     // environment variable to see more.
@@ -218,13 +282,28 @@ pub fn run() -> Result<(), Error> {
     env_logger::Builder::from_env(filter).init();
 
     if let Some(argument) = std::env::args().nth(1) {
-        if argument != "--benchmark" {
-            return Err("the only option is --benchmark".into());
+        if let Some(kind) = Kind::from_option(&argument) {
+            return benchmark::run(kind);
         }
-        return benchmark::run();
+        match argument.as_str() {
+            "--sites" => return print_sites(),
+            "--pack" => return pack(),
+            "--parity-test" => return parity::run(),
+            _ => {
+                return Err("the options are --benchmark, --tree-benchmark, \
+                            --shadow-benchmark, --branch-benchmark, --parity-test, \
+                            --sites and --pack"
+                    .into());
+            }
+        }
     }
-    if std::env::current_exe().is_ok_and(|program| benchmark::is_named_for_it(&program)) {
-        return benchmark::run_and_wait();
+    if let Some(package) = package::own() {
+        let kind = Kind::from_option(&package.option);
+        return benchmark::run_and_wait(kind.ok_or("the program was packed wrongly")?);
+    }
+    let program = std::env::current_exe().ok();
+    if let Some(kind) = program.and_then(|program| benchmark::is_named_for_it(&program)) {
+        return benchmark::run_and_wait(kind);
     }
     platform::run(
         WindowSettings {
@@ -243,6 +322,13 @@ pub fn run() -> Result<(), Error> {
             camera: FlyCamera::new(&PLACES[0]),
             resolution: Resolution::Window,
             grid_lines: false,
+            smooth: true,
+            overlay: MapOverlay::default(),
+            ground_pictures: ground_pictures::Making::start(),
+            trees: PlantedTrees::default(),
+            floor: floor::Floor::default(),
+            shadows: shadows::ShadowTest::default(),
+            mist: mist::MistTest::default(),
             scene: None,
         },
     )?;
@@ -260,74 +346,8 @@ mod tests {
     }
 
     #[test]
-    fn background_is_a_dark_green() {
+    fn the_background_can_be_any_colour() {
         let LinearColor { r, g, b } = LinearColor::from_srgb(BACKGROUND);
-        assert!(g > r && g > b, "green is the strongest channel");
-        assert!(g < 0.1, "dark");
-    }
-
-    /// Runs one frame of the sliders without a window or GPU.
-    fn run_sliders(
-        context: &egui::Context,
-        color: &mut [u8; 3],
-        events: Vec<egui::Event>,
-    ) -> [egui::Rect; 3] {
-        let input = egui::RawInput {
-            events,
-            ..Default::default()
-        };
-        let mut sliders = [egui::Rect::NOTHING; 3];
-        context
-            .run_ui(input, |ui| sliders = color_sliders(ui, color))
-            .drop_without_applying_deltas();
-        sliders
-    }
-
-    #[test]
-    fn up_and_down_keys_step_the_number_by_one() {
-        let context = egui::Context::default();
-        let mut color = BACKGROUND;
-        let mut press = |key| {
-            let event = egui::Event::Key {
-                key,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: Default::default(),
-            };
-            run_sliders(&context, &mut color, vec![event]);
-            run_sliders(&context, &mut color, vec![]);
-            color[0]
-        };
-        // The first Tab reaches the red slider, the second its number.
-        press(egui::Key::Tab);
-        press(egui::Key::Tab);
-        assert_eq!(press(egui::Key::ArrowUp), BACKGROUND[0] + 1);
-        assert_eq!(press(egui::Key::ArrowUp), BACKGROUND[0] + 2);
-        assert_eq!(press(egui::Key::ArrowDown), BACKGROUND[0] + 1);
-    }
-
-    #[test]
-    fn each_slider_changes_only_its_own_channel() {
-        for channel in 0..3 {
-            let context = egui::Context::default();
-            let mut color = BACKGROUND;
-            let slider = run_sliders(&context, &mut color, vec![])[channel];
-            assert_eq!(color, BACKGROUND, "showing the sliders changes nothing");
-
-            // Press the mouse at the far left of the slider, which means 0.
-            let pos = slider.left_center() + egui::vec2(1.0, 0.0);
-            let press = egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: Default::default(),
-            };
-            run_sliders(&context, &mut color, vec![egui::Event::PointerMoved(pos)]);
-            run_sliders(&context, &mut color, vec![press]);
-            let mut expected = BACKGROUND;
-            expected[channel] = 0;
-            assert_eq!(color, expected);
-        }
+        assert!([r, g, b].iter().all(|part| (0.0..=1.0).contains(part)));
     }
 }

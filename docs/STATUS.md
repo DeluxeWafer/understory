@@ -1,0 +1,173 @@
+# Where things stand, and the to-do list
+
+Updated on 2026-12-26. Read it after `CLAUDE.md`. **This is the one list of what is open.** Other documents explain the details, and where they disagree with this list about what is open, this list counts. Delete a line when it is done; the changelog keeps the history.
+
+- [Decide](#decide): questions only Ales can answer
+- [Test](#test): things to look at or run
+- [Build next](#build-next): work in the agreed order
+- [Someday](#someday): agreed or suggested, but not scheduled
+
+## In short
+
+- **P1 (ground):** its exit test is met.
+- **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera, shaped by wind and light. Without shadows they take about 3 ms of the 4.0 ms for foliage at 1080p on the reference PC, seen from inside the forest. Soft shadows are on when the game starts.
+- **Denser forest merged into `main` on 2026-12-26,** by Ales's decision, although two things are still missing: see step 5 of [Build next](#build-next).
+- **Merged into `main` on 2026-12-27:** `feat/slope-trunks`, with `feat/plant-cover`, `feat/crooked-sticks` and `feat/rough-trunks` below it.
+- **Merged into `main` on 2026-12-26:** `feat/tonight`, with everything that was finished. Not in it: `feat/rock-kinds` with `feat/moss-ground` inside it (another session).
+- **To go on with this work in a new session:** read `C:\dev\understory-handoff\HANDOFF.md`.
+
+## Decide
+
+These hold up the most work:
+
+| Question | Suggested | What waits for it |
+| --- | --- | --- |
+| Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
+| Do the ten Douglas-firs with lab twigs look right? See [Test](#test) | | Putting them into the forest, and deleting the lab fir |
+| Which of the six draft conifers look right, and what should change? | Start with western hemlock and silver fir: with Douglas-fir they are most of our forest | Their final recipes and bark |
+| Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
+
+**Forest floor** (background in `GROUND.md`)
+- Does the new ground stay? It is always on, and costs 0.41 of 1.0 ms without shadows. Suggested: yes.
+- Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
+- Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
+- Do logs and boulders block the player? Suggested: large ones yes, small ones no. Then they need shapes for physics, and trails need gaps.
+- Today's plants, or evolved ones? Suggested: today's.
+
+**Light and settings**
+- **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
+- **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. Ales chose a strength of 2.4, from photos of shade on sunny days. The ground is still matt.
+- Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
+- The parity test finds 15 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
+- Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
+
+**Trees**
+- Which shapes from Van Pelt's guide come first? Suggested in `TREES.md`: a real age for every tree, then tufts of branches on bare trunks, then vigour, then an ancient redcedar.
+- May the denser forest and the giants (steps 5 and 6 of [Build next](#build-next)) come before the leaf pictures? They don't depend on them.
+
+**Story and world**
+- Which vault sites and which power station are the real ones? `cargo run --release -p game -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.
+- Are the 33 added species confirmed? The [story document](https://claude.ai/artifact/AdKFPMVDBX4XggxumoJfzo) marks them "Decided", but older notes say they wait for a yes or no.
+- The premise and the dates of the scout waves: to be discussed once the technical work is done down to shrubs. The story document has 11 open questions, many rows marked "Suggested", and an empty table of the eight waves. Its first two questions affect the most: what sets the viable vault apart, and what varies about the vaults between games?
+
+**Project**
+- Move "Current phase" in `CLAUDE.md` from P1 to P2?
+
+**Decided on 2026-12-26**
+- **Shadows:** always on while testing, and soft, unless there is a good reason. "Off" is only for tests that need it, such as measuring what shadows cost.
+- **Mist:** on when testing mornings or very humid air, about 1000 m of visibility. Otherwise off, until there is weather.
+- **Darker ground:** fine for now.
+- **Denser forest:** yes, about 440 living trees per hectare. Merged on 2026-12-26. Small hemlocks and silver firs still need bare lower trunks, and shadows have to fit. Simpler models may start closer to the camera to pay for it, because they stand out less among so many trees.
+- **Plant cover:** 27% on average instead of 52%, as in the eight measured plots. In `main`. The dead material on the ground follows how much the plants around it shed.
+- **"Real sun" shadows** belong to the "best" setting, for faster PCs, and "Soft" to "better". "Real sun" may go slightly over the foliage budget (4.08 of 4.0 ms in low forest); "Soft" takes 2.80. The budget stays. The settings for detail and for shadows are still chosen separately.
+
+## Test
+
+**In the game**
+- [ ] **Smooth edges:** the checkbox in the panel "Camera". Leaves in the wind should be sharp now. Walk and turn: does anything smear, flicker or show dots?
+- [ ] **Light shafts:** turn on shadows, then the checkbox in the panel "Mist", and look towards the sun. Try 1000 m of visibility.
+- [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
+- [ ] **Douglas-firs with lab twigs:** "Trees", then "All sizes", and compare "Lab twigs", "Own twigs" and "As now". "Detail" switches between Best, Better and Potato.
+- [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
+- [ ] **Six draft conifers:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
+- [ ] **Forest floor:** turn on "Stones, logs and plants" in the panel "Forest floor". New: 15 real low plants, dead wood as in measured forests, fallen limbs, and moss on stones only where it is wet. Is it enough, or too much?
+- [ ] **Crooked sticks** (`feat/crooked-sticks`): crouch beside a pile of branches and look at it from the side. Are they bent enough, or too much? `BEND` in `tools/baker/src/floor.rs`.
+- [ ] **Bumps on trunks** (`feat/rough-trunks`): look up along a thick trunk with the sky behind it. Is it uneven enough? `BUMP_TILT` and `BUMP_LONG` in `tools/baker/src/trees.rs`, and `LUMPS` for the small interruptions.
+- [ ] **Bellies and dirt** (`feat/slope-trunks`): on a steep slope, look at a fir of 15 to 25 m from the side. Is the belly at the right height, and large enough now? Does the russet climb high enough? `BELLY`, `DIRT_HIGH` and `DIRT` in `crates/render/src/trees.wgsl`. Firs with buttresses have none, as Ales has seen on real ones.
+- [ ] **Bark of Douglas-fir:** does the pale lichen repeat too visibly, every 8 m?
+- [ ] **Overlapping branches at the trunk:** are they good enough up close?
+- [ ] **Newest shapes.** Each has a number to turn. The [levers page](https://claude.ai/artifact/XwgWVHLsekgPdPWsHra1wo) has sliders for many others.
+
+| What | Where |
+| --- | --- |
+| How far trees lean (4.5% of their height at most) | `lean` in `crates/render/src/trees.wgsl`, and `LEAN` in `forest_data.rs`, which must match |
+| How one-sided branches are (up to 30% longer, 60% shorter) | `reach` in `trees.wgsl`; the 0.3 is in `blocks` in `forest_data.rs` too |
+| How much wind, neighbours, slope and sun count | `pull` and `exposure` in `crates/game/src/forest.rs` |
+| How many firs have a short crown (31% of the canopy) | `CROWDED` in `forest.rs` |
+| Turn of the twigs (5 degrees at most) | `ROLL` in `tools/baker/src/trees.rs` |
+| Grey of the branches (104, and 116 for dead ones) | `shape` in `tools/baker/src/trees.rs` |
+| Weak sides and gaps | `Sides` in `tools/baker/src/trees.rs` |
+
+Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED` change the world, so `EXPECTED_HASH` in `forest.rs` changes too: only on purpose, and say so in the changelog.
+
+**On the laptop**
+- [ ] **Shadow benchmark:** run the newest `understory-shadow-benchmark` in `understory-builds`, one .exe. Older ones lack "Slow" shadows and the dense stand. It says which shadows and how much forest floor a Steam Deck can afford.
+- [ ] **Tree benchmark:** decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. Make a new one with `package_benchmark.ps1 tree`.
+
+The branch benchmark is done (2026-12-25): Potato is low enough for foliage on the Deck, Better isn't.
+
+**Ales's own work: pictures and colours of leaves**
+- [ ] Colours of the other seven species. Douglas-fir is set: 77 104 58 near the branch and 81 131 112 at the tips.
+- [ ] Edited pictures. Steps are in `TREES.md`, "Pictures and colours of leaves". They go in `assets/tree_images/<species>/`, which doesn't exist until the first one is saved. Exported copies are in `assets/experiments/tree_images`, which git ignores.
+- Then `cargo run --release -p baker trees assets`, and commit the `.trees` files with them, because the pictures end up there.
+- "Save all species" in the "Leaf colours" panel overwrites `assets/leaf_colors.txt`, also from an old game that is still open.
+
+## Build next
+
+**Undergrowth by place:** built on `feat/undergrowth-map`, waits for Ales to judge it. Next: gaps between crowns and past fires instead of noise. See `UNDERGROWTH.md`.
+
+**Trees, in the agreed order**
+
+1. **27% plant cover:** in `main`, and Ales can still judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.
+2. **Put the ten Douglas-firs into the forest**, once Ales has judged them. The renderer can't draw them next to other species and dead trees yet, and doesn't bend their branches by wind and shade (`pull`). Their files become part of the `.trees` files. Then delete the lab fir.
+3. **The other species** with shared branches and lab twigs. Suggested order: western hemlock and silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
+4. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches already make theirs from their closest level.
+5. **What the denser forest still needs.** It is in `main`, with its sources in [FOREST_STRUCTURE.md](FOREST_STRUCTURE.md). Shadows take 3.4 to 3.8 of 2.5 ms with "Soft", so they need to get cheaper. Small hemlocks and silver firs need models that grew in shade, without branches near the ground.
+6. **Giants:** 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, on low, moist, deep soil that hasn't burned for long.
+7. **Wind from the land:** often calm, strong on ridges, weak in valleys. `exposure` in `forest.rs` is a start. The wind that moves trees is the same everywhere now, from the southwest.
+
+**Asked for by Ales, without a place in that order**
+- **Big nurse logs:** built. Still missing: young hemlocks in rows on them, and a softer edge of the moss, which follows the triangles of the model.
+- **Moss:** stones follow the wetness of the place now. Old logs still have the same moss everywhere, which needs models of dry logs.
+- **Outlines of moss:** still smooth. Next: a ragged strip along mossy limbs that turns to the camera, and then small tufts on logs and stones, near the camera only.
+- **Rain** should darken all dead wood, once there is weather.
+- **More old trees.** This changes the world.
+- **More litter under old trees:** soil and leaning debris at the trunks are there now (2026-12-26), as part of "Stones, logs and plants". Still missing: more fallen branches and shed bark under the whole crown of old trees, and mounds in the test stands of "Trees", which only the real forest has.
+- **Moss and lichen that hang** from old dead branches: built, for the ten Douglas-firs with lab twigs. Still open: moss is very dark in shade, and mats of different thickness make steps. The slider "Moss and lichen" in "Trees" shows wetter places.
+
+**Over budget**
+- **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Slightly over is accepted for foliage there. Stopping early in full shade was tried, and either adds grain or costs more than it saves: see the changelog of 2026-12-26. Simpler edges from 30 m on save 0.24 ms per frame in low forest (`feat/cheaper-real-sun`). The two spots weren't measured again since.
+- **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0 with "Soft". "Slow" takes 29% of that on the reference PC, which would be about 4 ms. The laptop has to confirm it: P2 ends with a decision about Deck performance.
+- **Best** is over the foliage budget right beside an 18 m fir on the reference PC (4.53 of 4.0 ms). It is meant for faster PCs. Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
+- **Render preparation with shadows on:** single frames take up to 1.35 of 1.0 ms of CPU time. The average is 0.8.
+
+**What the parity test found:** 960 x 600 hides one person more at 50 m, probably because trees change to pictures sooner. Slow and fast shadows put patches of light elsewhere in two of nine views. See `PARITY.md`. Run it after every change to trees, plants, shadows or settings.
+
+**Small, without a decision**
+- Tops of small trees that sway sideways still smear a little with smooth edges.
+- Low plants on slopes float a little, and queencup beadlily and deer fern look stiff: see `GROUND_PLANTS.md`.
+- A finer picture of moss on stones: its strands are too large up close.
+- Logs and rubble by the age of the stand.
+- Red alder's last height from 1,080 to about 1,000 m. This changes the world.
+- Umbrella-shaped young hemlocks and silver firs under 2 m in deep shade.
+- More hemlock seedlings along fallen logs, once logs are part of the world.
+
+**Known gaps:** young trees show small gaps along the trunk; old trees lean as much as young ones; far-away pictures can't lean towards the viewer; whole branches of the largest shared firs cover up to 23% less than their twigs; things on the ground end 77 m away, so far slopes look bare; the near models of the largest hemlocks are close to the limit of 16,000 triangles, which must not be raised.
+
+## Someday
+
+**After the big trees**
+- More species: the list is in `TREES.md`, and the suggested order in `SPECIES.md`. Bigleaf maple is the largest gap.
+- More shrubs, and water that can be seen.
+
+**Trees**
+- Shapes from Van Pelt's guide: the table is in `TREES.md`.
+- Bark: light that follows its height map, a worn side on trees that lean, moss and charcoal by height, and bark of their own for the other species.
+- A canopy layer for far hills, if the laptop needs it.
+- Welded branches for big maples.
+
+**Ideas without a place in the plan**
+- Game trails and clear, level ground, made once from the map. There is a prototype picture: `C:\dev\understory-maps\trails-preview.png`.
+- Snowfall, if it can be clean and cheap.
+- One quality number that gives faster PCs the clearest picture. "Pixels may appear" is a start.
+
+**Later phases:** P3 (full world) to P7 (release) are in `DESIGN.md`, "Roadmap" and "Feature list". The questions at its end are mostly answered right below them. Still open there: the final title.
+
+## Good to know
+
+- `git stash` holds an unfinished removal of the forest roads. Ales decided to keep the roads. Don't apply it, and don't drop it without asking.
+- Start the game with `cargo run --release -p game`. Without `-p game`, cargo doesn't know which program to run.
+- If a large push ends with "the remote end hung up" or 401 although `gh auth status` is fine, this worked: `git -c http.postBuffer=209715200 push origin main`.
+- The game can't be rebuilt in `target` while it is open. Set `CARGO_TARGET_DIR` to another folder to build next to a running game.
+- Ales edits files too, so check `git diff` before committing.
+- In WSL, run the crates `render`, `game`, `sim` and `baker`.

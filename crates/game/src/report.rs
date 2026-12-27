@@ -33,7 +33,7 @@ pub struct Machine {
 /// The timings of one viewpoint at one resolution.
 #[derive(Clone, Debug)]
 pub struct Section {
-    pub view: &'static str,
+    pub view: String,
     pub size: [u32; 2],
     /// Before and after measuring.
     pub power: [Power; 2],
@@ -42,6 +42,7 @@ pub struct Section {
 
 pub struct Report {
     path: PathBuf,
+    title: &'static str,
     /// "2026-12-22 18:05:59"
     date: String,
     processor: String,
@@ -50,6 +51,8 @@ pub struct Report {
     pub machine: Option<Machine>,
     /// The hash of the heights, and the one the reference PC gets.
     pub hash: Option<[u64; 2]>,
+    /// The same for the ground maps.
+    pub patches_hash: Option<[u64; 2]>,
     pub world_seconds: Option<f32>,
     pub sections: Vec<Section>,
     /// Times that a measurement started again because the window was hidden.
@@ -58,21 +61,20 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn new() -> Result<Self, platform::Error> {
-        let date = utc(SystemTime::now());
-        let name: String = date
-            .chars()
-            .filter(|letter| *letter != ':')
-            .map(|letter| if letter == ' ' { '-' } else { letter })
-            .collect();
+    /// `kind` is "benchmark" or another word that fits a file name. `title` is
+    /// the first line.
+    pub fn new(kind: &str, title: &'static str) -> Result<Self, platform::Error> {
+        let (date, name) = date_and_name(kind);
         Ok(Self {
-            path: platform::folder()?.join(format!("benchmark-{name}.txt")),
+            path: platform::folder()?.join(format!("{name}.txt")),
+            title,
             date,
             processor: platform::processor_name(),
             power: platform::power(),
             tier: Tier::Reference,
             machine: None,
             hash: None,
+            patches_hash: None,
             world_seconds: None,
             sections: Vec::new(),
             interruptions: 0,
@@ -106,7 +108,7 @@ impl Report {
     }
 
     fn write_text(&self, text: &mut String) -> std::fmt::Result {
-        writeln!(text, "understory benchmark\n")?;
+        writeln!(text, "{}\n", self.title)?;
         match &self.outcome {
             Outcome::Running => {
                 writeln!(
@@ -146,16 +148,20 @@ impl Report {
             };
             writeln!(text, "Vsync:       {vsync}")?;
         }
-        if let Some([hash, expected]) = self.hash {
+        let hashes = [
+            ("World:       Old Cascades, heights", self.hash),
+            ("Ground maps:", self.patches_hash),
+        ];
+        for (name, hash) in hashes {
+            let Some([hash, expected]) = hash else {
+                continue;
+            };
             let verdict = if hash == expected {
                 "same as the reference PC"
             } else {
                 "DIFFERENT from the reference PC"
             };
-            writeln!(
-                text,
-                "World:       Old Cascades, heights {hash:016x} ({verdict})"
-            )?;
+            writeln!(text, "{name} {hash:016x} ({verdict})")?;
         }
         if let Some(seconds) = self.world_seconds {
             writeln!(text, "World made:  in {seconds:.1} s, on 2 processor cores")?;
@@ -197,9 +203,9 @@ impl Report {
     fn write_section(&self, text: &mut String, section: &Section) -> std::fmt::Result {
         let [width, height] = section.size;
         writeln!(text, "\n{}, {width} x {height}", section.view)?;
-        // CLAUDE.md: half the laptop's time at 960 x 600, plugged in.
+        // CLAUDE.md: half the laptop's time at 960 x 600, on battery or not.
         let is_deck_size = self.tier == Tier::Laptop && section.size == self.tier.picture_size();
-        let estimates_deck = is_deck_size && section.power == [Power::PluggedIn; 2];
+        let estimates_deck = is_deck_size && !section.power.contains(&Power::Unknown);
         write!(
             text,
             "{:<16}{:>9}{:>9}{:>9}{:>9}{:>9}{:>9}",
@@ -248,7 +254,13 @@ impl Report {
         if is_deck_size && !estimates_deck {
             writeln!(
                 text,
-                "No Steam Deck estimate: the laptop wasn't plugged in."
+                "No Steam Deck estimate: can't tell if the laptop was plugged in."
+            )?;
+        }
+        if estimates_deck && section.power.contains(&Power::Battery) {
+            writeln!(
+                text,
+                "On battery, where laptops are often slower: the Steam Deck estimate is a cautious one."
             )?;
         }
         Ok(())
@@ -322,6 +334,17 @@ fn scrub_names(message: &str, names: &[String]) -> String {
     result
 }
 
+/// Now, for people and as part of a file name that begins with `kind`.
+pub fn date_and_name(kind: &str) -> (String, String) {
+    let date = utc(SystemTime::now());
+    let letters = date.chars().filter(|letter| *letter != ':');
+    let name: String = letters
+        .map(|letter| if letter == ' ' { '-' } else { letter })
+        .collect();
+    let name = format!("{kind}-{name}");
+    (date, name)
+}
+
 /// Date and time in the UTC time zone, because Rust's standard library doesn't
 /// know the local one.
 fn utc(time: SystemTime) -> String {
@@ -368,7 +391,7 @@ mod tests {
             frames: 1234,
             over_budget: 7,
         };
-        let mut report = Report::new().unwrap();
+        let mut report = Report::new("benchmark", "understory benchmark").unwrap();
         report.tier = tier;
         report.power = power;
         report.machine = Some(Machine {
@@ -380,7 +403,7 @@ mod tests {
         });
         report.hash = Some([0xAB, 0xAB]);
         report.sections.push(Section {
-            view: "Top down",
+            view: "Top down".to_owned(),
             size,
             power: [power; 2],
             recording: Recording {
@@ -447,10 +470,15 @@ mod tests {
     }
 
     #[test]
-    fn deck_is_only_estimated_on_a_plugged_in_laptop_at_960_x_600() {
-        let battery = report(Tier::Laptop, [960, 600], Power::Battery).text();
-        assert!(!battery.contains("Deck, estimated"));
-        assert!(battery.contains("No Steam Deck estimate"));
+    fn deck_is_only_estimated_on_a_laptop_at_960_x_600() {
+        let laptop = |power| report(Tier::Laptop, [960, 600], power).text();
+        assert!(laptop(Power::PluggedIn).contains("Deck, estimated"));
+        assert!(!laptop(Power::PluggedIn).contains("On battery"));
+        // The log says so when it was on battery.
+        assert!(laptop(Power::Battery).contains("Deck, estimated"));
+        assert!(laptop(Power::Battery).contains("On battery"));
+        assert!(!laptop(Power::Unknown).contains("Deck, estimated"));
+        assert!(laptop(Power::Unknown).contains("No Steam Deck estimate"));
         for (tier, size) in [
             (Tier::Laptop, [1920, 1080]),
             (Tier::Reference, [960, 600]),
