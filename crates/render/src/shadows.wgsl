@@ -50,6 +50,8 @@ const BLENDED = 3u;
 const SEARCHES = 6;
 const LOOKS = 12;
 const LEAF_LOOKS = 3;
+// Edges get no wider for things that are more than this many metres above their shadow.
+const HIGHEST = 35.0;
 
 // From 0 to 1 for every pixel of the picture. The same as `noise` in trees.wgsl, but at
 // another place, or both would choose the same pixels.
@@ -103,7 +105,10 @@ fn light_on_map(
     if shadows.edges == SHARP || (surface != SMOOTH && shadows.edges == SOFT) {
         return light_at(number, uv, depth);
     }
-    if shadows.edges == SOFT {
+    // On coarse maps, the real sun's edges are hardly ever wider than a pixel and a half.
+    // There, looking for the right width only costs time and adds noise.
+    let is_coarse = shadows.blur * HIGHEST <= texel * 1.5;
+    if shadows.edges == SOFT || (surface == SMOOTH && is_coarse) {
         // Nine looks, with the middle ones counting more: no noise, but always the
         // same width.
         var sum = 0.0;
@@ -130,7 +135,7 @@ fn light_on_map(
     let facing = max(dot(normal, TO_SUN), 0.25);
     // How much depth changes along the surface.
     let slant = sqrt(1.0 - facing * facing) / facing;
-    let widest = clamp(shadows.blur * 35.0, texel * 1.5, 1.2);
+    let widest = clamp(shadows.blur * HIGHEST, texel * 1.5, 1.2);
     var blockers = 0.0;
     var found = 0.0;
     for (var i = 0; i < SEARCHES; i++) {

@@ -1478,3 +1478,23 @@ Tried and taken out, stopping early in full shade:
 - **Knowing for certain,** from the lowest and highest depth around every 8 x 8 pixels of a map: the picture is the same, foliage 3.88 and terrain 0.86 ms. But working those out takes 0.37 ms per frame, so the GPU total rises to 7.60 ms.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-26: Simpler edges on far shadows for "Real sun" (feat/cheaper-real-sun)
+What changed: With "Real sun", trunks, stones and the ground on the two far shadow maps, from about 30 m on, get the edges of "Soft": 9 looks in a fixed pattern instead of up to 18 random ones. Nearby shadows, leaves and needles are as before.
+Why: Ales asked for a cheaper "Real sun" without added grain. One pixel of those maps covers 14 cm or more. The real sun's edges could only be 0.8 to 1.5 of those pixels wide there, so finding the exact width was hardly visible.
+How: One condition in `light_on_map` in `shadows.wgsl`. It asks whether the widest edge is wider than a pixel and a half of the map, not which map it is. With a larger sun, far maps get the real sun's edges back.
+Measured: RX 6600 XT, 1920 x 1080, shadow benchmark, "Real sun", one run each before and after, averages, in ms. Not measured on the laptop, so there is no estimate for the Deck.
+
+| | Foliage (4.0) | Terrain (1.0) | Shadows (2.5) | GPU total |
+| --- | --- | --- | --- | --- |
+| Low forest | 3.81, before 3.97 | 0.87, before 0.95 | 1.77, before 1.76 | 7.16, before 7.40 |
+| Beside a stream | 2.98, before 3.06 | 0.87, before 0.96 | 1.66, before 1.65 | 6.22, before 6.41 |
+| Dense firs | 1.70 both times | 0.36 both times | 1.56 both times | 4.30 both times |
+
+The other kinds of shadows take as long as before, within 0.02 ms per stage in nearly all cases.
+Grain: single frames of nine views, without smooth edges. Where the picture changed, it is 1 to 2% smoother in six views, and the other three hardly change. At most 0.05% of the pixels are off by more than 10 of 255. The parity test fails 14 of 98 comparisons, as before.
+Tried and left out: the same for leaves and needles, with one look instead of three. Another 0.05 ms faster, but up to 0.7% rougher where the picture changed.
+Tests: only the two far maps of the game's four count as too coarse.
+Known issues: The two fuller spots where "Real sun" was over the foliage budget weren't measured again.
+Concepts: none
+Unsafe / new dependencies: none

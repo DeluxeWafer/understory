@@ -591,6 +591,20 @@ mod tests {
         }
     }
 
+    /// "Real sun" takes the simpler edges of "Soft" where it can't make wider ones.
+    #[test]
+    fn only_far_maps_are_too_coarse_for_the_real_suns_edges() {
+        let shader = include_str!("shadows.wgsl");
+        assert!(shader.contains("const HIGHEST = 35.0;"));
+        assert!(shader.contains("let is_coarse = shadows.blur * HIGHEST <= texel * 1.5;"));
+        let is_coarse = REACH.map(|reach| {
+            let map = Map::new(camera(0.0, 0.5, 0.0), 16.0 / 9.0, reach, 2048, false);
+            let texel = 2.0 * map.radius / 2048.0;
+            SUN_WIDTH * 0.5 * 35.0 <= texel * 1.5
+        });
+        assert_eq!(is_coarse, [false, false, true, true]);
+    }
+
     #[test]
     fn the_sun_is_the_same_as_in_the_shader() {
         let [x, y, z] = TO_SUN;

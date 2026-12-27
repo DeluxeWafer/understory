@@ -120,7 +120,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 - **Moss and lichen that hang** from old dead branches: built, for the ten Douglas-firs with lab twigs. Still open: moss is very dark in shade, and mats of different thickness make steps. The slider "Moss and lichen" in "Trees" shows wetter places.
 
 **Over budget**
-- **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Slightly over is accepted for foliage there. Stopping early in full shade was tried, and either adds grain or costs more than it saves: see the changelog of 2026-12-26.
+- **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Slightly over is accepted for foliage there. Stopping early in full shade was tried, and either adds grain or costs more than it saves: see the changelog of 2026-12-26. Simpler edges from 30 m on save 0.24 ms per frame in low forest (`feat/cheaper-real-sun`). The two spots weren't measured again since.
 - **Shadows in a dense stand on the Deck:** an estimated 14 ms of 5.0 with "Soft". "Slow" takes 29% of that on the reference PC, which would be about 4 ms. The laptop has to confirm it: P2 ends with a decision about Deck performance.
 - **Best** is over the foliage budget right beside an 18 m fir on the reference PC (4.53 of 4.0 ms). It is meant for faster PCs. Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
 - **Render preparation with shadows on:** single frames take up to 1.35 of 1.0 ms of CPU time. The average is 0.8.
