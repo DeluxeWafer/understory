@@ -206,8 +206,8 @@ struct Shape {
     rows_sent: usize,
 }
 
-/// The camera, and every map of shadows.
-pub(crate) const EYES: usize = 1 + MAX_MAPS;
+/// The camera, every map of shadows, and the map from above.
+pub(crate) const EYES: usize = 2 + MAX_MAPS;
 
 pub(crate) struct Terrain {
     pipeline: wgpu::RenderPipeline,
@@ -217,7 +217,7 @@ pub(crate) struct Terrain {
     depth_pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     indices: wgpu::Buffer,
-    /// First for the camera, and then for every map of shadows.
+    /// First for the camera, then for every map of shadows, and last for the one from above.
     views: [wgpu::Buffer; EYES],
     placed: [wgpu::Buffer; EYES],
     shape: Shape,
@@ -532,6 +532,11 @@ impl Terrain {
         }
         pass.set_pipeline(&self.pipeline);
         self.draw_blocks(&mut pass, 0);
+    }
+
+    /// Lets the trees be drawn as an eye sees them, but not the ground.
+    pub fn show_view(&self, queue: &wgpu::Queue, eye: usize, view: &View, look: Look) {
+        queue.write_buffer(&self.views[eye], 0, &view.bytes(look));
     }
 
     /// Draws the ground as an eye sees it that isn't the camera.

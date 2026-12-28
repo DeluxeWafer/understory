@@ -461,9 +461,11 @@ fn branch_light(corner: BranchCorner, color: vec3f, normal: vec3f) -> vec4f {
         sun = sun_share(corner.position, facing, 0.04, NEEDLES, corner.clip.xy);
     }
     let sky_light = sky_light(corner.position, facing, LEAF_SOFTNESS);
-    let light = lit(color * color * corner.color.rgb, facing, corner.color.a, LEAF_SOFTNESS,
+    let reflected = color * color * corner.color.rgb;
+    let light = lit(reflected, facing, corner.color.a, LEAF_SOFTNESS,
         corner.position, view.haze, sun, sky_light,
-        needles_shine(sky_light, LEAF_SOFTNESS));
+        needles_shine(sky_light, LEAF_SOFTNESS),
+        through_needles(reflected, corner.position, sun, view) * leaf_share(reflected));
     return with_risen(light, corner.position, corner.risen);
 }
 

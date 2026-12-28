@@ -4,6 +4,8 @@
 //! coarse for the shadow of one branch, but it also dims the light of the sky, and costs
 //! nothing while the camera stays in the same area.
 
+use std::f32::consts::TAU;
+
 use profiler::{Profiler, Stage};
 
 use crate::{
@@ -17,6 +19,8 @@ use crate::{
 const CELL: f32 = 4.0;
 /// What the largest stored height stands for, in metres. Must match canopy.wgsl.
 const TALLEST: f32 = 127.5;
+/// Crowns begin this far up, as a part of the tree's height. Must match canopy.wgsl.
+const CROWN_BASE: f32 = 0.35;
 
 /// The result has this many squares along each side: 2 km.
 const SIDE: u32 = 512;
@@ -102,6 +106,73 @@ impl Canopy {
             size,
             cells: cells.collect(),
         }
+    }
+
+    /// How much sun and sky gets through the crowns to places around this one, on average, at
+    /// a height above the ground. As the shader does it, but for level ground, and for places
+    /// up to 16 m away, so that it changes slowly.
+    pub fn light_around(&self, middle: [f32; 2], height: f32) -> [f32; 2] {
+        const RINGS: [(f32, u32); 3] = [(0.0, 1), (8.0, 6), (16.0, 6)];
+        const SKY: u32 = 6;
+        let mut sums = [0.0; 2];
+        let mut count = 0.0;
+        for (radius, places) in RINGS {
+            for number in 0..places {
+                let (sin, cos) = (number as f32 / places as f32 * TAU).sin_cos();
+                let place = [middle[0] + cos * radius, middle[1] + sin * radius];
+                sums[0] += self.through(place, height, TO_SUN, 8.0, 22);
+                for number in 0..SKY {
+                    let (sin, cos) = ((number as f32 + 0.5) / SKY as f32 * TAU).sin_cos();
+                    let low = [cos * 0.766, 0.643, sin * 0.766];
+                    let high = [cos * 0.342, 0.940, sin * 0.342];
+                    let from_low = self.through(place, height, low, 8.0, 9);
+                    let from_high = self.through(place, height, high, 4.0, 7);
+                    sums[1] += (0.4 * from_low + 0.6 * from_high) / SKY as f32;
+                }
+                count += 1.0;
+            }
+        }
+        sums.map(|sum| sum / count)
+    }
+
+    /// As `through_crowns` in canopy.wgsl.
+    fn through(&self, start: [f32; 2], height: f32, to: [f32; 3], step: f32, steps: u32) -> f32 {
+        let flat = to[0].hypot(to[2]);
+        let rise = to[1] / flat;
+        let mut lost = 0.0;
+        for number in 0..steps {
+            let away = (number as f32 + 0.5) * step;
+            let place = [
+                start[0] + to[0] / flat * away,
+                start[1] + to[2] / flat * away,
+            ];
+            let [top, per_metre] = self.blended(place);
+            let low = height + (away - 0.5 * step) * rise;
+            let inside = (low + step * rise).min(top) - low.max(top * CROWN_BASE);
+            lost += per_metre / (1.0 - CROWN_BASE) * inside.max(0.0) / to[1];
+        }
+        (-lost).exp()
+    }
+
+    /// Height and light lost per metre, blended between the four nearest squares.
+    fn blended(&self, place: [f32; 2]) -> [f32; 2] {
+        let [x, z] = [0, 1].map(|axis| place[axis] / CELL - 0.5 - self.first[axis] as f32);
+        let mut sum = [0.0; 2];
+        let [past_x, past_z] = [x, z].map(|at| at - at.floor());
+        for (step_x, part_x) in [(0.0, 1.0 - past_x), (1.0, past_x)] {
+            for (step_z, part_z) in [(0.0, 1.0 - past_z), (1.0, past_z)] {
+                let at = [x.floor() + step_x, z.floor() + step_z];
+                let [wide, deep] = self.size.map(|side| side as f32);
+                if at[0] < 0.0 || at[1] < 0.0 || at[0] >= wide || at[1] >= deep {
+                    continue;
+                }
+                let cell = self.cells[at[1] as usize * self.size[0] as usize + at[0] as usize];
+                let part = part_x * part_z / 255.0;
+                sum[0] += f32::from(cell[0]) * TALLEST * part;
+                sum[1] += f32::from(cell[1]) * part;
+            }
+        }
+        sum
     }
 }
 
@@ -464,6 +535,32 @@ mod tests {
         assert!(!window.is_near(&Window::around(&camera(300.0))));
         // Everything up to 800 m away is on it, even just before the next one is ready.
         assert!((SIDE as i32 / 2 - MOVED) as f32 * CELL > 800.0);
+    }
+
+    #[test]
+    fn it_is_darker_among_trees_and_that_changes_slowly() {
+        let places = (0..30).flat_map(|x| (0..30).map(move |z| [x, z]));
+        let place = |number: i32| 5000.0 + number as f32 * 7.0;
+        let trees: Vec<Tree> = (places.map(|at| tree(at.map(place), 0))).collect();
+        let canopy = Canopy::new(&trees, &MEASURES, &[0.6, 0.6]);
+        let light = |x: f32, height: f32| canopy.light_around([x, 5100.0], height);
+        let is_open = |light: [f32; 2]| light.iter().all(|part| (part - 1.0).abs() < 1e-5);
+        assert!(is_open(light(4000.0, 1.7)));
+        let inside = light(5100.0, 1.7);
+        assert!(inside.iter().all(|part| *part < 0.5), "{inside:?}");
+        assert!(is_open(light(5100.0, 50.0)));
+        // Walking into the forest, metre by metre. How much brighter the picture gets, in steps
+        // as on a camera, with the shares of sun, sky and leaves from sky.rs.
+        let steps = (0..150).map(|step| {
+            let [sun, sky] = light(4920.0 + step as f32, 1.7);
+            let light = 0.79 * sun + 0.21 * sky + 0.056 * (1.0 - sky);
+            -light.log2() * crate::Exposure::default().adaptation
+        });
+        let steps: Vec<f32> = steps.collect();
+        let most = (steps.windows(2)).map(|pair| (pair[1] - pair[0]).abs());
+        let most = most.fold(0.0, f32::max);
+        println!("{most} steps per metre at most");
+        assert!(most < 0.25, "{most}");
     }
 
     #[test]

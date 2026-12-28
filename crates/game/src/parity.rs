@@ -13,7 +13,7 @@ use std::{
 use ecs::WorldPosition;
 use platform::{App, Error, Frame, Setup, WindowSettings};
 use profiler::{Profiler, Tier};
-use render::{Camera, Forest, LinearColor, ReadBack, Resolution, Scene, SceneRenderer};
+use render::{Camera, Exposure, Forest, LinearColor, ReadBack, Resolution, Scene, SceneRenderer};
 use sim::HeightMap;
 
 use crate::{
@@ -519,6 +519,7 @@ impl App for Test {
                 // Only changes the light, and is off by default.
                 mist: None,
                 smooth: setting.smooth,
+                exposure: Some(Exposure::default()),
             };
             read_back.draw(frame, renderer, &scene, &mut self.profiler);
             // Counted in frames instead of seconds, so that every computer does the same.

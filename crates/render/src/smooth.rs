@@ -80,14 +80,14 @@ impl Motion {
         far.sum::<f64>().sqrt() > JUMP
     }
 
-    fn bytes(&self, share: f32) -> [u8; MOTION_BYTES] {
+    fn bytes(&self, share: f32, bright: f32) -> [u8; MOTION_BYTES] {
         let row = |[x, y, z]: [f32; 3], last: f32| [x, y, z, last].map(f32::to_le_bytes);
         let [forward, right, up] = self.axes;
         let [last_right, last_up, last_forward] = self.last;
         let rows = [
             row(forward, share),
             row(right, NEAR),
-            row(up, 0.0),
+            row(up, bright),
             row(self.moved, 0.0),
             row(last_right, 0.0),
             row(last_up, 0.0),
@@ -208,13 +208,15 @@ impl Smoother {
     }
 
     /// Blends the new picture with the earlier ones, and says which of the two has the
-    /// result.
+    /// result. `bright` is what its light gets multiplied with later.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &self,
         frame: &mut Frame,
         history: &mut History,
         camera: &Camera,
         aspect: f32,
+        bright: f32,
         profiler: &mut Profiler,
     ) -> usize {
         let last = history.last.replace((*camera, aspect));
@@ -224,7 +226,7 @@ impl Smoother {
         let share = if is_new { 1.0 } else { SHARE };
         frame
             .queue
-            .write_buffer(&self.motion, 0, &motion.bytes(share));
+            .write_buffer(&self.motion, 0, &motion.bytes(share, bright));
         let which = self.frame as usize % 2;
         let mut pass = frame
             .encoder

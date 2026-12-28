@@ -341,8 +341,9 @@ fn ground_fragment(corner: Corner) -> @location(0) vec4f {
     let ground = forest_floor(place, right, down, normal, corner.uv.x, 0.0);
     let bumpy = normalize(normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     let sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
-    return vec4f(lit(ground.color, bumpy, corner.color.a, 0.0, corner.position, view.haze, sun,
-        sky_light(corner.position, bumpy, 0.0), vec3f()), 1.0);
+    let open = min(corner.color.a, open_above(corner.position, normal, corner.clip.xy, LOOKS_GROUND));
+    return vec4f(lit(ground.color, bumpy, open, 0.0, corner.position, view.haze, sun,
+        sky_light(corner.position, bumpy, 0.0), vec3f(), vec3f()), 1.0);
 }
 
 // Whether what it is made of has no holes: wood, stone or moss, but no leaves.
@@ -365,13 +366,14 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
         }
         normal = normalize(mirror + vec3f(0.0, LEAF_UPWARDS, 0.0));
     }
-    let sky = corner.color.a;
+    var open = corner.color.a;
     let is_leaf = leaf_share(material.rgb * material.rgb) > 0.5;
     // Sides that the sun can't light need no look at its shadows: see `lit`. Leaves and
     // wood look on their own, so that leaves don't run a program with room for the many
     // looks of wood. Together that takes 0.4 ms less, with the same picture.
     var sun = 0.0;
-    if dot(normal, TO_SUN) > -LEAF_SOFTNESS {
+    let is_large = ARE_LOW && is_large_leaf(corner.material);
+    if is_large || dot(normal, TO_SUN) > -LEAF_SOFTNESS {
         if is_leaf {
             let leaf = select(LARGE_LEAF, NEEDLES, forest.are_trees > 0.0);
             sun = sun_share(corner.position, normal, 0.0, leaf, corner.clip.xy);
@@ -390,8 +392,18 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
         // What is green and solid is moss. It is loose, and has little smooth surface.
         shine *= select(1.0, 0.4, is_solid && is_leaf);
     }
-    let light = lit(color, normal, sky, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_light, shine);
+    var glow = vec3f();
+    if ARE_LOW {
+        open = min(open, open_above(corner.position, vec3f(0.0, 1.0, 0.0), corner.clip.xy,
+            LOOKS_LEAVES));
+        if !is_solid(corner.material) {
+            glow = through_leaf(color, mirror, corner.position, sun, view);
+        }
+    } else if is_leaf {
+        glow = through_needles(color, corner.position, sun, view);
+    }
+    let light = lit(color, normal, open, LEAF_SOFTNESS, corner.position, view.haze, sun,
+        sky_light, shine, glow);
     return with_risen(light, corner.position, corner.risen);
 }
 
@@ -587,7 +599,8 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     }
     let sky_light = sky_light(corner.position, turned_normal, LEAF_SOFTNESS);
     return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_light, needles_shine(sky_light, LEAF_SOFTNESS) * open_sky), 1.0);
+        sky_light, needles_shine(sky_light, LEAF_SOFTNESS) * open_sky,
+        through_needles(shade, corner.position, sun, view) * leaf_share(shade)), 1.0);
 }
 
 fn picture_is_hole(corner: PictureCorner, alpha: f32) -> bool {

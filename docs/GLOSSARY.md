@@ -159,3 +159,6 @@ Terms are added the first time they come up in a change.
 - **Zone:** a named stretch of code that Tracy shows as a bar on its timeline.
 - **Bit field:** several small numbers packed side by side into one larger number, each with a fixed number of bits. A tree's turn, size, tint, lean and model share 32 bits. Whoever reads them has to know the same layout.
 - **Leaf area:** how many square metres of leaves are above one square metre of ground. It says how many layers of leaves light has to get through.
+- **Exposure:** what all light in a picture is multiplied with before it is shown, as with a camera's shutter. One step more is twice as bright.
+- **Tone curve:** the rule for how bright real light looks on a screen. It gives most of the screen's range to medium light, and squeezes what is very bright into the rest ("tone mapping").
+- **High dynamic range (HDR):** storing light in numbers that can go far above white and far below the darkest step of a screen.

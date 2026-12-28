@@ -18,7 +18,7 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 
 ## For a new session
 
-**Start here: branch `feat/plant-lab`.** It holds everything since `main` and waits for Ales to merge: `feat/shared-branch-lists`, `feat/branch-light` (less memory and more light for shared branches) and `feat/litter-blanket` are inside it, so merging this one brings all of them. **None of these branches is pushed, so they are only on Ales's PC.**
+**Start here: branch `feat/daylight`.** It holds the new light (exposure, colours of the sky, green light and glow from leaves, dark below plants), and everything of `feat/plant-lab` below it. Both wait for Ales. `feat/plant-lab` holds everything else since `main`: `feat/shared-branch-lists`, `feat/branch-light` (less memory and more light for shared branches) and `feat/litter-blanket` are inside it, so merging `feat/daylight` brings all of them. **None of these branches is pushed, so they are only on Ales's PC.**
 
 Ales has judged and likes: sword ferns with their normal maps, walking and crouching, the smooth reflections of low plants, and far trees. Not judged yet: the blanket of litter (off by default).
 
@@ -64,10 +64,13 @@ These hold up the most work:
 - Today's plants, or evolved ones? Suggested: today's.
 
 **Light and settings**
+- **How bright, how contrasty, how green?** (`feat/daylight`) The sliders are in the panels "Exposure" and "Shadows". Claude chose all their values from pictures.
+- **Do 2.4 for reflections and 95% for sun shadows still fit?** Ales chose both for a picture without exposure and with a paler sky. They weren't changed. Leaves now add light to the shade, so less than 2.4 may look better.
+- **Foliage is over its budget in all four places measured** (4.4 to 5.3 of 4.0 ms with the new light, 3.7 to 4.8 before). The largest part of the new cost is the shade below plants. Fewer looks for it are the first thing to try.
 - **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
 - **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. Ales chose a strength of 2.4, from photos of shade on sunny days. The ground is still matt.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
-- The parity test finds 15 of 98 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light.
+- The parity test finds 30 of 108 comparisons outside its limits, 16 before the new light. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" shadows put patches of sun in other places, which the brighter picture shows now: see [PARITY.md](PARITY.md).
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
 
 **Trees**
@@ -93,6 +96,7 @@ These hold up the most work:
 ## Test
 
 **In the game**
+- [ ] **The new light** (`feat/daylight`): walk from an open slope into dense forest and back. Does the picture get brighter evenly, without a jump? Look below salal, ferns and young firs: is it dark enough? Look towards the sun through ferns and branches: do they glow, but not too much? Does the shade below plants show an edge about 17 m away? The switch in the panel "Exposure" shows light as it is.
 - [ ] **Smooth edges:** the checkbox in the panel "Camera". Leaves in the wind should be sharp now. Walk and turn: does anything smear, flicker or show dots?
 - [ ] **Light shafts:** turn on shadows, then the checkbox in the panel "Mist", and look towards the sun. Try 1000 m of visibility.
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.

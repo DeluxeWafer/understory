@@ -1,6 +1,19 @@
 # Light
 
-First the light of the sky and how things reflect it, then haze, mist and shafts of light.
+First how light becomes a picture, then the light of the sun, the sky and leaves, the shade below plants, reflections, and last haze, mist and shafts of light.
+
+## From light to a picture
+
+The code is `exposure.rs` and `upscale.wgsl` in `crates/render`. The panel "Exposure" has a switch and three sliders.
+
+In the sun there is about ten times as much light as in the shade of a dense forest, and eyes hardly notice, because they get used to it. A screen can't show such a range. So the world is drawn with real amounts of light, in 16 bits per colour, and the last step makes a picture of it:
+
+1. **Exposure:** everything is multiplied with one number. It follows from how much sun and sky the crowns within 16 m of the camera let through, worked out on the CPU from the same map as in `canopy.rs`. Eyes get used to 70% of the difference (in steps, as on a camera), so shade still looks darker than the open.
+2. **Tone curve:** medium light becomes medium grey, light around it changes 1.35 times as steeply, and very bright light comes closer and closer to white. The formula is Timothy Lottes's (2016).
+
+**The exposure only depends on the place**, not on the picture or on time. So there is nothing to read back from the GPU, every setting gets the same brightness, and a jump to another place looks right at once. The price: it doesn't notice whether one looks at the dark ground or the bright sky.
+
+Hills aren't counted: below a mountain that hides the sun, the exposure thinks that there is sun.
 
 ## The sky as a source of light
 
@@ -10,7 +23,7 @@ One formula says which colour the sky has in every direction: deep blue above, p
 
 | Part | How | How often |
 | --- | --- | --- |
-| What a surface gets from the whole sky and from the ground below it | Added up over 1536 directions for five ways to face, and kept as four colours. For all other ways, those are blended: at most 0.02 off, where 0.3 is usual | Only when the colour of the horizon changes |
+| What a surface gets from the whole sky and from the ground below it | Added up over 1536 directions for seven ways to face, and kept as five colours. For all other ways, those are blended: at most 0.02 off, where 0.3 is usual | Only when the colour of the horizon changes |
 | How much of it gets through the crowns, and from which side more of it comes | A map with a value for every 4 m, 2 km wide: `canopy.wgsl` | When the camera has moved 192 m, over half a second |
 | Blending both for a pixel | A few multiplications | Every pixel |
 
@@ -18,12 +31,43 @@ So a trunk in the shade is bluish and brighter above and on the side of a gap, a
 
 **The sun's shadows take away 95% of its light.** The other 5% stand for light that gets there from everything around that the sun shines on. Ales chose the number. It is the slider "strength of sun shadows" in the panel "Shadows", and "light of the sky" is beside it.
 
-**How bright:** as before within a tenth in green light, which counts most for the eye, but bluer. On level ground in the open, the sky gives 23% of all light. The colours are chosen by eye and not measured.
+**How bright, and which colours** (since `feat/daylight`; before, they were chosen by eye):
+
+| What | Now | Where it is from |
+| --- | --- | --- |
+| How much of the light on level ground is the sky's, with the sun 32° high | 21% (23% before) | The Illuminating Engineering Society's formulas for clear days: 127.5 × e^(-0.21 / sin h) klx from the sun, 0.8 + 15.5 × √sin h from the sky. **Written down from memory:** no page with them could be opened. A search result does confirm the 0.21, as an average of measurements |
+| Straight up, compared to a sky that is equally bright everywhere | 60% (78% before) | Measured: 0.190 kcd/m² per klx for clear skies and a sun 30 to 50° high [5] |
+| At the horizon | 3 times as bright as straight up (3.1 before) | A guess |
+| Around the sun | What is left to get to 21%: nearly 6 times as bright as straight up | Follows from the others |
+| Colour of the sun | 2.0, 1.85, 1.52 (blue was 1.55) | Worked out: a glowing body of 5900 K [6], minus what air scatters away on 1.9 times the shortest way through it |
+| Colour of the sky | Straight up as 20,000 K, the horizon 7500 K, around the sun 6000 K | Blue sky away from the sun has 15,000 to 27,000 K [6]. The other two are guesses |
+| What counts as white | Sun and sky together | As a camera set to daylight |
+
+So the sun had the right colour already. What was off is the sky: too bright and too pale above, and violet at the horizon. The chosen colour at the horizon is also that of the haze.
 
 **What is simplified**
 - Hills don't take away sky. How a slope itself faces is included, but the other side of a narrow valley isn't.
-- Below the densest crowns, 40% of the sky's light are left. Real old forests see 8 to 19% of the sky ([Van Pelt and Franklin 2000](https://andrewsforest.oregonstate.edu/pubs/pdf/pub3048.pdf), table 4). Ours is brighter because the picture can't get used to the dark, as eyes do.
 - The sun's disc isn't drawn. There are no clouds yet, which would make the light more even and less blue.
+
+## Light from leaves
+
+- **Green light in the shade** (`LEAVES` in `shadows.wgsl`): until now, 40% of the blue sky were left below the densest crowns, because the picture couldn't get used to the dark. Now crowns take away as much sky as they hide. Real old forests see 8 to 19% of it ([Van Pelt and Franklin 2000](https://andrewsforest.oregonstate.edu/pubs/pdf/pub3048.pdf), table 4). Instead, crowns send down some of the sun's light, green and warm: 5% to 6% of what a meadow gets, where they hide everything. **The amount and colour are guesses.** Measured conifer forests in Oregon ([Atzet and Waring 1970](https://doi.org/10.1139/b70-312), only a summary was read) let through clearly more green than red and blue only where they are dense. So real shade is probably less green than ours.
+- **Sun through leaves** (`through_leaf`, `through_needles`): who sees the side of a leaf that the sun doesn't shine on, sees the light that came through it: about as much as a leaf reflects, and more yellow. Needles glow around the sun instead, because each lies another way. Both are guesses.
+- **Sun on inner leaves:** how deep a leaf is inside its plant used to dim the sun as well as the sky. Now it dims only the sky, up to 10 m away. From 60 m on it dims both, because no shadow map shows single twigs there.
+
+The panel "Shadows" has a slider for each of the first two.
+
+## The shade below plants
+
+The code is `overhead.rs`, and `open_above` in `shadows.wgsl`. The slider is "shade below plants".
+
+A second kind of shadow map looks straight down on everything that lies and grows on the ground, and on young trees: 40 x 40 m around the camera, with a height for every 4 cm. Every pixel looks at up to 8 places within half a metre around it (leaves: 3). For each one where something is higher than itself, by at least 0.8 times the distance, it loses a part of the light from the sky, from leaves, and of the 5% that is left of the sun. Below dense plants 8% remain. The sun itself isn't touched: its own maps say where it shines.
+
+- It costs nothing to keep. It is drawn again when the camera has moved 2.5 m, or when plants were replaced.
+- Only the top of things is known, so below something 6 m high or more it takes away half as much: there, light usually comes in from the sides.
+- Trunks of large trees aren't on it. Further away than 20 m there is no such shade.
+
+**Why not from the picture itself** ("screen-space ambient occlusion")? That only knows what the camera sees. Ground below a shrub is dark because of leaves above it that the camera often doesn't see, and shade would change as one turns around.
 
 ## Reflections of the sky
 
@@ -83,7 +127,8 @@ mist there × light that goes in this direction × whether the sun gets there ×
 
 - Light is scattered once. In thick fog it is scattered many times, which softens shafts. That is also why g is at the low end: light that was scattered several times spreads out more.
 - One formula with one g is not exact for droplets. A better one exists for fog [4], but almost all of its light goes to within a few degrees of the sun, and very little to the side.
-- Very bright mist gets closer and closer to white, because the picture can't adapt to brightness yet.
+- Very bright mist gets closer and closer to white. That was made when there was no exposure, and hasn't been looked at again.
+- Mist keeps 40% of the sky's light below the densest crowns, as everything did before there was light from leaves.
 - The mist is even. Real mist has banks and wisps, and rises when the sun warms the ground.
 
 ## Sources
@@ -92,3 +137,5 @@ mist there × light that goes in this direction × whether the sun gets there ×
 2. [Monte Carlo simulation of multiple scattered light in the atmosphere](https://arxiv.org/pdf/1402.3927), section 2.2, which has the numbers from a source of its own.
 3. US National Weather Service, [fog tutorial](https://www.weather.gov/lmk/fog_tutorial): radiation fog is 3 to about 1000 feet deep.
 4. Jendersie, J., d'Eon, E., NVIDIA: [An approximate Mie scattering function for fog and cloud water droplets](https://research.nvidia.com/labs/rtr/approximate-mie). Only a summary was read.
+5. Treado, S., Remmert, W., Bean, J.: [Sky luminance and illuminance beam measurements](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir85-3251.pdf), NBSIR 85-3251, 1985, table 2. From Maryland.
+6. Wikipedia, [Color temperature](https://en.wikipedia.org/wiki/Color_temperature).

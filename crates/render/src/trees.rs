@@ -685,6 +685,10 @@ impl Trees {
         }
     }
 
+    pub fn is_ready(&self) -> bool {
+        self.ready().is_some()
+    }
+
     /// The trees, once all of them are on the GPU.
     fn ready(&self) -> Option<&Planted> {
         (self.planted.as_ref()).filter(|planted| planted.parts.is_empty())

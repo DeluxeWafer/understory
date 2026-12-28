@@ -9,7 +9,8 @@ struct Motion {
     right: vec3f,
     near: f32,
     up: vec3f,
-    unused: f32,
+    // What the picture's light will be multiplied with at the end.
+    bright: f32,
     // How far the camera has moved since the picture before.
     moved: vec3f,
     unused_too: f32,
@@ -142,14 +143,14 @@ fn blend(@builtin(position) position: vec4f) -> @location(0) vec4f {
     // that the pixels around here have as well, or nearly.
     let middle = sum / 9.0;
     let room = mix(STILL_ROOM, MOVING_ROOM, moving);
-    let spread = sqrt(max(squares / 9.0 - middle * middle, vec3f())) * room + 0.002;
+    let spread = sqrt(max(squares / 9.0 - middle * middle, vec3f())) * room + 0.002 / motion.bright;
     let old = split(sharp_history(last_uv, vec2f(size))) - middle;
     let past = max(max(abs(old.x) / spread.x, abs(old.y) / spread.y), abs(old.z) / spread.z);
     let kept = middle + old / max(past, 1.0);
     // Single bright pixels between leaves count less, or they would flicker.
     let share = mix(motion.share, MOVING_SHARE, moving);
-    let new_weight = share / (1.0 + now.x);
-    let old_weight = (1.0 - share) / (1.0 + kept.x);
+    let new_weight = share / (1.0 + now.x * motion.bright);
+    let old_weight = (1.0 - share) / (1.0 + kept.x * motion.bright);
     let color = (now * new_weight + kept * old_weight) / (new_weight + old_weight);
     return vec4f(max(joined(color), vec3f()), 1.0);
 }

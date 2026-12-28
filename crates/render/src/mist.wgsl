@@ -73,6 +73,10 @@ fn in_the_way(away: f32, rise: f32) -> vec2f {
     return vec2f(all, all + away / HAZE_DISTANCE);
 }
 
+// Crowns that hide the sky pass on some light themselves. In mist this is all it is good for:
+// so much of the sky's light is left below the densest ones.
+const SCATTERED = 0.4;
+
 // How much sun (x) and sky (y) gets to a place in the air, as far as crowns and hills are
 // in the way. As `through_crowns`, but places above the trees get out of their shade.
 fn crowns_in_air(position: vec3f) -> vec2f {
@@ -243,7 +247,5 @@ fn show(@builtin(position) position: vec4f) -> @location(0) vec4f {
     // comes closer and closer to white, and never gets there at once.
     let room = max(1.0 - even, vec3f(0.001));
     let light = select(more, room * (1.0 - exp(-more / room)), more > vec3f());
-    // Less than one step of brightness on a screen, or smooth mist would show its steps.
-    let grain = (shadow_noise(position.xy) - 0.5) * sqrt(even + light) * 2.2 / 255.0;
-    return vec4f(max(even + light + grain, vec3f()), clear);
+    return vec4f(max(even + light, vec3f()), clear);
 }

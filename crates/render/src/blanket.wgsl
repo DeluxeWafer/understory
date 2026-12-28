@@ -115,6 +115,7 @@ fn blanket_fragment(corner: Corner) -> @location(0) vec4f {
     let slope = ground.slope + corner.slope;
     let normal = normalize(wide_normal - vec3f(slope.x, 0.0, slope.y));
     let sun = sun_share(corner.position, wide_normal, 0.0, SMOOTH, corner.clip.xy);
-    return vec4f(lit(ground.color, normal, corner.open, 0.0, corner.position, view.haze, sun,
-        sky_light(corner.position, normal, 0.0), vec3f()), 1.0);
+    let open = min(corner.open, open_above(corner.position, wide_normal, corner.clip.xy, LOOKS_GROUND));
+    return vec4f(lit(ground.color, normal, open, 0.0, corner.position, view.haze, sun,
+        sky_light(corner.position, normal, 0.0), vec3f(), vec3f()), 1.0);
 }

@@ -23,7 +23,7 @@ use std::{
 use ecs::WorldPosition;
 use platform::{App, Error, Frame, FramePhase, Power, Setup, WindowSettings};
 use profiler::{Profiler, Tier};
-use render::{Camera, Forest, LinearColor, Resolution, Scene, SceneRenderer, Tree};
+use render::{Camera, Exposure, Forest, LinearColor, Resolution, Scene, SceneRenderer, Tree};
 use sim::HeightMap;
 
 use crate::{
@@ -769,6 +769,7 @@ impl App for Benchmark {
             grid_lines: false,
             // As in the game.
             smooth: true,
+            exposure: Some(Exposure::default()),
             overlay: None,
             ground_pictures: self.ground_pictures.get(),
             floor: (step.trees)

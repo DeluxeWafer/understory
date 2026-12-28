@@ -16,11 +16,13 @@ use crate::{
 type Color = [f32; 3];
 
 /// Straight up. Must match sky.wgsl.
-const ZENITH: Color = [0.13, 0.23, 0.42];
+const ZENITH: Color = [0.096, 0.16, 0.334];
 /// Added around the sun. Must match sky.wgsl.
-const GLOW: Color = [0.26, 0.23, 0.17];
+const GLOW: Color = [0.71, 0.78, 0.82];
 /// Must match `SUNLIGHT` in shared.wgsl.
-const SUNLIGHT: Color = [2.0, 1.85, 1.55];
+pub(crate) const SUNLIGHT: Color = [2.0, 1.85, 1.52];
+/// What sunlit leaves send down to where they hide all of the sky. Must match shadows.wgsl.
+pub(crate) const LEAVES: Color = [0.058, 0.07, 0.033];
 /// How much light the ground and low plants throw back, on average. A guess, between the
 /// colours in ground.wgsl.
 const GROUND: Color = [0.05, 0.055, 0.03];
@@ -33,7 +35,7 @@ fn color(horizon: Color, direction: [f32; 3]) -> Color {
     let low = (1.0 - direction[1].max(0.0)).powi(3);
     let to_sun: f32 = (0..3).map(|i| direction[i] * TO_SUN[i]).sum();
     let glow = to_sun.max(0.0).powi(8) * (1.0 - low);
-    std::array::from_fn(|i| ZENITH[i] + (horizon[i] - ZENITH[i]) * low + GLOW[i] * glow)
+    std::array::from_fn(|i| ZENITH[i] * (1.0 - low) + horizon[i] * low + GLOW[i] * glow)
 }
 
 /// The light that a white surface facing `normal` throws back, from the sky above and the
@@ -63,10 +65,10 @@ fn on_surface(horizon: Color, ground: Color, normal: [f32; 3]) -> Color {
     sum.map(|sum| sum * 4.0 / (RINGS * PARTS) as f32)
 }
 
-/// The light on a surface, as four colours: what it gets in any case, what to multiply with
-/// the height of its normal and with the square of that, and with how much it faces the
-/// sun's side. See `sky_light` in shadows.wgsl.
-fn parts(horizon: Color) -> [Color; 4] {
+/// The light on a surface, as five colours: what it gets in any case, what to multiply with
+/// the height of its normal and with the square of that, with how much it faces the
+/// sun's side, and with that times the height. See `sky_light` in shadows.wgsl.
+fn parts(horizon: Color) -> [Color; 5] {
     let up = on_surface(horizon, [0.0; 3], [0.0, 1.0, 0.0]);
     let ground = std::array::from_fn(|i| GROUND[i] * (SUNLIGHT[i] * TO_SUN[1] + up[i]));
     let light = |normal| on_surface(horizon, ground, normal);
@@ -75,13 +77,19 @@ fn parts(horizon: Color) -> [Color; 4] {
     let towards = light([x, 0.0, z]);
     let away = light([-x, 0.0, -z]);
     let beside = light([-z, 0.0, x]);
+    let half = 0.5f32.sqrt();
+    let up_towards = light([x * half, half, z * half]);
+    let up_away = light([-x * half, half, -z * half]);
     let part = |part: &dyn Fn(usize) -> f32| std::array::from_fn(part);
+    let aside: Color = part(&|i| (towards[i] - away[i]) * 0.5);
     let level: Color = part(&|i| (towards[i] + away[i]) * 0.25 + beside[i] * 0.5);
     [
         level,
         part(&|i| (up[i] - down[i]) * 0.5),
         part(&|i| (up[i] + down[i]) * 0.5 - level[i]),
-        part(&|i| (towards[i] - away[i]) * 0.5),
+        aside,
+        // What is still missing halfway up, on the sun's side more than on the other.
+        part(&|i| up_towards[i] - up_away[i] - aside[i] * 2.0 * half),
     ]
 }
 
@@ -94,12 +102,12 @@ fn sunward() -> [f32; 2] {
 /// The light of the sky, worked out again only when its colour changes.
 #[derive(Default)]
 pub(crate) struct SkyLight {
-    known: Option<(LinearColor, [Color; 4])>,
+    known: Option<(LinearColor, [Color; 5])>,
 }
 
 impl SkyLight {
     /// For `light` in shadows.wgsl.
-    pub fn parts(&mut self, horizon: LinearColor) -> [Color; 4] {
+    pub fn parts(&mut self, horizon: LinearColor) -> [Color; 5] {
         match self.known {
             Some((color, parts)) if color == horizon => parts,
             _ => {
@@ -113,9 +121,14 @@ impl SkyLight {
 
 /// What the sky gives to something that has no sides, such as a drop of mist: the average
 /// over all of them.
-pub(crate) fn from_all_sides(parts: &[Color; 4]) -> Color {
+pub(crate) fn from_all_sides(parts: &[Color; 5]) -> Color {
     // The square of the height of a normal is a third on average.
     std::array::from_fn(|i| parts[0][i] + parts[2][i] / 3.0)
+}
+
+/// The same for level ground.
+pub(crate) fn sky_on_ground(parts: &[Color; 5]) -> Color {
+    std::array::from_fn(|i| parts[0][i] + parts[1][i] + parts[2][i])
 }
 
 fn as_color(color: LinearColor) -> Color {
@@ -234,20 +247,24 @@ mod tests {
     use super::*;
 
     /// As in the game.
-    const HORIZON: Color = [0.716, 0.716, 1.0];
+    const HORIZON: Color = [0.381, 0.479, 0.631];
 
     /// As `sky_light` in shadows.wgsl, for hard surfaces without anything around them.
-    fn blended(parts: &[Color; 4], normal: [f32; 3]) -> Color {
+    fn blended(parts: &[Color; 5], normal: [f32; 3]) -> Color {
         let [x, z] = sunward();
         let [_, y, _] = normal;
         let side = normal[0] * x + normal[2] * z;
         std::array::from_fn(|i| {
-            parts[0][i] + parts[1][i] * y + parts[2][i] * y * y + parts[3][i] * side
+            parts[0][i]
+                + parts[1][i] * y
+                + parts[2][i] * y * y
+                + parts[3][i] * side
+                + parts[4][i] * y * side
         })
     }
 
     #[test]
-    fn four_colours_are_enough_for_every_direction() {
+    fn five_colours_are_enough_for_every_direction() {
         let parts = parts(HORIZON);
         let up = blended(&parts, [0.0, 1.0, 0.0]);
         let ground = std::array::from_fn(|i| GROUND[i] * (SUNLIGHT[i] * TO_SUN[1] + up[i]));
@@ -297,5 +314,6 @@ mod tests {
         let [r, g, b] = SUNLIGHT;
         let light = format!("const SUNLIGHT = vec3f({r:.1}, {g}, {b});");
         assert!(include_str!("shared.wgsl").contains(&light));
+        assert!(include_str!("shadows.wgsl").contains(&line("LEAVES", LEAVES)));
     }
 }

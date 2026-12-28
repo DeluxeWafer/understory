@@ -34,32 +34,9 @@ struct View {
 
 // Towards the sun, 1 long. Low enough for hills to have a shaded side.
 const TO_SUN = vec3f(0.6396, 0.5330, 0.5543);
-const SUNLIGHT = vec3f(2.0, 1.85, 1.55);
+const SUNLIGHT = vec3f(2.0, 1.85, 1.52);
 // After this many metres, haze hides 63% of the ground.
 const HAZE_DISTANCE = 9000.0;
-
-// The light that comes from something of this colour, through the haze.
-// `open_sky` is how much of the sky reaches it, from 0 to 1. `soft` is 0 for
-// ground, and more for trees, whose leaves let light through and scatter it:
-// then some light also reaches the sides that face away from the sun and sky.
-fn lit(
-    color: vec3f,
-    normal: vec3f,
-    open_sky: f32,
-    soft: f32,
-    position: vec3f,
-    haze: vec3f,
-    // How much of the sun nothing else hides: see shadows.wgsl.
-    sun_share: f32,
-    // What the sky gives: `sky_light` in shadows.wgsl, for the same `normal` and `soft`.
-    sky: vec3f,
-    // What the surface reflects, whatever its own colour is: see `sky_shine` in shadows.wgsl.
-    shine: vec3f,
-) -> vec3f {
-    let sun = sun_share * SUNLIGHT * saturate((dot(normal, TO_SUN) + soft) / (1.0 + soft));
-    let clear = select(exp(-length(position) / HAZE_DISTANCE), 1.0, haze.r < 0.0);
-    return mix(haze, (color * (sun + sky) + shine) * open_sky, clear);
-}
 
 // Where something is in the picture, given its place relative to the camera.
 fn to_clip(position: vec3f, view: View) -> vec4f {

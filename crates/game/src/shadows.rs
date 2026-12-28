@@ -21,6 +21,10 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
             meshes: 2,
             turns: Turns::NearestAndOne,
             canopy: 1.0,
+            below_things: BELOW_THINGS,
+            looks_above: 4,
+            leaf_light: 1.0,
+            leaf_glow: 1.0,
         }),
     ),
     (
@@ -60,6 +64,10 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
             meshes: 1,
             turns: Turns::One,
             canopy: 1.0,
+            below_things: BELOW_THINGS,
+            looks_above: 3,
+            leaf_light: 1.0,
+            leaf_glow: 1.0,
         }),
     ),
 ];
@@ -70,6 +78,9 @@ const STRENGTH: f32 = 0.95;
 /// How strongly things reflect the sky, where 1 is what the formula says. Ales chose it from
 /// photos of shade on sunny days.
 const REFLECTION: f32 = 2.4;
+
+/// How much darker it gets below plants. Some light always comes from the sides.
+const BELOW_THINGS: f32 = 0.92;
 
 const DETAILED: Shadows = Shadows {
     reach: [8.0, 30.0, 110.0, 420.0],
@@ -83,6 +94,10 @@ const DETAILED: Shadows = Shadows {
     meshes: 2,
     turns: Turns::NearestAndOne,
     canopy: 1.0,
+    below_things: BELOW_THINGS,
+    looks_above: 8,
+    leaf_light: 1.0,
+    leaf_glow: 1.0,
 };
 
 /// The number of "Soft" in `WAYS`, which the game starts with.
@@ -162,6 +177,12 @@ pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
             ui.add(slider.text("reflections of the sky"));
             let slider = egui::Slider::new(&mut new.canopy, 0.0..=1.0);
             ui.add(slider.text("shade of crowns"));
+            let slider = egui::Slider::new(&mut new.below_things, 0.0..=1.0);
+            ui.add(slider.text("shade below plants"));
+            let slider = egui::Slider::new(&mut new.leaf_light, 0.0..=3.0);
+            ui.add(slider.text("green light from leaves"));
+            let slider = egui::Slider::new(&mut new.leaf_glow, 0.0..=3.0);
+            ui.add(slider.text("sun through leaves"));
             if new != now {
                 test.changed = Some(new);
             }

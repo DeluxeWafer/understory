@@ -3,13 +3,14 @@
 //! pixel is lit, it looks up on a map whether something is closer to the sun.
 
 use crate::{
-    camera::Camera, canopy::CanopyLight, forest_data::Detail, scene::DEPTH_FORMAT, terrain::View,
+    camera::Camera, canopy::CanopyLight, forest_data::Detail, overhead::Overhead,
+    scene::DEPTH_FORMAT, terrain::View,
 };
 
 /// Must match `maps` in shadows.wgsl.
 pub const MAX_MAPS: usize = 4;
 /// Must match `Shadows` in shadows.wgsl.
-pub(crate) const SHADOWS_BYTES: usize = 48 + MAX_MAPS * 16 + 32 + 64;
+pub(crate) const SHADOWS_BYTES: usize = 48 + MAX_MAPS * 16 + 32 + 80 + 32;
 
 /// Must match `TO_SUN` in shared.wgsl.
 pub(crate) const TO_SUN: [f32; 3] = [0.6396, 0.5330, 0.5543];
@@ -78,6 +79,15 @@ pub struct Shadows {
     /// is worked out from how dense they are. This dims the sky everywhere, and the sun
     /// where no map reaches. See canopy.rs.
     pub canopy: f32,
+    /// How much darker it gets below and beside what lies and grows on the ground, from 0 to
+    /// 1. See overhead.rs.
+    pub below_things: f32,
+    /// How many looks that takes for each pixel. Fewer are faster, but need `Scene::smooth`.
+    pub looks_above: u32,
+    /// How much light leaves scatter down to where crowns hide the sky. 1 for normal.
+    pub leaf_light: f32,
+    /// How much of the sun shines through leaves. 1 for normal.
+    pub leaf_glow: f32,
 }
 
 impl Shadows {
@@ -209,6 +219,7 @@ pub(crate) struct ShadowMaps {
     settings: wgpu::Buffer,
     samplers: [wgpu::Sampler; 3],
     pub canopy: CanopyLight,
+    pub overhead: Overhead,
     /// Which of its results to look at.
     light: usize,
     images: Images,
@@ -263,6 +274,14 @@ impl ShadowMaps {
                     5,
                     wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 ),
+                entry(
+                    6,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
             ],
         });
         let settings = device.create_buffer(&wgpu::BufferDescriptor {
@@ -293,12 +312,15 @@ impl ShadowMaps {
         ];
         // Shaders always need something to look at, even without shadows.
         let canopy = CanopyLight::new(device);
-        let images = create_images(device, &layout, &settings, &samplers, &canopy, 1, 1);
+        let overhead = Overhead::new(device);
+        let looks = (&canopy, &overhead);
+        let images = create_images(device, &layout, &settings, &samplers, looks, 1, 1);
         Self {
             layout,
             settings,
             samplers,
             canopy,
+            overhead,
             light: 0,
             images,
             maps: [None; MAX_MAPS],
@@ -325,7 +347,7 @@ impl ShadowMaps {
         camera: &Camera,
         aspect: f32,
         view: &View,
-        sky: [[f32; 3]; 4],
+        sky: [[f32; 3]; 5],
     ) -> [Option<View>; MAX_MAPS] {
         let count = shadows.map_or(0, Shadows::count);
         let size = shadows.map_or(1, |shadows| shadows.size);
@@ -335,7 +357,7 @@ impl ShadowMaps {
                 &self.layout,
                 &self.settings,
                 &self.samplers,
-                &self.canopy,
+                (&self.canopy, &self.overhead),
                 size,
                 count.max(1),
             );
@@ -376,7 +398,7 @@ impl ShadowMaps {
         count: usize,
         camera: &Camera,
         mut canopy: [f32; 8],
-        sky: [[f32; 3]; 4],
+        sky: [[f32; 3]; 5],
     ) -> [u8; SHADOWS_BYTES] {
         let [right, up] = axes();
         let edges = shadows.map_or(0, |shadows| shadows.edges as u32);
@@ -403,6 +425,16 @@ impl ShadowMaps {
         for (row, [r, g, b]) in rest[2..].iter_mut().zip(sky) {
             *row = [r, g, b, 0.0].map(float);
         }
+        rest[7] = self.overhead.look_up(camera).map(float);
+        let near = shadows.map_or([0.0, 1.0, 1.0, 1.0], |shadows| {
+            [
+                shadows.below_things,
+                shadows.looks_above.max(1) as f32,
+                shadows.leaf_light,
+                shadows.leaf_glow,
+            ]
+        });
+        rest[8] = near.map(float);
         let mut bytes = [0; SHADOWS_BYTES];
         bytes.copy_from_slice(numbers.as_flattened().as_flattened());
         bytes
@@ -414,7 +446,7 @@ fn create_images(
     layout: &wgpu::BindGroupLayout,
     settings: &wgpu::Buffer,
     [compare, depths, smooth]: &[wgpu::Sampler; 3],
-    canopy: &CanopyLight,
+    (canopy, overhead): (&CanopyLight, &Overhead),
     size: u32,
     count: usize,
 ) -> Images {
@@ -453,6 +485,7 @@ fn create_images(
             wgpu::BindingResource::Sampler(depths),
             wgpu::BindingResource::TextureView(light),
             wgpu::BindingResource::Sampler(smooth),
+            wgpu::BindingResource::TextureView(&overhead.map),
         ];
         let mut binding = 0..;
         let entries = resources.map(|resource| wgpu::BindGroupEntry {

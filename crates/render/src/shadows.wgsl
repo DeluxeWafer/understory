@@ -28,7 +28,13 @@ struct Shadows {
     // normal, and nothing.
     crowns_height: vec4f,
     // The light of the sky: see `parts` in sky.rs.
-    light: array<vec4f, 4>,
+    light: array<vec4f, 5>,
+    // What to multiply metres with, and what to add across, up and to the height, to get
+    // places in `overhead`.
+    above: vec4f,
+    // How much darker it gets below things, from 0 to 1, and how many looks that takes. Then
+    // how much light leaves scatter, and how much goes through them. 1 for normal.
+    near: vec4f,
 }
 
 @group(2) @binding(0) var<uniform> shadows: Shadows;
@@ -42,6 +48,8 @@ struct Shadows {
 // along x and z the crowns are more open.
 @group(2) @binding(4) var crown_light: texture_2d_array<f32>;
 @group(2) @binding(5) var crown_sampler: sampler;
+// How high the highest thing on the ground is, seen from above: see overhead.rs.
+@group(2) @binding(6) var overhead: texture_depth_2d;
 
 const SHARP = 0u;
 const SOFT = 1u;
@@ -161,14 +169,23 @@ fn light_on_map(
     return sum / f32(LOOKS);
 }
 
-// Leaves pass light on to each other and to the ground, and eyes get used to the dark. So
-// this much of the sky's light is left below the densest crowns.
-const SCATTERED = 0.4;
+// The light that sunlit leaves send down to where crowns hide all of the sky. Green, and warm
+// like the sun, because that is where it comes from. Must match sky.rs.
+const LEAVES = vec3f(0.058, 0.07, 0.033);
 
-// How much sun (x) and sky (y) get through the crowns to a place, from 0 to 1. And from
-// which side more of the sky comes, along x and z: 0 for none, 1 for everything from there.
-fn through_crowns(position: vec3f) -> vec4f {
-    let open = vec4f(1.0, 1.0, 0.0, 0.0);
+// How much sun and sky get through the crowns to a place, from 0 to 1.
+struct Crowns {
+    sun: f32,
+    sky: f32,
+    // From which side more of the sky comes, along x and z: 0 for none, 1 for everything from
+    // there.
+    side: vec2f,
+    // How much light there is from leaves instead, from 0 to 1.
+    leaves: f32,
+}
+
+fn through_crowns(position: vec3f) -> Crowns {
+    let open = Crowns(1.0, 1.0, vec2f(), 0.0);
     if shadows.crowns.w == 0.0 {
         return open;
     }
@@ -182,11 +199,12 @@ fn through_crowns(position: vec3f) -> vec4f {
     // From 0 on the ground to 1 at the top.
     let up = saturate((position.y + shadows.crowns_height.x - trees.x) / trees.y);
     let sky = exp2(light.z * (1.0 - up));
-    let all_sky = mix(SCATTERED, 1.0, sky);
-    // What leaves scatter comes from all sides.
-    let side = trees.zw * (1.0 - up) * sky / all_sky;
-    let share = vec4f(exp2(mix(light.x, light.y, up)) * light.a, all_sky, side);
-    return mix(share, open, max(smoothstep(0.42, 0.5, edge), 1.0 - shadows.crowns.w));
+    let sun = exp2(mix(light.x, light.y, up)) * light.a;
+    let part = min(1.0 - smoothstep(0.42, 0.5, edge), shadows.crowns.w);
+    // Crowns in the shade of a hill only have the sky's light to pass on: a fifth.
+    let leaves = (1.0 - sky) * mix(0.2, 1.0, light.a);
+    return Crowns(mix(1.0, sun, part), mix(1.0, sky, part), trees.zw * (1.0 - up) * part,
+        leaves * part);
 }
 
 // Along the ground to below the sun, 1 long.
@@ -199,15 +217,20 @@ fn sky_light(position: vec3f, normal: vec3f, soft: f32) -> vec3f {
 }
 
 // `crowns` is what `through_crowns` says about the place.
-fn sky_towards(normal: vec3f, soft: f32, crowns: vec4f) -> vec3f {
+fn sky_towards(normal: vec3f, soft: f32, crowns: Crowns) -> vec3f {
     let parts = shadows.light;
     // The same for both sides, and what one side has more than the other.
-    let even = parts[0].rgb + parts[2].rgb * normal.y * normal.y;
-    let turned = parts[1].rgb * normal.y + parts[3].rgb * dot(normal.xz, SUNWARD);
+    let sunward = dot(normal.xz, SUNWARD);
+    let even = parts[0].rgb + (parts[2].rgb * normal.y + parts[4].rgb * sunward) * normal.y;
+    let turned = parts[1].rgb * normal.y + parts[3].rgb * sunward;
     let light = even * (1.0 + soft) + turned * (1.0 - soft);
     // Light that is stronger from one side adds twice its share to what faces that way.
-    let aside = 2.0 * dot(normal.xz, crowns.zw) * (1.0 - soft) / (1.0 + soft);
-    return max(light * (1.0 + aside), vec3f()) * shadows.sky * crowns.y;
+    let aside = 2.0 * dot(normal.xz, crowns.side) * (1.0 - soft) / (1.0 + soft);
+    let from_sky = max(light * (1.0 + aside), vec3f()) * shadows.sky * crowns.sky;
+    // Leaves are all around, but more of them above.
+    let from_leaves = LEAVES * shadows.near.z * crowns.leaves
+        * (0.7 * (1.0 + soft) + 0.3 * normal.y * (1.0 - soft));
+    return from_sky + from_leaves;
 }
 
 // How much light surfaces reflect: about 4% head-on, and more at a slant. This is Brian
@@ -223,7 +246,7 @@ const NEEDLES_REFLECT = 0.05;
 // What a surface reflects of the sky, towards the camera. `normal` is how it really lies:
 // leaves have another one for their light. `reflects` is one of the constants above, and
 // `crowns` is what `through_crowns` says.
-fn sky_shine(position: vec3f, normal: vec3f, reflects: vec3f, crowns: vec4f, view: View) -> vec3f {
+fn sky_shine(position: vec3f, normal: vec3f, reflects: vec3f, crowns: Crowns, view: View) -> vec3f {
     let eye = to_eye(position, view);
     // Rough surfaces reflect a wide part of the sky, so its blurred light will do.
     let mirrored = sky_towards(reflect(-eye, normal), 0.0, crowns);
@@ -261,8 +284,112 @@ fn direct_sun(position: vec3f, normal: vec3f, lift: f32, surface: u32, pixel: ve
             if !is_last || out < 0.75 {
                 return light;
             }
-            return mix(light, through_crowns(position).x, smoothstep(0.75, 0.97, out));
+            return mix(light, through_crowns(position).sun, smoothstep(0.75, 0.97, out));
         }
     }
-    return through_crowns(position).x;
+    return through_crowns(position).sun;
+}
+
+// The ground is one even surface, where noise would show. Leaves hide it.
+const LOOKS_GROUND = 8.0;
+const LOOKS_LEAVES = 3.0;
+// What `overhead` can tell apart, in metres from the lowest to the highest.
+const HIGH = 100.0;
+// How far to the side to look for things that hide the sky, in metres.
+const BESIDE = 0.5;
+// How far below something a place has to be, for every metre to its side, to be in its shade.
+const SLANT = 0.8;
+
+// Eight directions, each a golden angle further than the last, so that any first few of them
+// are spread evenly.
+const AROUND = array(
+    vec2f(1.0000, 0.0000), vec2f(-0.7374, 0.6755), vec2f(0.0874, -0.9962),
+    vec2f(0.6084, 0.7936), vec2f(-0.9847, -0.1742), vec2f(0.8438, -0.5367),
+    vec2f(-0.2597, 0.9657), vec2f(-0.4609, -0.8875),
+);
+
+// How much of the sky plants, wood and stones close by leave to a place, from 0 to 1. Crowns
+// are too far up for this: see `through_crowns`. `most` is how many looks to take at most.
+fn open_above(position: vec3f, normal: vec3f, pixel: vec2f, most: f32) -> f32 {
+    let place = position + normal * 0.02;
+    let clip = place.zx * shadows.above.x + shadows.above.yz;
+    let edge = max(abs(clip.x), abs(clip.y));
+    if shadows.near.x == 0.0 || shadows.above.x == 0.0 || edge >= 0.97 {
+        return 1.0;
+    }
+    let uv = clip * vec2f(0.5, -0.5) + 0.5;
+    let height = place.y / HIGH + shadows.above.w;
+    let luck = shadow_noise(pixel);
+    let looks = min(shadows.near.y, most);
+    let turn = vec2f(cos(luck * 6.2831853), sin(luck * 6.2831853)) * BESIDE;
+    let step = shadows.above.x * 0.5;
+    var past = AROUND;
+    let size = vec2f(textureDimensions(overhead));
+    var hidden = 0.0;
+    for (var number = 0; number < i32(looks); number++) {
+        let way = past[number];
+        let far = sqrt((f32(number) + 0.5) / looks);
+        let offset = vec2f(way.x * turn.x - way.y * turn.y, way.x * turn.y + way.y * turn.x) * far;
+        // Straight up things have to be a little higher, or leaves would shade themselves.
+        let free = 0.03 + far * BESIDE * SLANT;
+        let at = vec2i((uv + offset * step) * size);
+        let above = (textureLoad(overhead, at, 0) - height) * HIGH;
+        // Only the top of things is known. Below something tall, such as a young tree, there
+        // is probably room for light from the sides.
+        hidden += select(0.0, mix(1.0, 0.5, smoothstep(1.0, 6.0, above)), above > free);
+    }
+    let shade = shadows.near.x * (1.0 - smoothstep(0.75, 0.97, edge));
+    return 1.0 - shade * hidden / looks;
+}
+
+// What comes through a leaf is about as bright as what it reflects, but more yellow.
+const THROUGH = vec3f(0.9, 1.0, 0.45);
+
+// The sun's light through a flat leaf, for whoever sees the side that the sun doesn't shine
+// on. `normal` is how it really lies, and `color` what it reflects.
+fn through_leaf(color: vec3f, normal: vec3f, position: vec3f, sun: f32, view: View) -> vec3f {
+    let to_sun = dot(normal, TO_SUN);
+    let behind = saturate(-to_sun * sign(dot(normal, to_eye(position, view))));
+    return SUNLIGHT * THROUGH * color * (sun * behind * shadows.near.w);
+}
+
+// The same for many needles or small leaves in a picture, which lie in all directions. They
+// glow around the sun: light goes on nearly straight between them.
+fn through_needles(color: vec3f, position: vec3f, sun: f32, view: View) -> vec3f {
+    let towards = saturate(-dot(to_eye(position, view), TO_SUN));
+    let squared = towards * towards;
+    return SUNLIGHT * THROUGH * color * (sun * squared * squared * 0.8 * shadows.near.w);
+}
+
+// The light that comes from something of this colour, through the haze.
+// `open` is how much of the sky reaches it, from 0 to 1. `soft` is 0 for
+// ground, and more for trees, whose leaves let light through and scatter it:
+// then some light also reaches the sides that face away from the sun and sky.
+fn lit(
+    color: vec3f,
+    normal: vec3f,
+    open: f32,
+    soft: f32,
+    position: vec3f,
+    haze: vec3f,
+    // How much of the sun nothing else hides: `sun_share`.
+    sun_share: f32,
+    // What the sky gives: `sky_light`, for the same `normal` and `soft`.
+    sky: vec3f,
+    // What the surface reflects, whatever its own colour is: see `sky_shine`.
+    shine: vec3f,
+    // The sun's light that comes through leaves from behind: see `through_leaf`.
+    glow: vec3f,
+) -> vec3f {
+    let away = length(position);
+    // Twigs and leaves around a place hide the sky from it, but the sun shines through any gap.
+    // Shadow maps know about those near the camera. Further away, `open` has to stand for them.
+    let inner = mix(1.0, open, smoothstep(10.0, 60.0, away));
+    // The part of the sun that is left in every shadow comes from all around, as the sky does.
+    let left = 1.0 - shadows.crowns_height.y;
+    let direct = max(sun_share - left, 0.0);
+    let sun = (direct * inner + left * open) * SUNLIGHT
+        * saturate((dot(normal, TO_SUN) + soft) / (1.0 + soft));
+    let clear = select(exp(-away / HAZE_DISTANCE), 1.0, haze.r < 0.0);
+    return mix(haze, color * sun + (color * sky + shine) * open + glow * inner, clear);
 }

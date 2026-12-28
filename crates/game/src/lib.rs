@@ -4,6 +4,7 @@ mod benchmark;
 mod compare;
 mod crowded;
 mod damp;
+mod exposure;
 mod floor;
 mod fly_camera;
 mod forest;
@@ -52,7 +53,7 @@ const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 /// The sky, and what distant hills fade to: red, green and blue from 0 to 255, as
 /// in a colour picker. Here a light blue.
-const BACKGROUND: [u8; 3] = [220, 220, 255];
+const BACKGROUND: [u8; 3] = [166, 184, 208];
 
 struct Game {
     world: World,
@@ -74,6 +75,7 @@ struct Game {
     floor: floor::Floor,
     shadows: shadows::ShadowTest,
     mist: mist::MistTest,
+    exposure: exposure::ExposureTest,
     /// Created before the first frame.
     scene: Option<SceneRenderer>,
 }
@@ -156,6 +158,7 @@ impl App for Game {
             blanket: self.floor.blanket(),
             shadows: self.shadows.for_renderer(),
             mist: self.mist.for_renderer(),
+            exposure: self.exposure.for_renderer(),
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -188,6 +191,7 @@ impl App for Game {
                 let height = self.camera.position().metres()[1] as f32;
                 let has_shadows = self.shadows.for_renderer().is_some();
                 mist::panel(context, &mut self.mist, height, has_shadows);
+                exposure::panel(context, &mut self.exposure);
                 tree_panel::leaves_panel(context, &mut self.trees);
             }
             panels::budget(context, &mut estimate_deck, &mut self.resolution);
@@ -333,6 +337,7 @@ pub fn run() -> Result<(), Error> {
             floor: floor::Floor::from_options(),
             shadows: shadows::ShadowTest::default(),
             mist: mist::MistTest::default(),
+            exposure: exposure::ExposureTest::default(),
             scene: None,
         },
     )?;

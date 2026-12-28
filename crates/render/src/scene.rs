@@ -8,11 +8,12 @@ use crate::{
     blanket::Blanket,
     camera::Camera,
     clear::clear,
+    exposure::{self, Exposure, TONE_BYTES, light_around},
     forest_data::{Detail, Seen},
     ground_pictures::{GroundPictures, GroundTextures},
     mist::{Mist, MistImage, MistRenderer},
-    shadows::{ShadowMaps, Shadows},
-    sky::{SkyLight, SkyRenderer, from_all_sides},
+    shadows::{MAX_MAPS, ShadowMaps, Shadows},
+    sky::{SkyLight, SkyRenderer, from_all_sides, sky_on_ground},
     smooth::{self, History, Smoother},
     terrain::{Ground, Look, Overlay, Terrain, View},
     trees::{Forest, Trees},
@@ -88,7 +89,15 @@ pub struct Scene<'a> {
     pub mist: Option<Mist>,
     /// Whether to smooth edges, by blending every picture with those before it.
     pub smooth: bool,
+    /// Makes the picture as bright as for eyes that are used to the light there. `None` shows
+    /// light as it is, and cuts off what is too bright.
+    pub exposure: Option<Exposure>,
 }
+
+/// Light can be far brighter than white on a screen, and far darker than the darkest step that
+/// one shows. So the world is drawn with more steps, and only the finished picture gets those
+/// of a screen: see exposure.rs.
+const LIGHT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// The images a pass draws to.
 pub(crate) struct Target<'a> {
@@ -105,8 +114,7 @@ struct Images {
     resolution: Resolution,
     size: [u32; 2],
     depth: wgpu::TextureView,
-    /// `None` when drawing straight to the window.
-    scene: Option<SceneImage>,
+    scene: SceneImage,
     /// Only for smooth edges, and how to draw both of its pictures.
     history: Option<(History, [wgpu::BindGroup; 2])>,
     mist: Option<MistImage>,
@@ -132,6 +140,8 @@ pub struct SceneRenderer {
     upscale: wgpu::RenderPipeline,
     /// The same for smoothed pictures, which are a little blurred.
     sharpen: wgpu::RenderPipeline,
+    /// `tone` in upscale.wgsl.
+    tone: wgpu::Buffer,
     sampler: wgpu::Sampler,
     images: Option<Images>,
 }
@@ -169,19 +179,26 @@ impl SceneRenderer {
         let layout = &shadows.layout;
         let ground = GroundTextures::new(device, setup.queue);
         let look = &ground.layout;
+        let format = LIGHT_FORMAT;
         Self {
-            terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout, look),
-            trees: Trees::new(device, setup.format, layout, look, false),
-            undergrowth: Trees::new(device, setup.format, layout, look, false),
-            floor: Trees::new(device, setup.format, layout, look, true),
-            mist: MistRenderer::new(device, setup.format, layout),
-            sky: SkyRenderer::new(device, setup.format),
+            terrain: Terrain::new(device, setup.queue, format, ground_side, layout, look),
+            trees: Trees::new(device, format, layout, look, false),
+            undergrowth: Trees::new(device, format, layout, look, false),
+            floor: Trees::new(device, format, layout, look, true),
+            mist: MistRenderer::new(device, format, layout),
+            sky: SkyRenderer::new(device, format),
             sky_light: SkyLight::default(),
             shadows,
             ground,
             smoother: Smoother::new(device),
             upscale: upscale("fragment"),
             sharpen: upscale("sharpened"),
+            tone: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("exposure"),
+                size: TONE_BYTES as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("upscale"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -278,6 +295,33 @@ impl SceneRenderer {
                     profiler,
                 );
             }
+            let low = &forests[..2];
+            let things = [0, 1].map(|number| {
+                let (trees, forest) = low[number];
+                (forest.as_ref()).map(|forest| (forest.version, trees.is_ready()))
+            });
+            if let Some(above) = self.shadows.overhead.start(&scene.camera, view, things) {
+                let eye = 1 + MAX_MAPS;
+                (self.terrain).show_view(frame.queue, eye, &above, look);
+                let shapes = Detail::Simple;
+                let camera = Seen {
+                    view,
+                    height: size[1],
+                    shapes,
+                };
+                let encoder = &mut frame.encoder;
+                for (trees, forest) in low {
+                    if let Some(forest) = forest {
+                        trees.choose(encoder, frame.queue, eye, &above, camera, forest, profiler);
+                    }
+                }
+                let mut pass = begin_map(encoder, &self.shadows.overhead.map, profiler);
+                for (trees, forest) in low {
+                    if let Some(forest) = forest {
+                        trees.draw_depths(&mut pass, eye, shapes, forest);
+                    }
+                }
+            }
             let maps = self.shadows.start(
                 frame.device,
                 frame.queue,
@@ -321,10 +365,7 @@ impl SceneRenderer {
         let target = Target {
             shadows: self.shadows.bind_group(),
             ground: self.ground.bind_group(),
-            color: images
-                .scene
-                .as_ref()
-                .map_or(&frame.view, |image| &image.view),
+            color: &images.scene.view,
             depth: &images.depth,
         };
         clear(&mut frame.encoder, &target, scene.background, profiler);
@@ -374,11 +415,19 @@ impl SceneRenderer {
                 );
             }
         }
+        let canopy = (scene.forest.as_ref()).and_then(|forest| forest.data.canopy.as_ref());
+        let light = (scene.ground.as_ref()).map_or(1.0, |ground| {
+            light_around(&scene.camera, ground, canopy, sky_on_ground(&sky_light))
+        });
+        let tone = exposure::numbers(scene.exposure, light);
+        (frame.queue).write_buffer(&self.tone, 0, &exposure::bytes(tone));
         if let Some((history, bind_groups)) = &mut images.history {
-            let which = (self.smoother).draw(frame, history, &scene.camera, aspect, profiler);
+            let bright = exposure::brightness(tone);
+            let which =
+                (self.smoother).draw(frame, history, &scene.camera, aspect, bright, profiler);
             stretch(frame, &self.sharpen, &bind_groups[which], profiler);
-        } else if let Some(image) = &images.scene {
-            stretch(frame, &self.upscale, &image.bind_group, profiler);
+        } else {
+            stretch(frame, &self.upscale, &images.scene.bind_group, profiler);
         }
     }
 
@@ -423,17 +472,21 @@ impl SceneRenderer {
                         binding: 1,
                         resource: wgpu::BindingResource::Sampler(&self.sampler),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self.tone.as_entire_binding(),
+                    },
                 ],
             })
         };
         let usage = wgpu::TextureUsages::TEXTURE_BINDING;
-        let scene = (is_smooth || resolution != Resolution::Window).then(|| {
-            let view = image("scene colour", frame.format, usage).create_view(&Default::default());
-            let bind_group = bind(&self.upscale, &view);
-            SceneImage { view, bind_group }
-        });
+        let view = image("scene colour", LIGHT_FORMAT, usage).create_view(&Default::default());
+        let scene = SceneImage {
+            bind_group: bind(&self.upscale, &view),
+            view,
+        };
         let depth = image("scene depth", DEPTH_FORMAT, usage).create_view(&Default::default());
-        let history = scene.as_ref().filter(|_| is_smooth).map(|scene| {
+        let history = is_smooth.then(|| {
             let views = [(); 2].map(|()| {
                 image("earlier frames", smooth::FORMAT, usage).create_view(&Default::default())
             });
