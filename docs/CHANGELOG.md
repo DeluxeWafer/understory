@@ -1732,3 +1732,13 @@ Tests: files with large leaves survive being written and read, only near meshes 
 Known issues: `floor.trees` has to be baked again. Only sword ferns have this. Other plants still show their triangles in reflections.
 Concepts: normal map (again), mip levels
 Unsafe / new dependencies: none
+
+## 2026-12-27: Walk, crouch and lie down, and smooth reflections on all low plants (feat/plant-lab)
+What changed: The camera can walk. F changes between walking and flying, and C crouches, lies down and stands up again. The "Camera" panel has the same choices. Eyes are 1.7 m, 0.8 m or 0.25 m above the ground, and crouching and lying are slower. While flying, one can now go down to 0.2 m instead of 1.7 m. All low plants, near and far, now reflect the sky by their smooth surface, like close ferns.
+Why: Ales couldn't get close enough to small plants to judge them, and other plants still showed their polygons.
+How: Corners of leaves used to store a direction that was tilted upwards, for soft light. That is wrong for reflections, so those used the flat triangles. Now corners store how the leaf really lies, and the shader adds the tilt for the light only. This is a camera for looking around, not the player: nothing but the ground stops it, and it isn't part of the simulation.
+Measured: RX 6600 XT, 1920 x 1080, one run each, soft shadows, averages in ms, before and after. Low forest: foliage 3.84 and 3.87 of 4.0, **shadows 3.29 and 3.30 of 2.5, over budget**, whole GPU 8.71 and 8.71. Young firs: **foliage 4.81 and 4.83 of 4.0, over budget**, **shadows 3.75 and 3.74, over budget**, whole GPU 10.02 and 10.03. "Real sun" in low forest: foliage 5.41, **over budget**. The differences are within the noise. CPU render prep 0.88 of 1.0. Not measured on the laptop.
+Tests: walking follows the ground up and down and isn't slower when looking down, one gets down and up smoothly, and flying gets its speed back. All 443 pass. The parity test was not run.
+Known issues: `floor.trees` has to be baked again. Flat carpets of oxalis look a little paler at a low angle.
+Concepts: normal (again), easing
+Unsafe / new dependencies: none

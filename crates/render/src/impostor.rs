@@ -51,11 +51,6 @@ pub(crate) fn have_holes(images: &[Vec<[u8; 4]>]) -> bool {
     images.iter().flatten().any(|pixel| pixel[3] < 255)
 }
 
-/// Leaves in the simpler meshes are lit as if they faced this much more upwards. The large
-/// ones close to the camera say how they really lie, and the shader adds it. Must match
-/// trees.wgsl.
-pub const LEAF_UPWARDS: f32 = 0.4;
-
 /// The steepest slope that [`slope_pixel`] can store. Must match trees.wgsl.
 const STEEPEST_LEAF: f32 = 1.5;
 

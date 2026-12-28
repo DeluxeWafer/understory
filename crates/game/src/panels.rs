@@ -7,7 +7,7 @@ use sim::{Clock, Patch};
 
 use crate::{
     BACKGROUND,
-    fly_camera::{FlyCamera, TOP_SPEED, WALKING_SPEED},
+    fly_camera::{FlyCamera, Posture, TOP_SPEED, WALKING_SPEED},
     ground::{self, LAYERS, Layers},
     sites::{self, Sites},
     world::{PLACES, Place},
@@ -72,6 +72,16 @@ pub fn camera(
                     .text("Speed"),
             );
             ui.horizontal(|ui| {
+                let mut walks = camera.walks();
+                ui.checkbox(&mut walks, "Walk");
+                camera.set_walking(walks);
+                ui.add_enabled_ui(walks, |ui| {
+                    for (posture, name) in Posture::ALL {
+                        ui.radio_value(&mut camera.posture, posture, name);
+                    }
+                });
+            });
+            ui.horizontal(|ui| {
                 if ui.button("Jump to far corner").clicked() {
                     camera.jump_to_far_corner();
                 }
@@ -96,9 +106,10 @@ pub fn camera(
                 }
             });
             ui.separator();
-            ui.label("Click the scene to fly, Escape to stop.");
+            ui.label("Click the scene to move, Escape to stop.");
             ui.label("WASD: move. Mouse or arrow keys: look.");
             ui.label("Mouse wheel or - and =: speed.");
+            ui.label("F: walk or fly. C: crouch, lie down, stand up.");
         });
 }
 

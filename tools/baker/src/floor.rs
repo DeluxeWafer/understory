@@ -1443,8 +1443,8 @@ impl Ribbon {
                 let corner = add(place, across, side * self.wide * 0.5);
                 mesh.vertices.push(TreeVertex {
                     position: add(corner, normal, lift),
-                    // Mostly upwards, or cards show that they are flat.
-                    normal: unit(add(add(normal, across, -side * 0.3), [0.0, 1.0, 0.0], 0.6)),
+                    // How it really lies: the shader makes the light softer.
+                    normal: unit(add(normal, across, -side * 0.3)),
                     open_sky: mix(0.4, self.sky, along.sqrt()),
                     color: self.color,
                     material: self.picture as u8,
@@ -1550,6 +1550,11 @@ fn plant(seed: u64, plant: &Plant) -> TreeShape {
 fn card(mesh: &mut TreeMesh, at: Vector, size: f32, turn: f32, lean: Vector, look: (Picture, f32)) {
     let first = mesh.vertices.len() as u32;
     let (sin, cos) = turn.sin_cos();
+    let normal = unit([
+        lean[2] * sin - lean[0] * cos,
+        1.0,
+        -lean[0] * sin - lean[2] * cos,
+    ]);
     for corner in 0..4 {
         let [x, z] = [corner & 1, corner >> 1].map(|side| side as f32 * 2.0 - 1.0);
         let up = x * lean[0] + z * lean[2];
@@ -1560,7 +1565,7 @@ fn card(mesh: &mut TreeMesh, at: Vector, size: f32, turn: f32, lean: Vector, loo
         ];
         mesh.vertices.push(TreeVertex {
             position: add(at, place, 1.0),
-            normal: unit([-lean[0] * 0.5, 1.0, -lean[2] * 0.5]),
+            normal,
             open_sky: look.1,
             color: [240, 245, 235],
             material: look.0 as u8,

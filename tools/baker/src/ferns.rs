@@ -6,7 +6,7 @@
 use game::Random;
 use std::f32::consts::{PI, TAU};
 
-use render::{GROWN_BARK, LEAF_UPWARDS, TreeMesh, TreeShape, TreeVertex, slope_pixel};
+use render::{GROWN_BARK, TreeMesh, TreeShape, TreeVertex, slope_pixel};
 
 use crate::{
     floor::{both, scaled},
@@ -351,12 +351,8 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
             let corner = add(place, across, side * wide * 0.5);
             mesh.vertices.push(TreeVertex {
                 position: add(corner, up, side.abs() * lift),
-                // Upwards, or cards show that they are flat. The shader does it for near ones.
-                normal: unit(add(
-                    unit(add(up, across, -side * 0.3)),
-                    [0.0, 1.0, 0.0],
-                    if near { 0.0 } else { LEAF_UPWARDS },
-                )),
+                // How it really lies: the shader makes the light softer.
+                normal: unit(add(up, across, -side * 0.3)),
                 open_sky: mix(0.4, if state == State::Dead { 0.5 } else { 1.0 }, t.sqrt()),
                 color,
                 material,

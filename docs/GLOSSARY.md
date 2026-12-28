@@ -33,6 +33,7 @@ Terms are added the first time they come up in a change.
 - **Depth-aware upsampling:** making a small picture larger, but blending only pixels that are about as far away. Otherwise light from behind a trunk would spill over its edge.
 - **Distribution with two peaks:** most values lie around two sizes, and fewer in between. Sword ferns have about 18 fronds or about 45. An average alone would hide that.
 - **Dithering:** choosing for each pixel separately, with a pattern that looks random, which of two things to show. From a distance it looks like a blend, but costs much less.
+- **Easing:** moving to a new value smoothly instead of jumping there. The camera covers the same share of what is left in every moment, so it starts fast and ends gently.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.
 - **Epicormic branch:** a branch that grows from a sleeping bud in the bark of an old trunk, and not from the tip of a young one. Many old Douglas-firs have tufts of them below the crown.

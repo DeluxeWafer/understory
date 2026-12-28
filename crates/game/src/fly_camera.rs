@@ -1,4 +1,5 @@
-//! A camera that flies freely, for looking around while the engine is built.
+//! A camera that flies freely or walks, for looking around while the engine is built.
+//! Nothing but the ground stops it: one walks through trees and logs.
 //! It isn't part of the simulated world, so it moves once per frame instead of
 //! on the fixed tick.
 
@@ -17,6 +18,10 @@ use crate::world::Place;
 pub const WORLD_METRES: i32 = 15_000;
 /// How high a standing person's eyes are.
 pub const EYE_HEIGHT: f32 = 1.7;
+/// The lowest the camera can get, so that small plants fill the picture.
+const LOWEST: f32 = 0.2;
+/// How quickly one gets down or up: most of it takes a third of a second.
+const POSTURE_SPEED: f32 = 8.0;
 /// Metres per second. The fastest crosses the world in 10 seconds.
 pub const WALKING_SPEED: f32 = 1.4;
 pub const TOP_SPEED: f32 = 1500.0;
@@ -46,11 +51,60 @@ enum Control {
 
 const CONTROLS: usize = 8;
 
+/// How one walks, or doesn't.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Posture {
+    Standing,
+    Crouching,
+    Lying,
+}
+
+impl Posture {
+    pub const ALL: [(Self, &str); 3] = [
+        (Self::Standing, "Stand"),
+        (Self::Crouching, "Crouch"),
+        (Self::Lying, "Lie"),
+    ];
+
+    /// How high the eyes are above the ground, in metres.
+    fn eyes(self) -> f32 {
+        match self {
+            Self::Standing => EYE_HEIGHT,
+            Self::Crouching => 0.8,
+            Self::Lying => 0.25,
+        }
+    }
+
+    /// Compared to walking upright.
+    fn speed(self) -> f32 {
+        match self {
+            Self::Standing => 1.0,
+            Self::Crouching => 0.5,
+            Self::Lying => 0.2,
+        }
+    }
+
+    fn next(self) -> Self {
+        match self {
+            Self::Standing => Self::Crouching,
+            Self::Crouching => Self::Lying,
+            Self::Lying => Self::Standing,
+        }
+    }
+}
+
 pub struct FlyCamera {
     position: WorldPosition,
     yaw: f32,
     pitch: f32,
     pub speed: f32,
+    /// On the ground, instead of flying.
+    walks: bool,
+    pub posture: Posture,
+    /// How high the eyes are above the ground while walking. Follows `posture`.
+    eyes: f32,
+    /// What `speed` goes back to when the camera changes between walking and flying.
+    other_speed: f32,
     /// True while the mouse and keyboard belong to the camera.
     captured: bool,
     /// Which controls are held, in the order of `Control`.
@@ -67,6 +121,10 @@ impl FlyCamera {
             yaw: 0.0,
             pitch: 0.0,
             speed: WALKING_SPEED * 4.0,
+            walks: false,
+            posture: Posture::Standing,
+            eyes: EYE_HEIGHT,
+            other_speed: WALKING_SPEED,
             captured: false,
             held: [false; CONTROLS],
             landing: true,
@@ -93,14 +151,31 @@ impl FlyCamera {
         self.landing = true;
     }
 
-    /// Keeps the camera inside the world and at eye height or more above the
-    /// ground. Call after moving, once there is a ground.
+    /// Changes between walking and flying.
+    pub fn set_walking(&mut self, walks: bool) {
+        if walks != self.walks {
+            self.walks = walks;
+            std::mem::swap(&mut self.speed, &mut self.other_speed);
+        }
+    }
+
+    pub fn walks(&self) -> bool {
+        self.walks
+    }
+
+    /// Keeps the camera inside the world, and on the ground or a little above it. Call after moving, once there is a ground.
     pub fn stay_in_world(&mut self, ground: impl Fn(&WorldPosition) -> f32) {
         let position = self.position.clamped(WORLD_METRES);
         let [_, height, _] = position.local();
-        let lowest = ground(&position) + EYE_HEIGHT;
+        let ground = ground(&position);
         let landing = std::mem::take(&mut self.landing);
-        self.position = position.at_height(if landing { lowest } else { height.max(lowest) });
+        self.position = position.at_height(if self.walks {
+            ground + self.eyes
+        } else if landing {
+            ground + EYE_HEIGHT
+        } else {
+            height.max(ground + LOWEST)
+        });
     }
 
     pub fn position(&self) -> WorldPosition {
@@ -143,6 +218,10 @@ impl FlyCamera {
         match event {
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state == ElementState::Pressed;
+                // A key that is held must not switch back and forth.
+                if pressed && !event.repeat && self.switch(&event.logical_key) {
+                    return true;
+                }
                 if event.logical_key == Key::Named(NamedKey::Escape) {
                     if pressed {
                         self.release(window);
@@ -175,6 +254,28 @@ impl FlyCamera {
             self.captured = false;
             self.held = [false; CONTROLS];
         }
+    }
+
+    /// F walks or flies, and C gets down and up again. Letters, because not every keyboard has
+    /// other keys to spare.
+    fn switch(&mut self, typed: &Key) -> bool {
+        let Key::Character(text) = typed else {
+            return false;
+        };
+        match text.as_str() {
+            "f" | "F" => self.set_walking(!self.walks),
+            "c" | "C" => {
+                self.posture = if self.walks {
+                    self.posture.next()
+                } else {
+                    // Whoever wants to get down doesn't want to fly.
+                    Posture::Crouching
+                };
+                self.set_walking(true);
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn key(&mut self, typed: &Key, place: PhysicalKey, pressed: bool) -> bool {
@@ -226,13 +327,21 @@ impl FlyCamera {
             let angle = KEY_TURN_SPEED * seconds;
             self.turn(left * angle, up * angle);
         }
+        let left_over = (-POSTURE_SPEED * seconds).exp();
+        self.eyes = self.posture.eyes() + (self.eyes - self.posture.eyes()) * left_over;
         let held_axes = forward.abs() + right.abs();
         if held_axes == 0.0 {
             return;
         }
         // Two directions at once would otherwise be 1.41 times as fast.
-        let metres = self.speed * seconds / held_axes.sqrt();
-        let axes = self.view().axes();
+        let mut metres = self.speed * seconds / held_axes.sqrt();
+        let mut view = self.view();
+        if self.walks {
+            // Looking down must not slow one down.
+            view.pitch = 0.0;
+            metres *= self.posture.speed();
+        }
+        let axes = view.axes();
         self.position = self.position.translated(std::array::from_fn(|axis| {
             (axes.forward[axis] * forward + axes.right[axis] * right) * metres
         }));
@@ -404,11 +513,54 @@ mod tests {
         // Rising ground lifts the camera, and falling ground leaves it there.
         camera.stay_in_world(|_| 20.0);
         camera.stay_in_world(|_| -50.0);
-        assert_eq!(camera.position().local()[1], 20.0 + EYE_HEIGHT);
+        assert_eq!(camera.position().local()[1], 20.0 + LOWEST);
         camera.position = camera.position.translated([-900.0, 0.0, 20_000.0]);
         camera.stay_in_world(|_| 0.0);
         let [x, _, z] = camera.position().metres();
         assert_eq!([x, z], [0.0, 15_000.0]);
+    }
+
+    #[test]
+    fn walking_stays_on_the_ground() {
+        let mut camera = holding(&[Control::Forward]);
+        let flying = camera.speed;
+        let key = |text: &str| Key::Character(text.into());
+        assert!(camera.switch(&key("f")) && camera.walks());
+        assert_eq!(camera.speed, WALKING_SPEED);
+        // Even looking straight down.
+        camera.turn(0.0, -FRAC_PI_2);
+        camera.update(1.0);
+        let [x, _, z] = camera.position().metres();
+        assert!((x.hypot(z) - f64::from(WALKING_SPEED)).abs() < 1e-3);
+        // Down again where the ground falls.
+        for ground in [20.0, -50.0] {
+            camera.stay_in_world(|_| ground);
+            assert!((camera.position().local()[1] - ground - EYE_HEIGHT).abs() < 1e-3);
+        }
+        assert!(camera.switch(&key("F")) && !camera.walks());
+        assert_eq!(camera.speed, flying);
+        assert!(!camera.switch(&key("w")));
+    }
+
+    #[test]
+    fn one_gets_down_and_up_again() {
+        let mut camera = holding(&[]);
+        let mut heights = Vec::new();
+        for _ in 0..3 {
+            camera.switch(&Key::Character("c".into()));
+            // Not at once.
+            let before = camera.eyes;
+            camera.update(1.0 / 60.0);
+            assert!((camera.eyes - before).abs() < 0.3);
+            for _ in 0..120 {
+                camera.update(1.0 / 60.0);
+            }
+            camera.stay_in_world(|_| 0.0);
+            heights.push(camera.position().local()[1]);
+        }
+        for (height, expected) in heights.iter().zip([0.8, 0.25, EYE_HEIGHT]) {
+            assert!((height - expected).abs() < 0.001, "{heights:?}");
+        }
     }
 
     #[test]

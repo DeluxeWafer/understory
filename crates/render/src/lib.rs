@@ -34,8 +34,8 @@ pub use forest_data::ForestData;
 pub use ground::{low_plants, lushness};
 pub use ground_pictures::{GROUND_PICTURE, GroundImage, GroundPictures};
 pub use impostor::{
-    BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, LEAF_UPWARDS, Materials, Pictures, ROWS, SIDES,
-    Seen, draw, fill_holes, pictures, slope_pixel,
+    BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
+    fill_holes, pictures, slope_pixel,
 };
 pub use lying::{EVEN, direction, picture as lying};
 pub use mist::Mist;

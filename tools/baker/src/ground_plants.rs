@@ -165,7 +165,7 @@ impl Leaf {
             let out = [x * cos - z * sin, x * sin + z * cos];
             let up = out[0] * self.lean[0] + out[1] * self.lean[1] - down;
             // Drooping leaves face outwards a little.
-            let facing = [0, 1].map(|axis| out[axis] * self.droop * 0.5 - self.lean[axis] * 0.6);
+            let facing = [0, 1].map(|axis| out[axis] * self.droop * 0.5 - self.lean[axis]);
             mesh.vertices.push(TreeVertex {
                 position: add(at, [out[0], up, out[1]], self.size),
                 normal: unit([facing[0], 1.0, facing[1]]),

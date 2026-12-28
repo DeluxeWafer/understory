@@ -19,8 +19,8 @@ const REPEATS = 64.0;
 const LONGEST_BRANCH = 32.0;
 // Materials from this number on are in `barks`. Must match impostor.rs.
 const GROWN_BARK = 128u;
-// Large leaves say how they really lie. For their light, this much is added upwards, so that
-// one can't see that they are flat. Must match impostor.rs.
+// Leaves on the ground say how they really lie. For their light, this much is added upwards, so
+// that one can't see that they are flat.
 const LEAF_UPWARDS = 0.4;
 // How steep a normal map can be. Must match impostor.rs.
 const STEEPEST_LEAF = 1.5;
@@ -286,12 +286,12 @@ fn with_dirt(corner: Corner, color: vec3f, bark: vec3f) -> vec3f {
 }
 
 // Set when the pipelines are made, so that trees don't pay for what only the floor has.
-override HAS_LARGE_LEAVES: bool = false;
+override ARE_LOW: bool = false;
 
 // Things on the ground have no grown bark. Theirs are large pictures of leaves, and after each
 // one its normal map.
 fn is_large_leaf(material: u32) -> bool {
-    return HAS_LARGE_LEAVES && material >= GROWN_BARK;
+    return ARE_LOW && material >= GROWN_BARK;
 }
 
 fn material(corner: Corner) -> vec4f {
@@ -357,11 +357,12 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
     let color = with_dirt(corner, corner.color.rgb
         * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint), material.rgb);
     var normal = normalize(corner.normal);
-    let is_large_leaf = is_large_leaf(corner.material);
     // For what it reflects.
     var mirror = normal;
-    if is_large_leaf {
-        mirror = bumpy(corner, normal, lie);
+    if ARE_LOW && !is_solid(corner.material) {
+        if is_large_leaf(corner.material) {
+            mirror = bumpy(corner, normal, lie);
+        }
         normal = normalize(mirror + vec3f(0.0, LEAF_UPWARDS, 0.0));
     }
     let sky = corner.color.a;
@@ -381,10 +382,10 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
     let crowns = through_crowns(corner.position);
     let sky_light = sky_towards(normal, LEAF_SOFTNESS, crowns);
     var shine = needles_shine(sky_light, LEAF_SOFTNESS);
-    if forest.are_trees == 0.0 {
+    if ARE_LOW {
         let is_solid = is_solid(corner.material);
-        // Single triangles would show, so a normal map counts more than how they lie.
-        shine = sky_shine(corner.position, select(lie.normal, mirror, is_solid || is_large_leaf),
+        // Not by how each triangle lies, or one would see them.
+        shine = sky_shine(corner.position, mirror,
             select(LEAF_REFLECTS, WOOD_REFLECTS, is_solid), crowns, view);
         // What is green and solid is moss. It is loose, and has little smooth surface.
         shine *= select(1.0, 0.4, is_solid && is_leaf);
@@ -394,9 +395,8 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
     return with_risen(light, corner.position, corner.risen);
 }
 
-// How the triangle below this pixel really lies.
+// How the picture of a large leaf lies on the triangle below this pixel.
 struct Lie {
-    normal: vec3f,
     // Where the right and the lower side of its picture are.
     right: vec3f,
     down: vec3f,
@@ -414,15 +414,14 @@ fn direction(v: vec3f) -> vec3f {
 fn lies(corner: Corner) -> Lie {
     let across = dpdx(corner.position);
     let below = dpdy(corner.position);
-    let normal = direction(cross(across, below));
-    if !HAS_LARGE_LEAVES {
-        return Lie(normal, vec3f(), vec3f(), vec2f(), vec2f());
+    if !ARE_LOW {
+        return Lie(vec3f(), vec3f(), vec2f(), vec2f());
     }
     let x = dpdx(corner.uv);
     let y = dpdy(corner.uv);
     // The picture can be mirrored.
     let side = select(-1.0, 1.0, x.x * y.y > x.y * y.x);
-    return Lie(normal, direction((across * y.y - below * x.y) * side),
+    return Lie(direction((across * y.y - below * x.y) * side),
         direction((below * x.x - across * y.x) * side), x, y);
 }
 

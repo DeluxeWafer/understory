@@ -310,16 +310,17 @@ pub(crate) struct Trees {
 
 impl Trees {
     /// `shadows` is the layout of what looking at shadows needs, and `ground` of what the
-    /// look of the ground needs. `has_large_leaves` is for things on the ground: see
+    /// look of the ground needs. `are_low` is for things on the ground. Their
+    /// corners say how leaves really lie, and they can have large ones: see
     /// [`crate::Materials::barks`].
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         shadows: &wgpu::BindGroupLayout,
         ground: &wgpu::BindGroupLayout,
-        has_large_leaves: bool,
+        are_low: bool,
     ) -> Self {
-        let constants = [("HAS_LARGE_LEAVES", f64::from(u8::from(has_large_leaves)))];
+        let constants = [("ARE_LOW", f64::from(u8::from(are_low)))];
         let module = |label, code: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
