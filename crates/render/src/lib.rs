@@ -1,5 +1,6 @@
 //! Culling, passes, terrain, foliage, lighting and post-processing.
 
+mod blanket;
 mod branch_file;
 mod branches;
 mod camera;
@@ -22,6 +23,7 @@ mod terrain;
 mod tree_file;
 mod trees;
 
+pub use blanket::{BLANKET_METRES, BLANKET_SIDE, BLANKET_THICKEST, Blanket};
 pub use branch_file::{
     ANYWHERE, BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, Kind, Looks, MOST_SHARING,
     Place, Standing, Tuft, Twig, TwigPlace,
@@ -66,6 +68,7 @@ mod tests {
             include_str!("shadows.wgsl"),
             include_str!("ground.wgsl"),
             include_str!("terrain.wgsl"),
+            include_str!("blanket.wgsl"),
         ]
         .concat();
         let module = wgsl::parse_str(&source).expect("see `shaders_are_correct`");
@@ -97,7 +100,13 @@ mod tests {
             vec![include_str!("read_back.wgsl")],
             vec![include_str!("sky.wgsl")],
             vec![shared, shadows, include_str!("mist.wgsl")],
-            vec![shared, shadows, ground, include_str!("terrain.wgsl")],
+            vec![
+                shared,
+                shadows,
+                ground,
+                include_str!("terrain.wgsl"),
+                include_str!("blanket.wgsl"),
+            ],
             vec![
                 shared,
                 shadows,

@@ -11,6 +11,25 @@
 @group(0) @binding(3) var normals: texture_2d<f32>;
 @group(0) @binding(4) var smooth_sampler: sampler;
 
+// A layer of litter around the camera: see blanket.wgsl.
+struct Blanket {
+    // Its first point, in metres from the origin of the world.
+    first: vec2i,
+    // 1 if there is one, or 0.
+    is_there: f32,
+    unused: f32,
+}
+@group(1) @binding(0) var<uniform> blanket: Blanket;
+@group(1) @binding(1) var blanket_map: texture_2d<f32>;
+// Between these distances in metres it sinks into the ground, which takes over its colours.
+// The second must match blanket.rs.
+const BLANKET_ENDS = vec2f(25.0, 35.0);
+
+// How much of the blanket has gone at a place, from 0 to 1.
+fn blanket_ends(position: vec2f) -> f32 {
+    return smoothstep(BLANKET_ENDS.x, BLANKET_ENDS.y, length(position));
+}
+
 // Linear light, not sRGB.
 const SMALL_LINE = vec3f(0.060, 0.075, 0.045);
 const LARGE_LINE = vec3f(0.300, 0.160, 0.030);
@@ -20,7 +39,7 @@ const BLOCK_CORNERS = 33u;
 const MORPH_START = 81.0;
 const MORPH_END = 94.0;
 
-struct Corner {
+struct GroundCorner {
     @builtin(position) clip: vec4f,
     @location(0) position: vec3f,
 }
@@ -77,9 +96,9 @@ fn vertex(
     // The block's first corner in the map, and its level of detail.
     @location(0) origin: vec2i,
     @location(1) level: u32,
-) -> Corner {
+) -> GroundCorner {
     let position = corner_at(number, origin, level);
-    return Corner(to_clip(position, view), position);
+    return GroundCorner(to_clip(position, view), position);
 }
 
 // For maps of shadows. They only know the shape of the ground, and nothing in the other
@@ -108,10 +127,11 @@ fn lines(position: vec2f, footprint: vec2f, spacing: f32, width: f32) -> f32 {
 }
 
 @fragment
-fn fragment(corner: Corner) -> @location(0) vec4f {
+fn fragment(corner: GroundCorner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
     let ground = forest_floor(on_floor(corner.position), dpdx(corner.position.xz),
-        dpdy(corner.position.xz), wide_normal, 0.0);
+        dpdy(corner.position.xz), wide_normal, 0.0,
+        blanket.is_there * blanket_ends(corner.position.xz));
     let normal = normalize(wide_normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     var color = ground.color;
 

@@ -10,6 +10,7 @@ use profiler::{Profiler, Stage};
 
 use crate::{
     LinearColor,
+    blanket::{BLOCK_BYTES, Blankets},
     camera::Camera,
     scene::{DEPTH_FORMAT, NEAR, Target},
     shadows::MAX_MAPS,
@@ -210,6 +211,8 @@ pub(crate) const EYES: usize = 1 + MAX_MAPS;
 
 pub(crate) struct Terrain {
     pipeline: wgpu::RenderPipeline,
+    blanket_pipeline: wgpu::RenderPipeline,
+    pub blanket: Blankets,
     /// Draws only depths, for shadows.
     depth_pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
@@ -245,22 +248,29 @@ impl Terrain {
                     include_str!("shared.wgsl"),
                     include_str!("shadows.wgsl"),
                     include_str!("ground.wgsl"),
-                    include_str!("terrain.wgsl")
+                    include_str!("terrain.wgsl"),
+                    include_str!("blanket.wgsl")
                 )
                 .into(),
             ),
         });
         let layout = layout(device);
-        let with_shadows = [Some(&layout), None, Some(shadows), Some(pictures)];
+        let blanket = Blankets::new(device);
+        let with_shadows = [
+            Some(&layout),
+            Some(&blanket.layout),
+            Some(shadows),
+            Some(pictures),
+        ];
         let targets = [Some(format.into())];
         // While shadows are drawn, they can't be looked at.
-        let pipeline = |label, has_color: bool| {
+        let pipeline = |label, vertex: &str, fragment: Option<&str>, buffers: &[_]| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(
                     &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                         label: Some(label),
-                        bind_group_layouts: if has_color {
+                        bind_group_layouts: if fragment.is_some() {
                             &with_shadows
                         } else {
                             &with_shadows[..1]
@@ -270,13 +280,9 @@ impl Terrain {
                 ),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some(if has_color { "vertex" } else { "depth_vertex" }),
+                    entry_point: Some(vertex),
                     compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: PLACED_BLOCK_BYTES as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &wgpu::vertex_attr_array![0 => Sint32x2, 1 => Uint32],
-                    })],
+                    buffers,
                 },
                 primitive: wgpu::PrimitiveState {
                     // Skips the far sides of hills.
@@ -292,9 +298,9 @@ impl Terrain {
                     bias: Default::default(),
                 }),
                 multisample: Default::default(),
-                fragment: has_color.then(|| wgpu::FragmentState {
+                fragment: fragment.map(|entry| wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fragment"),
+                    entry_point: Some(entry),
                     compilation_options: Default::default(),
                     targets: &targets,
                 }),
@@ -302,6 +308,16 @@ impl Terrain {
                 cache: None,
             })
         };
+        let blocks = [Some(wgpu::VertexBufferLayout {
+            array_stride: PLACED_BLOCK_BYTES as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &wgpu::vertex_attr_array![0 => Sint32x2, 1 => Uint32],
+        })];
+        let blanket_blocks = [Some(wgpu::VertexBufferLayout {
+            array_stride: BLOCK_BYTES as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &wgpu::vertex_attr_array![0 => Sint32x2],
+        })];
         let buffer = |label, size: usize, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -336,8 +352,15 @@ impl Terrain {
             overlay: None,
             shape,
             sampler,
-            pipeline: pipeline("terrain", true),
-            depth_pipeline: pipeline("terrain shadows", false),
+            pipeline: pipeline("terrain", "vertex", Some("fragment"), &blocks),
+            blanket_pipeline: pipeline(
+                "blanket",
+                "blanket_vertex",
+                Some("blanket_fragment"),
+                &blanket_blocks,
+            ),
+            depth_pipeline: pipeline("terrain shadows", "depth_vertex", None, &blocks),
+            blanket,
             layout,
             views,
             indices,
@@ -472,6 +495,7 @@ impl Terrain {
     ) {
         let _zone = profiler::zone!("terrain");
         self.place(queue, 0, view, look);
+        self.blanket.place(queue, view);
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("terrain"),
@@ -496,9 +520,17 @@ impl Terrain {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(1, &self.blanket.bind_group, &[]);
         pass.set_bind_group(2, target.shadows, &[]);
         pass.set_bind_group(3, target.ground, &[]);
+        if self.blanket.count > 0 {
+            pass.set_pipeline(&self.blanket_pipeline);
+            pass.set_bind_group(0, &self.bind_groups[0], &[]);
+            pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint16);
+            pass.set_vertex_buffer(0, self.blanket.blocks.slice(..));
+            pass.draw_indexed(0..BLOCK_INDICES as u32, 0, 0..self.blanket.count);
+        }
+        pass.set_pipeline(&self.pipeline);
         self.draw_blocks(&mut pass, 0);
     }
 
@@ -853,6 +885,18 @@ impl View {
     pub fn pixels_per_metre(&self, height: u32) -> f32 {
         let up = self.up.iter().map(|part| part * part).sum::<f32>().sqrt();
         up * height as f32 / 2.0
+    }
+
+    /// False if everything above or below a square of the map is certainly out of view, or at
+    /// least `furthest` away. `start` is its first corner, in whole metres.
+    pub fn may_see_square(&self, start: [i32; 2], metres: i32, furthest: f32) -> bool {
+        let [x, z] = [0, 1]
+            .map(|axis| (start[axis] - self.index[axis] * self.spacing) as f32 - self.past[axis]);
+        let size = metres as f32;
+        let away = [x, z].map(|at| (at.max(0.0)).max(-at - size));
+        let low = [x, self.range[0] - self.height, z];
+        let high = [x + size, self.range[1] - self.height, z + size];
+        away[0].hypot(away[1]) < furthest && self.may_see(low, high)
     }
 
     /// False if a box is certainly out of view. The box is given by its lowest

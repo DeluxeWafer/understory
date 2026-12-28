@@ -518,10 +518,22 @@ struct Benchmark {
     message: String,
 }
 
+/// Whether everything on the forest floor is shown.
+fn has_floor(way: &Way) -> bool {
+    matches!(
+        way,
+        Way::WithFloor(_)
+            | Way::WithMist {
+                is_dense: false,
+                ..
+            }
+    )
+}
+
 impl Benchmark {
     fn new(kind: Kind, report: Report) -> Self {
         let steps = steps(kind);
-        let mut floor = Floor::default();
+        let mut floor = Floor::from_options();
         floor.is_shown = kind == Kind::Shadows;
         Self {
             profiler: Profiler::new(Tier::Reference),
@@ -760,11 +772,11 @@ impl App for Benchmark {
             overlay: None,
             ground_pictures: self.ground_pictures.get(),
             floor: (step.trees)
-                .filter(|(way, _)| {
-                    let is_misty = matches!(way, Way::WithMist { is_dense, .. } if !is_dense);
-                    is_misty || matches!(way, Way::WithFloor(_))
-                })
+                .filter(|(way, _)| has_floor(way))
                 .and_then(|_| (self.floor).for_renderer(trees::wind(trees::BREEZE, self.seconds))),
+            blanket: (step.trees)
+                .filter(|(way, _)| has_floor(way))
+                .and_then(|_| self.floor.blanket()),
             mist: step.trees.and_then(|(way, _)| {
                 let height = self.views.get(step.view)?.position.metres()[1] as f32;
                 matches!(way, Way::WithMist { .. }).then(|| mist::morning(height))

@@ -1682,3 +1682,13 @@ Tests: **Wider limits, agreed with Ales:** with 64 kinds, six firs from 45 m on 
 Known issues: From 30 to 40 m on, where low plants end, the ground is brown now.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-27: A blanket of litter, as a prototype (feat/litter-blanket)
+What changed: A nearly solid layer of dead twigs can cover the forest floor, 3 to 45 cm deep. It mounds up over fallen limbs and against logs. Plants and piles of branches stand on it, and it replaces most loose twigs. Off by default: a checkbox in the panel "Forest floor", or the option `--litter`, which also works after `--shadow-benchmark` and `--parity-test`.
+Why: Ales wants such a layer over the whole forest, and foliage is over its budget already. So it is a surface that is drawn as ground, and not more models.
+How: `crates/game/src/litter.rs` works out the thickness for a point every 25 cm, together with the plants. `crates/render/src/blanket.rs` draws it before the terrain, so the soil below costs nothing. Its triangles merge into larger ones 12 and 22 m away. The ground has a third picture, of twigs that fell on each other, with slopes for the light (a normal map).
+Measured: RX 6600 XT, 1920 x 1080, one run each, soft shadows, averages in ms, without and with the blanket. Young firs: terrain 0.40 and 0.44 of 1.0, **foliage 4.79 and 4.64 of 4.0, over budget**, **shadows 3.76 and 3.63 of 2.5, over budget**, whole GPU 9.88 and 9.65. Low forest: terrain 0.60 and 0.69, foliage 3.75 and 3.64, **shadows 3.27 and 3.21, over budget**, whole GPU 8.48 and 8.40. With "Real sun", which may go over, terrain takes up to 1.00. CPU render prep 0.88 of 1.0. GPU memory in the first view 564 MB, 8 more than before, also without the blanket. The pictures of the ground are ready after 5.5 s in the background, before 3.4. Not measured on the laptop.
+Tests: thickness is the same wherever the camera is, 90% of tested ground is below at least 3 cm, trunks and water stay free, and the blanket reaches further than it is shown. All 432 pass. The hash of the floor without the blanket is unchanged. The parity test was not run in full.
+Known issues: The blanket casts no shadow. Nobody walks on it yet. A thick log can still go under for a short stretch.
+Concepts: normal map (again), overdraw
+Unsafe / new dependencies: none

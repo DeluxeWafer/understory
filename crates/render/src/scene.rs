@@ -5,6 +5,7 @@ use profiler::{Profiler, Stage};
 
 use crate::{
     LinearColor,
+    blanket::Blanket,
     camera::Camera,
     clear::clear,
     forest_data::{Detail, Seen},
@@ -78,6 +79,8 @@ pub struct Scene<'a> {
     ///
     /// [`ForestData::with_trees`]: crate::ForestData::with_trees
     pub floor: Option<Forest<'a>>,
+    /// A layer of litter on the ground around the camera. Only drawn together with the ground.
+    pub blanket: Option<Blanket<'a>>,
     /// `None` for a sun that shines through everything.
     pub shadows: Option<Shadows>,
     /// Mist, and shafts of light where shadows fall through it. `None` for only the usual
@@ -245,6 +248,7 @@ impl SceneRenderer {
             lines: scene.grid_lines,
         };
         if ground.is_some() {
+            (self.terrain.blanket).show(frame.queue, scene.blanket);
             (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
             let (device, queue, views) = (frame.device, frame.queue, self.terrain.view_buffers());
             let is_smooth = scene.smooth;

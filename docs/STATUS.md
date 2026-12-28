@@ -46,7 +46,8 @@ These hold up the most work:
 - Does the new ground stay? It is always on, and costs 0.29 to 0.38 of 1.0 ms without shadows. Suggested: yes. Its green is gone since 2026-12-27, as you asked.
 - Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
-- Do logs and boulders block the player? Suggested: large ones yes, small ones no. Then they need shapes for physics, and trails need gaps.
+- **The blanket of litter** (`feat/litter-blanket`): does it look right, and should it be on by default? See "A blanket of litter" in `GROUND.md`.
+- Do logs and boulders block the player? Large ones do, and wet ones are slippery (Ales, 2026-12-27). Small ones: suggested no. They need shapes for physics, and trails need gaps.
 - Today's plants, or evolved ones? Suggested: today's.
 
 **Light and settings**
@@ -84,6 +85,7 @@ These hold up the most work:
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
 - [ ] **Douglas-firs with lab twigs in the forest** (in `main`): walk up to firs of all sizes. "Detail" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
 - [ ] **Dense stands** (`feat/branch-light`): walk through young firs. Do branches change too visibly 2 m away? The slider "m of detail in the densest stands" in "Trees" moves it. In sunlight, long branches look blurry there.
+- [ ] **Blanket of litter** (`feat/litter-blanket`): `cargo run --release -p game -- --litter`, then turn on "Stones, logs and plants" in the panel "Forest floor". Do mounds look natural, and does it look like twigs and not like a printed carpet? Watch for a visible edge about 30 m away.
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.

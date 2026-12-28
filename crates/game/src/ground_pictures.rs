@@ -1,4 +1,4 @@
-//! Pictures of the forest floor from above: needles and soil.
+//! Pictures of the forest floor from above: needles, soil and dead twigs.
 //!
 //! They are made like the real thing. Thousands of simple shapes fall on a square, one after
 //! the other, and each comes to rest on what lies there already. The result is a map of
@@ -6,7 +6,7 @@
 //! make litter look like layers instead of a pattern. The square goes on at its other side,
 //! so it repeats without a seam.
 //!
-//! This runs when the game starts, because the finished pictures would take 25 MB on the
+//! This runs when the game starts, because the finished pictures would take 24 MB on the
 //! disk. It uses only maths that gives the same result on every computer: a square root is
 //! exact, a sine is not.
 
@@ -32,6 +32,10 @@ const SCALE: Color = [0.190, 0.105, 0.058];
 const BARK: Color = [0.130, 0.080, 0.052];
 const CRUMB: Color = [0.110, 0.078, 0.052];
 const PEBBLE: Color = [0.150, 0.130, 0.105];
+/// Dead wood: without bark and dry, with bark, and rotten.
+const GREY_WOOD: Color = [0.300, 0.265, 0.220];
+const BROWN_WOOD: Color = [0.165, 0.110, 0.072];
+const ROTTEN_WOOD: Color = [0.075, 0.050, 0.036];
 
 /// How many years of needles lie on top. Older ones have become humus. A guess.
 const YEARS: usize = 3;
@@ -43,6 +47,10 @@ const PRESSED: f32 = 0.55;
 
 /// Light that reaches even the deepest gap, from one needle to the next.
 const LEAST_SKY: f32 = 0.12;
+/// How many pixels away something can hide the sky: for needles, and for twigs that lie in
+/// heaps of a few centimetres.
+const NEEDLES_HIDE: [i32; 5] = [1, 2, 4, 8, 14];
+const TWIGS_HIDE: [i32; 5] = [1, 3, 8, 20, 44];
 /// Over a step higher than this, in millimetres, one thing ends and another begins below.
 /// That is no slope that light falls on.
 const STEP: f32 = 1.5;
@@ -385,8 +393,98 @@ impl Square {
         square
     }
 
+    /// A round piece of wood, a little bent, thinner at its end.
+    fn stick(&mut self, at: [f32; 2], along: [f32; 2], half: [f32; 2], bend: f32, color: Color) {
+        let wide = half[1] + bend.abs() * 0.5;
+        let fall = Fall {
+            at,
+            along,
+            half: [half[0], wide],
+        };
+        self.fall(fall, |[u, v]| {
+            let beside = (v * wide - bend * (u * u - 0.5)) / half[1];
+            let part = beside / (0.85 - 0.15 * u);
+            // Darker towards the ground on both sides, and streaks along it.
+            let streak = 1.0 + 0.12 * (1.0 - (part * 3.0 - (part * 3.0).floor()) * 2.0).abs();
+            (part.abs() <= 1.0).then(|| {
+                let round = (1.0 - part * part * 0.9).sqrt();
+                (
+                    half[1] * 1.6 * round,
+                    scaled(color, streak * (0.7 + 0.3 * round)),
+                )
+            })
+        });
+    }
+
+    /// Any stage from fresh to rotten, for all twigs of a branch.
+    fn wood(random: &mut Random) -> Color {
+        let light = random.between(0.65, 1.35);
+        let color = match random.below(10) {
+            0..=2 => mixed(GREY_WOOD, BROWN_WOOD, random.between(0.0, 0.6)),
+            3..=6 => mixed(BROWN_WOOD, ROTTEN_WOOD, random.between(0.0, 0.5)),
+            _ => mixed(BROWN_WOOD, ROTTEN_WOOD, random.between(0.5, 1.0)),
+        };
+        scaled(color, light)
+    }
+
+    /// A twig with smaller ones on both sides, as firs drop them.
+    fn branched(&mut self, random: &mut Random) {
+        let half = [random.between(35.0, 110.0), random.between(1.2, 3.4)];
+        let (at, along) = (anywhere(random), direction(random));
+        let color = Self::wood(random);
+        let bend = random.between(-0.08, 0.08) * half[0];
+        for number in 0..2 + random.below(5) {
+            let far = random.between(-0.7, 0.8);
+            let long = half[0] * random.between(0.15, 0.4) * (1.1 - far.abs() * 0.5);
+            // 45 to 60 degrees forward, to the left or right.
+            let side = if number % 2 == 0 { 0.78 } else { -0.78 };
+            let out = [
+                along[0] * 0.62 - along[1] * side,
+                along[1] * 0.62 + along[0] * side,
+            ];
+            let middle =
+                [0, 1].map(|axis| at[axis] + along[axis] * far * half[0] + out[axis] * long);
+            self.stick(middle, out, [long, half[1] * 0.6], 0.0, scaled(color, 0.9));
+        }
+        self.stick(at, along, half, bend, color);
+    }
+
+    /// A solid layer of dead twigs, bark and broken branches, with needles between them.
+    fn dead_wood(random: &mut Random, side: usize) -> Self {
+        /// How many layers fall one after the other. All numbers here are guesses.
+        const LAYERS: usize = 4;
+        let mut square = Self::new(side);
+        square.year(random, 1.0, 0.8);
+        for layer in 0..LAYERS {
+            // The oldest have been pressed together.
+            square.press();
+            for _ in 0..70 {
+                let half = [random.between(70.0, 300.0), random.between(3.0, 11.0)];
+                let bend = random.between(-0.06, 0.06) * half[0];
+                let (at, along) = (anywhere(random), direction(random));
+                let color = Self::wood(random);
+                square.stick(at, along, half, bend, color);
+            }
+            for _ in 0..650 {
+                square.branched(random);
+            }
+            for _ in 0..1500 {
+                let half = [random.between(12.0, 60.0), random.between(0.9, 3.0)];
+                let bend = random.between(-0.1, 0.1) * half[0];
+                let (at, along) = (anywhere(random), direction(random));
+                let color = Self::wood(random);
+                square.stick(at, along, half, bend, color);
+            }
+            square.crumbs_of_trees(random, 1.2);
+            // Needles fall through between them, and few stay on top.
+            square.year(random, 0.7, if layer + 1 < LAYERS { 0.35 } else { 0.08 });
+        }
+        square
+    }
+
     /// How much of the sky a place sees between what stands higher around it, from 0 to 1.
-    fn sky(&self, x: i32, z: i32) -> f32 {
+    /// What hides it is up to `away` pixels away.
+    fn sky(&self, x: i32, z: i32, away: [i32; 5]) -> f32 {
         const AROUND: [[i32; 2]; 8] = [
             [1, 0],
             [1, 1],
@@ -397,14 +495,12 @@ impl Square {
             [0, -1],
             [1, -1],
         ];
-        /// Pixels.
-        const AWAY: [i32; 5] = [1, 2, 4, 8, 14];
         let here = self.heights[self.index(x, z)];
         let step = self.step();
         let mut hidden = 0.0;
         for (number, [right, down]) in AROUND.into_iter().enumerate() {
             let length = if number % 2 == 0 { step } else { step * 1.414 };
-            let steepest = AWAY.into_iter().fold(0.0f32, |steepest, away| {
+            let steepest = away.into_iter().fold(0.0f32, |steepest, away| {
                 let height = self.heights[self.index(x + right * away, z + down * away)];
                 steepest.max((height - here) / (length * away as f32))
             });
@@ -426,12 +522,12 @@ impl Square {
         })
     }
 
-    fn image(self) -> GroundImage {
+    fn image(self, away: [i32; 5]) -> GroundImage {
         let side = self.side as i32;
         let pixels = || (0..side).flat_map(|z| (0..side).map(move |x| [x, z]));
         let colors: Vec<Color> = (pixels().zip(&self.colors))
             .map(|([x, z], color)| {
-                let sky = LEAST_SKY + (1.0 - LEAST_SKY) * self.sky(x, z);
+                let sky = LEAST_SKY + (1.0 - LEAST_SKY) * self.sky(x, z, away);
                 scaled(*color, sky)
             })
             .collect();
@@ -443,11 +539,12 @@ impl Square {
 /// Makes the pictures in the order in which ground.wgsl wants them. Always the same,
 /// whatever the number of threads.
 fn images(side: usize, pool: &Pool) -> Vec<GroundImage> {
-    let kinds = [Square::litter, Square::soil];
+    let kinds = [Square::litter, Square::soil, Square::dead_wood];
+    let hide = [NEEDLES_HIDE, NEEDLES_HIDE, TWIGS_HIDE];
     let mut images: Vec<Option<GroundImage>> = kinds.iter().map(|_| None).collect();
     pool.for_each_chunk(&mut images, 1, |number, image| {
         let mut random = Random(number as u64 + 1);
-        image[0] = Some(kinds[number](&mut random, side).image());
+        image[0] = Some(kinds[number](&mut random, side).image(hide[number]));
     });
     images.into_iter().flatten().collect()
 }
@@ -501,8 +598,8 @@ mod tests {
     fn the_same_pictures_come_out_whatever_the_threads() {
         let [one, two] = [1, 3].map(|threads| images(SMALL, &Pool::new("test", threads)));
         assert!(one == two);
-        assert_eq!(one.len(), 2);
-        assert!(one[0] != one[1]);
+        assert_eq!(one.len(), 3);
+        assert!(one[0] != one[1] && one[1] != one[2]);
     }
 
     #[test]
@@ -511,6 +608,14 @@ mod tests {
         let bare = square.colors.iter().filter(|color| **color == HUMUS);
         let share = bare.count() as f32 / square.colors.len() as f32;
         assert!(share < 0.1, "{share}");
+    }
+
+    #[test]
+    fn dead_twigs_hide_nearly_everything_below() {
+        let square = Square::dead_wood(&mut Random(3), SMALL);
+        let bare = square.colors.iter().filter(|color| **color == HUMUS);
+        let share = bare.count() as f32 / square.colors.len() as f32;
+        assert!(share < 0.03, "{share}");
     }
 
     #[test]
@@ -536,8 +641,8 @@ mod tests {
                 square.heights[index] = step * 4.0;
             }
         }
-        assert_eq!(square.sky(10, 9), 1.0);
-        assert!(square.sky(21, 9) < 0.8);
-        assert!(square.sky(21, 9) < square.sky(30, 9));
+        assert_eq!(square.sky(10, 9, NEEDLES_HIDE), 1.0);
+        assert!(square.sky(21, 9, NEEDLES_HIDE) < 0.8);
+        assert!(square.sky(21, 9, NEEDLES_HIDE) < square.sky(30, 9, NEEDLES_HIDE));
     }
 }

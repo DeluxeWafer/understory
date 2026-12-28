@@ -11,12 +11,15 @@ use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc};
 use debug_ui::egui;
 use ecs::WorldPosition;
 use jobs::{Pool, Task};
-use render::{Foot, Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt};
+use render::{
+    Blanket, Foot, Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt,
+};
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
 use crate::{
     forest::{self, Trunk},
     ground,
+    litter::{self, Litter, Obstacle, Place},
     low_plants::LowPlants,
     random::Random,
     trees::read_experiment,
@@ -206,6 +209,8 @@ const LIMBS: i32 = 230;
 #[cfg(test)]
 const LOG_LITRES: [i32; 2] = [1700, 26_300];
 const LOG_RADIUS: [i32; 2] = [4, 10];
+/// Half of the thickness in metres up to which litter can hide a log. A guess.
+const THIN_LOG: f32 = 0.18;
 /// Half of their length in metres.
 const LOG_HALF: [i32; 2] = [6, 17];
 /// The smallest `Tree::size` of both, and how many there are from there on. Large ones go
@@ -313,15 +318,31 @@ struct Planter<'a> {
     /// Which way a model points after each of the 64 turns that there are.
     turns: [[f32; 2]; 64],
     things: Vec<Tree>,
+    /// Once it is known.
+    litter: Option<Litter>,
 }
 
 /// Plants everything around a place. Always the same for the same place.
+#[cfg(test)]
 pub fn grow(
     map: &HeightMap,
     ground: &GroundMaps,
     undergrowth: &Undergrowth,
     around: [i32; 2],
 ) -> Vec<Tree> {
+    grow_with(map, ground, undergrowth, around, false).0
+}
+
+/// Plants everything around a place, always the same for the same place, with a blanket of
+/// litter if `has_litter`: then small things stand on that,
+/// and it replaces most of the twigs.
+fn grow_with(
+    map: &HeightMap,
+    ground: &GroundMaps,
+    undergrowth: &Undergrowth,
+    around: [i32; 2],
+    has_litter: bool,
+) -> (Vec<Tree>, Option<Litter>) {
     let from = around.map(|at| (at - REACH).div_euclid(16) * 16);
     let to = around.map(|at| (at + REACH).div_euclid(16) * 16 + 15);
     let corners = [
@@ -340,21 +361,45 @@ pub fn grow(
         trunks,
         turns: turns(),
         things: Vec::new(),
+        litter: None,
     };
     let last = ground.side() as i32 * sim::PATCH - 1;
     // Squares of 16 m, so that things that follow each other are close together.
+    let mut squares = Vec::new();
     for z in (from[1]..=to[1]).step_by(16) {
         for x in (from[0]..=to[0]).step_by(16) {
             let is_inside = |at: i32| (32..last - 48).contains(&at);
             let [dx, dz] = [x + 8 - around[0], z + 8 - around[1]];
             if is_inside(x) && is_inside(z) && dx * dx + dz * dz < (REACH + 8).pow(2) {
-                planter.square([x, z]);
-                let is_near = dx * dx + dz * dz < (LOW_REACH + 8).pow(2);
-                planter.cover([x, z], is_near);
+                squares.push(([x, z], dx * dx + dz * dz < (LOW_REACH + 8).pow(2)));
             }
         }
     }
-    planter.things
+    if !has_litter {
+        for (corner, is_near) in squares {
+            planter.square(corner);
+            planter.cover(corner, is_near);
+        }
+        return (planter.things, None);
+    }
+    // It has to be known where all logs and branches lie before litter can collect on them.
+    let mut large: Vec<_> = (squares.iter())
+        .map(|(corner, _)| {
+            planter.square(*corner);
+            std::mem::take(&mut planter.things)
+        })
+        .collect();
+    planter.litter = Some(planter.collect(litter::first_around(around), large.iter().flatten()));
+    let mut all = Vec::new();
+    for ((corner, is_near), things) in squares.into_iter().zip(&mut large) {
+        for thing in things.iter_mut() {
+            planter.raise(thing);
+        }
+        planter.things.append(things);
+        planter.cover(corner, is_near);
+        all.append(&mut planter.things);
+    }
+    (all, planter.litter)
 }
 
 /// Sines and cosines from the standard library differ between computers. Turning again
@@ -499,6 +544,98 @@ impl Planter<'_> {
         }
     }
 
+    /// How much a place's trees shed there, with what storms bring down: `ALL` is usual.
+    fn fallen(&self, near: &[Trunk], whole: [i32; 2], sixteenths: [i32; 2]) -> i32 {
+        // From about -256 to 256, and mostly much closer to 0.
+        let here = self.piles.height(whole[0], whole[1]) / STEPS_PER_METRE;
+        // As much as the trees around it shed. But branches come down together, in storms
+        // and when a tree dies.
+        let storms = (ALL + here * 4).clamp(0, ALL * 3);
+        (shed(near.iter(), sixteenths).min(MOST_BRANCHES) * storms / ALL).min(MOST_BRANCHES)
+    }
+
+    /// The litter between and on everything large. `first` is the first corner in metres.
+    fn collect<'a>(&self, first: [i32; 2], large: impl Iterator<Item = &'a Tree>) -> Litter {
+        let obstacles: Vec<_> = large.filter_map(|thing| self.obstacle(thing)).collect();
+        let place = |whole: [i32; 2]| {
+            let inside = |at: i32| (2..self.ground.side() as i32 * sim::PATCH - 2).contains(&at);
+            if !whole.into_iter().all(inside) {
+                return Place {
+                    fallen: 0.0,
+                    stays: 0.0,
+                };
+            }
+            let at = whole.map(|at| at as f32);
+            let site = self.site(at);
+            let sixteenths = whole.map(|at| at * 16);
+            let near: Vec<_> = (self.trunks.near(sixteenths, SHED_REACH * 16).copied()).collect();
+            // It slides down from 38 degrees on, and none is left at 48.
+            let steep = (site.steep - 200).clamp(0, 84) as f32 / 84.0;
+            let bare = f32::from(site.patch.rockiness) / 255.0;
+            let is_dry = f32::from(site.patch.wetness != OPEN_WATER);
+            Place {
+                fallen: self.fallen(&near, whole, sixteenths) as f32 / ALL as f32,
+                stays: is_dry * (1.0 - steep) * (1.0 - bare * 0.75),
+            }
+        };
+        let trunks = self.trunks.squares.iter().flatten();
+        let trunks = trunks.map(|trunk| {
+            let middle = trunk.at.map(|at| at as f32 / 16.0);
+            (middle, trunk.radius as f32 / 100.0)
+        });
+        Litter::new(first, SEED + 30, place, &obstacles, trunks)
+    }
+
+    /// What litter collects on.
+    fn obstacle(&self, thing: &Tree) -> Option<Obstacle> {
+        let size = (f32::from(thing.size) + 128.0) / 255.0;
+        // How high a log's top is at each stage of decay, in halves of its width. Must match
+        // `Log` in the baker's floor.rs.
+        const TOPS: [f32; 5] = [1.95, 1.84, 1.56, 1.0, 0.58];
+        let decay = |first: u8| TOPS[usize::from(thing.model - first).min(4)] / 2.0;
+        // Half of its length and width, and how high it is compared to its width.
+        let [half, radius, height] = match thing.model {
+            kind::LOGS..kind::LARGE_LOGS => [
+                LOG_HALF[0] as f32,
+                LOG_RADIUS[0] as f32 / 16.0,
+                decay(kind::LOGS),
+            ],
+            kind::LARGE_LOGS..kind::TWIGS => [
+                LOG_HALF[1] as f32,
+                LOG_RADIUS[1] as f32 / 16.0,
+                decay(kind::LARGE_LOGS - 1),
+            ],
+            kind::LIMBS => [LIMB_HALF[0] as f32 / 10.0, 0.06, 1.2],
+            limb if limb == kind::LIMBS + 1 => [LIMB_HALF[1] as f32 / 10.0, 0.09, 1.1],
+            _ => return None,
+        };
+        let [half, radius] = [half * size, radius * size];
+        let is_log = thing.model < kind::TWIGS;
+        let [x, z] = self.turns[usize::from(thing.turn) / 4];
+        Some(Obstacle {
+            ends: [-half, half].map(|far| [thing.at[0] + x * far, thing.at[1] + z * far]),
+            radius,
+            // Thick logs stay visible. Thin ones and branches only show in places.
+            height: (radius * 2.0 * height * if is_log { 0.6 } else { 1.0 }).min(0.45),
+            stays_visible: is_log && radius > THIN_LOG,
+        })
+    }
+
+    /// Lifts something onto the litter. Logs lie on the ground, and stones in it.
+    fn raise(&self, thing: &mut Tree) {
+        let Some(litter) = &self.litter else { return };
+        let share = match thing.model {
+            // Branches come down on what is there already, and more falls on them.
+            kind::LIMBS..kind::LOW_PLANTS => 0.6,
+            // These grow through it, and new leaves are always on top.
+            kind::LARGE_FERN..kind::MOUND => 0.8,
+            kind::PILES..kind::LIMBS => 0.8,
+            kind::TWIGS | kind::CARPETS..kind::PILES | kind::LOW_PLANTS.. => 0.95,
+            _ => return,
+        };
+        thing.ground += litter.at(thing.at) * share;
+    }
+
     /// Everything in a square of 16 m.
     fn square(&mut self, corner: [i32; 2]) {
         let inside = |random: &mut Random, corner: [i32; 2], side: i32| {
@@ -560,8 +697,6 @@ impl Planter<'_> {
             let mut random = luck(7, whole);
             let at = whole.map(|at| at as f32 + random.below(16) as f32 / 16.0);
             let [chance, other] = [0; 2].map(|_: i32| random.below(1000));
-            // From about -256 to 256, and mostly much closer to 0.
-            let here = |noise: &Noise| noise.height(whole[0], whole[1]) / STEPS_PER_METRE;
             // How far from the closest trunk, in radii of that and in sixteenths of a metre.
             let sixteenths = at.map(|at| (at * 16.0) as i32);
             let is_within = |radii: i32, more: i32, thickest: i32| {
@@ -572,11 +707,7 @@ impl Planter<'_> {
                         && away[0] * away[0] + away[1] * away[1] < reach * reach
                 })
             };
-            // As much as the trees around it shed. But branches come down together, in storms
-            // and when a tree dies.
-            let storms = (ALL + here(&self.piles) * 4).clamp(0, ALL * 3);
-            let fallen = (shed(near.iter(), sixteenths).min(MOST_BRANCHES) * storms / ALL)
-                .min(MOST_BRANCHES);
+            let fallen = self.fallen(&near, whole, sixteenths);
             let is_pile = chance < ((fallen - MANY_BRANCHES) / 2).clamp(0, 215);
             if !is_pile && !is_near {
                 continue;
@@ -595,6 +726,7 @@ impl Planter<'_> {
                     let kind = kind::PILES + u8::from(other < 500);
                     let size = 100 + random.below(56);
                     self.stone(kind, at, 0.6, &mut random, size);
+                    self.raise_last();
                 }
                 continue;
             }
@@ -620,8 +752,25 @@ impl Planter<'_> {
                 // Only what the picture of the ground shows.
                 continue;
             };
+            // The picture of the litter shows most twigs. Some have to stick out of it.
+            let is_shown = match kind {
+                kind::TWIGS => false,
+                kind::LITTER..kind::PILES => chance % 3 == 0,
+                _ => true,
+            };
+            if self.litter.is_some() && !is_shown {
+                continue;
+            }
             let size = 90 + random.below(80);
             self.stone(kind, at, 0.4, &mut random, size);
+            self.raise_last();
+        }
+    }
+
+    fn raise_last(&mut self) {
+        if let Some(mut thing) = self.things.pop() {
+            self.raise(&mut thing);
+            self.things.push(thing);
         }
     }
 
@@ -910,12 +1059,16 @@ pub struct Floor {
     /// The models, without any things. `None` until the file has been read.
     models: Option<Arc<ForestData>>,
     data: Option<ForestData>,
+    /// Belongs to `data`.
+    litter: Option<Litter>,
     /// Where the camera was when `data` was planted.
     around: [i32; 2],
     task: Option<Task<Result<Planted, String>>>,
     version: u32,
     /// Changed by the debug panel.
     pub is_shown: bool,
+    /// Whether there is a blanket of litter. A prototype.
+    pub has_litter: bool,
     /// Why there is none.
     pub error: Option<String>,
 }
@@ -923,13 +1076,27 @@ pub struct Floor {
 struct Planted {
     models: Arc<ForestData>,
     data: ForestData,
+    litter: Option<Litter>,
     around: [i32; 2],
 }
 
+/// Starts the game, a benchmark or the parity test with a blanket of litter, if it comes after
+/// their own option.
+pub const LITTER_OPTION: &str = "--litter";
+
 impl Floor {
+    /// As the options of the program say. Nothing is shown yet.
+    pub fn from_options() -> Self {
+        Self {
+            has_litter: std::env::args().any(|option| option == LITTER_OPTION),
+            ..Self::default()
+        }
+    }
+
     /// Whether what is there now belongs to where `update` was last called.
     pub fn is_ready(&self) -> bool {
-        !self.is_shown || (self.data.is_some() && self.task.is_none())
+        !self.is_shown
+            || (self.data.is_some() && self.task.is_none() && !self.is_other_litter_wanted())
     }
 
     /// Plants a new one if the camera has moved. Call every frame.
@@ -940,6 +1107,7 @@ impl Floor {
                 Ok(planted) => {
                     self.models = Some(planted.models);
                     self.data = Some(planted.data);
+                    self.litter = planted.litter;
                     self.around = planted.around;
                     self.version += 1;
                 }
@@ -955,24 +1123,36 @@ impl Floor {
         let [x, _, z] = camera.metres();
         let here = [x, z].map(|at| at as i32);
         let away = [0, 1].map(|axis| (here[axis] - self.around[axis]) as f32);
-        if self.data.is_some() && away[0].hypot(away[1]) < MOVED {
+        let is_close = away[0].hypot(away[1]) < MOVED;
+        if self.data.is_some() && is_close && !self.is_other_litter_wanted() {
             return;
         }
         let (map, ground) = (land.map.clone(), land.patches.clone());
         let (undergrowth, models) = (land.undergrowth.clone(), self.models.clone());
+        let has_litter = self.has_litter;
         self.task = Some(pool.start(move || {
             let models = match models {
                 Some(models) => models,
                 None => Arc::new(load(pool)?),
             };
-            let things = grow(&map, &ground, &undergrowth, here);
+            let (things, litter) = grow_with(&map, &ground, &undergrowth, here, has_litter);
             let data = models.with_trees(&things);
             Ok(Planted {
                 models,
                 data,
+                litter,
                 around: here,
             })
         }));
+    }
+
+    fn is_other_litter_wanted(&self) -> bool {
+        self.has_litter != self.litter.is_some()
+    }
+
+    pub fn blanket(&self) -> Option<Blanket<'_>> {
+        let litter = self.litter.as_ref().filter(|_| self.is_shown)?;
+        Some(litter.for_renderer(self.version))
     }
 
     pub fn for_renderer(&self, wind: Wind) -> Option<Forest<'_>> {
@@ -1009,6 +1189,7 @@ pub fn panel(context: &egui::Context, floor: &mut Floor) {
                 // Perhaps the file is there now.
                 floor.error = None;
             }
+            ui.checkbox(&mut floor.has_litter, "Blanket of litter (prototype)");
             if let Some(error) = &floor.error {
                 ui.label(format!("Can't read their file: {error}. Run this once:"));
                 ui.monospace(COMMAND);
@@ -1120,6 +1301,31 @@ mod tests {
         };
         assert!(between(&here).len() > 300);
         assert!(between(&here) == between(&there));
+    }
+
+    /// Ales wants 3 cm at least, nearly everywhere, and up to 45 cm.
+    #[test]
+    fn a_blanket_of_litter_covers_the_forest() {
+        let (map, ground, undergrowth) = land();
+        let (mut all, mut covered, mut highest) = (0, 0, 0.0f32);
+        for place in places().step_by(7) {
+            let [here, there] = [0, 8].map(|east| {
+                let around = [place[0] + east, place[1]];
+                let (_, litter) = grow_with(map, ground, undergrowth, around, true);
+                litter.expect("it was asked for")
+            });
+            for index in 0..60 * 60 {
+                let at = [index % 60 - 30, index / 60 - 30];
+                let at = [0, 1].map(|axis| (place[axis] + at[axis]) as f32);
+                assert_eq!(here.at(at), there.at(at), "{at:?}");
+                all += 1;
+                covered += usize::from(here.at(at) >= 0.03);
+                highest = highest.max(here.at(at));
+            }
+        }
+        let share = covered as f32 / all as f32;
+        println!("{share} is covered, up to {highest} m");
+        assert!(share > 0.7 && (0.4..0.46).contains(&highest));
     }
 
     #[test]

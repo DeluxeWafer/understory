@@ -10,6 +10,7 @@ mod forest;
 mod ground;
 mod ground_pictures;
 mod leaf_colors;
+mod litter;
 mod low_plants;
 mod low_trees;
 mod mist;
@@ -152,6 +153,7 @@ impl App for Game {
             forest,
             ground_pictures: self.ground_pictures.get(),
             floor: (self.floor).for_renderer(self.trees.wind()),
+            blanket: self.floor.blanket(),
             shadows: self.shadows.for_renderer(),
             mist: self.mist.for_renderer(),
         };
@@ -282,7 +284,8 @@ pub fn run() -> Result<(), Error> {
     let filter = env_logger::Env::default().default_filter_or("warn,platform=info,game=info");
     env_logger::Builder::from_env(filter).init();
 
-    if let Some(argument) = std::env::args().nth(1) {
+    let first = std::env::args().nth(1);
+    if let Some(argument) = first.filter(|option| option != floor::LITTER_OPTION) {
         if let Some(kind) = Kind::from_option(&argument) {
             return benchmark::run(kind);
         }
@@ -293,7 +296,7 @@ pub fn run() -> Result<(), Error> {
             _ => {
                 return Err("the options are --benchmark, --tree-benchmark, \
                             --shadow-benchmark, --branch-benchmark, --parity-test, \
-                            --sites and --pack"
+                            --sites and --pack, and --litter alone or after a test"
                     .into());
             }
         }
@@ -327,7 +330,7 @@ pub fn run() -> Result<(), Error> {
             overlay: MapOverlay::default(),
             ground_pictures: ground_pictures::Making::start(),
             trees: PlantedTrees::default(),
-            floor: floor::Floor::default(),
+            floor: floor::Floor::from_options(),
             shadows: shadows::ShadowTest::default(),
             mist: mist::MistTest::default(),
             scene: None,

@@ -316,7 +316,7 @@ impl Test {
             read_back: None,
             world: World::start(),
             woods: None,
-            floor: Floor::default(),
+            floor: Floor::from_options(),
             ground_pictures: ground_pictures::Making::start(),
             view: 0,
             camera: None,
@@ -514,6 +514,7 @@ impl App for Test {
                 forest: Some(forest),
                 ground_pictures: self.ground_pictures.get(),
                 floor: self.floor.for_renderer(wind),
+                blanket: self.floor.blanket(),
                 shadows: shadows::WAYS[setting.shadows].2,
                 // Only changes the light, and is off by default.
                 mist: None,

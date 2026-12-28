@@ -124,6 +124,26 @@ Since 2026-12-26, the ground close to the camera is drawn with two pictures: nee
 
 The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
 
+## A blanket of litter (prototype)
+
+Ales wants a nearly solid layer of dead twigs and branches over the whole forest: 3 cm at least, and up to 45 cm where it mounds up over branches and logs. That is more than the surveys above have, and his description wins. It is off by default: a checkbox in the panel "Forest floor", or the option `--litter`.
+
+**A surface, not a heap.** Twig models are flat cards with holes, and the GPU draws every layer of them. The blanket is a mesh a little above the soil, with a picture of dead twigs on it, so most pixels are drawn once and the soil below isn't drawn at all. It covers 35 m around the camera. Beyond, the ground has its colour.
+
+**How thick it is** (`crates/game/src/litter.rs`), for a point every 25 cm:
+
+- 4 cm, and more where the trees around a place shed more and where storms bring branches down.
+- Mounds over fallen limbs, and against logs. Thick logs always show. Thin ones, up to 36 cm, may vanish in places.
+- None in streams and on slopes steeper than about 48 degrees, less on rocky ground, and a bare ring around trunks.
+
+All of these numbers are guesses, to be judged by eye.
+
+**What stands on it.** Plants, piles and fallen limbs are lifted by most of its height. Two thirds of the loose twig models are gone, because the picture shows them.
+
+**Missing:** it casts no shadow, nobody walks on it yet, and in streams nothing has been swept together.
+
+**Walking, as Ales knows it:** large logs carry you, and are slippery. The layer between them gives way with a crunch, in places up to the thigh, although the false floor was 60 cm above the real one. There are hollows under logs, some with stinging nettles.
+
 ## Next, without a decision
 
 - A finer picture of moss on stones: its strands are too large up close.
