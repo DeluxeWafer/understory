@@ -47,13 +47,13 @@ const TILES: usize = 4;
 /// How wide a picture of a cluster is, in lengths of a leaf.
 const CLUSTER: f32 = 5.0;
 /// How much of such a picture is leaves. A test compares it with the pictures.
-const CLUSTER_COVERS: f32 = 0.53;
+const CLUSTER_COVERS: f32 = 0.57;
 /// An outline that touches a leaf has this part of its length and width as its area.
-const LEAF_AREA: f32 = 0.6;
+const LEAF_AREA: f32 = 0.7;
 /// How many layers of leaves are drawn as leaves, from outside.
-const LAYERS: f32 = 3.0;
+const LAYERS: f32 = 3.5;
 /// Near cards are only where this many layers are outside of them.
-const HIDDEN: f32 = 1.5;
+const HIDDEN: f32 = 1.75;
 /// Of a near model, like those of trees.
 const MOST_TRIANGLES: usize = 15_000;
 
@@ -80,9 +80,20 @@ struct LeafLook {
     thin: f32,
     rib: f32,
     luck: f32,
-    /// Where the edge is pulled in by a wave: which side, where, and how much.
-    wave: [f32; 3],
+    /// Waves in the edge: which side, where, how long, and how high, in lengths.
+    waves: Vec<[f32; 4]>,
+    /// How far the edge rolls down.
+    rim: f32,
+    /// How much of the edge's own colour is along it.
+    border: f32,
 }
+
+/// How wide the rolled edge of a leaf is, in lengths, and how steep it gets.
+const RIM: f32 = 0.022;
+const RIM_STEEP: f32 = 1.3;
+/// How much of the height of waves the normal map shows. All of it would be darker than what
+/// the lab shows, where real waves stand in each other's light.
+const WAVES: f32 = 0.45;
 
 impl LeafLook {
     fn new(recipe: &Recipe, random: &mut Random, folded: bool) -> Self {
@@ -111,11 +122,9 @@ impl LeafLook {
             thin: p("thin"),
             rib: p("vein"),
             luck: random.between(0.0, 1.0),
-            wave: [
-                if random.below(2) == 0 { -1.0 } else { 1.0 },
-                random.between(0.2, 0.7),
-                0.2 * p("wavesize") * random.between(0.0, 1.0),
-            ],
+            waves: waves(recipe, random),
+            rim: p("rim"),
+            border: p("border"),
         }
     }
 
@@ -124,14 +133,32 @@ impl LeafLook {
         let t = t.clamp(0.004, 0.998);
         let shape = |t: f32| t.powf(self.base) * (1.0 - t).powf(self.tip);
         let drip = 1.0 - self.drip * 0.85 * step(0.56, 0.93, t);
-        let [there, at, deep] = self.wave;
-        let away = (t - at) / 0.1;
-        let wave = if there == side {
-            1.0 - deep * (-away * away).exp()
-        } else {
-            1.0
-        };
+        // An edge that goes up or down looks pulled in from above.
+        let pulled = (self.waves.iter().filter(|wave| wave[0] == side))
+            .map(|[_, at, long, high]| {
+                let away = (t - at) / long;
+                high.abs() * (-0.7 * away * away).exp()
+            })
+            .sum::<f32>();
+        let wave = 1.0 - 0.6 * pulled.min(0.2);
         self.wide / 2.0 * shape(t) / shape(self.base / (self.base + self.tip)) * drip * wave
+    }
+
+    /// How high waves lift the edge here.
+    fn wave(&self, t: f32, v: f32) -> f32 {
+        (self.waves.iter().filter(|wave| wave[0] * v > 0.0))
+            .map(|[_, at, long, high]| {
+                let away = (t - at) / long;
+                high * v * v * (-0.7 * away * away).exp() * (1.7 * away).cos()
+            })
+            .sum()
+    }
+
+    /// How far it is to the edge, in lengths, `x` lengths beside the middle.
+    fn edge_distance(&self, t: f32, x: f32) -> f32 {
+        let side = x.signum();
+        let slope = (self.half(t + 0.004, side) - self.half(t - 0.004, side)) / 0.008;
+        (self.half(t, side) - x.abs()) / (1.0 + slope * slope).sqrt()
     }
 
     fn many(&self, v: f32) -> f32 {
@@ -170,6 +197,8 @@ impl LeafLook {
             * (1.0 - 0.7 * step(0.5, 1.0, t));
         half * (a * self.fold.sin() + 0.9 * self.belly * a * (1.0 - a))
             + self.bulge * 0.04 * wave * fades
+            + WAVES * self.wave(t, v)
+            - self.rim * RIM_STEEP / (2.0 * RIM) * (RIM - self.edge_distance(t, x)).max(0.0).powi(2)
     }
 
     /// How much of a vein is at a place, from 0 to 1. `pixel` is the size of one, in lengths.
@@ -197,6 +226,20 @@ impl LeafLook {
     }
 }
 
+/// As in `broadLeaf` in the lab.
+fn waves(recipe: &Recipe, random: &mut Random) -> Vec<[f32; 4]> {
+    let p = |name| recipe.number(name);
+    let many = (p("waves") + 0.9 * even(random)).round().max(0.0) as usize;
+    let mut one = || {
+        let mut way = || if random.below(2) == 0 { -1.0 } else { 1.0 };
+        let [side, up] = [way(), way()];
+        let high = up * random.between(0.6, 1.2) * p("wavesize") * p("lwid") * 0.16;
+        let at = random.between(0.18, 0.7);
+        [side, at, random.between(0.07, 0.13), high]
+    };
+    (0..many).map(|_| one()).collect()
+}
+
 /// A picture and its normal map.
 struct Canvas {
     size: [usize; 2],
@@ -206,6 +249,7 @@ struct Canvas {
     shaded: f32,
     fresh: Color,
     vein: Color,
+    edge: Color,
 }
 
 /// Where a leaf is in a picture: its stalk in pixels, its direction, where 0 points down, and
@@ -230,6 +274,7 @@ impl Canvas {
             shaded,
             fresh,
             vein: USUAL.color("vein"),
+            edge: USUAL.color("edge"),
         }
     }
 
@@ -266,6 +311,10 @@ impl Canvas {
                 let slope = [-(ahead * sin + across * cos), -(ahead * cos - across * sin)];
                 let edge = mix(1.0, 0.86, step(0.8, 1.0, v.abs()));
                 let color = blend(self.fresh, self.vein, look.is_vein(t, v, pixel));
+                // Where a pixel is wider than the line, it has less of it.
+                let line = 1.0 - step(0.006, 0.014 + pixel, look.edge_distance(t, beside));
+                let line = look.border * line * 0.01 / (0.01 + pixel * 0.5);
+                let color = blend(color, self.edge, line);
                 self.dot(
                     y * self.size[0] + x,
                     color.map(|part| part * spot.light * edge),
@@ -368,7 +417,7 @@ struct Frame {
 impl Frame {
     fn new(recipe: &Recipe) -> Self {
         let mut look = LeafLook::new(recipe, &mut Random(1), false);
-        look.wave[2] = 0.0;
+        look.waves.clear();
         let (ends, widest) = ([-0.2, 1.03], 0.34);
         let needed = (1..200).map(|index| {
             let t = index as f32 / 200.0;
@@ -944,6 +993,32 @@ mod tests {
                 (1.0 - y) / (1.0 - widest)
             };
             assert!(pixel[3] == 0 || x <= room + 0.02, "{x} {y}");
+        }
+    }
+
+    /// Across the widest part of each leaf: the outermost pixels lean outwards more than those
+    /// further in, and are yellower.
+    #[test]
+    fn the_edge_of_a_leaf_rolls_down_and_is_yellower() {
+        let large = large_pictures();
+        let [wide, tall] = [LARGE[0], LARGE[1] / TILES];
+        for tile in 0..TILES {
+            // Above all waves.
+            let row = (tile * tall + tall * 32 / 100) * wide;
+            let is_leaf = |x: &usize| large[0][row + x][3] > 0;
+            let first = (0..wide).find(is_leaf).unwrap();
+            let last = (0..wide).rfind(is_leaf).unwrap();
+            for (edge, way) in [(first, 1_isize), (last, -1)] {
+                let at = |far: isize| row + (edge as isize + way * far) as usize;
+                // Slopes are 128 where the leaf is flat.
+                let out = |far| -way as f32 * (f32::from(large[1][at(far)][3]) - 128.0);
+                let yellow = |far| {
+                    let [red, green, ..] = large[0][at(far)];
+                    f32::from(red) / f32::from(green)
+                };
+                assert!(out(1) > out(20) + 30.0, "{} {}", out(1), out(20));
+                assert!(yellow(1) > yellow(20) + 0.05);
+            }
         }
     }
 

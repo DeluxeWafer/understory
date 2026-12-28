@@ -1832,3 +1832,14 @@ Tests: far plants are the same as near ones, pictures are gone where planting en
 Known issues: Carpets of oxalis have no pictures, and are missing between about 33 and 100 m. Large blobs are as many as the plants, but not in the same places. Logs, stones and branches still end at 65 m. Far pictures of plants throw no shadows.
 Concepts: render scale
 Unsafe / new dependencies: none
+
+## 2026-12-28: Salal with rolled, yellowish leaf edges (feat/daylight)
+What changed: Ales's new recipe for salal: fuller leaves with a shorter tip, four or five side veins, clearer veins, and leaves that hang more. It is mostly about leaves, so all five forms have it. New in the lab and the game: the outermost 1 to 2 mm of a leaf roll down sharply, and a thin, slightly yellow line runs along the edge. The lab has two new sliders for that, "Edge rolls down" and "Coloured line along the edge", and a colour. Leaves in the game now have as many waves in their edge as the recipe says. Before, each had one, whatever it said.
+Why: Ales asked for the edge and the border, and sent the recipe.
+How: Both are only in the leaf's picture and normal map, so they cost no triangles. They follow the distance to the edge, not a share of the width, so they are equally wide at the base and the tip. How strong both are (0.7 and 0.35) was chosen by eye. The normal map shows 45% of the height of waves: all of it made black spots. The shine in the recipe (0.08) isn't used by the game, where all plants reflect the same.
+Leaves are fuller and cover 70% of the area around them instead of 60%, so more layers lie outside of each leaf. The limits for cards went up by as much (1.5 to 1.75 and 3 to 3.5 layers), or cards would show inside thickets.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, one run each, foliage in ms with the old and the new salal: young firs 4.67 and **4.66 (over the budget of 4.0, as before)**, low forest 3.51 and 3.51, salal in the sun 3.91 and 3.90, salal thicket 3.17 and 3.16. At 85% size: 3.89 and 3.88, 3.03 and 3.03, 3.41 and 3.37, 2.74 and 2.72. CPU render prep 0.96 to 0.99 of 1.0, and 0.95 to 0.98 with the old salal in the same program: noise, since nothing on the CPU changed. Not measured on the laptop.
+Tests: one new, for the edge's slope and colour. One check in the lab ("the edge curves in towards the tip") now sets the two numbers that it is about, because the new recipe hardly curves in. All 465 pass. The parity test fails 32 of 108 comparisons, as many as before.
+Known issues: from more than about 2 m away, the yellow line can hardly be seen.
+Concepts: none new
+Unsafe / new dependencies: none. `floor.trees` has to be baked again.

@@ -108,7 +108,7 @@ These hold up the most work:
 ## Test
 
 **In the game**
-- [ ] **Far plants** (`feat/daylight`): walk through ferns and salal. Does anything jump where they turn into pictures, 20 to 35 m away? Look at open slopes from a hill or while flying: do the green blobs from about 100 m on fit the plants in front of them, in colour and amount? Is 85% size sharp enough ("Draw the scene at" in the panel "Camera")?
+- [x] **Far plants** (`feat/daylight`): Ales, 2026-12-28: 85% size looks good, blobs match, and ferns 20 to 35 m away look good enough for now.
 - [ ] **The new light** (`feat/daylight`): walk from an open slope into dense forest and back. Does the picture get brighter evenly, without a jump? Look below salal, ferns and young firs: is it dark enough? Look towards the sun through ferns and branches: do they glow, but not too much? Does the shade below plants show an edge about 17 m away? The switch in the panel "Exposure" shows light as it is.
 - [ ] **Smooth edges:** the checkbox in the panel "Camera". Leaves in the wind should be sharp now. Walk and turn: does anything smear, flicker or show dots?
 - [ ] **Light shafts:** turn on shadows, then the checkbox in the panel "Mist", and look towards the sun. Try 1000 m of visibility.
@@ -122,6 +122,7 @@ These hold up the most work:
 - [ ] **Walking and low plants** (`feat/plant-lab`): F walks or flies, C crouches, lies down and stands up. Do the heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
 - [ ] **Sharp ferns** (`feat/plant-lab`): press F to walk and C to crouch beside a sword fern. Do you still see polygons? Then walk back to about 15 m: does the change to the simpler fern show? How strong the groove is: `leans` in `paint` in `tools/baker/src/ferns.rs`. If you like it, the other plants can get the same.
 - [ ] **Salal in the game** (`feat/plant-lab`): walk (F) to 6825, 6828 for a sunny patch or 11256, 3737 for big thickets. Since 2026-12-28, cards are only deep inside big thickets: are any still visible? Are there too many or too few thickets (4% of all plants)?
+- [ ] **Edges of salal leaves** (`feat/daylight`): press F to walk and C to crouch beside salal, at 6825, 6828 for example. Do the edges catch the light, and is the yellow line slight enough, or too faint? Both have sliders in the plant lab, in "Broad leaf".
 - [ ] **The plant lab** (`feat/plant-lab`): open `tools/plant_lab/index.html` in a browser, and pick a plant at the top. Are stems, leaves and colours right? Send the text from "Recipe" when one is. What it can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
