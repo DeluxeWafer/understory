@@ -108,6 +108,7 @@ Terms are added the first time they come up in a change.
 - **Ring buffer:** a fixed-size list where the newest entry overwrites the oldest, so it never grows.
 - **Roughness:** how uneven a surface is, far too finely to see. A smooth one mirrors a sharp picture, and a rough one only a wide blur.
 - **Runoff:** the part of rain and snow that ends up in streams, after plants and the sun have taken their share.
+- **Saddle:** a surface that curves up in one direction and down in the other, like a potato chip. Its full name is hyperbolic paraboloid. Leaves of salal have this shape.
 - **Scanline fill:** colouring in an outline row by row. Go along a row and note where it crosses the outline: after the first crossing you are inside, after the second outside again.
 - **Screen-space error:** how many pixels of the picture are wrong when a simpler model stands in for a detailed one. The same mistake counts less the further away it is, so it says when a simpler model is good enough.
 - **Seed:** the number that all randomness starts from. The same seed gives the same world.

@@ -1760,3 +1760,13 @@ Measured: RX 6600 XT, 1920 x 1080, one run each, soft shadows, averages in ms. Y
 Tests: all 446 pass. The parity test fails 13 of 108 comparisons, as with the wrong file. No test notices that these pictures are missing.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-27: Real salal leaves in the plant lab (feat/plant-lab)
+What changed: Salal leaves in the lab are saddles whose halves each arch up. They have a tip that the edge curves in to, 5 or 6 side veins on each half that get closer towards it, bulges between the veins, and waves at random places in the edge. No two leaves are alike. There are sliders for all of it in "Broad leaf", and a new view, "Six leaves".
+Why: Ales described real salal leaves. The lab's leaf was three points wide, too few for halves that arch.
+How: The saddle, the arches and the waves are real shape. Veins and bulges are worked out in the shader, as a normal map would do it, so they cost no triangles. Each leaf stores its own strength of the bulge and its number of veins on both sides. Other plants keep the simple leaf, because their number of side veins is 0.
+Measured: Nothing in the game changed. A salal plant has about 87,000 triangles in the lab.
+Tests: the page's own test also checks that a salal leaf is a saddle, that both halves arch up, that the edge curves in towards the tip, that waves appear, that there are 5 or 6 veins, and that the ground hides nothing. Its only remark is the known one about 24 fronds.
+Known issues: How strong everything is was set by eye. Bulges don't show in the outline of a leaf seen from the side.
+Concepts: saddle, normal map (again)
+Unsafe / new dependencies: none
