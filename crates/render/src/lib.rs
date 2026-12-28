@@ -16,6 +16,7 @@ mod mist;
 mod outline;
 mod read_back;
 mod scene;
+mod self_shade;
 mod shadows;
 mod sky;
 mod smooth;

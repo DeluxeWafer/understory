@@ -544,37 +544,40 @@ fn slopes(corner: PictureCorner) -> Slopes {
     return Slopes(dpdx(uv) * scale, dpdy(uv) * scale);
 }
 
-// Every pixel shows one of the two nearest heights, and more and more of them the next
-// one as the camera rises. Blending both images took up to 0.7 ms.
+// Whether a pixel shows the next one of two pictures. More and more of them do as `part` goes
+// from 0 to 1. Blending both took up to 0.7 ms for heights. For sides it also cut off all that
+// is elsewhere on the other one, like thin branches and leaning trunks.
+// `shift` gives other noise than for the change to a mesh, or one would hide the other.
+fn shows_next(corner: PictureCorner, part: f32, shift: vec2f, fade: vec2f) -> bool {
+    let place = floor(corner.clip.xy) + shift;
+    let luck = fract(52.9829189 * fract(dot(place, vec2f(0.00583715, 0.06711056))));
+    return luck < smoothstep(fade.x, fade.y, part);
+}
+
 fn image_from(corner: PictureCorner) -> u32 {
     let first = floor(corner.row);
-    // Other noise than for the change to a mesh, or one would hide the other.
-    let place = floor(corner.clip.xy) + vec2f(47.0, 113.0);
-    let luck = fract(52.9829189 * fract(dot(place, vec2f(0.00583715, 0.06711056))));
-    let next = luck < smoothstep(0.2, 0.8, corner.row - first);
+    let next = shows_next(corner, corner.row - first, vec2f(47.0, 113.0), vec2f(0.2, 0.8));
     return corner.image + min(u32(first) + select(0u, 1u, next), u32(ROWS) - 1);
 }
 
-// The two nearest sides, blended.
+// One of the two nearest sides.
 fn picture(corner: PictureCorner, slopes: Slopes, pictures: texture_2d_array<f32>) -> vec4f {
-    let one = floor(corner.side);
+    let first = floor(corner.side);
+    let next = shows_next(corner, corner.side - first, vec2f(89.0, 31.0), vec2f(0.3, 0.7));
     // All sides are next to each other in one image. This stays away from the
     // edge, where the next side begins.
     let uv = on_picture(corner);
     let within = clamp(uv.x, 0.01, 0.99);
-    let u = (vec2f(one, (one + 1.0) % SIDES) + within) / SIDES;
-    let v = uv.y;
-    let image = image_from(corner);
-    let a = textureSampleGrad(pictures, picture_sampler, vec2f(u.x, v), image, slopes.x,
-        slopes.y);
-    let b = textureSampleGrad(pictures, picture_sampler, vec2f(u.y, v), image, slopes.x,
-        slopes.y);
-    return mix(a, b, fract(corner.side));
+    let side = (first + select(0.0, 1.0, next)) % SIDES;
+    return textureSampleGrad(pictures, picture_sampler, vec2f((side + within) / SIDES, uv.y),
+        image_from(corner), slopes.x, slopes.y);
 }
 
 fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     let normal = picture(corner, slopes, picture_normals).xyz * 2.0 - 1.0;
     let turned_normal = normalize(turned(normal, corner.angle));
+    // Deep in a crown there is little sky to reflect. The colour has this already.
+    let open_sky = saturate(length(normal) * 2.0 - 1.0);
     let shade = with_leaf_tint(color.rgb * color.rgb, corner.leaf_tint) * corner.tint;
     // The picture is flat and goes through the trunk, but what it shows is around that.
     // As in `mesh_light`: what faces away from the sun needs no look at its shadows.
@@ -584,7 +587,7 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
     }
     let sky_light = sky_light(corner.position, turned_normal, LEAF_SOFTNESS);
     return vec4f(lit(shade, turned_normal, 1.0, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_light, needles_shine(sky_light, LEAF_SOFTNESS)), 1.0);
+        sky_light, needles_shine(sky_light, LEAF_SOFTNESS) * open_sky), 1.0);
 }
 
 fn picture_is_hole(corner: PictureCorner, alpha: f32) -> bool {

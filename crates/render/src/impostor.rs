@@ -1,7 +1,10 @@
 //! Pictures of a tree from all around, to draw instead of it when it is far
 //! away. Made on the CPU, long before drawing.
 
-use crate::trees::{TreeMesh, TreeVertex};
+use crate::{
+    self_shade::Shade,
+    trees::{TreeMesh, TreeVertex},
+};
 
 /// From how many sides. Must match `SIDES` in trees.wgsl.
 pub const SIDES: usize = 8;
@@ -107,7 +110,9 @@ fn older(part: f32, brighter: f32) -> f32 {
 pub struct Pictures {
     /// The square root of the colour, and whether there is any tree.
     pub colors: [Vec<[u8; 4]>; ROWS],
-    /// Which way the surface faces: 0 to 255 for -1 to 1.
+    /// Which way the surface faces: 0 to 255 for -1 to 1. Its
+    /// length is 1 where it sees all of the sky, and half as long where it sees nothing. Must
+    /// match `picture_light` in trees.wgsl.
     pub normals: [Vec<[u8; 4]>; ROWS],
 }
 
@@ -139,6 +144,11 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
         colors: empty(),
         normals: empty(),
     };
+    if mesh.indices.is_empty() {
+        // Trees with shared branches have theirs from a file.
+        return result;
+    }
+    let shade = Shade::new(mesh, materials, height, radius);
     for (row, side) in (0..ROWS).flat_map(|row| (0..SIDES).map(move |side| (row, side))) {
         let (sin, cos) = (side as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
         let (above, level) = ((row as f32 - LEVEL_ROW as f32) * ROW_ANGLE).sin_cos();
@@ -220,13 +230,19 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
             (depth > f32::MIN).then(|| {
                 let (corners, material) = look(number, weights);
                 let sky = blend(corners, weights, |vertex| vertex.open_sky);
+                let place =
+                    [0, 1, 2].map(|axis| blend(corners, weights, |vertex| vertex.position[axis]));
+                let sky = sky * shade.at(place);
+                let direction =
+                    [0, 1, 2].map(|axis| blend(corners, weights, |vertex| vertex.normal[axis]));
+                let long = direction.map(|part| part * part).iter().sum::<f32>().sqrt();
                 [
                     [0, 1, 2].map(|part| {
                         let color = blend(corners, weights, |vertex| f32::from(vertex.color[part]));
                         // Out of the square root, or averages get too dark.
                         (color / 255.0 * f32::from(material[part]) / 255.0).powi(2) * sky
                     }),
-                    [0, 1, 2].map(|axis| blend(corners, weights, |vertex| vertex.normal[axis])),
+                    direction.map(|part| part / long.max(0.01) * (0.5 + 0.5 * sky.min(1.0))),
                 ]
             })
         };
@@ -246,8 +262,7 @@ pub fn pictures(mesh: &TreeMesh, materials: &Materials, height: f32, radius: f32
             let [r, g, b] = color.map(|part| (part.sqrt() * 255.0) as u8);
             let cover = cover / (FINER * FINER) as f32;
             result.colors[row][at] = [r, g, b, (cover * 255.0) as u8];
-            let long = normal.map(|part| part * part).iter().sum::<f32>().sqrt();
-            let [x, y, z] = normal.map(|part| (part / long.max(0.01) * 127.0 + 128.0) as u8);
+            let [x, y, z] = normal.map(|part| (part * 127.0 + 128.0) as u8);
             result.normals[row][at] = [x, y, z, 0];
         }
     }
