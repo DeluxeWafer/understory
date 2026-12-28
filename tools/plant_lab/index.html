@@ -140,7 +140,7 @@ const KINDS=[
  [['count','Fronds',11,23],['length','Length of a frond (cm)',48,87],['width','Width of a frond (cm)',5,25],['leaf','Leaflets (cm)',1,15],['stalk','Stalk (%)',12.5,25]]],
 ['salal','Salal',SHRUB,'Thickets 30 to 90 cm high in the sun, thin and up to 3 m in shade. Stems bend at every leaf. Leathery, shining, evergreen leaves of 5 to 10 cm.',[
  ['Usual',{...SALAL,...{}},{...SC,...{}},'salal'],
- ['Big old thicket',{...SALAL,...{"count":54,"tall":200,"lvar":0.3,"foot":190,"arch":34,"crook":0.42,"dead":9,"gens":2,"bcount":7,"bfrom":45,"blong":0.36,"s0":15,"node":1.8,"bare":60,"dense":0.85,"sunny":0.5,"fruit":0.3,"gather":0.35,"llong":8}},{...SC,...{}},'salal_thicket'],
+ ['Big old thicket',{...SALAL,...{"count":54,"tall":200,"lvar":0.3,"foot":190,"arch":24,"crook":0.42,"dead":9,"gens":2,"bcount":7,"bfrom":45,"blong":0.36,"s0":15,"node":1.8,"bare":60,"dense":0.85,"sunny":0.5,"fruit":0.3,"gather":0.35,"llong":8,"lean":12}},{...SC,...{}},'salal_thicket'],
  ['Small undergrowth',{...SALAL,...{"count":7,"tall":26,"foot":42,"lean":34,"arch":10,"dead":0,"bcount":1,"blong":0.5,"s0":3,"node":2,"bare":20,"gather":0.2,"llong":6.2,"dense":0.1,"sunny":0,"fruit":0}},{...SC,...{"new":"#4c662c","old":"#1f3d1a"}},'salal_small'],
  ['Sun, dense',{...SALAL,...{"count":34,"tall":62,"bcount":6,"arch":20,"llong":6.5,"bare":15,"dense":0.6,"sunny":1}},{...SC,...{"twig":"#9a4f36"}},'salal_sun'],
  ['Deep shade, tall',{...SALAL,...{"count":9,"tall":210,"lvar":0.35,"foot":120,"lean":26,"arch":44,"bcount":5,"bfrom":50,"bare":62,"node":2.6,"llong":9.2,"s0":13,"blong":0.3,"dense":0.6,"sunny":0,"fruit":0}},{...SC,...{"new":"#42602c"}},'salal_shade']],
@@ -335,7 +335,7 @@ function growShrub(s,c,at0,seen,isPiece){
   const len=p.llong/100*size*(1+even(id,32)*p.llvar*.6),n=square(add(mix3(u,sky,light),[even(id,33),0,even(id,34)],.22),dir);
   const stalk=p.lstalk/1000*size,end=add(at,dir,stalk),v=.86+.28*luck(id,35);
   if(stalk>.0015)tube([{at,r:.0007+len*.007,c:c.twig},{at:end,r:.0006+len*.005,c:mix3(c.twig,c.vein,.5)}],3);
-  const color=mix3(c.new,c.old,clamp(age+even(id,36)*.2)).map((x,i)=>mix(x,PALE[i],.5*lit)*v);
+  const color=mix3(c.new,c.old,clamp(age+even(id,36)*.2)).map((x,i)=>mix(x,PALE[i],.26*lit)*v);
   if(p.veins>0)broadLeaf(p,end,dir,n,len,len*p.lwid,color,id,isPiece?64:heavy?8:12,isPiece?12:heavy?2:3);
   else leaf(p,end,dir,n,len,len*p.lwid,color,id,1,0,isPiece?20:len>.04?8:5);
   seen.leaf.push(len);seen.leafwidth.push(len*p.lwid);

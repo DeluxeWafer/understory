@@ -45,11 +45,14 @@ struct Dispatch {
 // Branches of up to so many metres look right as pictures from `settings.most` on.
 const WHOLE_LONG = 4.0;
 
+// As in choose_trees.wgsl.
+const MODELS = 84u;
+
 // How many near trees have branches, of one of the models with branches. Draw calls
 // have 5 numbers, and the second one is the count. These are in the second level: its calls
-// come after those of the first one, for 64 models.
+// come after those of the first one, for all MODELS.
 fn near_of(model: u32) -> u32 {
-    return min(tree_draws[(64 + settings.places[model].w) * 5 + 1], settings.trees);
+    return min(tree_draws[(MODELS + settings.places[model].w) * 5 + 1], settings.trees);
 }
 
 // Every tree takes this many workgroups: enough for the model with the most branches.

@@ -206,9 +206,11 @@ impl Wind {
     pub const CYCLE: f32 = 600.0;
 }
 
-/// Must match `models` in tree_data.wgsl and `LISTS` in choose_trees.wgsl. A tree has 6 bits
-/// for the number of its model, so there can't be more.
-pub const MAX_MODELS: usize = 64;
+/// Must match `models` in tree_data.wgsl, `MODELS` in choose_branches.wgsl, and that and
+/// `LISTS` in choose_trees.wgsl: a test compares them. A tree has 7 bits for the number of
+/// its model, so there can't be more than 128. Each block of trees goes through the lists of
+/// all levels in rounds of 64, and this is the most for four rounds. Six took 0.1 ms more.
+pub const MAX_MODELS: usize = 84;
 
 /// Must match `LEVELS` in choose_trees.wgsl. The last one is the picture.
 pub(crate) const LEVELS: usize = 3;
@@ -1014,14 +1016,15 @@ pub(crate) fn tree_bytes(tree: &Tree) -> [u8; TREE_BYTES] {
     };
     let numbers = [tree.at[0], ground, tree.at[1]].map(f32::to_le_bytes);
     bytes[..12].copy_from_slice(numbers.as_flattened());
-    // Turns and tints are rounded, to make room for the rest.
+    // Turns, sizes and tints are rounded, to make room for the rest. A size changes by at
+    // most 0.4% of the model's.
     let [x, z] = tree.pull.map(|part| u32::from(part as u8 & 15));
     let look = u32::from(tree.turn >> 2)
-        | u32::from(tree.size) << 6
-        | u32::from(tree.tint >> 4) << 14
-        | x << 18
-        | z << 22
-        | u32::from(tree.model) << 26;
+        | u32::from(tree.size >> 1) << 6
+        | u32::from(tree.tint >> 4) << 13
+        | x << 17
+        | z << 21
+        | u32::from(tree.model) << 25;
     bytes[12..].copy_from_slice(&look.to_le_bytes());
     bytes
 }
@@ -1162,6 +1165,26 @@ mod tests {
         assert_eq!(green, 158);
     }
 
+    /// One shader with another number took all trees with branches out of the forest, and
+    /// nothing said so.
+    #[test]
+    fn all_shaders_have_room_for_as_many_models() {
+        let [choose, branches, data] = [
+            include_str!("choose_trees.wgsl"),
+            include_str!("choose_branches.wgsl"),
+            include_str!("tree_data.wgsl"),
+        ];
+        let models = format!("const MODELS = {MAX_MODELS}u;");
+        assert!(choose.contains(&models) && branches.contains(&models));
+        assert!(branches.contains("tree_draws[(MODELS + "));
+        let lists = format!("const LISTS = {}u;", MAX_MODELS * LEVELS);
+        assert!(choose.contains(&lists));
+        for name in ["Model", "LeafColors", "Change"] {
+            let array = format!("array<{name}, {MAX_MODELS}>");
+            assert!(data.contains(&array), "{array}");
+        }
+    }
+
     #[test]
     fn a_tilt_survives_the_way_to_the_gpu() {
         for steps in -120..=120 {
@@ -1178,7 +1201,7 @@ mod tests {
             let bytes = tree_bytes(&tree);
             let look = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
             // As in trees.wgsl.
-            assert_eq!((look << 6) as i32 >> 24, steps);
+            assert_eq!((look << 7) as i32 >> 24, steps);
         }
     }
 
@@ -1188,9 +1211,9 @@ mod tests {
             at: [1.0, 3.0],
             ground: 2.0,
             turn: 4,
-            size: 5,
+            size: 11,
             tint: 6 << 4,
-            model: 37,
+            model: 101,
             pull: [-3, 7],
             foot: Foot::default(),
         };
@@ -1199,11 +1222,11 @@ mod tests {
         assert_eq!(bytes[4..8], 2.0f32.to_le_bytes());
         // Read like in tree_data.wgsl and trees.wgsl.
         let look = u32::from_le_bytes(bytes[12..].try_into().unwrap());
-        assert_eq!([(look & 63) * 4, look >> 6 & 255], [4, 5]);
-        assert_eq!([look >> 14 & 15, look >> 26], [6, 37]);
-        let pull = [look << 10, look << 6].map(|bits| bits as i32 >> 28);
+        assert_eq!([(look & 63) * 4, look >> 6 & 127], [4, 5]);
+        assert_eq!([look >> 13 & 15, look >> 25], [6, 101]);
+        let pull = [look << 11, look << 7].map(|bits| bits as i32 >> 28);
         assert_eq!(pull, [-3, 7]);
-        const { assert!(MAX_MODELS <= 64) };
+        const { assert!(MAX_MODELS <= 128) };
         let vertex = TreeVertex {
             position: [1.0, 2.0, 3.0],
             normal: [0.0, -1.0, 1.0],

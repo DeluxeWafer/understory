@@ -2,7 +2,7 @@
 //! docs/GROUND.md. The square root of the colour, like all materials.
 
 use crate::{
-    ferns, ground_plants, species,
+    ferns, ground_plants, shrubs, species,
     tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
 use game::Random;
@@ -53,7 +53,7 @@ pub fn all() -> Vec<Image> {
         bark,
         rotten_wood(),
         ferns::picture(&ferns::AVERAGE, 700),
-        salal(),
+        shrubs::picture(),
         oregon_grape(),
         ground_plants::oxalis_picture(),
         rhododendron(),
@@ -347,20 +347,6 @@ impl Shoot {
         self.paint(&mut painter, [0.5, 0.6], [0.5, 0.88], &mut random);
         painter.image
     }
-}
-
-/// Leathery leaves, 5 to 10 cm long, on a card of about half a metre.
-fn salal() -> Image {
-    let shoot = Shoot {
-        seed: 710,
-        leaves: 5,
-        long: 0.155,
-        wide: 0.62,
-        lean: 0.85,
-        green: [72.0, 104.0, 52.0],
-        stalk: [122.0, 84.0, 58.0],
-    };
-    shoot.branched(6, 0.3)
 }
 
 /// One leaf with 9 to 19 stiff leaflets in pairs, like those of holly.

@@ -10,7 +10,7 @@ use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 use crate::{
     ferns,
     floor_images::{self, Picture},
-    ground_plants,
+    ground_plants, shrubs,
     tree_images::{SIDE, mix},
     trees::{Vector, add, cross, length, unit},
 };
@@ -20,7 +20,7 @@ pub fn bake() -> Species {
         shapes: shapes(),
         images: floor_images::all(),
         image_side: SIDE,
-        barks: ferns::large_pictures(),
+        barks: [ferns::large_pictures(), shrubs::large_pictures()].concat(),
         bark_size: ferns::LARGE,
     }
 }
@@ -103,7 +103,7 @@ fn shapes() -> Vec<TreeShape> {
     shapes.extend([
         ferns::fern(&ferns::AVERAGE, 60),
         ferns::fern(&ferns::SMALL, 61),
-        plant(62, &SALAL),
+        shrubs::salal(&shrubs::USUAL, 62),
         plant(63, &OREGON_GRAPE),
         ground_plants::oxalis(64),
         rhododendron(65),
@@ -125,6 +125,8 @@ fn shapes() -> Vec<TreeShape> {
     ]);
     let forms = ferns::FORMS.iter().zip(90..);
     shapes.extend(forms.map(|(recipe, seed)| ferns::fern(recipe, seed)));
+    let forms = shrubs::FORMS.iter().zip(100..);
+    shapes.extend(forms.map(|(recipe, seed)| shrubs::salal(recipe, seed)));
     shapes.extend(ground_plants::shapes());
     shapes
 }
@@ -179,7 +181,7 @@ pub(crate) fn scaled(v: Vector, by: f32) -> Vector {
     v.map(|part| part * by)
 }
 
-fn dot(a: Vector, b: Vector) -> f32 {
+pub(crate) fn dot(a: Vector, b: Vector) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
@@ -1479,17 +1481,6 @@ struct Plant {
     color: Vector,
 }
 
-const SALAL: Plant = Plant {
-    picture: Picture::Salal,
-    count: 22,
-    long: [0.4, 0.85],
-    wide: 0.72,
-    rise: [0.7, 1.4],
-    bend: [0.3, 1.1],
-    foot: 0.5,
-    color: [235.0, 240.0, 235.0],
-};
-
 const OREGON_GRAPE: Plant = Plant {
     picture: Picture::OregonGrape,
     count: 9,
@@ -1890,7 +1881,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 64);
+        assert_eq!(shapes.len(), 68);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

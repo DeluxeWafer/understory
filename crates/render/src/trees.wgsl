@@ -65,7 +65,7 @@ fn noise(pixel: vec2f) -> f32 {
 }
 
 fn tint(tree: Tree) -> vec3f {
-    let amount = f32((tree.look >> 14) & 15) / 15.0;
+    let amount = f32((tree.look >> 13) & 15) / 15.0;
     return mix(vec3f(0.75, 0.85, 0.9), vec3f(1.25, 1.1, 0.8), amount);
 }
 
@@ -91,7 +91,7 @@ fn with_leaf_tint(color: vec3f, tint: vec3f) -> vec3f {
 // most 1 long.
 fn pull(tree: Tree) -> vec2f {
     // Four bits each, with a sign.
-    return forest.are_trees * vec2f(f32(i32(tree.look << 10) >> 28), f32(i32(tree.look << 6) >> 28)) / 7.0;
+    return forest.are_trees * vec2f(f32(i32(tree.look << 11) >> 28), f32(i32(tree.look << 7) >> 28)) / 7.0;
 }
 
 // How much longer branches are in a direction. The wind kills the buds on its
@@ -110,7 +110,7 @@ fn lean(pull: vec2f, height: f32, tall: f32) -> vec3f {
 // How many metres something on the ground rises for each metre along its x axis. Must
 // match `tilt` in trees.rs.
 fn tilt(tree: Tree) -> f32 {
-    return (1.0 - forest.are_trees) * f32(i32(tree.look << 6) >> 24) / 100.0;
+    return (1.0 - forest.are_trees) * f32(i32(tree.look << 7) >> 24) / 100.0;
 }
 
 // How many metres a trunk bulges out downhill, for each metre that the ground falls on 1 m. A

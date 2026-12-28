@@ -157,3 +157,5 @@ Terms are added the first time they come up in a change.
 - **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year. Leaves can stand in whorls too, as in bunchberry.
 - **Workspace:** a group of packages that share one lock file, one build folder and common settings.
 - **Zone:** a named stretch of code that Tracy shows as a bar on its timeline.
+- **Bit field:** several small numbers packed side by side into one larger number, each with a fixed number of bits. A tree's turn, size, tint, lean and model share 32 bits. Whoever reads them has to know the same layout.
+- **Leaf area:** how many square metres of leaves are above one square metre of ground. It says how many layers of leaves light has to get through.

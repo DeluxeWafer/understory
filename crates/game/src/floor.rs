@@ -91,9 +91,15 @@ pub(crate) mod kind {
     /// Grows on trunks and rocks, towards its x axis.
     pub const HALF_FERN: u8 = FERNS + 5;
     pub const UNEVEN_FERN: u8 = FERNS + 6;
+    /// Four more forms of [`SALAL`], in the order of `FORMS` in the baker's shrubs.rs.
+    pub const SALALS: u8 = FERNS + 7;
+    pub const SALAL_THICKET: u8 = SALALS;
+    pub const SMALL_SALAL: u8 = SALALS + 1;
+    pub const SUN_SALAL: u8 = SALALS + 2;
+    pub const SHADE_SALAL: u8 = SALALS + 3;
     /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
     /// each of the first three.
-    pub const LOW_PLANTS: u8 = FERNS + 7;
+    pub const LOW_PLANTS: u8 = SALALS + 4;
     pub const TWINFLOWER: u8 = LOW_PLANTS;
     pub const BUNCHBERRY: u8 = LOW_PLANTS + 2;
     pub const VANILLA_LEAF: u8 = LOW_PLANTS + 4;
@@ -127,7 +133,7 @@ struct Plant {
 }
 
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
-/// their forms, and `covers` is the average of those.
+/// their forms, and `covers` is the average of those. `Planter::salal` does it for salal.
 const PLANTS: [Plant; 7] = [
     Plant {
         kind: kind::LARGE_FERN,
@@ -201,6 +207,20 @@ const FERN_COVERS: [(u8, i32); 9] = [
     (kind::HALF_FERN, 30),
     (kind::UNEVEN_FERN, 130),
 ];
+
+/// The same for salal. Thickets have an edge of single branches, which isn't counted.
+#[cfg(test)]
+const SALAL_COVERS: [(u8, i32); 5] = [
+    (kind::SALAL, 200),
+    (kind::SALAL_THICKET, 1000),
+    (kind::SMALL_SALAL, 28),
+    (kind::SUN_SALAL, 125),
+    (kind::SHADE_SALAL, 300),
+];
+
+/// Which of 64 turns points the x axis of a model towards the sun: that is where branches
+/// of salal reach in the baker's shrubs.rs. From `TO_SUN` in the renderer's shared.wgsl.
+const TO_SUN: i32 = 57;
 
 /// Places on the sides of the three kinds of outcrops where a half fern can hold on: where,
 /// in metres, and which of 64 turns it grows towards. A test in the baker compares them with
@@ -981,6 +1001,9 @@ impl Planter<'_> {
                 if matches!(plant.kind, kind::LARGE_FERN | kind::SMALL_FERN) {
                     let patch = *site.patch;
                     self.fern(at, turn, tint, &patch, random);
+                } else if plant.kind == kind::SALAL {
+                    let patch = *site.patch;
+                    self.salal(at, tint, &patch, random);
                 } else {
                     self.add(plant.kind, at, ground, turn, size, tint);
                 }
@@ -996,10 +1019,7 @@ impl Planter<'_> {
     fn fern(&mut self, at: [f32; 2], turn: i32, tint: i32, patch: &Patch, random: &mut Random) {
         let sixteenths = at.map(|at| (at * 16.0) as i32);
         let near = || self.trunks.near(sixteenths, SHED_REACH * 16);
-        // Few and thin trunks around it let light in, and more on slopes that face the sun.
-        let open = suits(shed(near(), sixteenths), [-2, -1, 40, 130]);
-        let sun = i32::from(patch.sunlight) * ALL / i32::from(sim::FLAT_SUNLIGHT);
-        let sun = open * (sun - ALL / 4).clamp(0, ALL) / ALL;
+        let [_, sun] = self.light(at, patch);
         let thickest = near()
             .filter(|trunk| {
                 let away = [0, 1].map(|axis| trunk.at[axis] - sixteenths[axis]);
@@ -1059,6 +1079,61 @@ impl Planter<'_> {
             kind::YOUNG_FERN => 60 + random.below(140),
             kind::GIANT_FERN => 80 + random.below(80),
             _ => 95 + random.below(70),
+        };
+        let ground = self.height(at);
+        self.add(form, at, ground, turn, size, tint);
+    }
+
+    /// How open the forest is above a place, and how much sun gets there, up to `ALL`.
+    fn light(&self, at: [f32; 2], patch: &Patch) -> [i32; 2] {
+        let sixteenths = at.map(|at| (at * 16.0) as i32);
+        let near = self.trunks.near(sixteenths, SHED_REACH * 16);
+        // Few and thin trunks around it let light in, and more on slopes that face the sun.
+        let open = suits(shed(near, sixteenths), [-2, -1, 40, 130]);
+        let sun = i32::from(patch.sunlight) * ALL / i32::from(sim::FLAT_SUNLIGHT);
+        [open, open * (sun - ALL / 4).clamp(0, ALL) / ALL]
+    }
+
+    /// Salal in the form that suits the place, as Ales knows it: pale and dense in the sun,
+    /// tall and thin in deep shade, large thickets where nothing has disturbed them for long,
+    /// and small plants anywhere in between. How many of each there are is a guess.
+    fn salal(&mut self, at: [f32; 2], tint: i32, patch: &Patch, random: &mut Random) {
+        let [open, sun] = self.light(at, patch);
+        let whole = at.map(|at| at as i32);
+        // The same parts of the forest have old ferns.
+        let age = self.fern_ages.height(whole[0], whole[1]) / STEPS_PER_METRE;
+        // Of 1000.
+        let thickets = (45 + age / 2 + 40 * open / ALL).clamp(8, 160);
+        let mut left = random.below(1000);
+        let mut is_one_of = |share: i32| {
+            left -= share;
+            left < 0
+        };
+        let form = if is_one_of(thickets) {
+            // Without room for a thicket, a usual one grows there.
+            if self.is_at_trunk(at, 26) {
+                kind::SALAL
+            } else {
+                kind::SALAL_THICKET
+            }
+        } else if is_one_of(sun * 600 / ALL) {
+            kind::SUN_SALAL
+        } else if is_one_of(130 * (ALL - open) / ALL) {
+            kind::SHADE_SALAL
+        } else if is_one_of(430) {
+            kind::SMALL_SALAL
+        } else {
+            kind::SALAL
+        };
+        let size = match form {
+            kind::SMALL_SALAL => 60 + random.below(160),
+            kind::SALAL_THICKET => 75 + random.below(90),
+            _ => 85 + random.below(85),
+        };
+        // Branches reach for the sun, but not all for the same place.
+        let turn = match form {
+            kind::SMALL_SALAL | kind::SHADE_SALAL => random.below(64),
+            _ => (TO_SUN + random.below(17) - 8).rem_euclid(64),
         };
         let ground = self.height(at);
         self.add(form, at, ground, turn, size, tint);
@@ -1445,9 +1520,11 @@ mod tests {
     /// How much ground a large plant covers, like `Plant::covers`, and what it belongs to.
     fn large_plant(model: u8) -> Option<(i32, Layer)> {
         let fern = FERN_COVERS.iter().find(|fern| fern.0 == model);
+        let salal = SALAL_COVERS.iter().find(|salal| salal.0 == model);
         let plant = PLANTS.iter().find(|plant| plant.kind == model);
         let plant = plant.map(|plant| (plant.covers, plant.layer));
-        fern.map(|fern| (fern.1, Layer::Herbs)).or(plant)
+        let salal = salal.map(|salal| (salal.1, Layer::Shrubs));
+        fern.map(|fern| (fern.1, Layer::Herbs)).or(salal).or(plant)
     }
 
     /// Places all over the map, 1.5 km apart.
@@ -1542,7 +1619,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x7B34_A054_2830_C719;
+    const EXPECTED_HASH: u64 = 0x38FD_92A4_56D8_AF61;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -1710,6 +1787,33 @@ mod tests {
             large as f32 / all as f32
         });
         assert!(large[1] > large[0] * 1.4 && large[1] < 0.6, "{large:?}");
+    }
+
+    /// All forms grow somewhere, thickets are rare, and `covers` in `PLANTS` is about what
+    /// one plant of salal covers.
+    #[test]
+    fn salal_has_the_form_that_suits_its_place() {
+        let counts = on_each(|_, things| {
+            SALAL_COVERS
+                .map(|(model, _)| things.iter().filter(|thing| thing.model == model).count())
+        });
+        let counts: [usize; 5] =
+            std::array::from_fn(|form| counts.iter().map(|counts| counts[form]).sum());
+        let all = counts.iter().sum::<usize>() as f32;
+        let shares = counts.map(|count| count as f32 / all);
+        let covers = SALAL_COVERS.iter().zip(shares);
+        let covers: f32 = covers
+            .map(|((_, covers), share)| *covers as f32 * share)
+            .sum();
+        println!("usual, thicket, small, sun, shade: {shares:.3?} of {all}, cover {covers:.0}");
+        assert!(shares.iter().all(|share| *share > 0.015));
+        assert!(shares[1] < 0.12);
+        let planned = PLANTS.iter().find(|plant| plant.kind == kind::SALAL);
+        let planned = planned.expect("salal grows").covers as f32;
+        assert!(
+            (covers / planned - 1.0).abs() < 0.15,
+            "{covers}, not {planned}"
+        );
     }
 
     #[test]

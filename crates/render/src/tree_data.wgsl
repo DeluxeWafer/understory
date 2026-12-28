@@ -41,10 +41,10 @@ struct Forest {
     // Pointing into the view: left, right, bottom and top edge, and how far it is from
     // there to the camera.
     planes: array<vec4f, 4>,
-    models: array<Model, 64>,
+    models: array<Model, 84>,
     // For every model.
-    leaves: array<LeafColors, 64>,
-    changes: array<Change, 64>,
+    leaves: array<LeafColors, 84>,
+    changes: array<Change, 84>,
     count: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,
@@ -79,7 +79,7 @@ fn relative_place(tree: Tree) -> vec3f {
 }
 
 fn model_number(tree: Tree) -> u32 {
-    return tree.look >> 26;
+    return tree.look >> 25;
 }
 
 // 256 steps for a whole turn.
@@ -125,7 +125,7 @@ fn shares(tree: Tree) -> vec2f {
 const LOW_ENDS = 25.0;
 
 fn size(tree: Tree) -> f32 {
-    return 0.5 + f32((tree.look >> 6) & 255) / 255.0;
+    return 0.5 + f32((tree.look >> 6) & 127) / 127.0;
 }
 
 const TURN = 6.2831853;

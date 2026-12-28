@@ -12,6 +12,7 @@ mod ground_plants;
 mod growth;
 mod leaf_files;
 mod shared_branches;
+mod shrubs;
 mod species;
 mod terrain;
 mod tree_images;

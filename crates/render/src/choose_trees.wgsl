@@ -28,9 +28,9 @@ struct Dispatch {
 
 const LEVELS = 3u;
 const BLOCK = 64u;
-const MODELS = 64u;
+const MODELS = 84u;
 // All models of the first level come first, so that one call can draw them.
-const LISTS = 192u;
+const LISTS = 252u;
 // The level is in the highest two bits of what is chosen. Must match trees.wgsl.
 const LEVEL_BIT = 30u;
 

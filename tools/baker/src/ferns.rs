@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// The text of a recipe, as the lab copies it.
-pub struct Recipe(&'static str);
+pub struct Recipe(pub(crate) &'static str);
 
 macro_rules! recipe {
     ($name:literal) => {
@@ -54,13 +54,13 @@ impl Recipe {
         rest[..rest.find([',', '}']).unwrap_or(rest.len())].trim()
     }
 
-    fn number(&self, name: &str) -> f32 {
+    pub(crate) fn number(&self, name: &str) -> f32 {
         let text = self.text("p", name);
         (text.parse()).unwrap_or_else(|_| panic!("{name:?} is {text:?} in a recipe"))
     }
 
     /// As light, and not as a screen shows it.
-    fn color(&self, name: &str) -> Color {
+    pub(crate) fn color(&self, name: &str) -> Color {
         let text = self
             .text("c", name)
             .trim_matches('"')
@@ -77,16 +77,17 @@ impl Recipe {
 }
 
 /// From -1 to 1.
-fn even(random: &mut Random) -> f32 {
+pub(crate) fn even(random: &mut Random) -> f32 {
     random.between(-1.0, 1.0)
 }
 
 /// Pictures keep the square root of light.
-fn root(color: Color) -> Color {
+pub(crate) fn root(color: Color) -> Color {
     color.map(|part| part.max(0.0).sqrt() * 255.0)
 }
 
 /// How many pixels wide and tall the pictures for close ferns are: 0.3 mm of a frond each.
+/// Those of shrubs.rs are as large.
 pub const LARGE: [usize; 2] = [512, 2048];
 
 /// A frond as [`paint`] makes it, for ferns that are not close.
