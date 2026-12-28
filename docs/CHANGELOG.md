@@ -1870,3 +1870,14 @@ Tests: one new, for the 0.02. All 468 pass. The parity test wasn't run again: it
 Known issues: young trees between the plants still have the wind of the trees.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-28: Thinleaf huckleberry in the plant lab, with sun and shade (feat/daylight)
+What changed: The plant lab starts with Ales's recipe for thinleaf huckleberry, and has new forms for full sun and full shade. The sliders in "Broad leaf" now work for all shrubs, also with few or no side veins. A new slider, "Grows in sheets", spreads side branches out level. Nothing changed in the game.
+Why: Ales sent the recipe as a working state, wants to finish its leaves with the same sliders as salal, and described both forms. Sun: pointier, lighter, yellower leaves that face up more, curl less and are further apart. Shade: wider, rounder, wavier, more uneven, dark green leaves in sheets.
+How: The number of side veins also told the shader whether a leaf is a broad one. With "Side veins" at 0.5, about half of the leaves had none, and lost their edge, line, bulges and thin main vein. Now a leaf always says what it is. All shrubs use the same leaf, so "Wavy", which did nothing for these, is hidden. Red huckleberry has small numbers of its own for the new sliders.
+The numbers of both forms are Claude's, by eye: leaves 0.44 as wide as long in the sun, 0.53 usually and 0.68 in shade, and 3.6, 1.9 and 1.9 cm between two of them.
+Measured: nothing, because no engine code changed. One plant has 4,857 leaves (usual), 4,076 (sun) and 4,207 (shade), which is far too many triangles for the game without the baker's cards.
+Tests: two new ones in the lab's own check, for leaves without side veins and for sheets. It has only its known remark about 24 fronds. All 468 of the project pass.
+Known issues: the game still has the old huckleberry. The baker doesn't know "Grows in sheets" and "Curved down" yet, and has to learn both.
+Concepts: none new
+Unsafe / new dependencies: none

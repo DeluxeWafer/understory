@@ -23,7 +23,7 @@ Updated on 2026-12-28. Read it after `CLAUDE.md`. **This is the one list of what
 Ales has judged and likes: sword ferns with their normal maps, walking and crouching, the smooth reflections of low plants, and far trees. Not judged yet: the blanket of litter (off by default).
 
 **Next, in the order Ales chose:**
-1. **The other plants from the plant lab into the game.** Sword fern and salal are in. Next are thinleaf and red huckleberry and dwarf Oregon grape, which still need Ales's recipes. `tools/baker/src/shrubs.rs` grows salal as the lab does, and is the pattern to follow: single leaves outside, cards with many leaves inside.
+1. **The other plants from the plant lab into the game.** Sword fern and salal are in. Next is thinleaf huckleberry: Ales's working recipe and forms for full sun and full shade are in the lab since 2026-12-28, and Ales still finishes the leaves. Bake it only after that. The baker has to learn "Grows in sheets" (`flat`) and "Curved down" (`curl`) for it. Red huckleberry and dwarf Oregon grape still need Ales's recipes. `tools/baker/src/shrubs.rs` grows salal as the lab does, and is the pattern to follow: single leaves outside, cards with many leaves inside.
 2. **Western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Ales works on the next species in the labs at the same time, and sends recipes as text from the button "Recipe".
 3. Noted for later: one layer of dirt on everything (`GROUND.md`), and proper rocks and rivers, which Ales looks forward to.
 
@@ -125,6 +125,7 @@ These hold up the most work:
 - [ ] **Reflections that things hide** (`feat/daylight`): walk through salal and ferns. Is the grey veil gone, and is there still enough sheen on leaves that see the sky? Does the sheen change visibly about 14 to 19 m away? Slider: "reflections of the sky" in "Shadows".
 - [ ] **Wind at the forest floor** (`feat/daylight`): is a fifth of the trees' wind calm enough? The slider is in the panel "Forest floor"; `WIND_BELOW` in `crates/game/src/floor.rs` is where it starts.
 - [ ] **Edges of salal leaves** (`feat/daylight`): press F to walk and C to crouch beside salal, at 6825, 6828 for example. Do the edges catch the light, and are the waves calm enough? The edge, its line and the waves have sliders in the plant lab, in "Broad leaf".
+- [ ] **Huckleberry leaves** (`feat/daylight`): open the plant lab, press "Original", and compare "Usual", "Full sun" and "Full shade". Finish the leaves with "Leaves" and "Broad leaf", and send the text from "Recipe" for each form that you change.
 - [ ] **The plant lab** (`feat/plant-lab`): open `tools/plant_lab/index.html` in a browser, and pick a plant at the top. Are stems, leaves and colours right? Send the text from "Recipe" when one is. What it can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
