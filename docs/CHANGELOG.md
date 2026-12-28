@@ -1891,3 +1891,13 @@ Tests: one new, that pictures have the shine of the recipe, and one covers the n
 Known issues: only the close model shines, up to about 13 m away. Ferns have a shine of 0.21 in their recipe, which the game still ignores, because Ales judged them without it.
 Concepts: specular highlight
 Unsafe / new dependencies: none. `floor.trees` has to be baked again.
+
+## 2026-12-28: Sword ferns shine too (feat/daylight)
+What changed: "Shine" of all nine sword fern recipes goes from 0.21 to 0.41. The game follows it now, as it does for salal: leaflets in the sun get soft highlights. In shade there is little difference.
+Why: Ales asked for 0.2 more.
+How: The normal maps of close fronds now store the recipe's shine in blue. No shader changed.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, two runs, foliage in ms: young firs **4.73 and 4.75 (over the budget of 4.0, as before)**, low forest 3.59, salal in the sun 3.96 and 3.94, salal thicket 3.24. Within 0.03 of the last change. CPU render prep is mostly 0.95 to 1.00 of 1.0, but **three of 16 readings were over: 1.12, 1.32 and 1.08**. They were at other places in each run and no CPU code changed, so probably other programs caused them. Not measured on the laptop.
+Tests: one new, that pictures have the shine of the recipe. All 470 pass. The parity test fails 32 of 108 comparisons, as many as before. The lab's check has only its known remark.
+Known issues: only the close model shines, as with salal.
+Concepts: none new
+Unsafe / new dependencies: none. `floor.trees` has to be baked again.

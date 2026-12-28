@@ -112,7 +112,8 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
     let fresh = recipe.green(0.0);
     let [red, green, blue] = root(fresh).map(|part| part as u8);
     let mut picture = vec![[red, green, blue, 0]; size[0] * size[1]];
-    let mut slopes = vec![slope_pixel([0.0; 2], 0.0); size[0] * size[1]];
+    let shine = recipe.number("gloss");
+    let mut slopes = vec![slope_pixel([0.0; 2], shine); size[0] * size[1]];
     let pixels = size.map(|side| side as f32);
     let mut random = Random(seed);
     // Everything is in lengths of the frond.
@@ -123,7 +124,7 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
             let [red, green, blue] = root(color).map(|part| part.min(255.0) as u8);
             let index = at[1] as usize * size[0] + at[0] as usize;
             picture[index] = [red, green, blue, 255];
-            slopes[index] = slope_pixel(slope, 0.0);
+            slopes[index] = slope_pixel(slope, shine);
         }
     };
     let stalk = p("stalk") / 100.0;
@@ -435,6 +436,17 @@ pub fn fern(recipe: &Recipe, seed: u64) -> TreeShape {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// All forms share the pictures, so all have to shine as much.
+    #[test]
+    fn pictures_know_how_much_fronds_shine() {
+        let shine = AVERAGE.number("gloss");
+        assert!(FORMS.iter().all(|form| form.number("gloss") == shine));
+        for slopes in large_pictures().iter().skip(1).step_by(2) {
+            let is_right = |pixel: &[u8; 4]| (f32::from(pixel[2]) / 255.0 - shine).abs() < 0.01;
+            assert!(slopes.iter().all(is_right));
+        }
+    }
 
     fn all() -> impl Iterator<Item = &'static Recipe> {
         [&AVERAGE, &SMALL].into_iter().chain(&FORMS)
