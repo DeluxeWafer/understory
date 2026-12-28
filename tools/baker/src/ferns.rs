@@ -112,7 +112,7 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
     let fresh = recipe.green(0.0);
     let [red, green, blue] = root(fresh).map(|part| part as u8);
     let mut picture = vec![[red, green, blue, 0]; size[0] * size[1]];
-    let mut slopes = vec![slope_pixel([0.0; 2]); size[0] * size[1]];
+    let mut slopes = vec![slope_pixel([0.0; 2], 0.0); size[0] * size[1]];
     let pixels = size.map(|side| side as f32);
     let mut random = Random(seed);
     // Everything is in lengths of the frond.
@@ -123,7 +123,7 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
             let [red, green, blue] = root(color).map(|part| part.min(255.0) as u8);
             let index = at[1] as usize * size[0] + at[0] as usize;
             picture[index] = [red, green, blue, 255];
-            slopes[index] = slope_pixel(slope);
+            slopes[index] = slope_pixel(slope, 0.0);
         }
     };
     let stalk = p("stalk") / 100.0;

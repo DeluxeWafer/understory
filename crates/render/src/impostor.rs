@@ -58,12 +58,18 @@ pub(crate) fn have_holes(images: &[Vec<[u8; 4]>]) -> bool {
 const STEEPEST_LEAF: f32 = 1.5;
 
 /// A pixel of a normal map: how far a surface leans to the right and down the picture, for
-/// each metre that it faces up from it. Red and blue are empty, because green and the last
-/// number keep most detail when they are compressed.
-pub fn slope_pixel(slope: [f32; 2]) -> [u8; 4] {
+/// each metre that it faces up from it. Green and the last number keep most detail when they
+/// are compressed. Blue has how much the surface shines, from 0 to 1. It is the same
+/// for a whole leaf, so it takes nothing away from the others. Red is empty.
+pub fn slope_pixel(slope: [f32; 2], shine: f32) -> [u8; 4] {
     let [right, down] =
         slope.map(|part| (128.0 + (part / STEEPEST_LEAF).clamp(-1.0, 1.0) * 127.0).round() as u8);
-    [0, down, 0, right]
+    [
+        0,
+        down,
+        (shine.clamp(0.0, 1.0) * 255.0).round() as u8,
+        right,
+    ]
 }
 
 /// What the pictures of shared branches are for.

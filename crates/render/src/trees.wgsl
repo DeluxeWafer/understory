@@ -360,9 +360,12 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
     var normal = normalize(corner.normal);
     // For what it reflects.
     var mirror = normal;
+    var shine = 0.0;
     if ARE_LOW && !is_solid(corner.material) {
         if is_large_leaf(corner.material) {
-            mirror = bumpy(corner, normal, lie);
+            let bumps = bumpy(corner, normal, lie);
+            mirror = bumps.xyz;
+            shine = bumps.w;
         }
         normal = normalize(mirror + vec3f(0.0, LEAF_UPWARDS, 0.0));
     }
@@ -383,27 +386,29 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
     }
     let crowns = through_crowns(corner.position);
     let sky_light = sky_towards(normal, LEAF_SOFTNESS, crowns);
-    var shine = needles_shine(sky_light, LEAF_SOFTNESS);
+    var mirrored = needles_shine(sky_light, LEAF_SOFTNESS);
     if ARE_LOW {
         let is_solid = is_solid(corner.material);
         // Not by how each triangle lies, or one would see them.
-        shine = sky_shine(corner.position, mirror,
-            select(LEAF_REFLECTS, WOOD_REFLECTS, is_solid), crowns, view, corner.clip.xy);
+        mirrored = sky_shine(corner.position, mirror,
+            select(mix(LEAF_REFLECTS, SMOOTH_REFLECTS, shine), WOOD_REFLECTS, is_solid),
+            crowns, view, corner.clip.xy);
         // What is green and solid is moss. It is loose, and has little smooth surface.
-        shine *= select(1.0, 0.4, is_solid && is_leaf);
+        mirrored *= select(1.0, 0.4, is_solid && is_leaf);
     }
     var glow = vec3f();
     if ARE_LOW {
         open = min(open, open_above(corner.position, vec3f(0.0, 1.0, 0.0), corner.clip.xy,
             LOOKS_LEAVES));
         if !is_solid(corner.material) {
-            glow = through_leaf(color, mirror, corner.position, sun, view);
+            glow = through_leaf(color, mirror, corner.position, sun, view)
+                + sun_glint(mirror, corner.position, shine * sun, view);
         }
     } else if is_leaf {
         glow = through_needles(color, corner.position, sun, view);
     }
     let light = lit(color, normal, open, LEAF_SOFTNESS, corner.position, view.haze, sun,
-        sky_light, shine, glow);
+        sky_light, mirrored, glow);
     return with_risen(light, corner.position, corner.risen);
 }
 
@@ -437,12 +442,12 @@ fn lies(corner: Corner) -> Lie {
         direction((below * x.x - across * y.x) * side), x, y);
 }
 
-// `normal` with what the normal map of a large leaf adds to it.
-fn bumpy(corner: Corner, normal: vec3f, lie: Lie) -> vec3f {
+// `normal` with what the normal map of a large leaf adds to it, and how much the leaf shines: see `slope_pixel` in impostor.rs.
+fn bumpy(corner: Corner, normal: vec3f, lie: Lie) -> vec4f {
     let map = textureSampleGrad(barks, material_sampler, corner.uv,
         corner.material - GROWN_BARK + 1u, lie.x, lie.y);
     let slope = (map.ag * 255.0 - 128.0) / 127.0 * STEEPEST_LEAF;
-    return normalize(normal + lie.right * slope.x + lie.down * slope.y);
+    return vec4f(normalize(normal + lie.right * slope.x + lie.down * slope.y), map.b);
 }
 
 @fragment

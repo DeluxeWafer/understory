@@ -238,6 +238,8 @@ fn sky_towards(normal: vec3f, soft: f32, crowns: Crowns) -> vec3f {
 // worked out that only depends on how rough they are, which saves time. `reflects` in
 // shadows.rs does that, for a roughness of 0.4 and 0.65: guesses for slightly damp forest.
 const LEAF_REFLECTS = vec3f(0.36000, 0.59904, 0.03270);
+// A leaf that shines as much as it can: perfectly smooth. Others are between this and the first.
+const SMOOTH_REFLECTS = vec3f(1.00000, 0.99840, 0.04403);
 const WOOD_REFLECTS = vec3f(0.12250, 0.34944, 0.02561);
 // The same for needles. There are many, and each lies another way, so this is the average over
 // all ways to lie, for a roughness of 0.5.
@@ -404,7 +406,22 @@ fn through_leaf(color: vec3f, normal: vec3f, position: vec3f, sun: f32, view: Vi
     return SUNLIGHT * THROUGH * color * (sun * behind * shadows.near.w);
 }
 
-// The same for many needles or small leaves in a picture, which lie in all directions. They
+// How large and how bright the sun's image on a leaf is. Both as in the plant lab, where Ales
+// chooses how much leaves shine.
+const GLINT_SIZE = 38.0;
+const GLINT = 0.75;
+
+// The sun, mirrored on the upper side of a leaf. The lower side is matt. `shine` is from 0 to 1.
+fn sun_glint(normal: vec3f, position: vec3f, shine: f32, view: View) -> vec3f {
+    let eye = to_eye(position, view);
+    if shine <= 0.0 || dot(normal, eye) <= 0.0 || dot(normal, TO_SUN) <= 0.0 {
+        return vec3f();
+    }
+    let between = saturate(dot(normal, normalize(eye + TO_SUN)));
+    return SUNLIGHT * (GLINT * shine * pow(between, GLINT_SIZE));
+}
+
+// Light through many needles or small leaves in a picture, which lie in all directions. They
 // glow around the sun: light goes on nearly straight between them.
 fn through_needles(color: vec3f, position: vec3f, sun: f32, view: View) -> vec3f {
     let towards = saturate(-dot(to_eye(position, view), TO_SUN));

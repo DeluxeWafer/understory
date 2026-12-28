@@ -1881,3 +1881,13 @@ Tests: two new ones in the lab's own check, for leaves without side veins and fo
 Known issues: the game still has the old huckleberry. The baker doesn't know "Grows in sheets" and "Curved down" yet, and has to learn both.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-28: Salal shines, in the lab and in the game (feat/daylight)
+What changed: "Shine" of all five forms of salal goes from 0.08 to 0.5. The game follows that number now: sunlit leaves mirror the sun, most of all along their rolled edges, and leaves seen at a slant mirror more sky. All other plants look as before.
+Why: Ales asked for 50% shine. Until now the game ignored that slider, and mirrored the sun on nothing.
+How: The normal maps of large leaves had an empty colour, blue, which now says how much a leaf shines (`slope_pixel`). So this takes no memory. `sun_glint` in `shadows.wgsl` adds the sun with the lab's formula, only on the upper side and where no shadow is. For the sky, the known formula for reflections goes from the usual roughness of 0.4 towards perfectly smooth.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, one run, foliage in ms: young firs **4.72 (over the budget of 4.0, as before)**, low forest 3.57, salal in the sun 3.94, salal thicket 3.22. Within 0.03 of the last change. At 85% size: 3.91, 3.08, 3.43 and 2.78. CPU render prep 0.95 to 0.97 of 1.0. Not measured on the laptop.
+Tests: one new, that pictures have the shine of the recipe, and one covers the new constants too. All 469 pass. The lab's check has only its known remark. The parity test fails 32 of 108 comparisons, as many as before.
+Known issues: only the close model shines, up to about 13 m away. Ferns have a shine of 0.21 in their recipe, which the game still ignores, because Ales judged them without it.
+Concepts: specular highlight
+Unsafe / new dependencies: none. `floor.trees` has to be baked again.

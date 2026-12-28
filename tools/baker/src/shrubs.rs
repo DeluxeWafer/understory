@@ -247,6 +247,8 @@ struct Canvas {
     slopes: Image,
     /// How much light and shade is in the picture itself.
     shaded: f32,
+    /// How much leaves shine in the sun.
+    shine: f32,
     fresh: Color,
     vein: Color,
     edge: Color,
@@ -266,12 +268,14 @@ struct Spot {
 impl Canvas {
     fn new(size: [usize; 2], shaded: f32) -> Self {
         let fresh = brightest();
+        let shine = USUAL.number("gloss");
         let [red, green, blue] = root(fresh).map(|part| part as u8);
         Self {
             size,
             picture: vec![[red, green, blue, 0]; size[0] * size[1]],
-            slopes: vec![slope_pixel([0.0; 2]); size[0] * size[1]],
+            slopes: vec![slope_pixel([0.0; 2], shine); size[0] * size[1]],
             shaded,
+            shine,
             fresh,
             vein: USUAL.color("vein"),
             edge: USUAL.color("edge"),
@@ -283,7 +287,7 @@ impl Canvas {
         let light = 1.0 - self.shaded * 0.45 * (slope[0] * 0.6 + slope[1] * 0.8).clamp(-0.8, 0.8);
         let [red, green, blue] = root(color.map(|part| part * light)).map(|c| c.min(255.0) as u8);
         self.picture[index] = [red, green, blue, 255];
-        self.slopes[index] = slope_pixel(slope);
+        self.slopes[index] = slope_pixel(slope, self.shine);
     }
 
     fn leaf(&mut self, look: &LeafLook, spot: &Spot) {
@@ -1019,6 +1023,18 @@ mod tests {
                 assert!(out(1) > out(20) + 30.0, "{} {}", out(1), out(20));
                 assert!(yellow(1) > yellow(20) + 0.05);
             }
+        }
+    }
+
+    /// All forms share the pictures, so all have to shine as much.
+    #[test]
+    fn pictures_know_how_much_leaves_shine() {
+        let shine = USUAL.number("gloss");
+        assert!(all().all(|recipe| recipe.number("gloss") == shine));
+        let large = large_pictures();
+        for slopes in [&large[1], &large[3]] {
+            let is_right = |pixel: &[u8; 4]| (f32::from(pixel[2]) / 255.0 - shine).abs() < 0.01;
+            assert!(slopes.iter().all(is_right));
         }
     }
 

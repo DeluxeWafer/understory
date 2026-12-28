@@ -646,7 +646,7 @@ mod tests {
     #[test]
     fn the_shader_knows_how_much_leaves_and_wood_reflect() {
         let shader = include_str!("shadows.wgsl");
-        for (name, rough) in [("LEAF", 0.4), ("WOOD", 0.65)] {
+        for (name, rough) in [("LEAF", 0.4), ("SMOOTH", 0.0), ("WOOD", 0.65)] {
             let [a, b, c] = reflects(rough);
             let line = format!("const {name}_REFLECTS = vec3f({a:.5}, {b:.5}, {c:.5});");
             assert!(shader.contains(&line), "{line}");

@@ -100,7 +100,7 @@ What is reflected is the blurred light of the sky, dimmed by the crowns. That su
 
 **What is simplified**
 - The ground itself is still matt. In the traced picture, needles and litter got 1.23 times as bright.
-- Only the sky is reflected, not the sun. Trees and plants around hide it, but one can't make out their shapes.
+- Only leaves of salal mirror the sun (`sun_glint`, since 2026-12-28), as much as "Shine" in their recipe says, up to about 13 m away. The same number makes them mirror more sky at a slant. Everything else only mirrors the sky. Trees and plants around hide it, but one can't make out their shapes.
 - Large trunks aren't on the map from above, so they don't hide the sky from reflections beside them. Reflections on trees themselves only know how much sky their place sees.
 - The table above is from before anything hid reflections, and wasn't measured again.
 - The roughness of everything is a guess, for slightly damp forest. Rain doesn't change it yet.
