@@ -1932,3 +1932,13 @@ Tests: the lab's check has three new parts for all shrubs: longer points, uneven
 Known issues: the coloured line and the rolled edge follow the average lobe, not each uneven one. Both are at 0 for Oregon grape. The baker has to learn all of this.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-28: Oregon grape, third round: lobes cut from a smooth leaf (feat/daylight)
+What changed: In the plant lab, the left and right side of a leaflet can have different numbers of lobes ("Number differs"), and lobes differ in how much of the edge they take up and how long they are ("Uneven size"). "Points sweep forward" is now in degrees, from 85 back to 85 forward, and swings the points themselves. The straight folds from the middle of a leaf to its points are gone. Lab only.
+Why: Ales asked for uneven size and number on each side, saw the folds, and saw that the points didn't turn and that the slider ended too early.
+How: Before, a leaf was squeezed and stretched to the width of each lobe, and its arch, waves, veins and groove with it. That made the folds. Now there is one smooth leaf as a formula, and lobes are cut out of it, so bends and veins run on into the points. Each point swings around its foot and keeps its length, and bends more towards its end. The angle can't reach 90 degrees, so a point never turns inside out.
+Measured: nothing in the game changed. In the lab, one plant has about 208,000 triangles, and a patch of 2.2 million takes 2.9 s to grow in the built-in browser.
+Tests: the lab's check for lobes was rewritten, because its old parts measured the old shape: the number of lobes on each side, sides that differ in number and size, points that sweep both ways while the curves between them stay, longer points, curls between lobes, and no fold along the middle of a leaf. It has only its known remark. All 54 shapes of the other plants are exactly as before. Sliders at both ends of their range give no broken triangles.
+Known issues: long points of neighbouring leaflets can go through each other. The baker has to learn all of this.
+Concepts: none new
+Unsafe / new dependencies: none
