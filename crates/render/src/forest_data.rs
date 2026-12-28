@@ -370,6 +370,12 @@ impl ForestData {
             metres[..least].fill(0.0);
             [pixels, metres].into_iter().flatten().map(f32::to_le_bytes)
         });
+        // Shadows of plants are only close to the camera, where those are meshes.
+        let has_pictures = camera.shapes == Detail::EveryTwig;
+        let pictures = (0..MAX_MODELS).map(|model| {
+            let metres = forest.picture_metres.get(model).filter(|_| has_pictures);
+            metres.copied().unwrap_or(0.0)
+        });
         let sizes = [
             of_metre,
             fade,
@@ -384,7 +390,8 @@ impl ForestData {
             .chain(changes)
             .chain([self.count.to_le_bytes()])
             .chain(sizes.map(f32::to_le_bytes))
-            .chain(self.shapes.solid.map(u32::to_le_bytes));
+            .chain(self.shapes.solid.map(u32::to_le_bytes))
+            .chain(pictures.map(f32::to_le_bytes));
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
             *place = number;
         }

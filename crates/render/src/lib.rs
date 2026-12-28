@@ -46,7 +46,7 @@ pub use mist::Mist;
 pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};
 pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
-pub use terrain::{Ground, Overlay, coarser_heights, normals};
+pub use terrain::{Ground, GroundPlants, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{
     FADE, Foot, Forest, LONGEST_BRANCH, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree,

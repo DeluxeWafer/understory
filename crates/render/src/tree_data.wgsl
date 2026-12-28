@@ -61,6 +61,9 @@ struct Forest {
     wind: vec2f,
     // Which materials have no holes, with one bit for each.
     solid: vec4u,
+    // For every model of things on the ground, up to how many metres away pictures of it are
+    // drawn. 0 for those that end where their meshes do.
+    pictures: array<vec4f, 21>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -110,12 +113,15 @@ fn shares(tree: Tree) -> vec2f {
     if forest.are_trees == 0.0 {
         // What is low can't be seen from as far: 33 m for 15 cm.
         ends.y = min(ends.y, LOW_ENDS + 50.0 * tall);
+        if pictures_end(tree) > 0.0 {
+            ends.y = min(ends.y, PICTURES_FROM + PICTURES_LATER * tall);
+        }
         // Someone can stand at the end of a long log, far from its middle.
         ends.x += max(measure(tree).y - 5.0, 0.0);
     }
     let by_distance = saturate((ends / max(away, 0.1) - 1.0) / forest.fade + 1.0);
     if forest.are_trees == 0.0 {
-        // Nothing takes over from these, so even large ones have to end there.
+        // Even large ones have to end there: nothing takes over, or a picture does.
         return min(max(by_size, by_distance), vec2f(by_distance.y));
     }
     return max(by_size, by_distance);
@@ -123,6 +129,27 @@ fn shares(tree: Tree) -> vec2f {
 
 // Metres. Must match trees.rs.
 const LOW_ENDS = 25.0;
+// Pictures of plants on the ground take over after this many metres, and so many more for each
+// metre of their height: where a plant is about 50 pixels tall.
+const PICTURES_FROM = 12.0;
+const PICTURES_LATER = 12.0;
+
+fn pictures_end(tree: Tree) -> f32 {
+    let model = model_number(tree);
+    return forest.pictures[model / 4u][model % 4u];
+}
+
+// How much of the picture there is, from 0 to 1. Those of trees never end.
+fn picture_share(tree: Tree) -> f32 {
+    if forest.are_trees > 0.0 {
+        return 1.0;
+    }
+    // Small ones can't be seen from as far.
+    let end = min(pictures_end(tree), 40.0 + 120.0 * measure(tree).x);
+    let away = length(relative_place(tree));
+    return select(0.0, saturate((end / max(away, 0.1) - 1.0) / forest.fade + 1.0),
+        pictures_end(tree) > 0.0);
+}
 
 fn size(tree: Tree) -> f32 {
     return 0.5 + f32((tree.look >> 6) & 127) / 127.0;

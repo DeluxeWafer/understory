@@ -162,3 +162,4 @@ Terms are added the first time they come up in a change.
 - **Exposure:** what all light in a picture is multiplied with before it is shown, as with a camera's shutter. One step more is twice as bright.
 - **Tone curve:** the rule for how bright real light looks on a screen. It gives most of the screen's range to medium light, and squeezes what is very bright into the rest ("tone mapping").
 - **High dynamic range (HDR):** storing light in numbers that can go far above white and far below the darkest step of a screen.
+- **Render scale:** drawing the scene with fewer pixels than the window has, and stretching it. 85% of the width and height are 72% of the pixels. Smooth edges hide most of the difference, because they collect detail from several frames.

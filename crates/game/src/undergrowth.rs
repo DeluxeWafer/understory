@@ -154,6 +154,11 @@ impl Undergrowth {
         &self.patches
     }
 
+    /// What `render::low_plants` needs to know of every patch, of 255 and row after row.
+    pub fn low_plants(&self) -> &[u8] {
+        &self.low_plants
+    }
+
     /// Between the middles of the four patches around a place, in metres.
     fn blend(&self, at: [i32; 2], value: impl Fn(usize) -> i32) -> i32 {
         let last = self.side as i32 - 1;

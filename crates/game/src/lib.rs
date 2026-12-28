@@ -328,7 +328,7 @@ pub fn run() -> Result<(), Error> {
             debug_ui: DebugUi::default(),
             background: BACKGROUND,
             camera: FlyCamera::new(&PLACES[0]),
-            resolution: Resolution::Window,
+            resolution: panels::USUAL_RESOLUTION,
             grid_lines: false,
             smooth: true,
             overlay: MapOverlay::default(),

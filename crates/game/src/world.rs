@@ -3,10 +3,11 @@
 use std::{sync::Arc, time::Instant};
 
 use jobs::{Pool, Task};
-use render::Ground;
+use render::{Ground, GroundPlants};
 use sim::{Erosion, GroundMaps, HeightMap, Hills, Survey};
 
 use crate::{
+    floor,
     fly_camera::WORLD_METRES,
     ground,
     sites::{self, Sites},
@@ -86,6 +87,8 @@ pub struct Land {
     coarser: Vec<Vec<f32>>,
     /// Which way it faces everywhere. See [`render::normals`].
     normals: Vec<Vec<u32>>,
+    /// What far ground looks like. See [`floor::from_afar`].
+    plants: GroundPlants,
     /// How long it took to make.
     pub seconds: f32,
 }
@@ -103,6 +106,7 @@ impl World {
             let map = make(jobs::background());
             let patches = ground::make(&map, jobs::background());
             let undergrowth = undergrowth::make(&map, &patches, jobs::background());
+            let plants = floor::from_afar(&map, &patches, &undergrowth, jobs::background());
             let sites = sites::find(&map, &patches, jobs::background());
             for site in sites.places() {
                 log::info!("{}", site.describe());
@@ -119,6 +123,7 @@ impl World {
                 sites,
                 coarser,
                 normals,
+                plants,
                 seconds,
             }
         });
@@ -155,6 +160,7 @@ pub fn for_renderer(land: &Land) -> Ground<'_> {
         side: map.side(),
         spacing: sim::SPACING,
         range: map.range(),
+        plants: Some(&land.plants),
     }
 }
 

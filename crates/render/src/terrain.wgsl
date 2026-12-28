@@ -10,6 +10,10 @@
 // Which way the ground faces at every height, and averages of that.
 @group(0) @binding(3) var normals: texture_2d<f32>;
 @group(0) @binding(4) var smooth_sampler: sampler;
+// What grows in every square patch of the world, to show where plants are too far away to be
+// drawn: large plants, and then low ones. The square root of their colour, and how much of the
+// ground large ones cover, or how well low ones grow. A single pixel means there are none.
+@group(0) @binding(5) var plants: texture_2d_array<f32>;
 
 // A layer of litter around the camera: see blanket.wgsl.
 struct Blanket {
@@ -126,14 +130,82 @@ fn lines(position: vec2f, footprint: vec2f, spacing: f32, width: f32) -> f32 {
     return max(both.x, both.y);
 }
 
+// Between these distances in metres, the colour of the ground takes over from low plants and
+// from pictures of large ones. The game's floor.rs says where those end.
+const LOW_BLOBS = vec2f(22.0, 38.0);
+const LARGE_BLOBS = vec2f(95.0, 155.0);
+
+// As `low_plants` in ground.rs: the same patches. `pixel` is how much ground is in one, in
+// metres: smaller patches are left out before they flicker.
+fn low_cover(place: vec2f, growth: f32, pixel: f32) -> f32 {
+    let wide = mix(bumps(place, 0.25).x, 0.5, smoothstep(1.5, 4.0, pixel));
+    let middle = mix(bumps(place + 31.0, 1.0).x, 0.5, smoothstep(0.4, 1.0, pixel));
+    let lush = bumps(place + 77.0, 1.0 / 64.0).x;
+    let patches = wide * 0.45 + middle * 0.3 + 0.125 + (lush - 0.5) * 0.3 + (growth - 0.502) * 0.5;
+    return saturate((patches + 0.03 - 0.62) / 0.1);
+}
+
+struct Plants {
+    color: vec3f,
+    // How much of the ground they hide, from 0 to 1.
+    share: f32,
+    // As of the ground's bumps: plants are round.
+    slope: vec2f,
+}
+
+// Plants that are too far away to be drawn, as blobs of their colour.
+fn plants_from_afar(position: vec3f, normal: vec3f) -> Plants {
+    let away = length(position);
+    var result = Plants(vec3f(), 0.0, vec2f());
+    if textureDimensions(plants).x == 1 || away < LOW_BLOBS.x {
+        return result;
+    }
+    let metres = f32(view.last_index) * view.spacing;
+    let at = (vec2f(view.camera_index) * view.spacing + view.camera_past + position.xz) / metres;
+    let large = textureSampleLevel(plants, smooth_sampler, at, 0, 0.0);
+    let low = textureSampleLevel(plants, smooth_sampler, at, 1, 0.0);
+    let place = on_floor(position);
+    // About how much ground a pixel covers, at 1080p. Not from dpdx: this is after an "if".
+    let facing = max(dot(to_eye(position, view), normal), 0.03);
+    let pixel = away * 0.001 / facing;
+    // Seen at a slant, plants hide the ground behind them too.
+    let slant = min(1.0 / facing - 1.0, 12.0);
+    let stays = smoothstep(0.55, 0.72, normal.y);
+
+    // Bare spots and shadows between their leaves, about half a metre wide.
+    let gaps = mix(bumps(place + 11.0, 2.0).x, 0.5, smoothstep(0.2, 0.6, pixel));
+    let low_most = low_cover(place, low.a, pixel) * (0.25 + 0.6 * gaps);
+    let low_share = 1.0 - pow(1.0 - low_most, 1.0 + 0.1 * slant);
+    result.share = low_share * smoothstep(LOW_BLOBS.x, LOW_BLOBS.y, away) * stays;
+    result.color = low.rgb * low.rgb * (0.5 + 0.5 * gaps);
+
+    let begun = smoothstep(LARGE_BLOBS.x, LARGE_BLOBS.y, away) * stays;
+    if begun > 0.0 {
+        let cover = 1.0 - pow(1.0 - min(large.a, 0.95), 1.0 + 0.3 * slant);
+        let bump = bumps(place + 57.0, 0.5) * 0.4 + bumps(place + 113.0, 1.0) * 0.6;
+        // So high that about `cover` of the ground is above it.
+        let edge = 0.5 + (0.5 - cover) * 0.5;
+        let is_small = smoothstep(0.5, 2.0, pixel);
+        let round = smoothstep(edge - 0.1, edge + 0.1, bump.x) * saturate(cover * 12.0);
+        let blob = mix(round, cover, is_small) * begun;
+        let light = mix(0.4 + 1.2 * saturate((bump.x - edge) * 2.5), 0.7, is_small);
+        result.color = mix(result.color, large.rgb * large.rgb * light, blob);
+        result.share = 1.0 - (1.0 - result.share) * (1.0 - blob);
+        result.slope = bump.yz * 0.5 * (1.0 - is_small) * blob;
+    }
+    return result;
+}
+
 @fragment
 fn fragment(corner: GroundCorner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
     let ground = forest_floor(on_floor(corner.position), dpdx(corner.position.xz),
         dpdy(corner.position.xz), wide_normal, 0.0,
         blanket.is_there * blanket_ends(corner.position.xz));
-    let normal = normalize(wide_normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
-    var color = ground.color;
+    let plants = plants_from_afar(corner.position, wide_normal);
+    let slope = ground.slope * (1.0 - plants.share) + plants.slope;
+    let normal = normalize(wide_normal - vec3f(slope.x, 0.0, slope.y));
+    var color = mix(ground.color, plants.color, plants.share);
 
     let patches = vec2i(textureDimensions(overlay));
     if patches.x > 1 {

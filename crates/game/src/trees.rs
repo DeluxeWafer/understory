@@ -425,6 +425,7 @@ impl Grown {
             leaves_are_cards: true,
             depth_first,
             near_metres: self.near_metres,
+            picture_metres: &[],
             branch_change: self.branch_change,
             tufts: damp::TYPICAL,
             wind: Wind::default(),

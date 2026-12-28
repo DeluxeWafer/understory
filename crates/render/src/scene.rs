@@ -46,6 +46,8 @@ const NO_HAZE: LinearColor = LinearColor {
 pub enum Resolution {
     /// The same as the window.
     Window,
+    /// This many hundredths of the window's width and height, then stretched to fill it.
+    Part(u32),
     /// This width and height, then stretched to fill the window.
     Fixed(u32, u32),
 }
@@ -223,6 +225,9 @@ impl SceneRenderer {
         let resolution = scene.resolution;
         let size = match resolution {
             Resolution::Window => [frame.width, frame.height],
+            Resolution::Part(part) => {
+                [frame.width, frame.height].map(|side| (side * part / 100).max(1))
+            }
             Resolution::Fixed(width, height) => [width, height],
         };
         let up_to_date = |images: &Images| {
@@ -266,7 +271,8 @@ impl SceneRenderer {
         };
         if ground.is_some() {
             (self.terrain.blanket).show(frame.queue, scene.blanket);
-            (self.terrain).show_overlay(frame.device, frame.queue, scene.overlay);
+            let plants = scene.ground.as_ref().and_then(|ground| ground.plants);
+            (self.terrain).show_colors(frame.device, frame.queue, scene.overlay, plants);
             let (device, queue, views) = (frame.device, frame.queue, self.terrain.view_buffers());
             let is_smooth = scene.smooth;
             (self.floor).plant(device, queue, views, scene.floor.as_ref(), None, is_smooth);
@@ -340,7 +346,7 @@ impl SceneRenderer {
                     height: size[1],
                     shapes,
                 };
-                // Things on the ground have no pictures.
+                // Plants on the ground are too low for shadows that far away.
                 let forests = if shapes == Detail::Pictures {
                     &forests[1..]
                 } else {

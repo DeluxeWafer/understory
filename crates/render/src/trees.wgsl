@@ -485,8 +485,8 @@ struct PictureCorner {
     @location(3) @interpolate(flat) side: f32,
     @location(4) @interpolate(flat) angle: f32,
     @location(5) @interpolate(flat) tint: vec3f,
-    // How much of it is left to the meshes.
-    @location(6) @interpolate(flat) from_share: f32,
+    // Which part of the tree it draws, from 0 to 1: the meshes have what is below that.
+    @location(6) @interpolate(flat) share: vec2f,
     @location(7) leaf_tint: vec3f,
     // How much longer branches are to the left and to the right.
     @location(8) @interpolate(flat) reaches: vec2f,
@@ -533,7 +533,7 @@ fn picture_vertex(
     return PictureCorner(to_clip(position, view), position, vec2f(beside, uv.y), image, side, angle, tint(tree),
         // Whole twigs are smaller than a pixel here. Leaves in view are 0.51 to
         // 0.55 along them on average, and those at the tips are brighter.
-        shares(tree).y, leaf_tint(tree, 0.55, part.y / measure.x), reaches,
+        vec2f(shares(tree).y, picture_share(tree)), leaf_tint(tree, 0.55, part.y / measure.x), reaches,
         row, measure.y * 0.5);
 }
 
@@ -604,7 +604,8 @@ fn picture_light(corner: PictureCorner, slopes: Slopes, color: vec4f) -> vec4f {
 }
 
 fn picture_is_hole(corner: PictureCorner, alpha: f32) -> bool {
-    return alpha < 0.5 || noise(corner.clip.xy) < corner.from_share;
+    let luck = noise(corner.clip.xy);
+    return alpha < 0.5 || luck < corner.share.x || luck >= corner.share.y;
 }
 
 @fragment

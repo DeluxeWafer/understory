@@ -64,6 +64,17 @@ What each of these looks like, and what is wrong with our models, is in [UNDERGR
 
 **Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), devil's club at streams, and mushrooms.
 
+### From far away
+
+| Metres | Ferns and shrubs | Low plants |
+| --- | --- | --- |
+| up to 13 | Every leaf | Every leaf |
+| up to 12, and 12 more for each metre of height | A simpler mesh | A simpler mesh up to about 33 m |
+| up to 140, or 40 and 120 more for each metre of height | A picture that turns towards the camera | Blobs of colour on the ground |
+| from about 100 to 155 on | Blobs of colour on the ground | Blobs |
+
+The blobs follow the same maps as the plants: a texture says for every patch of 16 m how much of the ground large plants cover, in which colour, and how well low ones grow. The shapes of low blobs are those of the real patches. Large ones are only as many, and not in the same places. Logs, stones and branches still end at 65 m. A carpet of oxalis has no picture, so it is missing between about 33 and 100 m.
+
 ## A quarter plants, the rest dead material
 
 Decided by Ales on 2026-12-26: 27% of the ground is below plants on average, and dead material follows how much the plants around a place shed.

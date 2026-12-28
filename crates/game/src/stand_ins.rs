@@ -109,6 +109,7 @@ impl StandIns {
             tufts: -1.0,
             wind: Wind::default(),
             are_trees: true,
+            picture_metres: &[],
             leaf_colors: &[],
             version: self.version * 2 + u32::from(style.cards),
         }

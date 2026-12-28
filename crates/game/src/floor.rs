@@ -6,13 +6,14 @@
 //! that every computer rounds the same way. How much there is of everything comes from
 //! measurements in old forests of the western Cascades: see docs/GROUND.md.
 
-use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc};
+use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc, time::Instant};
 
 use debug_ui::egui;
 use ecs::WorldPosition;
 use jobs::{Pool, Task};
 use render::{
-    Blanket, Foot, Forest, ForestData, Materials, Species, Tree, TreeModel, Wind, pictures, tilt,
+    Blanket, Foot, Forest, ForestData, GroundPlants, Materials, Species, Tree, TreeModel, Wind,
+    pictures, tilt,
 };
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
@@ -40,6 +41,12 @@ const MOVED: f32 = 8.0;
 /// Up to which distances things are drawn in full detail and in the simpler one. Past the
 /// second they fade out, and have to be gone where planting may end: at `REACH - MOVED`.
 const NEAR_METRES: [f32; 2] = [13.0, 65.0];
+/// Ferns and shrubs become pictures long before that, and those of large ones end after this
+/// many metres. From there on, the ground has their colour: see `plants_from_afar` in the
+/// renderer's terrain.wgsl.
+const PICTURE_METRES: f32 = 140.0;
+/// They are planted this far around the camera, in metres.
+const PICTURE_REACH: i32 = 176;
 
 /// "Completely", as in forest.rs.
 const ALL: i32 = 256;
@@ -192,6 +199,44 @@ const PLANTS: [Plant; 7] = [
         wetness: [0, 40, 200, 250],
     },
 ];
+
+/// The average colours of the leaves of [`PLANTS`], as `render::leaf_color` finds them in the
+/// pictures of their models. A test compares them if the file with the models is there.
+const COLORS: [[u8; 3]; PLANTS.len()] = [
+    [59, 90, 32],
+    [39, 69, 22],
+    [35, 51, 21],
+    [53, 78, 44],
+    [54, 76, 33],
+    [68, 94, 48],
+    [75, 104, 43],
+];
+/// The same for all low plants together.
+const LOW_COLOR: [u8; 3] = [61, 85, 41];
+
+/// Up to how many metres away pictures of each model are drawn, for `Forest::picture_metres`.
+const PICTURES: [f32; kind::COUNT] = {
+    let mut all = [0.0; kind::COUNT];
+    let mut model = 0;
+    while model < kind::COUNT {
+        if has_pictures(model as u8) {
+            all[model] = PICTURE_METRES;
+        }
+        model += 1;
+    }
+    all
+};
+
+/// Whether a model is a fern or a shrub that stands upright on the ground.
+const fn has_pictures(model: u8) -> bool {
+    matches!(
+        model,
+        kind::LARGE_FERN..=kind::OREGON_GRAPE
+            | kind::RHODODENDRON
+            | kind::HUCKLEBERRY
+            | kind::FERNS..kind::LOW_PLANTS
+    ) && model != kind::HALF_FERN
+}
 
 /// How much ground each form of sword fern covers, like `Plant::covers`, from how wide the
 /// models are.
@@ -425,37 +470,10 @@ fn grow_with(
 ) -> (Vec<Tree>, Option<Litter>) {
     let from = around.map(|at| (at - REACH).div_euclid(16) * 16);
     let to = around.map(|at| (at + REACH).div_euclid(16) * 16 + 15);
-    let corners = [
-        from.map(|at| at - TRUNKS_AROUND),
-        to.map(|at| at + TRUNKS_AROUND),
-    ];
-    let trunks = forest::trunks(map, ground, corners[0], corners[1]);
-    let trunks = Trunks::new(trunks, corners[0], corners[1]);
-    let mut planter = Planter {
-        map,
-        ground,
-        undergrowth,
-        patches: std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES)),
-        fern_ages: Noise::new(SEED + 40, &FERN_AGES),
-        piles: Noise::new(SEED + 20, &PATCHES),
-        low_plants: LowPlants::new(),
-        trunks,
-        turns: turns(),
-        things: Vec::new(),
-        litter: None,
-    };
-    let last = ground.side() as i32 * sim::PATCH - 1;
-    // Squares of 16 m, so that things that follow each other are close together.
-    let mut squares = Vec::new();
-    for z in (from[1]..=to[1]).step_by(16) {
-        for x in (from[0]..=to[0]).step_by(16) {
-            let is_inside = |at: i32| (32..last - 48).contains(&at);
-            let [dx, dz] = [x + 8 - around[0], z + 8 - around[1]];
-            if is_inside(x) && is_inside(z) && dx * dx + dz * dz < (REACH + 8).pow(2) {
-                squares.push(([x, z], dx * dx + dz * dz < (LOW_REACH + 8).pow(2)));
-            }
-        }
-    }
+    let mut planter = Planter::new(map, ground, undergrowth, from, to);
+    let squares: Vec<_> = squares(ground, around, REACH)
+        .map(|(corner, away)| (corner, away < (LOW_REACH + 8).pow(2)))
+        .collect();
     if !has_litter {
         for (corner, is_near) in squares {
             planter.square(corner);
@@ -481,6 +499,125 @@ fn grow_with(
         all.append(&mut planter.things);
     }
     (all, planter.litter)
+}
+
+/// The corners of all squares of 16 m that `reach` metres around a place touch, and how far
+/// their middles are away from it, squared. Things that follow each other are close together.
+fn squares(
+    ground: &GroundMaps,
+    around: [i32; 2],
+    reach: i32,
+) -> impl Iterator<Item = ([i32; 2], i32)> {
+    let last = ground.side() as i32 * sim::PATCH - 1;
+    let [xs, zs] = around.map(|at| {
+        let first = (at - reach).div_euclid(16) * 16;
+        (first..=at + reach).step_by(16)
+    });
+    zs.flat_map(move |z| xs.clone().map(move |x| [x, z]))
+        .filter(move |corner| corner.iter().all(|at| (32..last - 48).contains(at)))
+        .map(move |corner| {
+            let [dx, dz] = [0, 1].map(|axis| corner[axis] + 8 - around[axis]);
+            (corner, dx * dx + dz * dz)
+        })
+        .filter(move |(_, away)| *away < (reach + 8).pow(2))
+}
+
+/// The ferns and shrubs further away than what `grow_with` plants: those that have pictures.
+/// They are the same that it plants there once the camera is closer.
+fn grow_far(
+    map: &HeightMap,
+    ground: &GroundMaps,
+    undergrowth: &Undergrowth,
+    around: [i32; 2],
+) -> Vec<Tree> {
+    let [from, to] = [-PICTURE_REACH - 16, PICTURE_REACH + 16].map(|far| around.map(|at| at + far));
+    let mut planter = Planter::new(map, ground, undergrowth, from, to);
+    for (corner, away) in squares(ground, around, PICTURE_REACH) {
+        if away >= (REACH + 8).pow(2) {
+            planter.small_things(corner);
+        }
+    }
+    planter.things.retain(|thing| has_pictures(thing.model));
+    planter.things
+}
+
+/// Where each of [`PLANTS`] takes over.
+fn patches() -> [Noise; PLANTS.len()] {
+    std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES))
+}
+
+/// How many of 1000 square metres have one of a plant.
+fn share(
+    patches: &Noise,
+    undergrowth: &Undergrowth,
+    plant: &Plant,
+    site: &Site,
+    [x, z]: [i32; 2],
+) -> i32 {
+    // From about -256 to 256, and mostly much closer to 0.
+    let noise = patches.height(x, z) / STEPS_PER_METRE;
+    let lush = (render::lushness([x, z].map(|at| at as f32)) * 1000.0) as i32;
+    let factors = [
+        suits(site.height, plant.height),
+        suits(i32::from(site.patch.wetness), plant.wetness),
+        (ALL + noise * 4).clamp(0, ALL * 2),
+        // Some parts of the forest have hardly any plants, and others are full of them.
+        (lush - NO_PLANTS).max(0) * MOST_PLANTS * ALL / (1000 - NO_PLANTS),
+        ALL - i32::from(site.patch.rockiness) * 3 / 4,
+        undergrowth.at(plant.layer, [x, z]) * ALL / undergrowth::USUAL,
+    ];
+    let all = plant.cover * 100 / plant.covers;
+    (factors.iter()).fold(all * 16, |all, factor| all * factor / ALL) / 16
+}
+
+/// Which plants grow in every patch of the world, for far ground.
+pub fn from_afar(
+    map: &HeightMap,
+    ground: &GroundMaps,
+    undergrowth: &Undergrowth,
+    pool: &Pool,
+) -> GroundPlants {
+    let side = ground.side();
+    let noises = patches();
+    let mut large = vec![[0; 4]; side * side];
+    pool.for_each_chunk(&mut large, side, |z, row| {
+        for (x, large) in row.iter_mut().enumerate() {
+            let patch = &ground.patches()[z * side + x];
+            if patch.wetness == OPEN_WATER {
+                continue;
+            }
+            let middle = [x, z].map(|at| at as i32 * sim::PATCH + sim::PATCH / 2);
+            let place = WorldPosition::from_metres(middle[0], 0.0, middle[1]);
+            let site = Site {
+                patch,
+                height: map.height_at(&place) as i32,
+                steep: 0,
+            };
+            // Of 100,000: `share` is how many of them grow on 1000 square metres.
+            let covers: [i32; PLANTS.len()] = std::array::from_fn(|number| {
+                let plant = &PLANTS[number];
+                share(&noises[number], undergrowth, plant, &site, middle) * plant.covers
+            });
+            let all = covers.iter().sum::<i32>().max(1);
+            let part = |part: usize| {
+                let sum: i32 = (covers.iter().zip(&COLORS))
+                    .map(|(cover, color)| cover * i32::from(color[part]))
+                    .sum();
+                (sum / all) as u8
+            };
+            let cover = (all * 255 / 100_000).min(255) as u8;
+            *large = [part(0), part(1), part(2), cover];
+        }
+    });
+    let [red, green, blue] = LOW_COLOR;
+    let low = (undergrowth.low_plants().iter())
+        .zip(ground.patches())
+        .map(|(growth, patch)| {
+            let is_land = patch.wetness != OPEN_WATER;
+            [red, green, blue, if is_land { *growth } else { 0 }]
+        })
+        .collect();
+    GroundPlants { side, large, low }
 }
 
 /// How far out the bark of a thick trunk is at some height above the ground, in its radii.
@@ -547,7 +684,35 @@ fn shed<'a>(trunks: impl Iterator<Item = &'a Trunk>, at: [i32; 2]) -> i32 {
     (trunks / i64::from(USUAL_TRUNKS)) as i32
 }
 
-impl Planter<'_> {
+impl<'a> Planter<'a> {
+    /// `from` and `to` are the corners of what will be planted, in metres.
+    fn new(
+        map: &'a HeightMap,
+        ground: &'a GroundMaps,
+        undergrowth: &'a Undergrowth,
+        from: [i32; 2],
+        to: [i32; 2],
+    ) -> Self {
+        let corners = [
+            from.map(|at| at - TRUNKS_AROUND),
+            to.map(|at| at + TRUNKS_AROUND),
+        ];
+        let trunks = forest::trunks(map, ground, corners[0], corners[1]);
+        Self {
+            map,
+            ground,
+            undergrowth,
+            patches: patches(),
+            fern_ages: Noise::new(SEED + 40, &FERN_AGES),
+            piles: Noise::new(SEED + 20, &PATCHES),
+            low_plants: LowPlants::new(),
+            trunks: Trunks::new(trunks, corners[0], corners[1]),
+            turns: turns(),
+            things: Vec::new(),
+            litter: None,
+        }
+    }
+
     fn height(&self, [x, z]: [f32; 2]) -> f32 {
         let whole = [x, z].map(|at| at.floor());
         let place = WorldPosition::from_metres(whole[0] as i32, 0.0, whole[1] as i32);
@@ -642,7 +807,7 @@ impl Planter<'_> {
     }
 
     /// The litter between and on everything large. `first` is the first corner in metres.
-    fn collect<'a>(&self, first: [i32; 2], large: impl Iterator<Item = &'a Tree>) -> Litter {
+    fn collect<'b>(&self, first: [i32; 2], large: impl Iterator<Item = &'b Tree>) -> Litter {
         let obstacles: Vec<_> = large.filter_map(|thing| self.obstacle(thing)).collect();
         let place = |whole: [i32; 2]| {
             let inside = |at: i32| (2..self.ground.side() as i32 * sim::PATCH - 2).contains(&at);
@@ -768,10 +933,15 @@ impl Planter<'_> {
             let at = inside(&mut random, corner, 4);
             self.limb(at, &mut random);
         }
+        self.small_things(corner);
+    }
+
+    /// Small stones, ferns and shrubs in a square of 16 m.
+    fn small_things(&mut self, corner: [i32; 2]) {
         for index in 0..256 {
             let corner = [corner[0] + index % 16, corner[1] + index / 16];
             let mut random = luck(5, corner);
-            let at = inside(&mut random, corner, 1);
+            let at = corner.map(|at| at as f32 + random.below(16) as f32 / 16.0);
             self.small_thing(at, &mut random);
         }
     }
@@ -996,7 +1166,7 @@ impl Planter<'_> {
         let ground = self.height(at);
         let whole = at.map(|at| at as i32);
         for (number, plant) in PLANTS.iter().enumerate() {
-            left -= self.share(number, plant, &site, whole);
+            left -= share(&self.patches[number], self.undergrowth, plant, &site, whole);
             if left < 0 {
                 if matches!(plant.kind, kind::LARGE_FERN | kind::SMALL_FERN) {
                     let patch = *site.patch;
@@ -1186,24 +1356,6 @@ impl Planter<'_> {
                 self.add(kind::HALF_FERN, there, ground, turn, size, tint);
             }
         }
-    }
-
-    /// How many of 1000 square metres have one of a plant.
-    fn share(&self, number: usize, plant: &Plant, site: &Site, [x, z]: [i32; 2]) -> i32 {
-        // From about -256 to 256, and mostly much closer to 0.
-        let noise = self.patches[number].height(x, z) / STEPS_PER_METRE;
-        let lush = (render::lushness([x, z].map(|at| at as f32)) * 1000.0) as i32;
-        let factors = [
-            suits(site.height, plant.height),
-            suits(i32::from(site.patch.wetness), plant.wetness),
-            (ALL + noise * 4).clamp(0, ALL * 2),
-            // Some parts of the forest have hardly any plants, and others are full of them.
-            (lush - NO_PLANTS).max(0) * MOST_PLANTS * ALL / (1000 - NO_PLANTS),
-            ALL - i32::from(site.patch.rockiness) * 3 / 4,
-            self.undergrowth.at(plant.layer, [x, z]) * ALL / undergrowth::USUAL,
-        ];
-        let all = plant.cover * 100 / plant.covers;
-        (factors.iter()).fold(all * 16, |all, factor| all * factor / ALL) / 16
     }
 
     /// Which way something long can lie, and how steeply, in metres for each metre. It
@@ -1410,7 +1562,13 @@ impl Floor {
                 Some(models) => models,
                 None => Arc::new(load(pool)?),
             };
-            let (things, litter) = grow_with(&map, &ground, &undergrowth, here, has_litter);
+            let start = Instant::now();
+            let (mut things, litter) = grow_with(&map, &ground, &undergrowth, here, has_litter);
+            let near = things.len();
+            things.extend(grow_far(&map, &ground, &undergrowth, here));
+            let milliseconds = start.elapsed().as_millis();
+            let far = things.len() - near;
+            log::debug!("{near} things on the ground, {far} far ones after {milliseconds} ms");
             let data = models.with_trees(&things);
             Ok(Planted {
                 models,
@@ -1435,8 +1593,10 @@ impl Floor {
         Some(Forest {
             data,
             leaves_are_cards: true,
-            depth_first: false,
+            // Most of these plants hide others behind them, so this saves more than it costs.
+            depth_first: true,
             near_metres: NEAR_METRES,
+            picture_metres: &PICTURES,
             branch_change: None,
             tufts: -1.0,
             // It is much weaker between the trees.
@@ -1569,6 +1729,100 @@ mod tests {
         // Must match `shares` in the renderer's tree_data.wgsl.
         let gone = NEAR_METRES[1] / (1.0 - render::FADE);
         assert!(gone < REACH as f32 - MOVED, "{gone}");
+    }
+
+    #[test]
+    fn pictures_are_gone_where_planting_may_end() {
+        // Must match `picture_share` in the renderer's tree_data.wgsl.
+        let gone = PICTURE_METRES / (1.0 - render::FADE);
+        assert!(gone < PICTURE_REACH as f32 - MOVED, "{gone}");
+    }
+
+    /// A plant must not move or change when the camera comes closer.
+    #[test]
+    fn far_plants_are_the_same_as_near_ones() {
+        let (map, ground, undergrowth) = land();
+        let mut count = 0;
+        for [x, z] in places().step_by(9) {
+            let far = grow_far(map, ground, undergrowth, [x, z]);
+            assert!(far.iter().all(|plant| has_pictures(plant.model)));
+            // What is planted close to a camera 120 m further east.
+            let near = grow(map, ground, undergrowth, [x + 120, z]);
+            let between = |things: &[Tree]| {
+                let mut all: Vec<_> = (things.iter())
+                    .filter(|thing| has_pictures(thing.model))
+                    .filter(|thing| (thing.at[0] - (x + 125) as f32).abs() < 20.0)
+                    .filter(|thing| (thing.at[1] - z as f32).abs() < 20.0)
+                    .copied()
+                    .collect();
+                all.sort_by(|a, b| a.at.partial_cmp(&b.at).expect("no NaN"));
+                all
+            };
+            assert!(between(&far) == between(&near), "{x} {z}");
+            count += between(&far).len();
+        }
+        assert!(count > 1000, "{count}");
+    }
+
+    /// Far ground has to be as green as the plants that end there.
+    #[test]
+    fn far_ground_has_as_many_plants_as_grow_there() {
+        let (map, ground, undergrowth) = land();
+        let far = from_afar(map, ground, undergrowth, jobs::background());
+        assert!(far == from_afar(map, ground, undergrowth, &Pool::new("test", 1)));
+        assert_eq!(far.low.len(), far.side * far.side);
+        let pairs = on_each(|place, things| {
+            let covers = things.iter().filter_map(|thing| large_plant(thing.model));
+            let grown = f64::from(covers.map(|plant| plant.0).sum::<i32>()) / 100.0 / area();
+            let (mut sum, mut count) = (0.0, 0.0);
+            let patches = (-5..5).flat_map(|z| (-5..5).map(move |x| [x, z]));
+            for [x, z] in patches {
+                let [x, z] = [place[0] / 16 + x, place[1] / 16 + z].map(|at| at as usize);
+                sum += f64::from(far.large[z * far.side + x][3]) / 255.0;
+                count += 1.0;
+            }
+            [grown, sum / count]
+        });
+        let [grown, shown] =
+            [0, 1].map(|which| pairs.iter().map(|pair| pair[which]).sum::<f64>() / 100.0);
+        println!("{grown:.3} of the ground is below large plants, and far away {shown:.3}");
+        assert!((0.8..1.25).contains(&(shown / grown)), "{grown} {shown}");
+    }
+
+    /// The models are not in the repository yet, so this can only compare them if they are
+    /// there.
+    #[test]
+    fn far_plants_have_the_colours_of_their_models() {
+        let Ok(file) = read_experiment(FILE) else {
+            return;
+        };
+        let species = Species::read(&file).expect("made by the baker");
+        let materials = Materials {
+            images: &species.images,
+            side: species.image_side,
+            barks: &species.barks,
+            bark_size: species.bark_size,
+            small_cards: 0,
+        };
+        let color = |model: u8| {
+            let shape = &species.shapes[usize::from(model)];
+            let images = pictures(&shape.meshes[1], &materials, shape.height, shape.radius);
+            render::leaf_color(&images.colors).expect("it has leaves")
+        };
+        let low: Vec<_> = (kind::CARPETS..kind::LITTER)
+            .chain(kind::LOW_PLANTS..kind::COUNT as u8)
+            .map(color)
+            .collect();
+        let average = |part: usize| {
+            low.iter().map(|color| u32::from(color[part])).sum::<u32>() / low.len() as u32
+        };
+        let mut found: Vec<_> = PLANTS.iter().map(|plant| color(plant.kind)).collect();
+        found.push([0, 1, 2].map(|part| average(part) as u8));
+        println!("{found:?}");
+        for (found, expected) in found.iter().zip(COLORS.iter().chain([&LOW_COLOR])) {
+            let is_close = (found.iter().zip(expected)).all(|(a, b)| a.abs_diff(*b) < 12);
+            assert!(is_close, "{found:?} {expected:?}");
+        }
     }
 
     #[test]

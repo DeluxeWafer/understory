@@ -31,6 +31,21 @@ pub struct Ground<'a> {
     pub spacing: i32,
     /// The lowest and highest point.
     pub range: [f32; 2],
+    /// What grows on it. `None` to show no plants on far ground.
+    pub plants: Option<&'a GroundPlants>,
+}
+
+/// The plants of every square patch of the ground. Far away, where none are drawn any more,
+/// the ground has their colour in blobs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroundPlants {
+    /// How many patches there are along each side. More than 1. They cover all of the ground.
+    pub side: usize,
+    /// Row after row, like the heights: the square root of the average colour, and which part
+    /// of the ground is below them, from 0 to 255.
+    pub large: Vec<[u8; 4]>,
+    /// The same for low plants, but with how well they grow: see [`crate::low_plants`].
+    pub low: Vec<[u8; 4]>,
 }
 
 /// Colours to show on the ground instead of its own, to look at a map. One for
@@ -225,6 +240,10 @@ pub(crate) struct Terrain {
     sampler: wgpu::Sampler,
     /// Which [`Overlay::version`] is on the GPU.
     overlay: Option<u32>,
+    overlay_texture: wgpu::Texture,
+    /// What grows, and whether that is there or only a single pixel.
+    plants: wgpu::Texture,
+    has_plants: bool,
     bind_groups: [wgpu::BindGroup; EYES],
     /// Kept from frame to frame, so that filling them needs no new memory.
     blocks: Vec<Block>,
@@ -347,9 +366,14 @@ impl Terrain {
             ..Default::default()
         });
         let no_overlay = create_overlay(device, queue, None);
+        let no_plants = create_plants(device, queue, None);
+        let textures = [&no_overlay, &no_plants];
         Self {
-            bind_groups: bind(device, &layout, &views, &shape, &sampler, &no_overlay),
+            bind_groups: bind(device, &layout, &views, &shape, &sampler, textures),
             overlay: None,
+            overlay_texture: no_overlay,
+            plants: no_plants,
+            has_plants: false,
             shape,
             sampler,
             pipeline: pipeline("terrain", "vertex", Some("fragment"), &blocks),
@@ -461,25 +485,33 @@ impl Terrain {
         true
     }
 
-    /// Shows these colours from now on, or the ground's own.
-    pub fn show_overlay(
+    /// Shows these colours from now on, or the ground's own, and these plants far away. Plants
+    /// are only sent if there were none before, because they never change.
+    pub fn show_colors(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         overlay: Option<Overlay>,
+        plants: Option<&GroundPlants>,
     ) {
         let version = overlay.map(|overlay| overlay.version);
-        if version != self.overlay {
-            let texture = create_overlay(device, queue, overlay);
+        if version != self.overlay || plants.is_some() != self.has_plants {
+            if version != self.overlay {
+                self.overlay_texture = create_overlay(device, queue, overlay);
+            }
+            if plants.is_some() != self.has_plants {
+                self.plants = create_plants(device, queue, plants);
+            }
             self.bind_groups = bind(
                 device,
                 &self.layout,
                 &self.views,
                 &self.shape,
                 &self.sampler,
-                &texture,
+                [&self.overlay_texture, &self.plants],
             );
             self.overlay = version;
+            self.has_plants = plants.is_some();
         }
     }
 
@@ -612,6 +644,54 @@ fn create_overlay(
     texture
 }
 
+/// A texture with both kinds of plants, or with a single pixel each if there are none.
+fn create_plants(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    plants: Option<&GroundPlants>,
+) -> wgpu::Texture {
+    let none = &[[0; 4]][..];
+    let (layers, side) = plants.map_or(([none; 2], 1), |plants| {
+        ([&plants.large[..], &plants.low], plants.side)
+    });
+    let size = |layers| wgpu::Extent3d {
+        width: side as u32,
+        height: side as u32,
+        depth_or_array_layers: layers,
+    };
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("plants from afar"),
+        size: size(2),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    for (layer, colors) in (0..).zip(layers) {
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                origin: wgpu::Origin3d {
+                    x: 0,
+                    y: 0,
+                    z: layer,
+                },
+                ..texture.as_image_copy()
+            },
+            colors.as_flattened(),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(side as u32 * 4),
+                rows_per_image: None,
+            },
+            size(1),
+        );
+    }
+    texture
+}
+
 fn create_shape(device: &wgpu::Device, side: usize) -> Shape {
     let width = texture_width(side) as u32;
     let texture = |label, format| {
@@ -659,6 +739,11 @@ fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         texture(true),
         texture(true),
         wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        },
     ];
     let mut binding = 0..;
     let entries = types.map(|ty| wgpu::BindGroupLayoutEntry {
@@ -680,7 +765,7 @@ fn bind(
     views: &[wgpu::Buffer; EYES],
     shape: &Shape,
     sampler: &wgpu::Sampler,
-    overlay: &wgpu::Texture,
+    [overlay, plants]: [&wgpu::Texture; 2],
 ) -> [wgpu::BindGroup; EYES] {
     let whole = |texture: &wgpu::Texture| texture.create_view(&Default::default());
     views.each_ref().map(|view| {
@@ -707,6 +792,10 @@ fn bind(
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&whole(plants)),
                 },
             ],
         })
@@ -983,6 +1072,7 @@ mod tests {
         side: SIDE,
         spacing: 4,
         range: [-200.0, 300.0],
+        plants: None,
     };
 
     fn view(x: i32, z: i32, yaw: f32, pitch: f32) -> View {

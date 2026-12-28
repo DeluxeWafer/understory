@@ -137,6 +137,10 @@ pub struct Forest<'a> {
     /// If not, they are things on the ground: only their leaves move in the wind, and
     /// [`Tree::pull`] comes from [`tilt`].
     pub are_trees: bool,
+    /// For every model of things on the ground, up to how many metres away pictures of it are
+    /// drawn. They have to stand upright: see [`Tree::pull`]. 0 or nothing for those that end
+    /// where their meshes do.
+    pub picture_metres: &'a [f32],
     /// For every model. Leaves of models without any look like their pictures.
     pub leaf_colors: &'a [LeafColors],
     /// Another number for other data, which then gets sent to the GPU over the
@@ -228,7 +232,7 @@ pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48 + 16) + 48;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48 + 16 + 4) + 48;
 /// Must match `Draw` in choose_trees.wgsl.
 pub(crate) const DRAW_BYTES: usize = 20;
 
