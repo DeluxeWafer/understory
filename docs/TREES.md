@@ -214,7 +214,7 @@ Those of Better are from before far twigs were skipped.
 Agreed with Ales on 2026-12-27, before the next species. In this order:
 
 1. **Lists: built** (`feat/shared-branch-lists`). Lists of chosen branches took 52.5 MB, and take 7.1 MB now. They had room for 1,024 near trees of each model, but the densest young stand needs about 2,000 of 4.7 million places for details, and 88,000 of 1.2 million for whole branches. Now all kinds and models share one pool, and the GPU packs the lists in every frame (`pack_lists` in `choose_branches.wgsl`). More kinds or species need no more room. If there are too many branches, the nearest keep their details. Benchmark logs list the GPU's memory by name now. The firs' own share was 151 MB: pictures 79, lists 52.5, cards and triangles 19. Where the rest of the 260 MB came from was not traced.
-2. **64 kinds of branches: built, but not the default yet** (`feat/branch-light`). `baker branches <folder> few` makes them. Decided by Ales: only branches that a player can get close to need variety. So kinds for limbs within 3 m of the ground fit better, and a limb never gets a kind whose size is off by more than 35%. In pictures, no repeats stand out, and the file has 26 MB instead of 36. **But** three or four of the largest firs miss the limits of the outline test below by 1 to 4 percentage points, with any setting that was tried. No limit was changed. Ales decides: wider limits for the largest firs, about 96 kinds, or 128 as now.
+2. **64 kinds of branches: built, and the default** since 2026-12-27 (`feat/branch-light`). `baker branches <folder> many` still makes 128. Decided by Ales: only branches that a player can get close to need variety. So kinds for limbs within 3 m of the ground fit better, and a limb never gets a kind whose size is off by more than 35%. In pictures, no repeats stand out. **Wider limits:** with 64, six firs from 45 m on (45, 50, 53, 62, 64 and 74 m) missed the outline test by up to 5 points at their closest level. Ales agreed to wider limits for the largest firs. Those from 40 m on now have the last column below.
 3. **Light in the close pictures: built** (`feat/branch-light`). Groups, sprays and whole branches each have a second picture, half as wide, that says which way needles face: how far they lean along the twig and to its side. The part up from the card is always 1, so BC1 with two of its three colours is enough. The lab saves it for groups in `BRANCH03`, and the baker makes the others (`crates/render/src/lying.rs`). Older files still work, without it. `lab_twigs.branches` in `assets/experiments` is still the old version. The new one, saved from the lab with the same twigs, is in `C:\dev\understory-handoff\branch-light`, with the baked file of 64 kinds, a program to try it, and pictures.
 4. **Depth, for shade: built** with step 3. The third colour says how much of the sky a pixel sees past what is around it on the same card. The average of every picture is 1, so nothing gets darker as a whole, and far away the difference fades. Needles never see less than 35%, because light also comes through them. The depth of pixels isn't moved in the shader: that would make the GPU skip fewer hidden pixels. Measure it as an extra for "Best" later.
 5. **Steam Deck: pictures made, not built.** Ales wants good shade on the Deck more than the newest effects. Without the largest size of every tree picture, the views at Deck settings look nearly the same, and the graphics card holds 434 MB in the first view instead of 564. Only long branches right in front of the camera get blurry, most of all where step 8 shows them as pictures. Ales judges the look.
@@ -245,7 +245,7 @@ This is the newest version, and replaces the four files above. `cargo run --rele
 - **One draw call per level** draws all kinds of branches, and one all models of trees. Before, each kind and each model had its own. Every call says where in the list it begins, which needs `INDIRECT_FIRST_INSTANCE`. GPUs without that get one call for each, as before.
 
 - **Ten trees:** 5, 18, 33, 46, 53, 64 and 74 m, and three whose top has folded over. The dead ones stay as they are.
-- **One library:** all ten share 128 kinds of branches, at most 63 per tree. Each tree adds only its trunk, a list of places, and pictures for far away.
+- **One library:** all ten share 64 kinds of branches, at most 63 per tree. Each tree adds only its trunk, a list of places, and pictures for far away.
 - **Lab twigs are stored once**, and a kind of branch is a list of where they go. Copying them into every branch would have needed far more memory.
 - **Long twigs of old trees** are up to 4.4 m, but the lab's longest is 1.5 m. So several lab twigs sit along a thin branch of their own. None is stretched by more than 25%.
 - **Brown needles** belong to the place, not to the branch, so the same branch can be green on one tree and half brown on another.
@@ -259,10 +259,10 @@ This is the newest version, and replaces the four files above. `cargo run --rele
 
 Outlines, compared as above. The two small trees keep the limits they had. The large ones have wider limits of their own, since their few long limbs are harder to replace by two flat pictures:
 
-| | Size, 5 and 18 m | Size, others | Same place, others |
-| --- | --- | --- | --- |
-| Closest level, compared to the model | 95 to 106% | 93 to 114% | over 84% |
-| Whole branches, compared to the closest level | 87 to 106% | 78 to 118% | over 70% |
+| | Size, 5 and 18 m | Size, 33 m | Same place, 33 m | From 40 m on |
+| --- | --- | --- | --- | --- |
+| Closest level, compared to the model | 95 to 106% | 93 to 114% | over 84% | 87 to 115%, over 79% |
+| Whole branches, compared to the closest level | 87 to 106% | 78 to 118% | over 70% | 78 to 118%, over 70% |
 
 Foliage in ms of 4.0, RX 6600 XT, 1920 x 1080, soft shadows. "All sizes" is a stand of 260 trees on 2 hectares, and its trunk views are at a sapling:
 

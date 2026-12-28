@@ -1690,7 +1690,7 @@ mod tests {
         ALL.get_or_init(|| {
             let kind = &SPECIES[0];
             let images = images(kind, FOLDER).unwrap();
-            share(kind, &MODELS, &images, &bark::blank(kind.barks), None, MANY)
+            share(kind, &MODELS, &images, &bark::blank(kind.barks), None, FEW)
         })
     }
 
@@ -1766,8 +1766,11 @@ mod tests {
                 let is_small = tree.height < 20.0;
                 let [twigs, branches] = if is_small {
                     [(0.95..1.06, 0.93), (0.87..1.06, 0.78)]
-                } else {
+                } else if tree.height < 40.0 {
                     [(0.93..1.14, 0.84), (0.78..1.18, 0.7)]
+                } else {
+                    // Wider with 64 kinds instead of 128, agreed with Ales on 2026-12-27.
+                    [(0.87..1.15, 0.79), (0.78..1.18, 0.7)]
                 };
                 let mut pairs = vec![
                     ("twigs and model", of(&model, &one.far), twigs),
@@ -1944,8 +1947,8 @@ mod tests {
         let images = images(kind, FOLDER).unwrap();
         let barks = bark::blank(kind.barks);
         let tree = &kind.trees[0];
-        let own = share(kind, &[0], &images, &barks, None, MANY);
-        let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)), MANY);
+        let own = share(kind, &[0], &images, &barks, None, FEW);
+        let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)), FEW);
         assert_eq!(twigs.trees[0].places, own.trees[0].places);
         let counts = [&twigs.sprays, &twigs.small].map(Vec::len);
         // Six more are of moss and lichen.

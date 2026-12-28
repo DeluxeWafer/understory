@@ -60,11 +60,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Ok(())
             });
         }
-        ["branches", folder] | ["branches", folder, "few"] => {
+        ["branches", folder] | ["branches", folder, "many"] => {
             let choice = if arguments.len() == 2 {
-                shared_branches::MANY
-            } else {
                 shared_branches::FEW
+            } else {
+                shared_branches::MANY
             };
             fs::create_dir_all(folder)?;
             let kind = &species::KINDS[0];
@@ -128,7 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker slides <outlines> <baked geology> <output>\n\
                  or: baker evolve <baked heights> <baked geology> <new heights> <new geology>\n\
                  or: baker trees <folder>\n\
-                 or: baker branches <folder> [few]\n\
+                 or: baker branches <folder> [many]\n\
                  or: baker images <folder>\n\
                  or: baker bark <folder>\n\
                  or: baker floor <folder>"
