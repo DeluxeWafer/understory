@@ -33,6 +33,8 @@ const SHORT_INDICES: usize = 1 << 16;
 
 /// The first bytes, with a version at the end.
 const START: &[u8; 8] = b"TREES 04";
+/// The same, but the barks are large pictures of leaves, with holes.
+const START_LEAVES: &[u8; 8] = b"TREES 05";
 
 impl Species {
     pub fn materials(&self) -> Materials<'_> {
@@ -48,7 +50,8 @@ impl Species {
     /// Whole numbers and sizes first, then the images, then every mesh.
     /// Images lose a little by being compressed.
     pub fn write(&self) -> Vec<u8> {
-        let mut bytes = START.to_vec();
+        let has_leaves = self.materials().has_large_leaves();
+        let mut bytes = if has_leaves { START_LEAVES } else { START }.to_vec();
         let [wide, tall] = self.bark_size;
         let counts = [self.shapes.len(), self.images.len(), self.barks.len()];
         for number in counts.into_iter().chain([self.image_side, wide, tall]) {
@@ -61,7 +64,7 @@ impl Species {
             bytes.extend(blocks(cut_out).compress(image, self.image_side));
         }
         for bark in &self.barks {
-            bytes.extend(Blocks::Bc1.compress(bark, wide));
+            bytes.extend(blocks(has_leaves).compress(bark, wide));
         }
         for shape in &self.shapes {
             bytes.extend(shape.height.to_le_bytes());
@@ -75,7 +78,9 @@ impl Species {
 
     pub fn read(bytes: &[u8]) -> Result<Self, &'static str> {
         let mut rest = Rest(bytes);
-        if rest.take(START.len())? != START {
+        let start = rest.take(START.len())?;
+        let has_leaves = start == START_LEAVES;
+        if !has_leaves && start != START {
             return Err("not a tree file of this version");
         }
         let [shapes, images, barks] = [rest.number()?, rest.number()?, rest.number()?];
@@ -96,17 +101,18 @@ impl Species {
             species.images.push(blocks.restore(image, [side; 2]));
         }
         for _ in 0..barks {
-            let blocks = wide.div_ceil(4) * tall.div_ceil(4);
-            let image = rest.take(blocks * Blocks::Bc1.bytes())?;
-            species.barks.push(Blocks::Bc1.restore(image, [wide, tall]));
+            let count = wide.div_ceil(4) * tall.div_ceil(4);
+            let blocks = blocks(has_leaves);
+            let image = rest.take(count * blocks.bytes())?;
+            species.barks.push(blocks.restore(image, [wide, tall]));
         }
         for _ in 0..shapes {
             species.shapes.push(TreeShape {
                 height: f32::from_le_bytes(rest.array()?),
                 radius: f32::from_le_bytes(rest.array()?),
                 meshes: [
-                    rest.mesh_of([images, barks])?,
-                    rest.mesh_of([images, barks])?,
+                    rest.mesh_of([images, barks], has_leaves)?,
+                    rest.mesh_of([images, barks], has_leaves)?,
                 ],
             });
         }
@@ -254,11 +260,16 @@ impl<'a> Rest<'a> {
 
     /// A mesh whose materials are in another file.
     pub fn mesh(&mut self) -> Result<TreeMesh, &'static str> {
-        self.mesh_of([usize::from(GROWN_BARK); 2])
+        self.mesh_of([usize::from(GROWN_BARK); 2], false)
     }
 
-    /// `images` and `barks` are how many there are.
-    fn mesh_of(&mut self, [images, barks]: [usize; 2]) -> Result<TreeMesh, &'static str> {
+    /// `images` and `barks` are how many there are. `has_leaves` is whether the barks are
+    /// leaves, each with its normal map.
+    fn mesh_of(
+        &mut self,
+        [images, barks]: [usize; 2],
+        has_leaves: bool,
+    ) -> Result<TreeMesh, &'static str> {
         let [vertices, indices] = [self.number()?, self.number()?];
         let too_large = "a mesh is too large";
         let bytes = self.take(vertices.checked_mul(VERTEX_BYTES).ok_or(too_large)?)?;
@@ -275,6 +286,7 @@ impl<'a> Rest<'a> {
             numbers.map(|index| u32::from_le_bytes(*index)).collect()
         };
         let is_there = |vertex: &TreeVertex| match vertex.material.checked_sub(GROWN_BARK) {
+            Some(leaf) if has_leaves => usize::from(leaf) + 1 < barks,
             // It can be between two. Files round a little.
             Some(first) => {
                 let last = (vertex.moment * BARK_STEPS - ALMOST_NONE).ceil() as usize;
@@ -352,6 +364,17 @@ mod tests {
     #[test]
     fn a_species_survives_being_written_and_read() {
         assert_eq!(Species::read(&species().write()), Ok(species()));
+    }
+
+    /// Large leaves have holes, and each needs its normal map.
+    #[test]
+    fn large_leaves_survive_with_their_holes() {
+        let mut species = species();
+        species.barks = vec![vec![[0, 255, 0, 0]; 8], vec![[0, 255, 0, 85]; 8]];
+        let bytes = species.write();
+        assert_eq!(Species::read(&bytes).as_ref(), Ok(&species));
+        species.barks.pop();
+        assert!(Species::read(&species.write()).is_err());
     }
 
     #[test]

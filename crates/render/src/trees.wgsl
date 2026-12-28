@@ -19,6 +19,11 @@ const REPEATS = 64.0;
 const LONGEST_BRANCH = 32.0;
 // Materials from this number on are in `barks`. Must match impostor.rs.
 const GROWN_BARK = 128u;
+// Large leaves say how they really lie. For their light, this much is added upwards, so that
+// one can't see that they are flat. Must match impostor.rs.
+const LEAF_UPWARDS = 0.4;
+// How steep a normal map can be. Must match impostor.rs.
+const STEEPEST_LEAF = 1.5;
 // This material is that of the ground. Must match impostor.rs.
 const GROUND = 127u;
 const BARK_STEPS = 16.0;
@@ -280,6 +285,15 @@ fn with_dirt(corner: Corner, color: vec3f, bark: vec3f) -> vec3f {
     return mix(color, DIRT * mix(0.75, 1.15, plate), much);
 }
 
+// Set when the pipelines are made, so that trees don't pay for what only the floor has.
+override HAS_LARGE_LEAVES: bool = false;
+
+// Things on the ground have no grown bark. Theirs are large pictures of leaves, and after each
+// one its normal map.
+fn is_large_leaf(material: u32) -> bool {
+    return HAS_LARGE_LEAVES && material >= GROWN_BARK;
+}
+
 fn material(corner: Corner) -> vec4f {
     // How fast the place changes has to be known before an "if".
     let x = dpdx(corner.uv);
@@ -291,6 +305,9 @@ fn material(corner: Corner) -> vec4f {
     }
     if corner.material < GROWN_BARK {
         return small;
+    }
+    if is_large_leaf(corner.material) {
+        return textureSampleGrad(barks, material_sampler, corner.uv, corner.material - GROWN_BARK, x, y);
     }
     // The wood is younger higher up, so its bark changes from one image to the
     // next. Must match `older` in impostor.rs.
@@ -330,14 +347,23 @@ fn ground_fragment(corner: Corner) -> @location(0) vec4f {
 
 // Whether what it is made of has no holes: wood, stone or moss, but no leaves.
 fn is_solid(material: u32) -> bool {
+    if is_large_leaf(material) {
+        return false;
+    }
     return material >= GROWN_BARK || (forest.solid[material / 32u] >> (material % 32u) & 1u) == 1u;
 }
 
-// `lie` is how the triangle really lies: see `lies`.
-fn mesh_light(corner: Corner, material: vec4f, lie: vec3f) -> vec4f {
+fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
     let color = with_dirt(corner, corner.color.rgb
         * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint), material.rgb);
-    let normal = normalize(corner.normal);
+    var normal = normalize(corner.normal);
+    let is_large_leaf = is_large_leaf(corner.material);
+    // For what it reflects.
+    var mirror = normal;
+    if is_large_leaf {
+        mirror = bumpy(corner, normal, lie);
+        normal = normalize(mirror + vec3f(0.0, LEAF_UPWARDS, 0.0));
+    }
     let sky = corner.color.a;
     let is_leaf = leaf_share(material.rgb * material.rgb) > 0.5;
     // Sides that the sun can't light need no look at its shadows: see `lit`. Leaves and
@@ -357,7 +383,8 @@ fn mesh_light(corner: Corner, material: vec4f, lie: vec3f) -> vec4f {
     var shine = needles_shine(sky_light, LEAF_SOFTNESS);
     if forest.are_trees == 0.0 {
         let is_solid = is_solid(corner.material);
-        shine = sky_shine(corner.position, select(lie, normal, is_solid),
+        // Single triangles would show, so a normal map counts more than how they lie.
+        shine = sky_shine(corner.position, select(lie.normal, mirror, is_solid || is_large_leaf),
             select(LEAF_REFLECTS, WOOD_REFLECTS, is_solid), crowns, view);
         // What is green and solid is moss. It is loose, and has little smooth surface.
         shine *= select(1.0, 0.4, is_solid && is_leaf);
@@ -367,21 +394,54 @@ fn mesh_light(corner: Corner, material: vec4f, lie: vec3f) -> vec4f {
     return with_risen(light, corner.position, corner.risen);
 }
 
-// How the triangle below this pixel really lies. It has to be known before an "if".
-fn lies(position: vec3f) -> vec3f {
-    let normal = cross(dpdx(position), dpdy(position));
+// How the triangle below this pixel really lies.
+struct Lie {
+    normal: vec3f,
+    // Where the right and the lower side of its picture are.
+    right: vec3f,
+    down: vec3f,
+    // How fast the place on the picture changes from pixel to pixel.
+    x: vec2f,
+    y: vec2f,
+}
+
+fn direction(v: vec3f) -> vec3f {
     // Triangles that one sees from the side can have none.
-    return normal / max(length(normal), 1e-20);
+    return v / max(length(v), 1e-20);
+}
+
+// It has to be known before an "if".
+fn lies(corner: Corner) -> Lie {
+    let across = dpdx(corner.position);
+    let below = dpdy(corner.position);
+    let normal = direction(cross(across, below));
+    if !HAS_LARGE_LEAVES {
+        return Lie(normal, vec3f(), vec3f(), vec2f(), vec2f());
+    }
+    let x = dpdx(corner.uv);
+    let y = dpdy(corner.uv);
+    // The picture can be mirrored.
+    let side = select(-1.0, 1.0, x.x * y.y > x.y * y.x);
+    return Lie(normal, direction((across * y.y - below * x.y) * side),
+        direction((below * x.x - across * y.x) * side), x, y);
+}
+
+// `normal` with what the normal map of a large leaf adds to it.
+fn bumpy(corner: Corner, normal: vec3f, lie: Lie) -> vec3f {
+    let map = textureSampleGrad(barks, material_sampler, corner.uv,
+        corner.material - GROWN_BARK + 1u, lie.x, lie.y);
+    let slope = (map.ag * 255.0 - 128.0) / 127.0 * STEEPEST_LEAF;
+    return normalize(normal + lie.right * slope.x + lie.down * slope.y);
 }
 
 @fragment
 fn solid_fragment(corner: Corner) -> @location(0) vec4f {
-    return mesh_light(corner, material(corner), lies(corner.position));
+    return mesh_light(corner, material(corner), lies(corner));
 }
 
 @fragment
 fn card_fragment(corner: Corner) -> @location(0) vec4f {
-    let lie = lies(corner.position);
+    let lie = lies(corner);
     let material = material(corner);
     if is_hole(corner, material.a) {
         discard;
@@ -393,7 +453,7 @@ fn card_fragment(corner: Corner) -> @location(0) vec4f {
 // After a depth prepass, only pixels with a needle are left.
 @fragment
 fn card_after_depth(corner: Corner) -> @location(0) vec4f {
-    return mesh_light(corner, material(corner), lies(corner.position));
+    return mesh_light(corner, material(corner), lies(corner));
 }
 
 @fragment

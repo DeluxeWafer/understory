@@ -310,13 +310,16 @@ pub(crate) struct Trees {
 
 impl Trees {
     /// `shadows` is the layout of what looking at shadows needs, and `ground` of what the
-    /// look of the ground needs.
+    /// look of the ground needs. `has_large_leaves` is for things on the ground: see
+    /// [`crate::Materials::barks`].
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         shadows: &wgpu::BindGroupLayout,
         ground: &wgpu::BindGroupLayout,
+        has_large_leaves: bool,
     ) -> Self {
+        let constants = [("HAS_LARGE_LEAVES", f64::from(u8::from(has_large_leaves)))];
         let module = |label, code: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
@@ -414,7 +417,10 @@ impl Trees {
                 fragment: fragment.map(|name| wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(name),
-                    compilation_options: Default::default(),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &constants,
+                        ..Default::default()
+                    },
                     targets: if has_color { &targets } else { &[] },
                 }),
                 multiview_mask: None,

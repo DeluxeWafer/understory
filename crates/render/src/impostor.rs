@@ -28,12 +28,44 @@ pub struct Materials<'a> {
     pub side: usize,
     /// Bark that is too large for that: taller than wide, and without holes.
     /// Corners with a `material` of [`GROWN_BARK`] or more use these.
+    ///
+    /// Things on the ground have no such bark, but can have large pictures of leaves here,
+    /// with holes. Then every second image says how the surface of the one before lies: see
+    /// [`slope_pixel`]. Only the near meshes may use them.
     pub barks: &'a [Vec<[u8; 4]>],
     /// How wide and tall those are.
     pub bark_size: [usize; 2],
     /// How many of the images, at the end, are for the small cards of shared branches, where
     /// noise chooses the pixels from far away.
     pub small_cards: usize,
+}
+
+impl Materials<'_> {
+    /// Whether `barks` are leaves with holes.
+    pub(crate) fn has_large_leaves(&self) -> bool {
+        have_holes(self.barks)
+    }
+}
+
+pub(crate) fn have_holes(images: &[Vec<[u8; 4]>]) -> bool {
+    images.iter().flatten().any(|pixel| pixel[3] < 255)
+}
+
+/// Leaves in the simpler meshes are lit as if they faced this much more upwards. The large
+/// ones close to the camera say how they really lie, and the shader adds it. Must match
+/// trees.wgsl.
+pub const LEAF_UPWARDS: f32 = 0.4;
+
+/// The steepest slope that [`slope_pixel`] can store. Must match trees.wgsl.
+const STEEPEST_LEAF: f32 = 1.5;
+
+/// A pixel of a normal map: how far a surface leans to the right and down the picture, for
+/// each metre that it faces up from it. Red and blue are empty, because green and the last
+/// number keep most detail when they are compressed.
+pub fn slope_pixel(slope: [f32; 2]) -> [u8; 4] {
+    let [right, down] =
+        slope.map(|part| (128.0 + (part / STEEPEST_LEAF).clamp(-1.0, 1.0) * 127.0).round() as u8);
+    [0, down, 0, right]
 }
 
 /// What the pictures of shared branches are for.

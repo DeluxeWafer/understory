@@ -6,11 +6,11 @@
 use game::Random;
 use std::f32::consts::{PI, TAU};
 
-use render::{TreeMesh, TreeShape, TreeVertex};
+use render::{GROWN_BARK, LEAF_UPWARDS, TreeMesh, TreeShape, TreeVertex, slope_pixel};
 
 use crate::{
     floor::{both, scaled},
-    floor_images::{Color, Painter, Picture, step},
+    floor_images::{Color, Picture, step},
     tree_images::{Image, SIDE, mix},
     trees::{Vector, add, cross, unit},
 };
@@ -86,20 +86,43 @@ fn root(color: Color) -> Color {
     color.map(|part| part.max(0.0).sqrt() * 255.0)
 }
 
-/// A frond from its stalk at the top of the picture to its tip. The picture is as wide as
-/// the frond. It has the colour of the youngest leaves, and models make that darker.
+/// How many pixels wide and tall the pictures for close ferns are: 0.3 mm of a frond each.
+pub const LARGE: [usize; 2] = [512, 2048];
+
+/// A frond as [`paint`] makes it, for ferns that are not close.
 pub fn picture(recipe: &Recipe, seed: u64) -> Image {
+    let [picture, _] = paint(recipe, seed, [SIDE; 2], 1.0);
+    picture
+}
+
+/// For close ferns: the same two fronds, each with its normal map.
+pub fn large_pictures() -> Vec<Image> {
+    let kinds = [(&AVERAGE, 700), (&FORMS[6], 701)];
+    // The normal map does most of the light and shade.
+    let pictures = kinds.map(|(recipe, seed)| paint(recipe, seed, LARGE, 0.4));
+    pictures.into_iter().flatten().collect()
+}
+
+/// A frond from its stalk at the top of the picture to its tip, and how its surface lies: see
+/// [`slope_pixel`]. The picture is as wide as the frond. It has the colour of the youngest
+/// leaves, and models make that darker. `shaded` is how much light and shade it shows.
+fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2] {
     let p = |name| recipe.number(name);
     let fresh = recipe.green(0.0);
-    let mut painter = Painter::new(root(fresh), false);
+    let [red, green, blue] = root(fresh).map(|part| part as u8);
+    let mut picture = vec![[red, green, blue, 0]; size[0] * size[1]];
+    let mut slopes = vec![slope_pixel([0.0; 2]); size[0] * size[1]];
+    let pixels = size.map(|side| side as f32);
     let mut random = Random(seed);
     // Everything is in lengths of the frond.
     let wide = p("wide") / 100.0;
-    let mut dot = |[x, y]: [f32; 2], color: Color| {
-        let at = [0.5 + x / wide, y].map(|at| (at * SIDE as f32).floor());
-        if at.iter().all(|at| (0.0..SIDE as f32).contains(at)) {
+    let mut dot = |[x, y]: [f32; 2], color: Color, slope: [f32; 2]| {
+        let at = [(0.5 + x / wide) * pixels[0], y * pixels[1]].map(f32::floor);
+        if (0..2).all(|axis| (0.0..pixels[axis]).contains(&at[axis])) {
             let [red, green, blue] = root(color).map(|part| part.min(255.0) as u8);
-            painter.image[at[1] as usize * SIDE + at[0] as usize] = [red, green, blue, 255];
+            let index = at[1] as usize * size[0] + at[0] as usize;
+            picture[index] = [red, green, blue, 255];
+            slopes[index] = slope_pixel(slope);
         }
     };
     let stalk = p("stalk") / 100.0;
@@ -131,11 +154,14 @@ pub fn picture(recipe: &Recipe, seed: u64) -> Image {
             let spread = (4.0 + 30.0 * rough) * even(&mut random);
             let mut angle = lean - (34.0 * along.powi(3) - spread).to_radians();
             // Which way it faces decides how much light it catches.
-            let light = random.between(0.86, 1.1) * mix(1.0, 0.72 + 0.28 * cant.cos(), 0.8);
+            let light =
+                random.between(0.86, 1.1) * mix(1.0, 0.72 + 0.28 * cant.cos(), 0.8 * shaded);
             let mut place = [side * 0.001, stalk + leafy * along];
             // More steps than there are pixels, so that no gaps are left.
-            let steps = (long / wide * SIDE as f32 * 1.6).ceil().max(4.0) as usize;
-            let across = (half * SIDE as f32 * 2.2).ceil().max(2.0) as i32;
+            let steps = (long * (pixels[0] / wide).max(pixels[1]) * 1.6)
+                .ceil()
+                .max(4.0) as usize;
+            let across = (half * pixels[1] * 2.2).ceil().max(2.0) as i32;
             for index in 0..steps {
                 let t = (index as f32 + 0.5) / steps as f32;
                 let ahead = [side * angle.sin(), angle.cos()];
@@ -147,8 +173,9 @@ pub fn picture(recipe: &Recipe, seed: u64) -> Image {
                 for v in -across..=across {
                     let v = v as f32 / across as f32;
                     let far = v * (half_here + if v > 0.0 { ear } else { 0.0 });
-                    let groove = 1.0 + 0.34 * p("groove") * v.signum() * (1.0 - 0.5 * v.abs());
-                    let wave = 1.0 + 0.16 * p("scurve") * (TAU * t).cos();
+                    let groove = v.signum() * (1.0 - 0.5 * v.abs());
+                    let groove = 1.0 + 0.34 * shaded * p("groove") * groove;
+                    let wave = 1.0 + 0.16 * shaded * p("scurve") * (TAU * t).cos();
                     let inner = mix(0.62, 1.0, step(0.0, 0.22, t));
                     let rib = p("vein") * 0.7 * (1.0 - step(0.03, 0.2, v.abs())) * (1.0 - t);
                     // In the shade of the next one, which also keeps them apart to the eye.
@@ -157,9 +184,19 @@ pub fn picture(recipe: &Recipe, seed: u64) -> Image {
                         let green = fresh[part] * light * groove * wave * mix(0.94, 1.12, along);
                         mix(green, vein[part], rib) * inner
                     });
+                    // The upper side faces the tip of the frond, both halves face the rib,
+                    // and the edges roll down.
+                    let leans = cant.tan().clamp(-0.9, 0.9)
+                        - 1.1 * p("groove") * (v * 6.0).clamp(-1.0, 1.0)
+                        + 0.5 * v.signum() * step(0.7, 1.0, v.abs());
+                    // The S-curve, and thin veins that run forwards from the rib.
+                    let veins = ((t * p("tcount") - v.abs() * 0.8) * TAU).sin();
+                    let rises = hang.clamp(-0.6, 0.6) + 0.45 * p("scurve") * (TAU * t).cos()
+                        - 0.3 * p("vein") * veins;
                     dot(
                         [place[0] + beside[0] * far, place[1] + beside[1] * far],
                         color,
+                        [0, 1].map(|axis| beside[axis] * leans + ahead[axis] * rises),
                     );
                 }
                 for (place, ahead) in place.iter_mut().zip(ahead) {
@@ -171,10 +208,10 @@ pub fn picture(recipe: &Recipe, seed: u64) -> Image {
     }
     // The stalk: brown and scaly below, greener and thinner further up.
     let thick = p("rthick") / 1000.0 / (p("long") / 100.0);
-    for row in 0..SIDE * 2 {
-        let y = row as f32 / (SIDE * 2) as f32;
+    for row in 0..size[1] * 2 {
+        let y = row as f32 / (size[1] * 2) as f32;
         let half = thick / 2.0 * mix(1.5, 0.35, y);
-        let half = half.max(0.7 * wide / SIDE as f32);
+        let half = half.max(0.7 * wide / pixels[0]);
         for column in -12..=12 {
             let part = column as f32 / 12.0;
             let light = 1.15 - 0.5 * part.abs();
@@ -187,7 +224,7 @@ pub fn picture(recipe: &Recipe, seed: u64) -> Image {
                     )
                 })
                 .map(|part| part * light);
-            dot([part * half, y], color);
+            dot([part * half, y], color, [part * 1.2, 0.0]);
         }
     }
     for _ in 0..(p("scales") * 170.0) as i32 {
@@ -196,15 +233,21 @@ pub fn picture(recipe: &Recipe, seed: u64) -> Image {
             random.between(0.0, 1.0).powf(1.4) * stalk * 1.2,
         ];
         let [out, light] = [even(&mut random), random.between(0.6, 1.3)];
-        for index in 0..24 {
-            let far = index as f32 / 24.0 * 0.011;
-            for shift in [0.0, 0.6] {
-                let y = from[1] + far * 0.8 + shift / SIDE as f32;
-                dot([from[0] + out * far, y], dry.map(|part| part * light));
+        let steps = size[1] / 20;
+        for index in 0..steps {
+            let far = index as f32 / steps as f32 * 0.011;
+            // About 1 mm wide.
+            for shift in 0..size[1] / 512 * 2 {
+                let y = from[1] + far * 0.8 + shift as f32 * 0.6 / pixels[1];
+                dot(
+                    [from[0] + out * far, y],
+                    dry.map(|part| part * light),
+                    [out * 0.4, 0.0],
+                );
             }
         }
     }
-    painter.image
+    [picture, slopes]
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -250,11 +293,10 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
         [out * cos, up, out * sin]
     };
     let pieces = match (state, near) {
-        (State::New, _) => 10,
-        (_, true) => 6,
+        (State::New, _) | (_, true) => 12,
         (_, false) => 2,
     };
-    const STEPS: usize = 30;
+    const STEPS: usize = 36;
     let fresh = root(recipe.green(0.0));
     let shade = random.between(0.92, 1.0);
     let color = match state {
@@ -270,10 +312,12 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
         // Half of them are missing.
         (_, false) => frond.long * p("wide") / 100.0 * 1.5,
     };
-    let picture = if rough > 0.32 || state == State::Dead {
-        Picture::UnevenFern
-    } else {
-        Picture::SwordFern
+    let is_uneven = rough > 0.32 || state == State::Dead;
+    let material = match (near, is_uneven) {
+        // After each large picture comes its normal map.
+        (true, _) => GROWN_BARK + if is_uneven { 2 } else { 0 },
+        (false, true) => Picture::UnevenFern as u8,
+        (false, false) => Picture::SwordFern as u8,
     };
     // Perked up like an open book, or hanging on both sides.
     let lift = wide * (0.1 - 0.32 * p("ldrop") + 0.25 * rough * even(random));
@@ -307,11 +351,15 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
             let corner = add(place, across, side * wide * 0.5);
             mesh.vertices.push(TreeVertex {
                 position: add(corner, up, side.abs() * lift),
-                // Mostly upwards, or cards show that they are flat.
-                normal: unit(add(add(up, across, -side * 0.3), [0.0, 1.0, 0.0], 0.6)),
+                // Upwards, or cards show that they are flat. The shader does it for near ones.
+                normal: unit(add(
+                    unit(add(up, across, -side * 0.3)),
+                    [0.0, 1.0, 0.0],
+                    if near { 0.0 } else { LEAF_UPWARDS },
+                )),
                 open_sky: mix(0.4, if state == State::Dead { 0.5 } else { 1.0 }, t.sqrt()),
                 color,
-                material: picture as u8,
+                material,
                 uv: [0.5 + side * 0.5, t * 0.998],
                 along_branch: t * frond.long * 2.0,
                 moment: (frond.heading / TAU).rem_euclid(1.0),
@@ -425,6 +473,43 @@ mod tests {
                 "{high} and not {expected}"
             );
         }
+    }
+
+    /// The large pictures are only for the meshes close to the camera.
+    #[test]
+    fn only_near_ferns_have_large_pictures() {
+        let shape = fern(&AVERAGE, 60);
+        let [near, far] = shape.meshes.map(|mesh| {
+            let mut large = mesh.vertices.iter().map(|v| v.material >= GROWN_BARK);
+            [large.clone().all(|is| is), large.any(|is| is)]
+        });
+        assert_eq!([near[0], far[1]], [true, false]);
+    }
+
+    /// Both pictures of a frond have to cover as much, or ferns would get thinner where one
+    /// takes over from the other.
+    #[test]
+    fn large_pictures_show_the_same_frond() {
+        let covered = |image: &Image| {
+            let solid = image.iter().filter(|pixel| pixel[3] > 127).count();
+            solid as f32 / image.len() as f32
+        };
+        let large = large_pictures();
+        assert_eq!(large.len(), 4);
+        for (large, small) in [
+            (&large[0], picture(&AVERAGE, 700)),
+            (&large[2], picture(&FORMS[6], 701)),
+        ] {
+            let [large, small] = [covered(large), covered(&small)];
+            println!("{large:.3} of the large picture, {small:.3} of the small one");
+            assert!((large / small - 1.0).abs() < 0.12);
+        }
+        // Leaflets lean both ways, and not too steeply for the picture.
+        let leans = large[1].iter().filter(|pixel| pixel[1] != 128);
+        let cut_off = leans.clone().filter(|pixel| matches!(pixel[1], 1 | 255));
+        assert!(leans.clone().any(|pixel| pixel[1] < 100));
+        assert!(leans.clone().any(|pixel| pixel[1] > 156));
+        assert!(cut_off.count() * 50 < leans.count());
     }
 
     #[test]

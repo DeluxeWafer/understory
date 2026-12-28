@@ -1722,3 +1722,13 @@ Tests: recipes are read as the lab writes them, models are as high as in the lab
 Known issues: All 64 places for models are used now. The lab's own test remarks that Ales's average fern has 24 fronds, one more than measured averages. A half fern can stand a few centimetres off the bark or sink into it, because trunks are uneven. The shares of the forms are judgement.
 Concepts: distribution with two peaks
 Unsafe / new dependencies: none
+
+## 2026-12-27: Sharp ferns with normal maps up close (feat/plant-lab)
+What changed: Sword ferns up to about 13 m away have a picture with four times as many pixels along the frond, a normal map, and strips with twice as many bends. Single leaflets show their groove, S-curve and tilt in the light. Ferns further away are as before.
+Why: Ales saw the polygons, and asked for a normal map and a more detailed picture from about 2 m on.
+How: The polygons showed mostly because leaves reflected the sky by how each triangle lies. Close ferns now use the smooth surface with the normal map instead. The two frond pictures of 512 x 2048 and their normal maps go where trees have their large bark, which the floor didn't use. Smaller versions of each picture (mip levels) take over with distance, so the full detail shows only close up. Tree files with such leaves have version 05; those of trees stay at 04. The new code is left out of the programs that draw trees, because it made them 0.12 ms slower.
+Measured: RX 6600 XT, 1920 x 1080, one run each, soft shadows, averages in ms, before and after. Low forest: foliage 3.74 and 3.84 of 4.0, **shadows 3.25 and 3.29 of 2.5, over budget**, whole GPU 8.54 and 8.71. Young firs: **foliage 4.77 and 4.81 of 4.0, over budget**, **shadows 3.72 and 3.75, over budget**, whole GPU 9.93 and 10.02. With "Real sun" foliage was not measured again after the last change. CPU render prep 0.87 of 1.0. The new pictures take about 5.3 MB of GPU memory, worked out from their size. Not measured on the laptop.
+Tests: files with large leaves survive being written and read, only near meshes use the large pictures, both pictures cover about as much of a frond (10% less in the large one), and leaflets lean both ways. All 441 pass. The parity test was not run.
+Known issues: `floor.trees` has to be baked again. Only sword ferns have this. Other plants still show their triangles in reflections.
+Concepts: normal map (again), mip levels
+Unsafe / new dependencies: none

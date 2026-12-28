@@ -20,8 +20,8 @@ pub fn bake() -> Species {
         shapes: shapes(),
         images: floor_images::all(),
         image_side: SIDE,
-        barks: Vec::new(),
-        bark_size: [0; 2],
+        barks: ferns::large_pictures(),
+        bark_size: ferns::LARGE,
     }
 }
 

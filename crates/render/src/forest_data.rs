@@ -164,14 +164,7 @@ impl ForestData {
             materials: with_small_cards(&slices, side, materials.small_cards, pool),
             colors: pictures(|pictures| &pictures.colors, true),
             normals: pictures(|pictures| &pictures.normals, false),
-            barks: Images::new(
-                &barks,
-                bark_size,
-                bark_size[0].ilog2() + 1,
-                false,
-                None,
-                pool,
-            ),
+            barks: large_images(&barks, bark_size, materials.has_large_leaves(), pool),
             solid: are_solid(&slices),
         };
         Self {
@@ -448,6 +441,21 @@ pub(crate) fn call_of(model: usize, level: usize) -> usize {
 /// How many trees there are of every model.
 fn rooms(lists: &[Lists; MAX_MODELS]) -> [u32; MAX_MODELS] {
     lists.map(|lists| lists.room)
+}
+
+/// Barks, or leaves with holes. Then every second image is a normal map, whose last number is
+/// no hole and must stay as it is.
+fn large_images(images: &[&[[u8; 4]]], size: [usize; 2], are_leaves: bool, pool: &Pool) -> Images {
+    let levels = size[0].ilog2() + 1;
+    let mut all = Images::new(images, size, levels, are_leaves, None, pool);
+    if are_leaves {
+        for (image, layer) in images.iter().zip(&mut all.layers).skip(1).step_by(2) {
+            *layer = (mip_levels(image, size[0], levels, false).iter().enumerate())
+                .map(|(level, image)| all.blocks.compress(image, size[0] >> level))
+                .collect();
+        }
+    }
+    all
 }
 
 /// The last `small` images are those of small cards.

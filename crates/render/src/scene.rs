@@ -171,9 +171,9 @@ impl SceneRenderer {
         let look = &ground.layout;
         Self {
             terrain: Terrain::new(device, setup.queue, setup.format, ground_side, layout, look),
-            trees: Trees::new(device, setup.format, layout, look),
-            undergrowth: Trees::new(device, setup.format, layout, look),
-            floor: Trees::new(device, setup.format, layout, look),
+            trees: Trees::new(device, setup.format, layout, look, false),
+            undergrowth: Trees::new(device, setup.format, layout, look, false),
+            floor: Trees::new(device, setup.format, layout, look, true),
             mist: MistRenderer::new(device, setup.format, layout),
             sky: SkyRenderer::new(device, setup.format),
             sky_light: SkyLight::default(),
