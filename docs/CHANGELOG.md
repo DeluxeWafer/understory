@@ -1861,3 +1861,12 @@ Tests: two new. Crowns let through as much light as before in all, within 4% of 
 Known issues: large trunks aren't on the map from above. Trees themselves still reflect by how much sky a place sees. How bright mirrored plants are (12%) is a guess.
 Concepts: occlusion of reflections
 Unsafe / new dependencies: none
+
+## 2026-12-28: Hardly any wind at the forest floor (feat/daylight)
+What changed: Plants on the ground move with a fifth of the trees' wind instead of 71%. On an ordinary day that is 0.02 instead of 0.07, on the scale where 1 is a storm. The panel "Forest floor" has a slider for it, down to 0.
+Why: Ales asked for 0 or about 0.02 down there. It is a share, so plants still move more when the wind in the trees gets stronger.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, foliage in ms: young firs **4.73 (over the budget of 4.0, as before)**, low forest 3.58, salal in the sun 3.97, salal thicket 3.25. That is as before, within 0.03. CPU render prep 0.95 to 0.99 of 1.0, also among young firs at 85% size, where one run of the change before this had 1.04.
+Tests: one new, for the 0.02. All 468 pass. The parity test wasn't run again: it holds the wind still.
+Known issues: young trees between the plants still have the wind of the trees.
+Concepts: none new
+Unsafe / new dependencies: none

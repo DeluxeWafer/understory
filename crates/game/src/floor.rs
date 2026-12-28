@@ -6,7 +6,7 @@
 //! that every computer rounds the same way. How much there is of everything comes from
 //! measurements in old forests of the western Cascades: see docs/GROUND.md.
 
-use std::{f32::consts::FRAC_1_SQRT_2, sync::Arc, time::Instant};
+use std::{sync::Arc, time::Instant};
 
 use debug_ui::egui;
 use ecs::WorldPosition;
@@ -1480,6 +1480,10 @@ impl<'a> Planter<'a> {
     }
 }
 
+/// How much of the trees' wind is left at the ground between them. On an ordinary day that is
+/// 0.02 on the scale of `trees::BREEZE`: Ales wanted hardly any.
+const WIND_BELOW: f32 = 0.2;
+
 /// The floor around the camera, which follows it.
 #[derive(Default)]
 pub struct Floor {
@@ -1496,6 +1500,8 @@ pub struct Floor {
     pub is_shown: bool,
     /// Whether there is a blanket of litter. A prototype.
     pub has_litter: bool,
+    /// How much of the trees' wind moves these plants, from 0 to 1.
+    wind: f32,
     /// Why there is none.
     pub error: Option<String>,
 }
@@ -1516,6 +1522,7 @@ impl Floor {
     pub fn from_options() -> Self {
         Self {
             has_litter: std::env::args().any(|option| option == LITTER_OPTION),
+            wind: WIND_BELOW,
             ..Self::default()
         }
     }
@@ -1599,9 +1606,8 @@ impl Floor {
             picture_metres: &PICTURES,
             branch_change: None,
             tufts: -1.0,
-            // It is much weaker between the trees.
             wind: Wind {
-                towards: wind.towards.map(|part| part * FRAC_1_SQRT_2),
+                towards: wind.towards.map(|part| part * self.wind),
                 ..wind
             },
             are_trees: false,
@@ -1625,6 +1631,8 @@ pub fn panel(context: &egui::Context, floor: &mut Floor) {
                 floor.error = None;
             }
             ui.checkbox(&mut floor.has_litter, "Blanket of litter (prototype)");
+            ui.label("Wind down here, compared to the trees");
+            ui.add(egui::Slider::new(&mut floor.wind, 0.0..=1.0));
             if let Some(error) = &floor.error {
                 ui.label(format!("Can't read their file: {error}. Run this once:"));
                 ui.monospace(COMMAND);
@@ -1666,6 +1674,13 @@ mod tests {
 
     use super::*;
     use crate::world;
+
+    #[test]
+    fn the_wind_is_nearly_gone_at_the_ground() {
+        let towards = crate::trees::wind(crate::trees::BREEZE, 0.0).towards;
+        let [x, z] = towards.map(|part| part * Floor::from_options().wind);
+        assert!((x.hypot(z) - 0.02).abs() < 1e-6);
+    }
 
     fn land() -> &'static (HeightMap, GroundMaps, Undergrowth) {
         static LAND: OnceLock<(HeightMap, GroundMaps, Undergrowth)> = OnceLock::new();
