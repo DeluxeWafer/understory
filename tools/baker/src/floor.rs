@@ -10,7 +10,7 @@ use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 use crate::{
     ferns,
     floor_images::{self, Picture},
-    ground_plants, shrubs,
+    ground_plants, shrubs, sprays,
     tree_images::{SIDE, mix},
     trees::{Vector, add, cross, length, unit},
 };
@@ -20,7 +20,12 @@ pub fn bake() -> Species {
         shapes: shapes(),
         images: floor_images::all(),
         image_side: SIDE,
-        barks: [ferns::large_pictures(), shrubs::large_pictures()].concat(),
+        barks: [
+            ferns::large_pictures(),
+            shrubs::large_pictures(),
+            sprays::large_pictures(),
+        ]
+        .concat(),
         bark_size: ferns::LARGE,
     }
 }
@@ -127,6 +132,8 @@ fn shapes() -> Vec<TreeShape> {
     shapes.extend(forms.map(|(recipe, seed)| ferns::fern(recipe, seed)));
     let forms = shrubs::FORMS.iter().zip(100..);
     shapes.extend(forms.map(|(recipe, seed)| shrubs::salal(recipe, seed)));
+    let forms = sprays::FORMS.iter().zip(104..);
+    shapes.extend(forms.map(|(recipe, seed)| sprays::red_huckleberry(recipe, seed)));
     shapes.extend(ground_plants::shapes());
     shapes
 }
@@ -1881,7 +1888,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 68);
+        assert_eq!(shapes.len(), 70);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

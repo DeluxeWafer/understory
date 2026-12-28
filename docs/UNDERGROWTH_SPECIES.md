@@ -127,7 +127,7 @@ None has flowers, fruit, holes or brown edges.
 
 | Plant | What is known of its shape | Where |
 | --- | --- | --- |
-| Red huckleberry, *Vaccinium parvifolium* | 1.2 to 3 m. Leaves 1.3 to 3.8 cm, very thin, smooth edge. Bright green, angled twigs [15]. Loses its leaves | General knowledge: often on rotten stumps and logs |
+| Red huckleberry, *Vaccinium parvifolium* | 1.2 to 3 m. Leaves 1.3 to 3.8 cm, very thin, smooth edge. Bright green, angled twigs [15]. Loses its leaves | General knowledge: often on rotten stumps and logs. **In the game since 2026-12-28.** On the west slope of the Cascades near Mount Hood from the lowest places up to Government Camp, about 1,200 m [19] |
 | Oval-leaf huckleberry, *Vaccinium ovalifolium* | 0.4 to 4 m, lower in shade. Blunt oval leaves of 2.5 to 5 cm, hardly toothed, pale below. Angled twigs [16]. Loses its leaves | Not looked up |
 | Devil's club, *Oplopanax horridus* | 1 to 3 m, few branches. Spines on stems and on the veins of leaves. Leaves with 5 to 7 lobes, 10 to 35 cm wide [17]. Loses its leaves | Wet ground, streams |
 | Lady fern, *Athyrium filix-femina* | Fronds 20 to 90 cm long and 5 to 25 wide, divided two or three times, narrow at both ends, light yellow-green [18]. Dies back in winter | General knowledge: wet ground |
@@ -143,13 +143,15 @@ None has flowers, fruit, holes or brown edges.
 
 ## The plant lab
 
-Open `tools/plant_lab/index.html` in a browser. It grows sword fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape from numbers, and every number has a slider. **The game has the sword ferns and salal from here, but none of the others yet.**
+Open `tools/plant_lab/index.html` in a browser. It grows sword fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape from numbers, and every number has a slider. **The game has the sword ferns, salal and red huckleberry from here, but not the others yet.**
 
 - **What it has that the game lacks:** woody stems that bend at every leaf, branches, the lobe on fern leaflets, a scaly stalk, a stem below Oregon grape, pale undersides, berries, and new fern fronds that are still rolled up.
 - **Sword ferns differ a lot, though all are one species** (Ales, 2026-12-27, from real ones): leaflets have an S-curve, turn about their own axis so that the upper side faces the tip of the frond, and have a slight V-shaped groove. Fronds are even or very uneven, some are curled, some perked up, and some droop with a strong S. The lab has sliders and starting points for each. "Plants in a patch differ" spreads them around the recipe. That unevenness grows with a frond's age is Ales's guess, and has its own slider.
 - **Salal leaves** (Ales, 2026-12-27): a saddle like a potato chip, but each half arches up on its own. The outline is a fat bay leaf that curves in to a pointed tip. Each half has 5 or 6 side veins, closer together towards the tip, with a bulge between them that varies by leaf. One or two waves can be anywhere in the edge. The sliders are in "Broad leaf". The main vein is thin. Side veins alternate a little between left and right, end before the edge, and wander slightly. The recipe is Ales's. Real leaves have fine teeth, but ours have a smooth edge: the teeth are too small to see in the game (Ales).
 - **How salal grows** (Ales, 2026-12-27): denser towards the top. In sunny places, branches turn to the sun, and more leaves are paler and face up. There are big old thickets, and small plants as undergrowth. The lab has "Denser towards the top" and "Sunny place" for this, and five forms: usual, big old thicket (2 m), small undergrowth (26 cm), dense in the sun, and tall in deep shade. All five are in the game since 2026-12-27. Light, room and the age of the forest choose the form, and the shares are guesses: 37% usual, 4% thickets, 43% small, 5% in the sun and 12% in deep shade. Ales has seen the forms in the lab and likes them, with less pale leaves in the sun and less lean in thickets. In shade, salal looks silvery, because it reflects the sky as strongly as all plants and is darker itself. Ales decided to keep that. Since 2026-12-28 all plants reflect less, so it is weaker. The height of old thickets is an estimate: only the range up to 3 m has a source.
 - **How thinleaf huckleberry grows** (Ales, 2026-12-28): in full sun leaves are pointier, lighter and yellower, face up more, curl less, and are further apart, because shoots seem to grow faster. In full shade they are wider, rounder, wavier, more uneven and dark green, and grow in sheets. The lab has a form for each, with "Grows in sheets" for the second. The recipe is Ales's, the numbers of both forms are Claude's.
+- **Red huckleberry** (Ales, 2026-12-28): the recipe is Ales's. Branches grow in level sheets, but sag slightly, and each is tilted a little differently, within about 5 degrees. "Sheets sag" and "Sheets tilt differently" do that.
+- **Dwarf Oregon grape** (Ales, 2026-12-28): not built like a fern. It should grow like other shrubs. Leaves have pointed lobes, and the edge between them curls strongly.
 - **"Six leaves"** shows six different leaves or fronds of the same recipe.
 - **"Compared with real ones"** puts the averages of the plant beside the measurements above. Orange is outside of them. That isn't wrong for a very young or old plant.
 - **"A patch"** shows up to 19 plants of the same recipe, because single plants say little about a thicket. Heavy plants get fewer.
@@ -187,3 +189,4 @@ Most pages were read by an automatic reader, and some only as a summary in searc
 16. [Oval-leaf huckleberry, Forest Service](https://research.fs.usda.gov/feis/species-reviews/vacovl)
 17. [Devil's club, Forest Service](https://research.fs.usda.gov/feis/species-reviews/oplhor)
 18. [Lady fern, Wikipedia](https://en.wikipedia.org/wiki/Athyrium_filix-femina)
+19. A search of 2026-12-28 for red huckleberry in the Oregon Cascades. Its summary gave this for the Zigzag Ranger District, probably from [this Forest Service document](https://www.fs.usda.gov/Internet/FSE_DOCUMENTS/fseprd1181185.pdf), which nobody has opened yet

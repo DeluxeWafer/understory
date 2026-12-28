@@ -56,6 +56,7 @@ Two sources say how much of the ground is below plants. One survey of old Dougla
 | Oregon grape | 10 to 60 cm | Up to 1,829 m, stands deep shade | Medium, best below 1,050 m, none above 1,400 |
 | Oregon oxalis | A low carpet | Moist ground | Moist, best below 650 m, none above 950 |
 | Pacific rhododendron | 1 to 5 m, leaves 8 to 20 cm | Ridges with thin, rocky soil; open and tree-like in shade | Dry, 550 to 1,250 m |
+| Red huckleberry | 1.2 to 3 m | Up to about 1,200 m near Mount Hood; often on dead wood | Medium, best below 900 m, none above 1,250; also on rotten logs |
 | Huckleberry | 30 to 120 cm | High ground (thinleaf huckleberry) | 800 to 1,650 m |
 
 Sizes and heights come from the Forest Service's plant reviews [9]. The upper limits in the game are lower than the highest finds on purpose, because plants get rare long before they stop. How they are divided by wetness is a judgement.

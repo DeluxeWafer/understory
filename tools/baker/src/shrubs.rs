@@ -1,6 +1,7 @@
 //! Salal for the game, from the recipes of the plant lab. It grows here as it does in the lab:
 //! `growShrub` in index.html. Close to the camera, the outer leaves are leaves of their own,
 //! and what is behind them is on large cards that show many. Far away there are only cards.
+//! sprays.rs uses the same growth for shrubs with many small leaves.
 
 use game::Random;
 use std::f32::consts::{PI, TAU};
@@ -60,7 +61,7 @@ const MOST_TRIANGLES: usize = 15_000;
 // ---------------------------------------------------------------- pictures
 
 /// The outline and the surface of a leaf. `t` goes from its stalk to its tip.
-struct LeafLook {
+pub struct LeafLook {
     /// Of the length.
     wide: f32,
     base: f32,
@@ -96,7 +97,7 @@ const RIM_STEEP: f32 = 1.3;
 const WAVES: f32 = 0.45;
 
 impl LeafLook {
-    fn new(recipe: &Recipe, random: &mut Random, folded: bool) -> Self {
+    pub fn new(recipe: &Recipe, random: &mut Random, folded: bool) -> Self {
         let p = |name| recipe.number(name);
         let mut own = || 1.0 + 0.8 * p("bvary") * even(random);
         let [saddle, belly, bulge] = ["saddle", "belly", "bulge"].map(|name| p(name) * own());
@@ -241,10 +242,10 @@ fn waves(recipe: &Recipe, random: &mut Random) -> Vec<[f32; 4]> {
 }
 
 /// A picture and its normal map.
-struct Canvas {
-    size: [usize; 2],
-    picture: Image,
-    slopes: Image,
+pub struct Canvas {
+    pub size: [usize; 2],
+    pub picture: Image,
+    pub slopes: Image,
     /// How much light and shade is in the picture itself.
     shaded: f32,
     /// How much leaves shine in the sun.
@@ -256,19 +257,21 @@ struct Canvas {
 
 /// Where a leaf is in a picture: its stalk in pixels, its direction, where 0 points down, and
 /// how many pixels one length of it is to the right and down.
-struct Spot {
-    from: [f32; 2],
-    angle: f32,
-    scale: [f32; 2],
-    light: f32,
+pub struct Spot {
+    pub from: [f32; 2],
+    pub angle: f32,
+    pub scale: [f32; 2],
+    pub light: f32,
+    /// How steep the whole leaf lies, to the right and down.
+    pub tilt: [f32; 2],
     /// The first row and the first one after the picture's tile.
-    rows: [usize; 2],
+    pub rows: [usize; 2],
 }
 
 impl Canvas {
-    fn new(size: [usize; 2], shaded: f32) -> Self {
-        let fresh = brightest();
-        let shine = USUAL.number("gloss");
+    /// `fresh` is the lightest colour of its leaves.
+    pub fn new(size: [usize; 2], shaded: f32, recipe: &Recipe, fresh: Color) -> Self {
+        let shine = recipe.number("gloss");
         let [red, green, blue] = root(fresh).map(|part| part as u8);
         Self {
             size,
@@ -277,12 +280,12 @@ impl Canvas {
             shaded,
             shine,
             fresh,
-            vein: USUAL.color("vein"),
-            edge: USUAL.color("edge"),
+            vein: recipe.color("vein"),
+            edge: recipe.color("edge"),
         }
     }
 
-    fn dot(&mut self, index: usize, color: Color, slope: [f32; 2]) {
+    pub fn dot(&mut self, index: usize, color: Color, slope: [f32; 2]) {
         // As if light came from the upper left.
         let light = 1.0 - self.shaded * 0.45 * (slope[0] * 0.6 + slope[1] * 0.8).clamp(-0.8, 0.8);
         let [red, green, blue] = root(color.map(|part| part * light)).map(|c| c.min(255.0) as u8);
@@ -290,7 +293,7 @@ impl Canvas {
         self.slopes[index] = slope_pixel(slope, self.shine);
     }
 
-    fn leaf(&mut self, look: &LeafLook, spot: &Spot) {
+    pub fn leaf(&mut self, look: &LeafLook, spot: &Spot) {
         let (sin, cos) = spot.angle.sin_cos();
         let pixel = 1.0 / spot.scale[0].min(spot.scale[1]);
         let reach = spot.scale.map(|scale| scale * 1.1 + 2.0);
@@ -312,7 +315,10 @@ impl Canvas {
                 let rise = |t: f32, x: f32| look.height(t, x);
                 let ahead = (rise(t + far, beside) - rise(t - far, beside)) / (2.0 * far);
                 let across = (rise(t, beside + far) - rise(t, beside - far)) / (2.0 * far);
-                let slope = [-(ahead * sin + across * cos), -(ahead * cos - across * sin)];
+                let slope = [
+                    spot.tilt[0] - (ahead * sin + across * cos),
+                    spot.tilt[1] - (ahead * cos - across * sin),
+                ];
                 let edge = mix(1.0, 0.86, step(0.8, 1.0, v.abs()));
                 let color = blend(self.fresh, self.vein, look.is_vein(t, v, pixel));
                 // Where a pixel is wider than the line, it has less of it.
@@ -353,6 +359,7 @@ impl Canvas {
                     angle: around + even(&mut random) * 0.8,
                     scale: [long; 2],
                     light: mix(1.0, 0.5, part) * random.between(0.85, 1.1),
+                    tilt: [0.0; 2],
                     rows,
                 },
             );
@@ -371,7 +378,7 @@ fn brightest() -> Color {
 
 /// For salal that is not close.
 pub fn picture() -> Image {
-    let mut canvas = Canvas::new([SIDE; 2], 1.0);
+    let mut canvas = Canvas::new([SIDE; 2], 1.0, &USUAL, brightest());
     canvas.cluster([0, SIDE], 710);
     canvas.picture
 }
@@ -380,7 +387,7 @@ pub fn picture() -> Image {
 pub fn large_pictures() -> Vec<Image> {
     let side = LARGE[1] / TILES;
     let rows = |tile: usize| [tile * side, (tile + 1) * side];
-    let mut leaves = Canvas::new(LARGE, 0.4);
+    let mut leaves = Canvas::new(LARGE, 0.4, &USUAL, brightest());
     let frame = Frame::new(&USUAL);
     for tile in 0..TILES {
         let look = LeafLook::new(&USUAL, &mut Random(720 + tile as u64), false);
@@ -395,11 +402,12 @@ pub fn large_pictures() -> Vec<Image> {
                 angle: 0.0,
                 scale: [LARGE[0] as f32 / 2.0 / frame.half, down],
                 light: 1.0,
+                tilt: [0.0; 2],
                 rows: rows(tile),
             },
         );
     }
-    let mut clusters = Canvas::new(LARGE, 0.4);
+    let mut clusters = Canvas::new(LARGE, 0.4, &USUAL, brightest());
     for tile in 0..TILES {
         clusters.cluster(rows(tile), 730 + tile as u64);
     }
@@ -439,33 +447,38 @@ impl Frame {
 
 // ---------------------------------------------------------------- growing
 
-struct Leaf {
-    at: Vector,
-    towards: Vector,
-    up: Vector,
-    long: f32,
-    color: Color,
+pub struct Leaf {
+    pub at: Vector,
+    pub towards: Vector,
+    pub up: Vector,
+    pub long: f32,
+    pub color: Color,
     /// How many layers of leaves are outside of it.
-    below: f32,
+    pub below: f32,
     /// The way out of the plant: mostly where there are the fewest layers.
     out: Vector,
+    /// Which of the stems it grows on.
+    pub stem: usize,
 }
 
-struct Stem {
-    path: Vec<(Vector, f32)>,
+pub struct Stem {
+    /// Where it bends, which is where leaves grow, and how thick it is there.
+    pub path: Vec<(Vector, f32)>,
+    /// Square to its end, on the upper side.
+    pub up: Vector,
     /// 0 for those that come out of the ground.
-    order: u32,
-    is_dead: bool,
+    pub order: u32,
+    pub is_dead: bool,
 }
 
 #[derive(Default)]
-struct Grown {
-    leaves: Vec<Leaf>,
-    stems: Vec<Stem>,
+pub struct Grown {
+    pub leaves: Vec<Leaf>,
+    pub stems: Vec<Stem>,
 }
 
 /// `v` without what of it points along `d`.
-fn square(v: Vector, d: Vector) -> Vector {
+pub fn square(v: Vector, d: Vector) -> Vector {
     let flat = add(v, d, -dot(v, d));
     if length(flat) < 1e-4 {
         unit(cross(d, [0.3, 0.1, 0.9]))
@@ -474,13 +487,13 @@ fn square(v: Vector, d: Vector) -> Vector {
     }
 }
 
-fn turned(v: Vector, axis: Vector, angle: f32) -> Vector {
+pub fn turned(v: Vector, axis: Vector, angle: f32) -> Vector {
     let (sin, cos) = angle.sin_cos();
     let turned = add(scaled(v, cos), cross(axis, v), sin);
     add(turned, axis, dot(axis, v) * (1.0 - cos))
 }
 
-fn between(a: Vector, b: Vector, part: f32) -> Vector {
+pub fn between(a: Vector, b: Vector, part: f32) -> Vector {
     [0, 1, 2].map(|axis| mix(a[axis], b[axis], part))
 }
 
@@ -499,6 +512,8 @@ struct Shoot {
     long: f32,
     radius: f32,
     order: u32,
+    /// Where it is level, how much it rises for each metre.
+    rise: f32,
     is_dead: bool,
 }
 
@@ -508,6 +523,11 @@ struct Shrub<'a> {
     tall: f32,
     sunny: f32,
     dense: f32,
+    /// How much branches spread out level.
+    flat: f32,
+    /// How far down their tips point then, and how much each one rises or falls.
+    sag: f32,
+    tilt: f32,
     light: f32,
     hangs: f32,
     long: f32,
@@ -518,7 +538,7 @@ struct Shrub<'a> {
     grown: Grown,
 }
 
-const UP: Vector = [0.0, 1.0, 0.0];
+pub const UP: Vector = [0.0, 1.0, 0.0];
 
 impl Shrub<'_> {
     fn even(&mut self) -> f32 {
@@ -529,7 +549,7 @@ impl Shrub<'_> {
         self.random.between(0.0, 1.0)
     }
 
-    fn leaf(&mut self, at: Vector, d: Vector, u: Vector, size: f32, age: f32) {
+    fn leaf(&mut self, stem: usize, at: Vector, [d, u]: [Vector; 2], size: f32, age: f32) {
         let likely = if self.luck() < 0.2 + 0.7 * self.sunny {
             1.0
         } else {
@@ -556,6 +576,7 @@ impl Shrub<'_> {
             color,
             below: 0.0,
             out: UP,
+            stem,
         });
     }
 
@@ -570,8 +591,9 @@ impl Shrub<'_> {
         let bend = -p("arch").to_radians() / count as f32 * if order > 0 { 0.5 } else { 1.0 };
         let thin = p("s1") / 2000.0;
         let (mut at, mut d) = (shoot.from, shoot.towards);
+        let flat = if order > 0 { self.flat } else { 0.0 };
         let any = [self.even(), 0.0, self.even()];
-        let mut u = square(add(UP, any, 0.3), d);
+        let mut u = square(add(UP, any, 0.3 * (1.0 - 0.8 * flat)), d);
         let start = if order == 0 { add(at, UP, -0.06) } else { at };
         let mut path = vec![(start, shoot.radius)];
         let mut buds = Vec::new();
@@ -587,6 +609,10 @@ impl Shrub<'_> {
             d = unit(add(add(d, any, crook * 0.22), UP, lift));
             let sunny = self.sunny * if order > 0 { 1.1 } else { 0.3 } / count as f32;
             d = unit(add(d, SUN, sunny));
+            if flat > 0.0 {
+                let rise = shoot.rise - (self.sag * along).sin();
+                d = unit([d[0], mix(d[1], rise, 0.6 * flat), d[2]]);
+            }
             u = square(u, d);
             let side = cross(d, u);
             let ahead = turned(d, u, way * zig / 2.0);
@@ -605,8 +631,10 @@ impl Shrub<'_> {
                 radius,
             });
         }
+        let stem = self.grown.stems.len();
         self.grown.stems.push(Stem {
             path,
+            up: u,
             order,
             is_dead: shoot.is_dead,
         });
@@ -627,6 +655,14 @@ impl Shrub<'_> {
                 let out = turned(bud.out, bud.ahead, self.even() * 0.7);
                 let aim = add(scaled(bud.ahead, angle.cos()), out, angle.sin());
                 let aim = unit(add(aim, UP, 0.18));
+                // Without it, no luck is used up, and salal stays as it is.
+                let rise = if self.tilt > 0.0 {
+                    (self.tilt * self.even()).sin()
+                } else {
+                    0.0
+                };
+                let level = aim[1] * (1.0 - 0.95 * self.flat) + rise * self.flat;
+                let aim = unit([aim[0], level, aim[2]]);
                 let towards = unit(add(aim, SUN, self.sunny * 0.9 * self.luck()));
                 let shorter = mix(1.15, 0.55, (along - from) / (1.001 - from));
                 let new = Shoot {
@@ -635,6 +671,7 @@ impl Shrub<'_> {
                     long: long * p("blong") * shorter * (0.75 + 0.5 * self.luck()),
                     radius: thin.max(bud.radius * 0.68),
                     order: order + 1,
+                    rise,
                     is_dead: false,
                 };
                 self.shoot(&new);
@@ -659,20 +696,24 @@ impl Shrub<'_> {
             let size = mix(0.8, 1.0, step(0.0, 0.3, bud.along))
                 * mix(1.0, 0.72, step(0.8, 1.0, bud.along));
             let age = 1.0 - 0.85 * step(0.68, 1.08, bud.along);
-            self.leaf(bud.at, unit(d), bud.up, size, age);
+            self.leaf(stem, bud.at, [unit(d), bud.up], size, age);
         }
         let end = &buds[count - 1];
-        self.leaf(end.at, unit(add(end.ahead, UP, -0.1)), end.up, 0.7, 0.0);
+        let ahead = unit(add(end.ahead, UP, -0.1));
+        self.leaf(stem, end.at, [ahead, end.up], 0.7, 0.0);
     }
 }
 
-fn grow(recipe: &Recipe, seed: u64) -> Grown {
+pub fn grow(recipe: &Recipe, seed: u64) -> Grown {
     let p = |name| recipe.number(name);
     let mut shrub = Shrub {
         recipe,
         tall: p("tall") / 100.0,
         sunny: p("sunny"),
         dense: p("dense"),
+        flat: recipe.number_or_none("flat"),
+        sag: recipe.number_or_none("sag").to_radians(),
+        tilt: recipe.number_or_none("tilt").to_radians(),
         light: p("light"),
         hangs: p("ldrop"),
         long: p("llong") / 100.0,
@@ -698,6 +739,7 @@ fn grow(recipe: &Recipe, seed: u64) -> Grown {
             long,
             radius: p("s0") / 2000.0 * (long / shrub.tall).sqrt(),
             order: 0,
+            rise: 0.0,
             is_dead,
         });
     }
@@ -740,16 +782,25 @@ fn find_layers(leaves: &mut [Leaf], wide: f32) {
 
 // ---------------------------------------------------------------- models
 
+/// What to multiply a picture with whose leaves have the colour `most`.
+pub fn tint(color: Color, most: Color) -> [u8; 3] {
+    let [mine, most] = [root(color), root(most)];
+    [0, 1, 2].map(|part| (mine[part] / most[part] * 255.0).min(255.0) as u8)
+}
+
+/// How much sky is seen below some layers of leaves.
+pub fn open_sky(below: f32) -> f32 {
+    mix(0.32, 1.0, (-0.45 * below).exp())
+}
+
 impl Leaf {
     /// What to multiply the pictures with.
     fn tint(&self) -> [u8; 3] {
-        let [mine, most] = [root(self.color), root(brightest())];
-        [0, 1, 2].map(|part| (mine[part] / most[part] * 255.0).min(255.0) as u8)
+        tint(self.color, brightest())
     }
 
-    /// How much sky it sees.
     fn open_sky(&self) -> f32 {
-        mix(0.32, 1.0, (-0.45 * self.below).exp())
+        open_sky(self.below)
     }
 
     /// Two triangles, bent along the middle, with the tip and the stalk below that.
@@ -843,7 +894,7 @@ impl Leaf {
 }
 
 /// Neighbours move together in the wind.
-fn moment([x, _, z]: Vector) -> f32 {
+pub fn moment([x, _, z]: Vector) -> f32 {
     (x * 0.31 + z * 0.23).rem_euclid(1.0)
 }
 
@@ -868,7 +919,7 @@ fn cards(mesh: &mut TreeMesh, leaves: &[&Leaf], half: f32, near: bool, wide: f32
     }
 }
 
-fn wood(recipe: &Recipe, stem: &Stem) -> [u8; 3] {
+pub fn wood(recipe: &Recipe, stem: &Stem) -> [u8; 3] {
     let name = match (stem.is_dead, stem.order) {
         (true, _) => "dead",
         (_, 0) => "wood",

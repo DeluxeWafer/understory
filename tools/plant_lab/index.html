@@ -101,6 +101,7 @@ const SHRUB=[
  ['node','Between two leaves (cm)',.4,12,.1,3.6],['bare','Bare lower part (%)',0,95,1,30],
  ['around','All around',0,1,.01,.12,'0 is two rows, 1 a spiral'],['gather','Gathered at the tips',0,1,.01,0],
  ['flat','Grows in sheets',0,1,.01,0,'Branches spread out level, so leaves lie side by side in layers'],
+ ['sag','Sheets sag (degrees)',0,60,1,0,'How far down the tip of a branch points. Only as much as it grows in sheets'],['tilt','Sheets tilt differently (degrees)',0,40,1,0,'Each branch rises or falls by up to this much. Only as much as it grows in sheets'],
   ['dense','Denser towards the top',0,1,.01,0,'Branches and leaves move up, and the lower part gets bare'],
  ['sunny','Sunny place',0,1,.01,0,'Branches turn to the sun. More leaves are paler and face it, most of all near the top'],
  ['lost','Missing leaves',0,.8,.01,.08]]],
@@ -126,7 +127,9 @@ const SALAL={"count":26,"tall":109,"lvar":0.39,"foot":75,"lean":20,"arch":30,"zi
 const HUCK={"count":9,"tall":82,"lvar":0.45,"foot":42,"lean":27,"arch":18,"zig":16,"crook":0.25,"dead":1,"gens":3,"bcount":7,"bfrom":22,"blong":0.45,"bang":42,"s0":8,"s1":1.1,"node":1.9,"bare":45,"around":0.02,"gather":0.41,"dense":0,"sunny":0,"lost":0.1,"llong":3.6,"llvar":0.25,"lwid":0.53,"base":0.44,"tip":0.68,"teeth":0,"tcount":26,"fold":0.12,"curl":0.72,"wave":0.65,"groove":0.35,"gloss":0.05,"vein":0.2,"lstalk":2,"lang":37,"light":0.53,"ldrop":0.2,"veins":0.5,"crowd":0.7,"sweep":0.11,"swap":0.4,"reach":0.8,"wander":1.39,"thin":0.1,"saddle":-0.01,"belly":0,"bulge":0.1,"bvary":1,"drip":0.11,"waves":3.1,"wavesize":0.22,"rim":0,"border":0,"fruit":0.26,"fsize":8},HC={"new":"#32623f","old":"#345641","under":"#a0b684","vein":"#a8bd74","dead":"#6b4a32","twig":"#8a8a44","wood":"#6f6052","fruit":"#2c2440","edge":"#c2b04a"};
 const SUN_H={"count":10,"tall":68,"node":3.6,"bang":36,"lwid":0.44,"base":0.5,"tip":1.02,"curl":0.18,"waves":1,"wavesize":0.12,"bvary":0.5,"light":0.9,"ldrop":-0.05,"lang":46,"llong":3.3,"sunny":0.8,"lost":0.05},SUN_HC={"new":"#a3b24a","old":"#7d9440","twig":"#a08a48"};
 const SHADE_H={"count":6,"tall":95,"lean":36,"bang":68,"blong":0.6,"bcount":6,"bfrom":35,"flat":0.9,"gather":0.2,"lwid":0.68,"base":0.46,"tip":0.5,"drip":0,"curl":0.3,"waves":4,"wavesize":0.55,"llvar":0.6,"llong":4.4,"bulge":0.45,"light":1,"ldrop":0.05,"lang":62,"fruit":0.05},SHADE_HC={"new":"#2a5233","old":"#1f4029","twig":"#6f7a3e"};
-let RED,RC,GRAPE,GC;
+// Ales's red huckleberry of 2026-12-28.
+const RED={"count":7,"tall":185,"lvar":0.3,"foot":18,"lean":19,"arch":30,"zig":20,"crook":0.16,"dead":1,"gens":2,"bcount":17,"bfrom":30,"blong":0.2,"bang":74,"s0":16,"s1":0.9,"node":0.8,"bare":55,"around":0,"gather":0,"flat":0.82,"sag":12,"tilt":6,"dense":0.19,"sunny":0.1,"lost":0.12,"llong":1.7,"llvar":0.25,"lwid":0.68,"base":0.55,"tip":0.72,"teeth":0,"tcount":30,"fold":0.05,"curl":0.3,"wave":0.15,"groove":0.35,"gloss":0.08,"vein":1,"lstalk":1,"lang":87,"light":0.82,"ldrop":0.49,"veins":5,"crowd":0.7,"sweep":0.38,"swap":0.45,"reach":0.8,"wander":0.5,"thin":0.25,"saddle":0.1,"belly":0.1,"bulge":0.2,"bvary":0.6,"drip":0,"waves":0.5,"wavesize":0.2,"rim":0,"border":0,"fruit":0,"fsize":8},RC={"new":"#588448","old":"#447632","under":"#aabf8c","vein":"#b3c986","dead":"#6b4a32","twig":"#74993a","wood":"#6f6a48","fruit":"#2c2440","edge":"#c2b04a"};
+let GRAPE,GC;
 // Name of the recipe file, name, how it grows, what is known, starting points, and what was
 // measured: what, from, to. Sources are in docs/UNDERGROWTH_SPECIES.md.
 const KINDS=[
@@ -160,10 +163,10 @@ const KINDS=[
  ['Winter, bare',{...HUCK,lost:.8,bare:95},HC],
  ['High and low',{...HUCK,tall:42,count:16,foot:60,llong:2.6,node:1.5,s0:5},HC]],
  [['height','Height (cm)',30,120],['leaf','Leaves (cm)',1.3,7]]],
-['red_huckleberry','Red huckleberry',SHRUB,'1.2 to 3 m, often on rotten stumps and logs. Bright green, angled twigs all the way, and very thin, small leaves of 1.3 to 3.8 cm. Loses its leaves. Not in the game yet.',[
- ['Usual',RED={count:5,tall:185,lvar:.3,foot:18,lean:16,arch:22,zig:18,gens:3,bcount:9,bfrom:30,blong:.4,bang:46,s0:16,s1:.9,node:2.1,bare:55,llong:2.2,lwid:.55,base:.55,tip:.4,teeth:0,fold:.05,gloss:.08,vein:.2,lstalk:1,lang:60,light:.8,lost:.12,saddle:.1,belly:.1,bulge:.2,drip:0,waves:.5,wavesize:.2},RC={new:'#a5c465',old:'#77a348',under:'#aabf8c',vein:'#b3c986',twig:'#74993a',wood:'#6f6a48'}],
+['red_huckleberry','Red huckleberry',SHRUB,'1.2 to 3 m, often on rotten stumps and logs. Bright green, angled twigs all the way, and very thin, small leaves of 1.3 to 3.8 cm. Loses its leaves.',[
+ ['Usual',RED,RC,'red_huckleberry'],
  ['With berries',{...RED,fruit:.35,fsize:7},{...RC,fruit:'#c8321f'}],
- ['Young, on a stump',{...RED,count:4,tall:70,gens:2,s0:6,foot:8},RC]],
+ ['Young, on a stump',{...RED,count:4,tall:70,s0:6,foot:8},RC,'red_huckleberry_young']],
  [['height','Height (cm)',120,300],['leaf','Leaves (cm)',1.3,3.8]]],
 ['oregon_grape','Dwarf Oregon grape',FROND,'10 to 60 cm. One short, upright stem without branches, and all leaves in a tuft at its top. Each is 25 to 45 cm long, with 7 to 21 thick leaflets with teeth like spines. Evergreen.',[
  ['Usual',GRAPE={second:0,along:0,scurve:.15,sickle:.05,cant:4,uneven:.15,tipcurl:0,differ:.3,count:8,long:34,lvar:.25,stem:18,sthick:13,foot:1.5,rin:72,rout:18,arch:38,swing:.3,dead:1,stalk:14,wide:38,pairs:7,low:.12,high:6,rthick:2.6,scales:.1,lang:74,ldrop:0,twist:.15,lost:.02,lwid:.56,base:.22,tip:.7,teeth:.3,tcount:7,fold:.08,curl:.1,wave:.45,gloss:.4,vein:.45,ear:0,sori:0},GC={new:'#83a24c',old:'#37593a',under:'#8ca07a',vein:'#8ea56c',twig:'#7c5a36',wood:'#5e4c3c',dead:'#70422e'}],
@@ -353,14 +356,14 @@ function growShrub(s,c,at0,seen,isPiece){
  const shoot=(at,d,long,r0,order,id,isDead)=>{
   const node=p.node/100*(order>1?.85:1),n=Math.max(2,Math.round(long/node)),step=long/n,path=[{at,r:r0,c:c.wood}];
   const flat=order?p.flat:0;let u=square(add(up,[even(id,40),0,even(id,41)],.3*(1-.8*flat)),d),side=cross(d,u);const tips=p.s1/2000,buds=[];
-  const spiral=p.around*GOLD,bend=-p.arch*RAD/n*(order?.5:1);
+  const own=Math.sin(p.tilt*RAD*even(id,42));const spiral=p.around*GOLD,bend=-p.arch*RAD/n*(order?.5:1);
   for(let j=0;j<n;j++){
    const t=(j+1)/n,way=j%2?1:-1;
    // Down to the ground, but never into it.
    const axis=cross(d,up);if(Math.hypot(...axis)>.05)d=turned(d,unit(axis),bend*2*t);
    d=unit(add(add(d,[even(id,200+j*3),even(id,201+j*3)*.5,even(id,202+j*3)],p.crook*.22),up,at[1]<.06&&order?.25:0));
    if(p.sunny>0)d=unit(add(d,TO,p.sunny*(order?1.1:.3)/n));
-   if(flat>0)d=unit([d[0],d[1]*(1-.6*flat),d[2]]);
+   if(flat>0){const to=own-Math.sin(p.sag*RAD*t);d=unit([d[0],to+(d[1]-to)*(1-.6*flat),d[2]])}
    u=square(u,d);side=cross(d,u);
    const seg=turned(d,u,way*p.zig*RAD/2);at=add(at,seg,step);if(at[1]<.01)at[1]=.01;
    const r=mix(r0,tips,Math.pow(t,.8)),young=smooth(.35,1,t)*(order?1:.8)+order*.12;
@@ -374,7 +377,7 @@ function growShrub(s,c,at0,seen,isPiece){
   // Branches, spread over the upper part.
   if(!isLast){const many=Math.max(order?1:0,Math.round(p.bcount*(order?.55:1)));
    for(let i=0;i<many;i++){const t=mix(order?.15:from,.96,Math.pow((i+.5+even(id,600+i)*.35)/many,1/(1+p.dense))),b=buds[Math.min(n-1,Math.max(0,Math.round(t*n)-1))],bid=hash(id,700+i);
-    const a=(p.bang+even(bid,1)*10)*RAD,out=turned(b.out,b.d,even(bid,2)*.7),aim=unit(add(add(times(b.d,Math.cos(a)),out,Math.sin(a)),up,.18));let dir=p.flat>0?unit([aim[0],aim[1]*(1-.95*p.flat),aim[2]]):aim;
+    const a=(p.bang+even(bid,1)*10)*RAD,out=turned(b.out,b.d,even(bid,2)*.7),aim=unit(add(add(times(b.d,Math.cos(a)),out,Math.sin(a)),up,.18));let dir=p.flat>0?unit([aim[0],aim[1]*(1-.95*p.flat)+p.flat*Math.sin(p.tilt*RAD*even(bid,42)),aim[2]]):aim;
     if(p.sunny>0)dir=unit(add(dir,TO,p.sunny*.9*luck(bid,4)));
     shoot(b.at,dir,long*p.blong*mix(1.15,.55,(t-from)/(1.001-from))*(.75+.5*luck(bid,3)),Math.max(tips,b.r*.68),order+1,bid,false)}}
   const bare=p.bare/100*(order?.25/order:1);
@@ -607,18 +610,24 @@ if(location.hash=='#check'){
   if(!alone.every((x,j)=>x===points[j]))wrong.push(k[0]+': the middle of a patch does not follow the sliders');
   if(start(i).p.sunny>0){
    // Averages over all corners of leaves: height, how far they face the sun, and how pale they are.
+   // The pale colour has .6 there, and leaves have to go part of the way to it.
    const sum=(dense,sunny)=>{const s=start(i);Object.assign(s.p,{dense,sunny});grow(i,s,'plant');const o=[0,0,0];let n=0;for(let j=0;j<np;j++){const q=points.subarray(j*ROOM,(j+1)*ROOM);if(q[11]==1){o[0]+=q[1];o[1]+=dot(q.slice(3,6),TO);o[2]+=q[6]+q[7];n++}}return o.map(x=>x/n)};
    const none=sum(0,0),top=sum(1,0),sun=sum(0,1);
    if(!(top[0]>none[0]*1.05))wrong.push(k[0]+': not denser towards the top');
-   if(!(sun[1]>none[1]+.05&&sun[2]>none[2]*1.2))wrong.push(k[0]+': leaves do not follow the sun');
+   if(!(sun[1]>none[1]+.05&&(sun[2]-none[2])/(.6-none[2])>.05))wrong.push(k[0]+': leaves do not follow the sun');
   }
   if(k[2]==SHRUB){
    // Without side veins, a leaf still is a broad one for the shader.
    const s=start(i);s.p.veins=0;let isBroad=true;for(let x=0;x<40;x++){s.seed=x;grow(i,s,'leaf');for(let j=0;j<np;j++)if(points[j*ROOM+11]==1&&!(points[j*ROOM+13]>0&&points[j*ROOM+13]<1&&points[j*ROOM+14]==0))isBroad=false}
    if(!isBroad)wrong.push(k[0]+': sliders do nothing without side veins');
    // In sheets, upper sides of leaves face up more, and side branches rise less.
-   const level=flat=>{const s=start(i);Object.assign(s.p,{flat,sunny:0,arch:0,ldrop:0});grow(i,s,'plant');let n=0,sum=0;for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)sum+=Math.abs(points[j*ROOM+4]),n++;return sum/n};
+   const level=flat=>{const s=start(i);Object.assign(s.p,{flat,sunny:0,arch:0,ldrop:0,light:0,sag:0,tilt:0});grow(i,s,'plant');let n=0,sum=0;for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)sum+=Math.abs(points[j*ROOM+4]),n++;return sum/n};
    if(!(level(1)>level(0)))wrong.push(k[0]+': sheets are not level');
+   // Leaves hang lower with sag. With tilt, some hang lower and others higher.
+   const high=(sag,tilt)=>{const s=start(i);Object.assign(s.p,{flat:1,sunny:0,sag,tilt});grow(i,s,'plant');const l=[];for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)l.push(points[j*ROOM+1]);return l},mean=l=>l.reduce((a,b)=>a+b,0)/l.length;
+   const even0=high(0,0),tilted=high(0,30);
+   if(!(mean(high(40,0))<mean(even0)-.005))wrong.push(k[0]+': sheets do not sag');
+   if(!(tilted.some((y,j)=>y>even0[j]+.02)&&tilted.some((y,j)=>y<even0[j]-.02)))wrong.push(k[0]+': sheets all tilt alike');
   }
   if(start(i).p.veins>=1){
    // One leaf without waves. Rows run along it, from its base to its tip, and columns across.
@@ -633,7 +642,7 @@ if(location.hash=='#check'){
    s.p.saddle=1.5;s.p.curl=1;if(!one().every(q=>q[1]>0))wrong.push(k[0]+': the ground hides part of a leaf');s.p.saddle=start(i).p.saddle;s.p.curl=start(i).p.curl;
    const flat=JSON.stringify(l);s.p.waves=2;if(JSON.stringify(one())==flat)wrong.push(k[0]+': no waves in the edge');
    const seenVeins=new Set();for(let x=0;x<40;x++){s.seed=x;one().slice(0,1).forEach(q=>seenVeins.add(Math.floor(q[13])).add(q[14]))}
-   if([...seenVeins].sort().join()!=[Math.floor(s.p.veins),Math.ceil(s.p.veins)].join())wrong.push(k[0]+': side veins '+[...seenVeins]);
+   if([...seenVeins].sort().join()!=[...new Set([Math.floor(s.p.veins),Math.ceil(s.p.veins)])].join())wrong.push(k[0]+': side veins '+[...seenVeins]);
   }
   if(k[2]==FROND){
    // A single frond grows along x, so upper sides that face its tip point there.

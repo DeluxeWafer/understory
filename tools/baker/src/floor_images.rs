@@ -2,7 +2,7 @@
 //! docs/GROUND.md. The square root of the colour, like all materials.
 
 use crate::{
-    ferns, ground_plants, shrubs, species,
+    ferns, ground_plants, shrubs, species, sprays,
     tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
 use game::Random;
@@ -43,6 +43,7 @@ pub enum Picture {
     Beargrass,
     // From ferns.rs again.
     UnevenFern,
+    RedHuckleberry,
 }
 
 pub fn all() -> Vec<Image> {
@@ -64,6 +65,7 @@ pub fn all() -> Vec<Image> {
     ];
     images.extend(ground_plants::pictures());
     images.push(ferns::picture(&ferns::FORMS[6], 701));
+    images.push(sprays::picture());
     images
 }
 
@@ -528,7 +530,7 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::UnevenFern as usize + 1);
+        assert_eq!(images.len(), Picture::RedHuckleberry as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;

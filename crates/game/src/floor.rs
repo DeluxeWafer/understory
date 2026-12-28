@@ -104,9 +104,14 @@ pub(crate) mod kind {
     pub const SMALL_SALAL: u8 = SALALS + 1;
     pub const SUN_SALAL: u8 = SALALS + 2;
     pub const SHADE_SALAL: u8 = SALALS + 3;
+    /// Two of these, in the order of `FORMS` in the baker's sprays.rs.
+    pub const RED_HUCKLEBERRIES: u8 = SALALS + 4;
+    pub const RED_HUCKLEBERRY: u8 = RED_HUCKLEBERRIES;
+    /// Only on logs, and gone as soon as those are.
+    pub const YOUNG_RED_HUCKLEBERRY: u8 = RED_HUCKLEBERRIES + 1;
     /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
     /// each of the first three.
-    pub const LOW_PLANTS: u8 = SALALS + 4;
+    pub const LOW_PLANTS: u8 = RED_HUCKLEBERRIES + 2;
     pub const TWINFLOWER: u8 = LOW_PLANTS;
     pub const BUNCHBERRY: u8 = LOW_PLANTS + 2;
     pub const VANILLA_LEAF: u8 = LOW_PLANTS + 4;
@@ -141,7 +146,7 @@ struct Plant {
 
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
 /// their forms, and `covers` is the average of those. `Planter::salal` does it for salal.
-const PLANTS: [Plant; 7] = [
+const PLANTS: [Plant; 8] = [
     Plant {
         kind: kind::LARGE_FERN,
         layer: Layer::Herbs,
@@ -198,6 +203,16 @@ const PLANTS: [Plant; 7] = [
         height: [200, 800, 1650, 2000],
         wetness: [0, 40, 200, 250],
     },
+    // From the lowest places up to about 1200 m on the west side of the Cascades. Most of them
+    // stand on dead wood instead: see `Planter::shrubs_on_log`. How many there are is a guess.
+    Plant {
+        kind: kind::RED_HUCKLEBERRY,
+        layer: Layer::Shrubs,
+        covers: 210,
+        cover: 60,
+        height: [-1, 0, 900, 1250],
+        wetness: [20, 70, 200, 245],
+    },
 ];
 
 /// The average colours of the leaves of [`PLANTS`], as `render::leaf_color` finds them in the
@@ -210,6 +225,7 @@ const COLORS: [[u8; 3]; PLANTS.len()] = [
     [54, 76, 33],
     [68, 94, 48],
     [75, 104, 43],
+    [64, 107, 45],
 ];
 /// The same for all low plants together.
 const LOW_COLOR: [u8; 3] = [61, 85, 41];
@@ -235,7 +251,7 @@ const fn has_pictures(model: u8) -> bool {
             | kind::RHODODENDRON
             | kind::HUCKLEBERRY
             | kind::FERNS..kind::LOW_PLANTS
-    ) && model != kind::HALF_FERN
+    ) && !matches!(model, kind::HALF_FERN | kind::YOUNG_RED_HUCKLEBERRY)
 }
 
 /// How much ground each form of sword fern covers, like `Plant::covers`, from how wide the
@@ -876,6 +892,11 @@ impl<'a> Planter<'a> {
     /// Lifts something onto the litter. Logs lie on the ground, and stones in it.
     fn raise(&self, thing: &mut Tree) {
         let Some(litter) = &self.litter else { return };
+        // Shrubs on logs stand on wood.
+        let is_red = (kind::RED_HUCKLEBERRIES..kind::LOW_PLANTS).contains(&thing.model);
+        if is_red && thing.ground > self.height(thing.at) + 0.02 {
+            return;
+        }
         let share = match thing.model {
             // Branches come down on what is there already, and more falls on them.
             kind::LIMBS..kind::FERNS => 0.6,
@@ -1174,6 +1195,8 @@ impl<'a> Planter<'a> {
                 } else if plant.kind == kind::SALAL {
                     let patch = *site.patch;
                     self.salal(at, tint, &patch, random);
+                } else if plant.kind == kind::RED_HUCKLEBERRY {
+                    self.add(plant.kind, at, ground, turn, size.min(150), tint);
                 } else {
                     self.add(plant.kind, at, ground, turn, size, tint);
                 }
@@ -1476,7 +1499,61 @@ impl<'a> Planter<'a> {
         if let Some(log) = self.things.last_mut() {
             log.pull = tilt(slope);
         }
+        if decay >= 2 {
+            self.shrubs_on_log(at, [ground, slope], turn, (large, decay, size));
+        }
         true
+    }
+
+    /// Red huckleberry likes to start on rotten wood, more often on thick logs. `log` is
+    /// whether it is a large one, its decay from 0, and its size. How often is a guess.
+    fn shrubs_on_log(
+        &mut self,
+        at: [f32; 2],
+        [ground, slope]: [f32; 2],
+        turn: i32,
+        log: (bool, u8, i32),
+    ) {
+        let (is_large, decay, size) = log;
+        // Its own luck, so that everything else stays where it is.
+        let mut random = luck(11, at.map(|at| (at * 16.0) as i32));
+        let site = self.site(at);
+        let high = suits(site.height, [-1, 0, 900, 1250]);
+        if site.patch.wetness == OPEN_WATER || random.below(ALL) >= high {
+            return;
+        }
+        // How high its top is at each stage of decay, in halves of its width. Must match
+        // `Log` in the baker's floor.rs.
+        const TOPS: [f32; 3] = [1.56, 1.0, 0.58];
+        let larger = (size + 128) as f32 / 255.0;
+        // Length and width at both ends, in metres, and how many of 100 places have one.
+        let (long, wide, likely) = if is_large {
+            (34.0, [1.3, 0.65], 34)
+        } else {
+            (13.0, [0.55, 0.25], 12)
+        };
+        // The models of large logs end with the fourth stage.
+        let top = TOPS[usize::from(decay.min(if is_large { 3 } else { 4 }) - 2)];
+        let [x, z] = self.turns[turn as usize];
+        let level = 1.0 / (1.0 + slope * slope).sqrt();
+        for place in 0..3 {
+            let [chance, here, any] = [100, 64, 64].map(|below| random.below(below));
+            let [bush, tint] = [185, 80].map(|below| random.below(below));
+            if chance >= likely {
+                continue;
+            }
+            let along = 0.12 + (place as f32 + here as f32 / 64.0) * 0.25;
+            let far = (along - 0.5) * long * larger * level;
+            let radius = (wide[0] + (wide[1] - wide[0]) * along) / 2.0 * larger;
+            let there = [at[0] + x * far, at[1] + z * far];
+            // A little inside, because the wood is uneven.
+            let top = ground + slope * far + radius * top * 0.9;
+            if self.is_at_trunk(there, 12) || top < self.height(there) {
+                continue;
+            }
+            let kind = kind::YOUNG_RED_HUCKLEBERRY;
+            self.add(kind, there, top, any, 70 + bush, 88 + tint);
+        }
     }
 }
 
@@ -1888,7 +1965,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x38FD_92A4_56D8_AF61;
+    const EXPECTED_HASH: u64 = 0x45EE_5647_E82D_35F5;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2083,6 +2160,42 @@ mod tests {
             (covers / planned - 1.0).abs() < 0.15,
             "{covers}, not {planned}"
         );
+    }
+
+    /// It grows on the ground and on dead wood, and what is above the ground stands on a log.
+    #[test]
+    fn red_huckleberry_stands_on_the_ground_or_on_a_log() {
+        let (map, ..) = land();
+        let whole = WorldPosition::from_metres(0, 0.0, 0);
+        let is_red = |model| (kind::RED_HUCKLEBERRIES..kind::LOW_PLANTS).contains(&model);
+        let found = on_each(|place, things| {
+            let mut found = [0; 2];
+            for bush in things.iter().filter(|thing| is_red(thing.model)) {
+                let foot = map.height_at(&whole.translated([bush.at[0], 0.0, bush.at[1]]));
+                let above = bush.ground - foot;
+                assert!((-0.01..2.5).contains(&above), "{above}: {bush:?}");
+                let is_on_log = above > 0.02;
+                found[usize::from(is_on_log)] += 1;
+                let log = things.iter().find(|log| {
+                    let away = [0, 1].map(|axis| bush.at[axis] - log.at[axis]);
+                    let [x, z] = turns()[usize::from(log.turn) / 4];
+                    (kind::LOGS..kind::TWIGS).contains(&log.model)
+                        && (away[0] * z - away[1] * x).abs() < 0.05
+                        && away[0].hypot(away[1]) < 20.0
+                });
+                assert!(!is_on_log || log.is_some(), "{bush:?}");
+                if found[usize::from(is_on_log)] == 1 {
+                    println!("{place:?}: {:?} is {above:.2} m up", bush.at);
+                }
+            }
+            found
+        });
+        let found = [0, 1].map(|on_log| found.iter().map(|found| found[on_log]).sum::<usize>());
+        let hectares = area() * places().count() as f64 / 10_000.0;
+        let [ground, logs] = found.map(|count| count as f64 / hectares);
+        println!("for each hectare, {ground:.1} on the ground and {logs:.1} on logs");
+        assert!(ground > 2.0 && logs > 2.0);
+        assert!(ground + logs < 150.0);
     }
 
     #[test]

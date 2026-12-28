@@ -14,6 +14,7 @@ mod leaf_files;
 mod shared_branches;
 mod shrubs;
 mod species;
+mod sprays;
 mod terrain;
 mod tree_images;
 mod trees;
