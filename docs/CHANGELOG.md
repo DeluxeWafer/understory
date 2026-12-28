@@ -1912,3 +1912,13 @@ Tests: five new ones: size and amount of leaf compared with the lab's growth (wi
 Known issues: undersides have no colour of their own in the game. No berries yet. The old, small huckleberry twigs on logs are still there. Bushes on logs disappear together with their logs, at about 68 m.
 Concepts: none new
 Unsafe / new dependencies: none. `floor.trees` has to be baked again: the floor has 70 models now.
+
+## 2026-12-28: Oregon grape in the plant lab, as a shrub with lobed, curled leaflets (feat/daylight)
+What changed: Dwarf Oregon grape grew like a fern in the lab. Now it grows like the other shrubs: a few short, woody stems with leaves gathered at the top. Each leaf is a stalk with pairs of leaflets and one at the end. Leaflets have pointed lobes, and the edge between them curls. Two new groups of sliders do this, "Whole leaves" and "Lobes", and every shrub has them. Lab only: the game is unchanged.
+Why: Ales's description of 2026-12-28: regular underbrush logic, pointed lobes, and highly curled leaves between.
+How: "Teeth" only cut notches into a picture of a leaf. Lobes are real shapes: the edge has its rows of corners where points and curves need them. The curl bends the outer part of the leaf around instead of only lifting it, so the leaf keeps its size. It uses the same count along the edge as the lobes, so it can't drift away from them. The points bend one way and the edge between them the other way, and below 0 it is the other way round.
+Measured: nothing in the game changed. In the lab, one plant has about 109,000 triangles and a patch 2 million, which is for the lab only. The game's models will need far fewer.
+Tests: the lab's check has new parts for all shrubs: 3, 5 and 8 lobes give as many points, the edge curls both ways, curls sit between the points, and a leaf has as many leaflets as its slider says. It has only its known remark. All 54 shapes of the other plants are exactly as before, compared number by number with the last version.
+Known issues: the numbers are a first try by Claude, for Ales to tune. An own version of Oregon grape saved in the browser before today is dropped, because the fern's numbers mean something else now. The baker doesn't know leaflets and lobes yet, and there is no recipe file yet. Veins still leave the middle one after another, while real leaflets have several from the base.
+Concepts: compound leaf
+Unsafe / new dependencies: none
