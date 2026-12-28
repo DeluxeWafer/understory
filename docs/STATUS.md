@@ -18,7 +18,16 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 
 ## For a new session
 
-**Less memory for shared branches, and light in the close pictures:** steps 1 to 4 and 8 of [TREES.md](TREES.md#memory-and-light-of-shared-branches) are built on `feat/branch-light`, which contains `feat/shared-branch-lists`. They wait for Ales to judge and merge. The new file of firs is in the repository too, with 64 kinds. **Next: western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Species come before everything else, as Ales decided. At the same time, Ales works on the next species in the labs, and sends recipes as text from the button "Recipe".
+**Start here: branch `feat/plant-lab`.** It holds everything since `main` and waits for Ales to merge: `feat/shared-branch-lists`, `feat/branch-light` (less memory and more light for shared branches) and `feat/litter-blanket` are inside it, so merging this one brings all of them. **None of these branches is pushed, so they are only on Ales's PC.**
+
+Ales has judged and likes: sword ferns with their normal maps, walking and crouching, the smooth reflections of low plants, and far trees. Not judged yet: the blanket of litter (off by default).
+
+**Next, in the order Ales chose:**
+1. **The other plants from the plant lab into the game,** like the sword fern: salal first, when Ales has sent its recipe. They can use the same sharp pictures and normal maps (`large_pictures` in `tools/baker/src/ferns.rs`), and need free places for models: see below.
+2. **Western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Ales works on the next species in the labs at the same time, and sends recipes as text from the button "Recipe".
+3. Noted for later: one layer of dirt on everything (`GROUND.md`), and proper rocks and rivers, which Ales looks forward to.
+
+**One tree species stood out as wrong** when Ales flew over the forest on 2026-12-27. Ales doesn't know which one it is. To find out, stand next to one and look at "Trees" in the debug panels, or show Ales pictures of all eight.
 
 **Good to know:**
 
@@ -27,10 +36,11 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 - **`floor.trees` has to be baked again** after changes to ferns or anything else on the floor: `cargo run --release -p baker floor <another folder>`, then replace the link in `assets/experiments`. An older file doesn't fit the game on `feat/plant-lab`, because models were added.
 - **All 64 places for models of the forest floor are used** (`MAX_MODELS` in `crates/render/src/trees.rs`), since `feat/plant-lab` added seven ferns. `feat/rock-kinds` needs more, so raise the limit before merging both.
 - **Files in `assets/experiments/` may be hard links:** worktrees share them with the main folder, so writing into one changes it everywhere. Delete the link in the worktree first, or bake into another folder.
-- **Only one of those files is in the repository:** `douglas_firs_twigs.branches`. Each new version adds about 28 MB to the history for good, so commit it only when a species is finished, and ask Ales first. The others can be baked again, but `lab_twigs.branches`, which the baker needs for it, comes from the button in the lab's "Whole tree" and is only on Ales's PC.
-- **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
-- **Over budget today** (RX 6600 XT, 1920 x 1080, soft shadows): foliage 4.56 of 4.0 ms among young firs and 4.08 at the stream, shadows 3.3 to 3.8 of 2.5 ms everywhere. On `feat/branch-light`, with the new file of firs, foliage takes 4.76 among young firs. Report such misses, and never change the budget.
-- **The parity test** last failed 11 of 108 comparisons: nine of "No shadows", and two of "On a slope". More than that is new. On `feat/branch-light`, with the new file of 64 kinds, it fails 19: six of the new ones are one person more or less that can be seen, and two are contrast with fast shadows.
+- **Only one of those files is in the repository:** `douglas_firs_twigs.branches`. Each new version adds about 28 MB to the history for good, so commit it only when a species is finished, and ask Ales first.
+- **To bake it, use the right lab file:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. That happened once on 2026-12-27. Copy the right one into an empty folder and run `baker branches <that folder>`. The result must be about 27.8 MB, not 26.9. Both lab files come from the button in the lab's "Whole tree" and are only on Ales's PC.
+- **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `kit\pictures` takes pictures from fixed places and compares them, with a `README.md`. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
+- **Over budget today** on `feat/plant-lab` (RX 6600 XT, 1920 x 1080, soft shadows): foliage 4.87 of 4.0 ms among young firs, and 3.88 in low forest, which fits. Shadows 3.91 and 3.40 of 2.5 ms. Report such misses, and never change the budget.
+- **The parity test** fails 13 of 108 comparisons on `feat/plant-lab`: nine of "No shadows", two of "Fast shadows" (contrast), and one person more or less that can be seen, at 960 x 600 and on a weak PC. More than that is new.
 - **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
 ## Decide
@@ -91,7 +101,7 @@ These hold up the most work:
 - [ ] **Blanket of litter** (`feat/litter-blanket`): `cargo run --release -p game -- --litter`, then turn on "Stones, logs and plants" in the panel "Forest floor". Do mounds look natural, and does it look like twigs and not like a printed carpet? Watch for a visible edge about 30 m away.
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
 - [ ] **Sword ferns** (`feat/plant-lab`): turn on "Stones, logs and plants" in the panel "Forest floor" and walk. Are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
-- [ ] **Far trees** (`feat/plant-lab`): fly up to about 40 m and look across the forest, then fly slowly towards some trees 60 to 250 m away. Do they still turn into slabs? Is there too much grain while you circle them? How strong the shade is: `STRENGTH` in `crates/render/src/self_shade.rs`, then bake `douglas_firs_twigs.branches` again.
+- [x] **Far trees** (`feat/plant-lab`): Ales flew over them on 2026-12-27: "very close to seamless". One species still needs work, mostly on its foliage, which is Ales's part. How strong the shade is: `STRENGTH` in `crates/render/src/self_shade.rs`, then bake `douglas_firs_twigs.branches` again.
 - [ ] **Walking and low plants** (`feat/plant-lab`): F walks or flies, C crouches, lies down and stands up. Do the heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
 - [ ] **Sharp ferns** (`feat/plant-lab`): press F to walk and C to crouch beside a sword fern. Do you still see polygons? Then walk back to about 15 m: does the change to the simpler fern show? How strong the groove is: `leans` in `paint` in `tools/baker/src/ferns.rs`. If you like it, the other plants can get the same.
 - [ ] **The plant lab** (`feat/plant-lab`): open `tools/plant_lab/index.html` in a browser, and pick a plant at the top. Are stems, leaves and colours right? Send the text from "Recipe" when one is. What it can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
