@@ -68,3 +68,5 @@ RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
 - At 100 m, the forest hides nearly everybody in every setting, so those columns say little.
 
 **With exposure and the new light** (`feat/daylight`, 2026-12-28): 30 of 108 fail, 16 just before it. Who is hidden changes in five comparisons, as before. What is new is light: "Slow" and "Fast" shadows and the weak PC now fail in up to six of nine views. In the worst one, "On a slope", blocks differ by 20 to 21 steps, of 10. Their sun patches lie as they did, but the picture is bright enough now to see it. The way to better numbers is to bring those shadows closer to "Real sun", not other limits.
+
+**With 1024 pixels and all strengths at 1** (the same day): 32 of 108 fail. The two new ones are "Slow" shadows. Shade is darker, so sun patches in other places count more: up to 29 steps.

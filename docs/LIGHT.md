@@ -29,7 +29,7 @@ One formula says which colour the sky has in every direction: deep blue above, p
 
 So a trunk in the shade is bluish and brighter above and on the side of a gap, and what faces down gets a little brown light from the ground.
 
-**The sun's shadows take away 95% of its light.** The other 5% stand for light that gets there from everything around that the sun shines on. Ales chose the number. It is the slider "strength of sun shadows" in the panel "Shadows", and "light of the sky" is beside it.
+**The sun's shadows take away all of its light.** Until 2026-12-28 they left 5%, for light from everything around that the sun shines on. Now light from leaves does that. It is the slider "strength of sun shadows" in the panel "Shadows", and "light of the sky" is beside it.
 
 **How bright, and which colours** (since `feat/daylight`; before, they were chosen by eye):
 
@@ -61,7 +61,7 @@ The panel "Shadows" has a slider for each of the first two.
 
 The code is `overhead.rs`, and `open_above` in `shadows.wgsl`. The slider is "shade below plants".
 
-A second kind of shadow map looks straight down on everything that lies and grows on the ground, and on young trees: 40 x 40 m around the camera, with a height for every 4 cm. Every pixel looks at up to 8 places within half a metre around it (leaves: 3). For each one where something is higher than itself, by at least 0.8 times the distance, it loses a part of the light from the sky, from leaves, and of the 5% that is left of the sun. Below dense plants 8% remain. The sun itself isn't touched: its own maps say where it shines.
+A second kind of shadow map looks straight down on everything that lies and grows on the ground, and on young trees: 40 x 40 m around the camera, with a height for every 4 cm. Every pixel looks at up to 8 places within half a metre around it (leaves: 3). For each one where something is higher than itself, by at least 0.8 times the distance, it loses a part of the light from the sky, from leaves. Below dense plants nothing remains. The sun itself isn't touched: its own maps say where it shines.
 
 - It costs nothing to keep. It is drawn again when the camera has moved 2.5 m, or when plants were replaced.
 - Only the top of things is known, so below something 6 m high or more it takes away half as much: there, light usually comes in from the sides.
@@ -84,7 +84,7 @@ A matt surface takes in light and gives it back in its own colour. Nearly everyt
 
 What is reflected is the blurred light of the sky, dimmed by the crowns. That suits rough surfaces, and it can't add grain, because nothing in it is random. The slider "reflections of the sky" in the panel "Shadows" goes from 0 for matt to 3, where 1 is what the formula says.
 
-**Ales chose 2.4**, because that looks most like photos of shaded places on sunny days. It is more than such surfaces really reflect. Real shade also has light that the game lacks, such as what sunlit leaves around it give off, and that may be a part of the reason.
+**It is at 1 since 2026-12-28.** Before, Ales had chosen 2.4, because that looked most like photos of shaded places on sunny days. Then the picture began to get used to the light, and leaves to light the shade, and Ales set all strengths back to 1. Leaves in the shade look less silvery since.
 
 **Compared to a traced picture, at 1.** Blender rendered a small scene of our models, matt and reflective. "Colour" is how colourful it is, from 0 for grey to 1. The scenes and the places measured aren't the same, so only the size of the change can be compared.
 

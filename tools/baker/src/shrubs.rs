@@ -52,6 +52,8 @@ const CLUSTER_COVERS: f32 = 0.53;
 const LEAF_AREA: f32 = 0.6;
 /// How many layers of leaves are drawn as leaves, from outside.
 const LAYERS: f32 = 3.0;
+/// Near cards are only where this many layers are outside of them.
+const HIDDEN: f32 = 1.5;
 /// Of a near model, like those of trees.
 const MOST_TRIANGLES: usize = 15_000;
 
@@ -392,6 +394,8 @@ struct Leaf {
     color: Color,
     /// How many layers of leaves are outside of it.
     below: f32,
+    /// The way out of the plant: mostly where there are the fewest layers.
+    out: Vector,
 }
 
 struct Stem {
@@ -498,6 +502,7 @@ impl Shrub<'_> {
             long,
             color,
             below: 0.0,
+            out: UP,
         });
     }
 
@@ -648,7 +653,8 @@ fn grow(recipe: &Recipe, seed: u64) -> Grown {
     grown
 }
 
-/// How many layers of leaves are outside of each one, on the way out with the fewest.
+/// How many layers of leaves are outside of each one, on the way out with the fewest, and
+/// which way out is.
 fn find_layers(leaves: &mut [Leaf], wide: f32) {
     const CELL: f32 = 0.1;
     let cell = |at: Vector| at.map(|at| (at / CELL).floor() as i32);
@@ -661,17 +667,21 @@ fn find_layers(leaves: &mut [Leaf], wide: f32) {
     }
     let ways: Vec<Vector> = (0..8)
         .map(|index| index as f32 / 8.0 * TAU)
-        .flat_map(|turn| [0.15, 0.9].map(|up| unit([turn.cos(), up, turn.sin()])))
+        .flat_map(|turn| [-0.5, 0.15, 0.9].map(|up| unit([turn.cos(), up, turn.sin()])))
         .chain([UP])
         .collect();
     for leaf in leaves {
         let middle = add(leaf.at, leaf.towards, leaf.long / 2.0);
-        let layers = ways.iter().map(|way| {
+        let mut out = scaled(UP, 1e-3);
+        leaf.below = f32::MAX;
+        for way in &ways {
             // No model is wider than 4 m from its middle.
             let steps = (1..60).map(|index| cell(add(middle, *way, index as f32 * CELL)));
-            steps.filter_map(|cell| covers.get(&cell)).sum::<f32>()
-        });
-        leaf.below = layers.fold(f32::MAX, f32::min);
+            let layers = steps.filter_map(|cell| covers.get(&cell)).sum::<f32>();
+            leaf.below = leaf.below.min(layers);
+            out = add(out, *way, (-layers).exp());
+        }
+        leaf.out = unit(out);
     }
 }
 
@@ -733,17 +743,16 @@ impl Leaf {
     /// A card with a cluster of leaves instead of this one.
     fn add_card(&self, mesh: &mut TreeMesh, half: f32, near: bool, random: &mut Random) {
         let any = [0; 3].map(|_| even(random));
-        let [x, _, z] = self.at;
-        let out = scaled([x, 0.0, z], 0.35 / x.hypot(z).max(0.1));
-        let up = unit(add(add(self.up, any, 0.35), out, 1.0));
+        // It faces outwards, or its edge would stick out of the side.
+        let up = unit(add(add(scaled(self.up, 0.3), any, 0.3), self.out, 1.0));
         let right = square(any, up);
         let down = cross(right, up);
         let first = mesh.vertices.len() as u32;
         let tile = random.below(TILES as i32) as f32;
         let color = self.tint();
         // Behind the single leaves around it, which hide its outline, but not below the ground.
-        let deeper = if near { -0.5 * half } else { 0.0 };
-        let mut middle = add(self.at, unit(add(UP, out, 2.0)), deeper);
+        let deeper = if near { -0.8 * half } else { 0.0 };
+        let mut middle = add(self.at, self.out, deeper);
         middle[1] = middle[1].max(half * 0.35);
         for corner in 0..4 {
             let [x, y] = [corner & 1, corner >> 1].map(|side| side as f32 * 2.0 - 1.0);
@@ -785,17 +794,20 @@ fn moment([x, _, z]: Vector) -> f32 {
     (x * 0.31 + z * 0.23).rem_euclid(1.0)
 }
 
-/// As many cards as cover what these leaves do, spread evenly among them.
+/// As many cards as cover what these leaves do, spread evenly among them. Near ones leave out
+/// leaves that have too few others outside of them: there, a card would show.
 fn cards(mesh: &mut TreeMesh, leaves: &[&Leaf], half: f32, near: bool, wide: f32, seed: u64) {
     let mut random = Random(seed);
     let card = 4.0 * half * half * CLUSTER_COVERS;
     // Neighbours one after the other: in blocks as large as a card.
     let block = |leaf: &Leaf| leaf.at.map(|at| (at / (half * 1.5)).floor() as i32);
-    let mut sorted = leaves.to_vec();
+    let least = if near { HIDDEN } else { 0.0 };
+    let mut sorted: Vec<_> = (leaves.iter().filter(|leaf| leaf.below >= least)).collect();
     sorted.sort_by_key(|leaf| block(leaf));
+    let covers = |leaf: &Leaf| leaf.long * leaf.long * wide * LEAF_AREA;
     let mut area = card / 2.0;
     for leaf in sorted {
-        area += leaf.long * leaf.long * wide * LEAF_AREA;
+        area += covers(leaf);
         if area >= card {
             area -= card;
             leaf.add_card(mesh, half, near, &mut random);
@@ -840,13 +852,19 @@ pub fn salal(recipe: &Recipe, seed: u64) -> TreeShape {
             cards(mesh, &all, half * 1.15, false, wide, seed);
             return;
         }
-        // The outermost ones are leaves, as many as there is room for.
-        let mut outside: Vec<_> = grown.leaves.iter().collect();
-        outside.sort_by(|a, b| a.below.total_cmp(&b.below));
+        // The outermost ones are leaves, as many as there is room for. In big thickets, that
+        // isn't even all of the first layer, so luck decides which: in the order in which they
+        // grew, the middle would get them all, and cards would stick out of the sides.
+        let mut luck = Random(seed + 2);
+        let mut order: Vec<_> = (grown.leaves.iter())
+            .map(|leaf| (leaf.below + luck.between(0.0, 1.0), leaf))
+            .collect();
+        order.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut outside: Vec<_> = order.into_iter().map(|(_, leaf)| leaf).collect();
         let layers = outside.partition_point(|leaf| leaf.below < LAYERS);
         let left = MOST_TRIANGLES.saturating_sub(mesh.indices.len() / 3);
         // What is left over needs some for cards.
-        let inside = outside.split_off(layers.min(left * 2 / 5));
+        let inside = outside.split_off(layers.min(left * 9 / 20));
         let mut random = Random(seed + 1);
         for leaf in outside {
             let own = 1.0 + 0.8 * p("bvary") * even(&mut random);
@@ -945,5 +963,92 @@ mod tests {
             sun[0] > shade[0] * 1.15 && sun[1] > shade[1] + 0.05,
             "{sun:?} {shade:?}"
         );
+    }
+
+    /// What is in front, seen from one side or from above: 0 for nothing, or a material.
+    /// One pixel is a centimetre.
+    fn seen(mesh: &TreeMesh, large: &[Image], way: usize) -> Vec<u8> {
+        let mut seen = vec![(f32::MIN, 0); SEEN * SEEN];
+        let place = |[x, y, z]: Vector| {
+            let half = SEEN as f32 / 200.0;
+            let [right, up, near] = match way {
+                0 => [x, y - half * 0.8, z],
+                1 => [-z, y - half * 0.8, x],
+                2 => [-x, y - half * 0.8, -z],
+                3 => [z, y - half * 0.8, -x],
+                _ => [x, -z, y],
+            };
+            [(right + half) * 100.0, (half - up) * 100.0, near]
+        };
+        for triangle in mesh.indices.chunks(3) {
+            let corners = [0, 1, 2].map(|corner| mesh.vertices[triangle[corner] as usize]);
+            let [a, b, c] = corners.map(|corner| place(corner.position));
+            let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            let range = |axis: usize| {
+                let [low, high] = [f32::min, f32::max].map(|f| f(a[axis], f(b[axis], c[axis])));
+                low.max(0.0) as usize..(high.max(0.0) as usize + 1).min(SEEN)
+            };
+            for y in range(1) {
+                for x in range(0) {
+                    let [px, py] = [x, y].map(|at| at as f32 + 0.5);
+                    let part = |a: Vector, b: Vector| {
+                        ((b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])) / area
+                    };
+                    let parts = [part(b, c), part(c, a), part(a, b)];
+                    if !parts.iter().all(|part| *part >= 0.0) {
+                        continue;
+                    }
+                    let mix = |values: [f32; 3]| dot(values, parts);
+                    let material = corners[0].material;
+                    let image = match material {
+                        LEAVES => Some(&large[0]),
+                        CLUSTERS => Some(&large[2]),
+                        _ => None,
+                    };
+                    let [u, v] = [0, 1].map(|axis| mix(corners.map(|corner| corner.uv[axis])));
+                    let [column, row] = [(u, LARGE[0]), (v, LARGE[1])]
+                        .map(|(at, size)| ((at * size as f32).max(0.0) as usize).min(size - 1));
+                    if image.is_some_and(|image| image[row * LARGE[0] + column][3] < 128) {
+                        continue;
+                    }
+                    let near = mix([a[2], b[2], c[2]]);
+                    let pixel = &mut seen[y * SEEN + x];
+                    if near > pixel.0 {
+                        *pixel = (near, material);
+                    }
+                }
+            }
+        }
+        seen.into_iter().map(|(_, material)| material).collect()
+    }
+
+    const SEEN: usize = 420;
+
+    #[test]
+    fn single_leaves_are_in_front_of_clusters_on_every_side() {
+        let large = large_pictures();
+        for (form, seed) in [(0, 60), (0, 61)] {
+            let shape = salal(&FORMS[form], seed);
+            let mut all = Vec::new();
+            for way in 0..5 {
+                let seen = seen(&shape.meshes[0], &large, way);
+                let count = |material| seen.iter().filter(|at| **at == material).count() as f32;
+                let [leaves, clusters] = [LEAVES, CLUSTERS].map(count);
+                let share = clusters / (leaves + clusters);
+                println!("{form} from {way}: {:.0}% clusters", share * 100.0);
+                assert!(share < 0.4, "{share}");
+                all.extend(seen.iter().map(|material| match *material {
+                    0 => [255; 3],
+                    LEAVES => [60, 140, 50],
+                    CLUSTERS => [220, 60, 40],
+                    _ => [120, 90, 60],
+                }));
+            }
+            // To look at them, in rows of `SEEN` pixels, one side below the other.
+            if let Ok(folder) = std::env::var("SEEN") {
+                let bytes: Vec<u8> = all.concat();
+                std::fs::write(format!("{folder}/seen-{form}-{seed}.rgb"), bytes).unwrap();
+            }
+        }
     }
 }

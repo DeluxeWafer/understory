@@ -8,10 +8,10 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
     ("Off", "The sun shines through everything.", None),
     (
         "Fast",
-        "Small maps, simpler shapes, and maps further away are drawn in turns.",
+        "Simpler shapes, and maps further away are drawn in turns.",
         Some(Shadows {
             reach: [14.0, 70.0, 300.0, 0.0],
-            size: 1024,
+            size: SIZE,
             edges: Edges::Sharp,
             sun_size: 1.0,
             strength: STRENGTH,
@@ -29,7 +29,7 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
     ),
     (
         "Sharp",
-        "Large maps and every twig. Edges are equally sharp everywhere.",
+        "Every twig. Edges are equally sharp everywhere.",
         Some(DETAILED),
     ),
     (
@@ -54,7 +54,7 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
          shade as a whole. Needs smooth edges.",
         Some(Shadows {
             reach: [12.0, 50.0, 0.0, 0.0],
-            size: 1536,
+            size: SIZE,
             edges: Edges::Blended,
             sun_size: 1.0,
             strength: STRENGTH,
@@ -72,19 +72,22 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
     ),
 ];
 
-/// How much of the sun a full shadow takes away. Ales chose it.
-const STRENGTH: f32 = 0.95;
+/// How many pixels each map has along each side. Ales chose it.
+const SIZE: u32 = 1024;
 
-/// How strongly things reflect the sky, where 1 is what the formula says. Ales chose it from
-/// photos of shade on sunny days.
-const REFLECTION: f32 = 2.4;
+/// How much of the sun a full shadow takes away: all of it. Ales set this and the two below
+/// back to 1 when the picture began to get used to the light.
+const STRENGTH: f32 = 1.0;
 
-/// How much darker it gets below plants. Some light always comes from the sides.
-const BELOW_THINGS: f32 = 0.92;
+/// How strongly things reflect the sky, where 1 is what the formula says.
+const REFLECTION: f32 = 1.0;
+
+/// How much of the sky's light dense plants take away from what is below them.
+const BELOW_THINGS: f32 = 1.0;
 
 const DETAILED: Shadows = Shadows {
     reach: [8.0, 30.0, 110.0, 420.0],
-    size: 2048,
+    size: SIZE,
     edges: Edges::Sharp,
     sun_size: 1.0,
     strength: STRENGTH,

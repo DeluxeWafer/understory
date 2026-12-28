@@ -65,12 +65,24 @@ These hold up the most work:
 
 **Light and settings**
 - **How bright, how contrasty, how green?** (`feat/daylight`) The sliders are in the panels "Exposure" and "Shadows". Claude chose all their values from pictures.
-- **Do 2.4 for reflections and 95% for sun shadows still fit?** Ales chose both for a picture without exposure and with a paler sky. They weren't changed. Leaves now add light to the shade, so less than 2.4 may look better.
-- **Foliage is over its budget in all four places measured** (4.4 to 5.3 of 4.0 ms with the new light, 3.7 to 4.8 before). The largest part of the new cost is the shade below plants. Fewer looks for it are the first thing to try.
+- **All strengths of light and shade are at 1, and all shadow maps have 1024 pixels** (Ales, 2026-12-28).
+- **Foliage is over its budget in all four places measured** (4.1 to 5.1 of 4.0 ms). Shadows are within theirs since they have 1024 pixels (1.3 to 1.5 of 2.5). What each way to save foliage brings, on average over those four places, in ms:
+
+  | What | Foliage | What one sees |
+  | --- | --- | --- |
+  | Floor plants in two passes, depths first (`depth_first` in `floor.rs`) | -0.74 | Nothing: as different as two runs of the same game |
+  | 85% of the pixels each way, with smooth edges | -0.74 | Slightly softer |
+  | 75% | -1.21 | Softer |
+  | "Potato" branches on young firs | -0.31, and -1.0 among young firs | Coarser branches from closer by |
+  | No shade below plants on anything | -0.23 | No dark below plants |
+  | Simpler floor plants from 8 m instead of 13, gone from 45 m instead of 65 | -0.16 | Plants change closer by |
+  | Every twig up to 15 m instead of 30 | 0 | |
+
+  All plants and things on the floor together cost 1.4, young trees below the canopy 0.2, large trees 3.0.
 - **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
-- **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. Ales chose a strength of 2.4, from photos of shade on sunny days. The ground is still matt.
+- **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. The strength is 1 now; it was 2.4 before the new light. The ground is still matt.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
-- The parity test finds 30 of 108 comparisons outside its limits, 16 before the new light. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" shadows put patches of sun in other places, which the brighter picture shows now: see [PARITY.md](PARITY.md).
+- The parity test finds 32 of 108 comparisons outside its limits, 16 before the new light. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" shadows put patches of sun in other places, which the brighter picture shows now: see [PARITY.md](PARITY.md).
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
 
 **Trees**
@@ -108,7 +120,7 @@ These hold up the most work:
 - [x] **Far trees** (`feat/plant-lab`): Ales flew over them on 2026-12-27: "very close to seamless". One species still needs work, mostly on its foliage, which is Ales's part. How strong the shade is: `STRENGTH` in `crates/render/src/self_shade.rs`, then bake `douglas_firs_twigs.branches` again.
 - [ ] **Walking and low plants** (`feat/plant-lab`): F walks or flies, C crouches, lies down and stands up. Do the heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
 - [ ] **Sharp ferns** (`feat/plant-lab`): press F to walk and C to crouch beside a sword fern. Do you still see polygons? Then walk back to about 15 m: does the change to the simpler fern show? How strong the groove is: `leans` in `paint` in `tools/baker/src/ferns.rs`. If you like it, the other plants can get the same.
-- [ ] **Salal in the game** (`feat/plant-lab`): walk (F) to 6825, 6828 for a sunny patch or 11256, 3737 for big thickets. Do the cards inside big thickets stand out from close by? Are there too many or too few thickets (4% of all plants)?
+- [ ] **Salal in the game** (`feat/plant-lab`): walk (F) to 6825, 6828 for a sunny patch or 11256, 3737 for big thickets. Since 2026-12-28, cards are only deep inside big thickets: are any still visible? Are there too many or too few thickets (4% of all plants)?
 - [ ] **The plant lab** (`feat/plant-lab`): open `tools/plant_lab/index.html` in a browser, and pick a plant at the top. Are stems, leaves and colours right? Send the text from "Recipe" when one is. What it can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
@@ -191,6 +203,8 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 **Known gaps:** young trees show small gaps along the trunk; old trees lean as much as young ones; far-away pictures can't lean towards the viewer; whole branches of the largest shared firs cover up to 23% less than their twigs; things on the ground end 77 m away, so far slopes look bare; the near models of the largest hemlocks are close to the limit of 16,000 triangles, which must not be raised.
 
 ## Someday
+
+- **Finer debris on the ground,** after the undergrowth plants (Ales, 2026-12-28).
 
 **After the big trees**
 - More species: the list is in `TREES.md`, and the suggested order in `SPECIES.md`. Bigleaf maple is the largest gap.
