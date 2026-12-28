@@ -1851,3 +1851,13 @@ Measured: not again. Only numbers in the recipes changed, and with them the leaf
 Tests: all 465 pass. The parity test wasn't run again.
 Concepts: none new
 Unsafe / new dependencies: none. `floor.trees` has to be baked again.
+
+## 2026-12-28: Things hide the sky from reflections (feat/daylight)
+What changed: Leaves, wood and stones on the ground no longer mirror sky that trees, crowns or their neighbours stand in front of. The grey veil over undergrowth is gone, greens are deeper, and only leaves with open sky in the right direction still shine.
+Why: Ales noticed that reflections didn't seem to be hidden by anything. They were only dimmed by how much sky a place sees in all, not by what stands in the direction that is mirrored.
+How: Two steps in `sky_shine`. `crowns_towards` turns the light through crowns into light from one direction: little from the horizon, more from above. `open_towards` looks at three places along the mirrored direction, on the map of heights from above that the shade below plants uses already. See `LIGHT.md`.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, one run each, foliage in ms before (measured earlier the same day) and after: young firs 4.66 and **4.70 (over the budget of 4.0, as before)**, low forest 3.51 and 3.57, salal in the sun 3.90 and 3.96, salal thicket 3.16 and 3.23. At 85% size: 3.88 and 3.91, 3.03 and 3.08, 3.37 and 3.45, 2.72 and 2.78. CPU render prep was 0.95 to 0.97 of 1.0 in seven of eight, and **1.04 among young firs at 85% size**. Nothing on the CPU changed. Not measured on the laptop.
+Tests: two new. Crowns let through as much light as before in all, within 4% of an open sky, and the furthest look stays on the map. The parity test fails 32 of 108 comparisons, as many as before.
+Known issues: large trunks aren't on the map from above. Trees themselves still reflect by how much sky a place sees. How bright mirrored plants are (12%) is a guess.
+Concepts: occlusion of reflections
+Unsafe / new dependencies: none

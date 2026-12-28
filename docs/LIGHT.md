@@ -84,6 +84,10 @@ A matt surface takes in light and gives it back in its own colour. Nearly everyt
 
 What is reflected is the blurred light of the sky, dimmed by the crowns. That suits rough surfaces, and it can't add grain, because nothing in it is random. The slider "reflections of the sky" in the panel "Shadows" goes from 0 for matt to 3, where 1 is what the formula says.
 
+**What hides the sky from a reflection** (since 2026-12-28, for everything on the ground). It isn't enough to know how much sky a place sees: what counts is the direction that it mirrors. Before, a leaf seen at a slant mirrored a bright horizon even where trees or its neighbours stood there, which put a grey veil over all undergrowth.
+- **Crowns** (`crowns_towards`): light from low down has a longer way through them, so between trees hardly any of the horizon is left, and more from straight above. Together that is as much as before. The green light of leaves is there instead.
+- **Plants, wood, stones and young trees close by** (`open_towards`): three looks along the mirrored direction, about 0.1, 0.3 and 0.9 m away, at the map of heights from above that the shade below plants uses. Where something is in the way, 12% of the light is left, for the plants one sees mirrored there. That is a guess. It follows the slider "shade below plants", and fades out between 14 and 19 m from the middle of that map.
+
 **It is at 1 since 2026-12-28.** Before, Ales had chosen 2.4, because that looked most like photos of shaded places on sunny days. Then the picture began to get used to the light, and leaves to light the shade, and Ales set all strengths back to 1. Leaves in the shade look less silvery since.
 
 **Compared to a traced picture, at 1.** Blender rendered a small scene of our models, matt and reflective. "Colour" is how colourful it is, from 0 for grey to 1. The scenes and the places measured aren't the same, so only the size of the change can be compared.
@@ -96,7 +100,9 @@ What is reflected is the blurred light of the sky, dimmed by the crowns. That su
 
 **What is simplified**
 - The ground itself is still matt. In the traced picture, needles and litter got 1.23 times as bright.
-- Only the sky is reflected, not the sun, and not the trees around.
+- Only the sky is reflected, not the sun. Trees and plants around hide it, but one can't make out their shapes.
+- Large trunks aren't on the map from above, so they don't hide the sky from reflections beside them. Reflections on trees themselves only know how much sky their place sees.
+- The table above is from before anything hid reflections, and wasn't measured again.
 - The roughness of everything is a guess, for slightly damp forest. Rain doesn't change it yet.
 
 ## Haze and mist

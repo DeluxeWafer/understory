@@ -243,13 +243,64 @@ const WOOD_REFLECTS = vec3f(0.12250, 0.34944, 0.02561);
 // all ways to lie, for a roughness of 0.5.
 const NEEDLES_REFLECT = 0.05;
 
+// The same crowns for light from one direction instead of from the whole sky. `up` is the
+// height of that direction. Light from low down has a longer way through them, so between
+// trees hardly any of the horizon is left. Leaves are there instead.
+fn crowns_towards(crowns: Crowns, up: f32) -> Crowns {
+    let sky = pow(crowns.sky, 1.0 / (0.33 + 0.92 * max(up, 0.0)));
+    let leaves = crowns.leaves * (1.0 - sky) / max(1.0 - crowns.sky, 0.001);
+    return Crowns(crowns.sun, sky, crowns.side, leaves);
+}
+
+// How far along a mirrored direction to look for things that hide the sky, in metres.
+const AHEAD = array(0.1, 0.3, 0.9);
+// How bright plants are where they hide it, compared to the sky. A guess.
+const PLANTS_MIRRORED = 0.12;
+
+// How much of what a surface mirrors is still there behind the plants, wood and stones close
+// by, from 0 to 1. `way` is the mirrored direction. It uses the same map as `open_above`.
+fn open_towards(position: vec3f, way: vec3f, pixel: vec2f) -> f32 {
+    let clip = position.zx * shadows.above.x + shadows.above.yz;
+    let edge = max(abs(clip.x), abs(clip.y));
+    if shadows.near.x == 0.0 || shadows.above.x == 0.0 || edge >= 0.94 {
+        return 1.0;
+    }
+    let height = position.y / HIGH + shadows.above.w;
+    let size = vec2f(textureDimensions(overhead));
+    let luck = 0.75 + 0.5 * shadow_noise(pixel);
+    var past = AHEAD;
+    var hidden = 0.0;
+    for (var number = 0; number < 3; number++) {
+        let far = past[number] * luck;
+        let at = (clip + way.zx * far * shadows.above.x) * vec2f(0.5, -0.5) + 0.5;
+        let above = (textureLoad(overhead, vec2i(at * size), 0) - height) * HIGH;
+        // Rough surfaces mirror a cone, so things hide more of it the further they reach in.
+        // The first centimetres are the leaf itself.
+        let into = above - way.y * far - 0.02;
+        // Below something tall there is light from the sides: see `open_above`.
+        let most = mix(1.0, 0.5, smoothstep(1.0, 6.0, above));
+        hidden = max(hidden, most * smoothstep(-0.3 * far, 0.3 * far, into));
+    }
+    let shade = min(shadows.near.x, 1.0) * (1.0 - smoothstep(0.72, 0.94, edge));
+    return 1.0 - shade * hidden * (1.0 - PLANTS_MIRRORED);
+}
+
 // What a surface reflects of the sky, towards the camera. `normal` is how it really lies:
 // leaves have another one for their light. `reflects` is one of the constants above, and
 // `crowns` is what `through_crowns` says.
-fn sky_shine(position: vec3f, normal: vec3f, reflects: vec3f, crowns: Crowns, view: View) -> vec3f {
+fn sky_shine(
+    position: vec3f,
+    normal: vec3f,
+    reflects: vec3f,
+    crowns: Crowns,
+    view: View,
+    pixel: vec2f,
+) -> vec3f {
     let eye = to_eye(position, view);
+    let way = reflect(-eye, normal);
     // Rough surfaces reflect a wide part of the sky, so its blurred light will do.
-    let mirrored = sky_towards(reflect(-eye, normal), 0.0, crowns);
+    let mirrored = sky_towards(way, 0.0, crowns_towards(crowns, way.y))
+        * open_towards(position, way, pixel);
     // 1 if one looks straight at it.
     let facing = abs(dot(eye, normal));
     let share = min(reflects.x, exp2(-9.28 * facing)) * reflects.y + reflects.z;

@@ -388,7 +388,7 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
         let is_solid = is_solid(corner.material);
         // Not by how each triangle lies, or one would see them.
         shine = sky_shine(corner.position, mirror,
-            select(LEAF_REFLECTS, WOOD_REFLECTS, is_solid), crowns, view);
+            select(LEAF_REFLECTS, WOOD_REFLECTS, is_solid), crowns, view, corner.clip.xy);
         // What is green and solid is moss. It is loose, and has little smooth surface.
         shine *= select(1.0, 0.4, is_solid && is_leaf);
     }

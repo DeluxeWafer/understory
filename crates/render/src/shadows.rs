@@ -674,6 +674,33 @@ mod tests {
         }
     }
 
+    /// `crowns_towards` in the shader spreads the light that gets through crowns over the
+    /// directions it comes from. It must not add any.
+    #[test]
+    fn crowns_hide_more_of_the_horizon_but_let_as_much_light_through() {
+        let shader = include_str!("shadows.wgsl");
+        assert!(shader.contains("pow(crowns.sky, 1.0 / (0.33 + 0.92 * max(up, 0.0)))"));
+        for sky in [0.05f32, 0.2, 0.5, 0.9, 1.0] {
+            let towards = |up: f32| sky.powf(1.0 / (0.33 + 0.92 * up));
+            assert!(towards(0.0) <= sky && towards(1.0) >= sky);
+            // A level surface gets more from above than from the sides.
+            let ups = (0..1000).map(|part| (part as f32 + 0.5) / 1000.0);
+            let all = ups.map(|up| towards(up) * up).sum::<f32>() / 500.0;
+            assert!((all - sky).abs() < 0.04, "{sky} {all}");
+        }
+    }
+
+    #[test]
+    fn mirrored_directions_stay_on_the_map_from_above() {
+        let shader = include_str!("shadows.wgsl");
+        assert!(shader.contains("const AHEAD = array(0.1, 0.3, 0.9);"));
+        assert!(shader.contains("let luck = 0.75 + 0.5 * shadow_noise(pixel);"));
+        assert!(shader.contains("edge >= 0.94"));
+        // The furthest look, on a map that reaches 20 m from its middle.
+        let furthest: f32 = [0.1, 0.3, 0.9].into_iter().fold(0.0, f32::max) * 1.25;
+        assert!(0.94 + furthest / 20.0 < 1.0);
+    }
+
     /// "Real sun" takes the simpler edges of "Soft" where it can't make wider ones.
     #[test]
     fn only_far_maps_are_too_coarse_for_the_real_suns_edges() {
