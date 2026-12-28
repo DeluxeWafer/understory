@@ -1922,3 +1922,13 @@ Tests: the lab's check has new parts for all shrubs: 3, 5 and 8 lobes give as ma
 Known issues: the numbers are a first try by Claude, for Ales to tune. An own version of Oregon grape saved in the browser before today is dropped, because the fern's numbers mean something else now. The baker doesn't know leaflets and lobes yet, and there is no recipe file yet. Veins still leave the middle one after another, while real leaflets have several from the base.
 Concepts: compound leaf
 Unsafe / new dependencies: none
+
+## 2026-12-28: Oregon grape, second round: uneven lobes, long points, many waves (feat/daylight)
+What changed: In the plant lab, lobes can differ in length, place and depth ("Uneven lobes"), points can be longer ("Longer points") and sharper ("How pointed" goes to 2), and a leaf can have up to 30 waves in its edge, up to three times as high as before ("How high they are" goes to 3). Oregon grape uses all of it. Its curl for each lobe is at 0, but the slider is still there. Lab only.
+Why: Ales's answer to the first round: more uneven lobes, an option for sharper and longer ones, and waves along the edge with a much higher limit instead of a curl for each lobe.
+How: Above 4 waves, they are spread along both edges, mostly up and down in turns, and bend the edge around as the curl did, so a leaf doesn't stretch. Up to 4 waves work as before, because salal and huckleberry use them. Uneven points move along the edge by at most 0.3 of a lobe, so the edge never folds over itself.
+Measured: nothing in the game changed. One plant in the lab has about 157,000 triangles.
+Tests: the lab's check has three new parts for all shrubs: longer points, uneven lobes and many waves. It has only its known remark. All 54 shapes of the other plants are exactly as before. New sliders at both ends of their range give no broken triangles.
+Known issues: the coloured line and the rolled edge follow the average lobe, not each uneven one. Both are at 0 for Oregon grape. The baker has to learn all of this.
+Concepts: none new
+Unsafe / new dependencies: none
