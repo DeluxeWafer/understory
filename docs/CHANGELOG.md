@@ -1780,3 +1780,11 @@ Tests: the page's own test also checks that the slider moves leaves up, that lea
 Known issues: A patch of big thickets shows only two or so, because more don't fit. The shape of the four new forms is judgement.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-27: Salal leaves with a smooth edge (feat/plant-lab)
+What changed: All five forms of salal in the plant lab have no teeth on their leaves any more. The slider "Teeth" is still there.
+Why: Ales: the teeth are too small to really see in the game.
+Measured: Nothing in the game changed.
+Tests: the page's own test, whose only remark is the known one about 24 fronds, and all 446 of the project.
+Concepts: none new
+Unsafe / new dependencies: none
