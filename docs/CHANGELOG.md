@@ -1702,3 +1702,13 @@ Tests: With `#check` at the end of the address, the page grows every starting po
 Known issues: Colours and numbers of stems and leaves are judgement. Sliders are slow with a patch of large plants.
 Concepts: recipe (again), seed (again)
 Unsafe / new dependencies: none
+
+## 2026-12-27: Sword ferns with character in the plant lab (feat/plant-lab)
+What changed: Leaflets in the lab have an S-curve, bend towards the tip of the frond like a sickle, tilt so that their upper side faces it, and have a V-shaped groove. Every frond has its own share of unevenness, more when it is old. Tips can curl or turn up. New starting points: even, very uneven, curled, perked up, and drooping with a strong S. In a patch, plants with fronds differ around the recipe.
+Why: Ales described real sword ferns, which vary far more than one recipe showed.
+How: The groove is only light and shade, worked out in the shader as a normal map would do it, so it costs no triangles. The curves are real shape. The plant in the middle of a patch follows the sliders exactly, and the others change its numbers by chance.
+Measured: Nothing in the game changed. A sword fern has about 80,000 triangles in the lab, before 66,000.
+Tests: The page's own test also checks that leaflets tilt the right way, and that the middle of a patch is the single plant.
+Known issues: How strong each of these is was set by eye. Shrubs in a patch differ only by chance, not in character.
+Concepts: normal map (again)
+Unsafe / new dependencies: none

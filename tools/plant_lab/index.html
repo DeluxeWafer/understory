@@ -54,6 +54,7 @@ const LEAF=(many,wide,base,tip,teeth,count)=>[
  ['tip','Pointed tip',.2,2,.01,tip,'0.2 is blunt, 2 is drawn out'],
  ['teeth','Teeth',0,.6,.01,teeth],['tcount','Teeth on each side',2,60,1,count],
  ['fold','Folded along the middle',-.5,1,.01,.15],['curl','Curved down',-1,2,.01,.3],['wave','Wavy',0,1,.01,.15],
+ ['groove','V-shaped groove along the middle',0,1,.01,.35,'Only light and shade, as a normal map would do it in the game'],
  ['gloss','Shine',0,1,.01,.4],['vein','Veins',0,1,.01,.4]];
 // Plants whose large leaves all come from one place, each with rows of leaflets.
 const FROND=[
@@ -62,15 +63,23 @@ const FROND=[
  ['stem','Stem below them (cm)',0,80,1,0],['sthick','Its thickness (mm)',3,40,1,14],
  ['foot','Width of the crown (cm)',0,30,.5,7],
  ['rin','Inner ones rise (degrees)',0,90,1,80],['rout','Outer ones rise (degrees)',-20,90,1,38],
- ['arch','Bend over (degrees)',0,170,1,70],['swing','Bend sideways',0,1,.01,.25],
- ['dead','Dead ones, lying down',0,40,1,5],['fiddle','New ones, still rolled up',0,12,1,0]]],
+ ['arch','Bend over (degrees)',0,170,1,70],['tipcurl','Tips of fronds curl',-1,1.5,.01,.15,'Below 0 they turn up'],['swing','Bend sideways',0,1,.01,.25],
+ ['dead','Dead ones, lying down',0,40,1,5],['fiddle','New ones, still rolled up',0,12,1,0],
+ ['differ','Plants in a patch differ',0,1,.01,.6,'In unevenness, curl, droop, S-curve, size and number of fronds. The plant in the middle follows the sliders exactly']]],
 ['Frond','',[
  ['stalk','Bare stalk (% of the length)',0,50,1,18],['wide','Width (% of the length)',5,90,1,17],
  ['pairs','Pairs of leaflets',3,70,1,42],['low','Narrow at its base',0,1,.01,.25],['high','Narrows towards the tip',.5,6,.1,2.6,'Small numbers make a triangle, large ones a strap'],
  ['rthick','Thickness of the stalk (mm)',1,10,.1,3.4],['scales','Brown scales on the stalk',0,1,.01,.7],
- ['lang','Angle of leaflets',20,100,1,82],['ldrop','Leaflets hang',-.5,1.5,.01,.12],
+ ['lang','Angle of leaflets',20,100,1,82],['ldrop','Leaflets hang',-1,1.5,.01,.05,'Below 0 they are perked up'],
  ['twist','Leaflets twist',0,1,.01,.12,'Flat in shade, twisted in the sun'],['lost','Missing leaflets',0,.6,.01,.01]]],
-['Leaflets','',[...LEAF(1,.2,.12,.75,.12,24),['ear','Lobe at the base',0,1.5,.01,.7,'On the side towards the tip of the frond'],['sori','Spores below',0,1,.01,.6]]]];
+['Uneven','Every frond has its own share of this, so even and untidy ones can grow on one plant.',[
+ ['uneven','Uneven leaflets',0,1,.01,.22,'In angle, tilt, droop and length'],
+ ['uvary','Some fronds more than others',0,1,.01,.7],
+ ['uage','More on old fronds',0,1,.01,.5,'Old fronds are the darker ones']]],
+['Leaflets','',[
+ ['scurve','S-curve, up and down',-1.5,1.5,.01,.55,'Below 0 the S is the other way round'],['sickle','Bent towards the tip of the frond',-1,1.5,.01,.25,'Like a sickle, seen from above'],
+ ['cant','Upper side faces the tip of the frond (degrees)',-60,80,1,24,'Turned about the leaflet\'s own axis'],
+ ...LEAF(1,.2,.12,.75,.12,24),['ear','Lobe at the base',0,1.5,.01,.7,'On the side towards the tip of the frond'],['sori','Spores below',0,1,.01,.6]]]];
 // Shrubs: woody stems from below the ground, with a leaf at every bend.
 const SHRUB=[
 ['Plant','',[
@@ -99,6 +108,11 @@ const KINDS=[
 ['sword_fern','Sword fern',FROND,'A crown of leathery, evergreen fronds: usually 11 to 23, sometimes 100. In shade leaflets lie flat, in the sun they twist and fronds stand upright. Each leaflet has a small lobe at its base.',[
  ['In the shade',{},{new:'#6f9a45',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}],
  ['In the sun',{count:23,long:55,twist:.6,rin:86,rout:58,arch:45,ldrop:.3},{new:'#8fae4e',old:'#4a6d30',under:'#8aa070',vein:'#93a860',twig:'#7d7440',wood:'#6a4a2c'}],
+ ['Even and tidy',{uneven:.03,uvary:0,scurve:.35,tipcurl:0,twist:.03,arch:62},{new:'#6f9a45',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}],
+ ['Very uneven',{uneven:.75,uvary:.6,twist:.3,lost:.05,tipcurl:.3},{new:'#6f9a45',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}],
+ ['Curled',{tipcurl:1,uneven:.3,scurve:.6,arch:62},{new:'#6f9a45',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}],
+ ['Perked up',{rin:88,rout:66,arch:26,tipcurl:-.15,ldrop:-.45,cant:30,scurve:.4},{new:'#6f9a45',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}],
+ ['Drooping, strong S',{rout:42,arch:112,tipcurl:.35,ldrop:.5,scurve:1.15,curl:.7,uneven:.35},{new:'#6f9a45',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}],
  ['Young',{count:9,long:32,pairs:26,dead:1,stem:0,foot:3},{new:'#7fae4c',old:'#45753a',under:'#86a870',vein:'#8fae66',twig:'#6d6a3a',wood:'#6a4a2c'}],
  ['Old giant',{count:62,long:105,dead:16,foot:16,pairs:52,arch:88},{new:'#6a9242',old:'#2b5229',under:'#76945f',vein:'#789555',twig:'#6d6a3a',wood:'#6a4a2c'}],
  ['Spring',{fiddle:7},{new:'#79a84a',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}]],
@@ -122,7 +136,7 @@ const KINDS=[
  ['Young, on a stump',{...RED,count:4,tall:70,gens:2,s0:6,foot:8},RC]],
  [['height','Height (cm)',120,300],['leaf','Leaves (cm)',1.3,3.8]]],
 ['oregon_grape','Dwarf Oregon grape',FROND,'10 to 60 cm. One short, upright stem without branches, and all leaves in a tuft at its top. Each is 25 to 45 cm long, with 7 to 21 thick leaflets with teeth like spines. Evergreen.',[
- ['Usual',GRAPE={count:8,long:34,lvar:.25,stem:18,sthick:13,foot:1.5,rin:72,rout:18,arch:38,swing:.3,dead:1,stalk:14,wide:38,pairs:7,low:.12,high:6,rthick:2.6,scales:.1,lang:74,ldrop:0,twist:.15,lost:.02,lwid:.56,base:.22,tip:.7,teeth:.3,tcount:7,fold:.08,curl:.1,wave:.45,gloss:.4,vein:.45,ear:0,sori:0},GC={new:'#83a24c',old:'#37593a',under:'#8ca07a',vein:'#8ea56c',twig:'#7c5a36',wood:'#5e4c3c',dead:'#70422e'}],
+ ['Usual',GRAPE={scurve:.15,sickle:.05,cant:4,uneven:.15,tipcurl:0,differ:.3,count:8,long:34,lvar:.25,stem:18,sthick:13,foot:1.5,rin:72,rout:18,arch:38,swing:.3,dead:1,stalk:14,wide:38,pairs:7,low:.12,high:6,rthick:2.6,scales:.1,lang:74,ldrop:0,twist:.15,lost:.02,lwid:.56,base:.22,tip:.7,teeth:.3,tcount:7,fold:.08,curl:.1,wave:.45,gloss:.4,vein:.45,ear:0,sori:0},GC={new:'#83a24c',old:'#37593a',under:'#8ca07a',vein:'#8ea56c',twig:'#7c5a36',wood:'#5e4c3c',dead:'#70422e'}],
  ['New leaves',{...GRAPE,count:11},{...GC,new:'#b98a44'}],
  ['Winter red',GRAPE,{...GC,new:'#8a5a38',old:'#5c3f38'}],
  ['Tall, in shade',{...GRAPE,stem:30,count:10,long:38,pairs:9,rin:62},GC]],
@@ -160,19 +174,25 @@ function tube(path,sides=5){
 /// How wide a leaf is along its length, 1 at most.
 const outline=(p,t)=>{const a=p.base,b=p.tip,at=a/(a+b);return Math.pow(t,a)*Math.pow(1-t,b)/(Math.pow(at,a)*Math.pow(1-at,b))};
 /// One leaf or leaflet. `up` is its upper side, and `ear` the side of its lobe: -1, 0 or 1.
-function leaf(p,at,dir,up,len,wid,col,id,kind=1,ear=0,steps=6){
+function leaf(p,at,dir,up,len,wid,col,id,kind=1,ear=0,steps=6,bends=null){
  if(np>MOST){isFull=true;return}
  up=square(up,dir);const side=cross(dir,up),first=np;let d=dir,u=up,c=at;
- const drop=-p.curl*.9/steps;
+ const drop=-p.curl*.9/steps,cosine=t=>Math.cos(2*Math.PI*t);
+ // `bends`: how strong the S and the sickle are, and which way the tip of the frond is.
+ const way=bends?Math.sign(dot(side,bends.toward)):0;let ahead=side;
+ if(bends){d=turned(d,side,bends.s*.6);u=turned(u,side,bends.s*.6)}
  for(let j=0;j<=steps;j++){
   const t=(1-Math.cos(Math.PI*j/steps))/2,s=kind==2?.7:1,w=wid/2*s*outline(p,clamp(t,.015,.995)),lobe=ear?p.ear*wid*.42*smooth(0,.05,t+.02)*(1-smooth(.08,.26,t)):0;
   const wave=p.wave*wid*.16*Math.sin(t*9+luck(id,71)*6);
   const fold=p.fold+(kind==2?.8:0),cf=Math.cos(fold),sf=Math.sin(fold);
   for(const v of[-1,0,1]){
-   const far=w+(v==ear?lobe:0),q=add(add(c,side,v*far*cf),u,Math.abs(v)*(far*sf+wave*v));
-   point(q,unit(add(u,side,-v*sf*.9-v*.12)),col,t,v,kind);
+   const far=w+(v==ear?lobe:0),q=add(add(c,ahead,v*far*cf),u,Math.abs(v)*(far*sf+wave*v));
+   point(q,unit(add(u,ahead,-v*sf*.9-v*.12)),col,t,v,kind);
   }
-  d=turned(d,side,drop);u=turned(u,side,drop);c=add(c,d,len*((1-Math.cos(Math.PI*(j+1)/steps))/2-t));
+  const next=(1-Math.cos(Math.PI*Math.min(steps,j+1)/steps))/2,lift=drop+(bends?bends.s*.6*(cosine(next)-cosine(t)):0);
+  d=turned(d,ahead,lift);u=turned(u,ahead,lift);
+  if(bends){const a=-way*bends.sickle*.9*(next-t);d=turned(d,u,a);ahead=turned(ahead,u,a)}
+  c=add(c,d,len*((1-Math.cos(Math.PI*(j+1)/steps))/2-t));
  }
  for(let j=0;j<steps;j++)for(let k=0;k<2;k++){const a=first+j*3+k;face(a,a+1,a+3);face(a+1,a+4,a+3)}
 }
@@ -188,7 +208,7 @@ function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
  const steps=22,h=[Math.cos(heading),0,Math.sin(heading)],flat=[-h[2],0,h[0]];
  const blade=1-p.stalk/100,path=[];let q=at;
  for(let j=0;j<=steps;j++){
-  const t=j/steps;let a=rise-p.arch*RAD*Math.pow(t,1.35)*(kind?0:1)+(kind==2?smooth(.35,1,t)*11*t:0);
+  const t=j/steps;let a=rise-p.arch*RAD*Math.pow(t,1.35)*(kind?0:1)-(kind?0:p.tipcurl*2.2*Math.pow(smooth(.45,1,t),1.5))+(kind==2?smooth(.35,1,t)*11*t:0);
   if(kind==1)a=mix(.5,-.12,smooth(0,.35,t));
   const turn=even(id,3)*p.swing*t*1.1,fwd=add(times(h,Math.cos(turn)),flat,Math.sin(turn));
   const d=add(times(fwd,Math.cos(a)),[0,1,0],Math.sin(a));
@@ -206,17 +226,20 @@ function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
   const t=Math.pow(luck(id,4000+i*3),1.4)*(kind==2?1:p.stalk/100*1.25),w=place(t),f=luck(id,4001+i*3)*6.283,s=cross(w.d,w.u),out=add(times(w.u,Math.cos(f)),s,Math.sin(f));
   leaf({base:.3,tip:1.4,curl:.4,wave:0,fold:.2,ear:0},add(w.at,out,w.r*.8),unit(add(w.d,out,.7)),out,.004+.006*luck(id,4002+i*3),.0022,mix3(c.wood,c.dead,luck(id,4002+i*3)),id+i,2,0,2);
  }
+ // How untidy this frond is: its own share, and more when it is old.
+ const rough=p.uneven*mix(1,2.4*Math.pow(luck(id,12),1.6),p.uvary)*(1+p.uage*(age*2-1))*(kind==2?0:1);
  const n=p.pairs,few=n<15,half=long*p.wide/200;let leaflets=0;
  for(let i=0;i<n;i++)for(const s of[-1,1]){
   const k=i*2+(s>0),t=(i+.5+s*.14*(few?0:1))/(n+(few?.35:.2)),w=place(1-blade+blade*t);
   if(luck(id,100+k)<p.lost*(kind==1?4:1)+(kind==1?.15:0))continue;
-  const size=mix(1-p.low,1,smooth(0,.3,t))*Math.pow(1-Math.pow(t,p.high),.85)*(kind==2?.16:1)*(.93+.14*luck(id,300+k));
+  const size=mix(1-p.low,1,smooth(0,.3,t))*Math.pow(1-Math.pow(t,p.high),.85)*(kind==2?.16:1)*(.93+.14*luck(id,300+k))*(1-rough*.45*luck(id,1300+k));
   const len=Math.max(.002,half/Math.max(.35,Math.sin(p.lang*RAD))*size);
-  const ang=(p.lang-(few?18:34)*Math.pow(t,3)+even(id,500+k)*4)*RAD,out=times(cross(w.d,w.u),s);
-  let dir=unit(add(times(w.d,Math.cos(ang)),out,Math.sin(ang)));dir=unit(add(dir,w.u,-p.ldrop*.6-(kind==1?.5:0)+.18*p.twist*even(id,700+k)));
-  const up=turned(w.u,dir,(s*.9+even(id,900+k)*.5)*p.twist*-1),v=.9+.2*luck(id,1100+k);
+  const ang=(p.lang-(few?18:34)*Math.pow(t,3)+even(id,500+k)*(4+30*rough))*RAD,out=times(cross(w.d,w.u),s);
+  let dir=unit(add(times(w.d,Math.cos(ang)),out,Math.sin(ang)));dir=unit(add(dir,w.u,-p.ldrop*.6-(kind==1?.5:0)+.18*p.twist*even(id,700+k)+.75*rough*even(id,1500+k)));
+  const cant=kind==2?0:(p.cant+even(id,1700+k)*70*rough)*RAD,facing=square(add(times(w.u,Math.cos(cant)),w.d,Math.sin(cant)),dir);
+  const up=turned(facing,dir,(s*.9+even(id,900+k)*.5)*p.twist*-1),v=.9+.2*luck(id,1100+k);
   const width=Math.min(len*p.lwid,few?1:long*blade/n*1.7);
-  leaf(p,add(w.at,out,w.r),dir,up,len,width,mix3(color,kind==1?c.dead:c.new,.25*t).map(x=>x*v),hash(id,k),kind==1?2:1,p.ear>0?-s:0,isPiece?14:few?8:6);leaflets++;
+  leaf(p,add(w.at,out,w.r),dir,up,len,width,mix3(color,kind==1?c.dead:c.new,.25*t).map(x=>x*v),hash(id,k),kind==1?2:1,p.ear>0?-s:0,isPiece?16:8,{s:p.scurve*(1+rough*even(id,1900+k)),sickle:p.sickle*(1+rough*even(id,2100+k)),toward:w.d});leaflets++;
   if(!kind&&t>.2&&t<.7)seen.leaf.push(len),seen.leafwidth.push(width);
  }
  if(few&&kind!=2){const w=place(1),len=half*.95;leaf(p,w.at,w.d,w.u,len,len*p.lwid,color,id,kind==1?2:1,0,8);leaflets++}
@@ -288,13 +311,19 @@ function growShrub(s,c,at0,seen,isPiece){
   if(!isDead)seen.count++;
  }
 }
+/// Another plant of the same kind: as sword ferns differ, although all are one species.
+function relative(p,id){
+ const k=p.differ,by=(n,a)=>1+even(id,n)*a*k,to=(n,a)=>even(id,n)*a*k;
+ return{...p,uneven:clamp(p.uneven*by(1,.9)+Math.pow(luck(id,2),3)*.6*k),tipcurl:p.tipcurl+to(3,.7),arch:Math.max(0,p.arch*by(4,.7)),scurve:p.scurve*by(5,.9),
+  ldrop:p.ldrop+to(6,.4),cant:p.cant+to(7,22),rin:Math.min(90,p.rin+to(8,8)),rout:p.rout+to(9,24),long:p.long*by(10,.35),count:Math.max(1,Math.round(p.count*by(11,.45))),twist:clamp(p.twist+to(12,.25))};
+}
 /// Fills the buffers. `view`: "plant", "leaf" for one leaf or frond, or "patch" for many plants.
 function grow(k,s,view){
  np=nc=0;isFull=false;const c=Object.fromEntries(Object.entries(s.c).map(([n,v])=>[n,rgb(v)])),seen=tally();
  const isFrond=KINDS[k][2]==FROND,one=(s,at)=>(isFrond?growFronds:growShrub)(s,c,at,seen,view=='leaf');
  if(view=='patch'){
   const wide=isFrond?Math.max(.35,Math.min(s.p.long/100*1.25,.16+s.p.stem/60+s.p.long/100)):Math.max(.3,s.p.foot/100*.95);
-  let many=19;for(let i=0;i<many;i++){if(i==1)many=clamp(Math.floor(MOST*.9/np),3,19);const r=wide*Math.sqrt(i)*.68,a=i*GOLD;one({...s,seed:hash(s.seed,i*91+(i?1:0))%99991},[Math.cos(a)*r,0,Math.sin(a)*r])}
+  let many=19;for(let i=0;i<many;i++){if(i==1)many=clamp(Math.floor(MOST*.9/np),3,19);const r=wide*Math.sqrt(i)*.68,a=i*GOLD;const seed=hash(s.seed,i*91+1)%99991;one(i?{...s,seed,p:isFrond?relative(s.p,seed):s.p}:s,[Math.cos(a)*r,0,Math.sin(a)*r])}
  }else one(s,[0,0,0]);
  const low=[1e9,1e9,1e9],high=[-1e9,-1e9,-1e9];
  for(let i=0;i<np;i++)for(let j=0;j<3;j++){const x=points[i*ROOM+j];if(x<low[j])low[j]=x;if(x>high[j])high[j]=x}
@@ -315,6 +344,9 @@ const program=(v,f)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHA
 const plant=program(`in vec3 aAt,aN,aC,aUv;uniform mat4 uAll;out vec3 at,n,c,uv;void main(){at=aAt;n=aN;c=aC;uv=aUv;gl_Position=uAll*vec4(aAt,1);}`,
 `in vec3 at,n,c,uv;out vec4 o;uniform vec3 uEye,uUnder,uVein;uniform vec4 uLook;uniform vec3 uSize;${LIGHT}${TEETH}
 void main(){if(cut(uv.xy,uv.z))discard;vec3 N=normalize(n),V=normalize(uEye-at);bool below=dot(N,V)<0.;if(below)N=-N;vec3 col=c;float shine=0.;bool leaf=uv.z>.5&&uv.z<2.5;
+ // The groove: across the leaf, light falls as on the two sides of a V.
+ vec3 px=dFdx(at),py=dFdy(at),q1=cross(py,N),q2=cross(N,px);vec3 across=(q1*dFdx(uv.y)+q2*dFdy(uv.y))*(dot(px,q1)<0.?-1.:1.);
+ if(leaf&&dot(across,across)>0.)N=normalize(N-normalize(across)*clamp(uv.y*9.,-1.,1.)*uSize.z*.75*(1.-.55*abs(uv.y))*(below?-1.:1.));
  if(leaf){float a=abs(uv.y),mid=1.-smoothstep(.02,.07+.05*(1.-uv.x),a),side=abs(fract(uv.x*uLook.z-a*1.1)-.5)*2.;float line=smoothstep(.82,.98,side)*(1.-a*.7);
   if(below)col=mix(uUnder*(.75+.25*dot(c,vec3(2.))),c,.25);
   col=mix(col,uVein,(mid*.75+line*.3)*uLook.y);col*=1.-.22*uLook.y*(1.-side)*(1.-mid);
@@ -362,7 +394,7 @@ function paint(s,g,cam,w,h){
  const all=times4(lens(FOV,w/h,cam.far*.02,cam.far*6+20),looking(eye,cam.at));
  for(const x of[ground,plant]){gl.useProgram(x.p);gl.uniformMatrix4fv(x.u.uAll,false,all);gl.uniformMatrix4fv(x.u.uSun,false,sunView);gl.uniform1i(x.u.uShade,0);gl.uniform3f(x.u.uTo,...TO);gl.uniform1f(x.u.uBright,isSunny?1:0)}
  gl.uniform3f(plant.u.uEye,...eye);gl.uniform3f(plant.u.uUnder,...rgb(s.c.under));gl.uniform3f(plant.u.uVein,...rgb(s.c.vein));gl.uniform2f(plant.u.uTeeth,...teeth());
- gl.uniform4f(plant.u.uLook,s.p.gloss,s.p.vein,s.p.pairs>=15?14:9,s.p.sori||0);gl.uniform3f(plant.u.uSize,Math.max(.05,(g.high[0]-g.low[0])*.45),Math.max(.05,g.high[1]*.8),0);
+ gl.uniform4f(plant.u.uLook,s.p.gloss,s.p.vein,s.p.pairs>=15?14:9,s.p.sori||0);gl.uniform3f(plant.u.uSize,Math.max(.05,(g.high[0]-g.low[0])*.45),Math.max(.05,g.high[1]*.8),s.p.groove);
  gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,0);
  gl.useProgram(ground.p);gl.uniform1f(ground.u.uWide,Math.max(2,cam.far*3));gl.uniform3f(ground.u.uBack,...BACK);gl.bindVertexArray(shapes.floor);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
 }
@@ -455,7 +487,13 @@ if(location.hash=='#check'){
    if(g.low[1]<-.12)wrong.push(at+': reaches into the ground');
    if(!n)for(const[id,what,from,to]of k[5])if(!(g.facts[id]>=from&&g.facts[id]<=to))wrong.push(at+': '+what+' is '+g.facts[id]);
    grow(i,s,'plant');if(np!=most||!a.every((x,j)=>x===points[j]))wrong.push(at+': not the same twice')});
-  ids.add(k[0]);if(grow(i,start(i),'patch').isFull)wrong.push(k[0]+': patch too large');
+  ids.add(k[0]);grow(i,start(i),'plant');const alone=points.slice(0,np*ROOM);if(grow(i,start(i),'patch').isFull)wrong.push(k[0]+': patch too large');
+  if(!alone.every((x,j)=>x===points[j]))wrong.push(k[0]+': the middle of a patch does not follow the sliders');
+  if(k[2]==FROND){
+   // A single frond grows along x, so upper sides that face its tip point there.
+   const ahead=cant=>{const s=start(i);Object.assign(s.p,{cant,uneven:0,twist:0,stem:0,scales:0});grow(i,s,'leaf');let sum=0,n=0;for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)sum+=points[j*ROOM+3],n++;return sum/n};
+   if(!(ahead(40)>ahead(0)+.2&&ahead(-40)<ahead(0)-.2))wrong.push(k[0]+': leaflets tilt the wrong way');
+  }
  });
  if(ids.size!=KINDS.length)wrong.push('two plants with one name');
  root.dataset.check=wrong.join('; ')||'all fine';rebuild(true);
