@@ -1,4 +1,4 @@
-//! Pictures of the forest floor from above: needles, soil and low leaves.
+//! Pictures of the forest floor from above: needles and soil.
 //!
 //! They are made like the real thing. Thousands of simple shapes fall on a square, one after
 //! the other, and each comes to rest on what lies there already. The result is a map of
@@ -32,9 +32,6 @@ const SCALE: Color = [0.190, 0.105, 0.058];
 const BARK: Color = [0.130, 0.080, 0.052];
 const CRUMB: Color = [0.110, 0.078, 0.052];
 const PEBBLE: Color = [0.150, 0.130, 0.105];
-const LEAF: Color = [0.062, 0.115, 0.026];
-const YOUNG_LEAF: Color = [0.115, 0.175, 0.040];
-const OLD_LEAF: Color = [0.150, 0.125, 0.035];
 
 /// How many years of needles lie on top. Older ones have become humus. A guess.
 const YEARS: usize = 3;
@@ -107,10 +104,6 @@ struct Fall {
     along: [f32; 2],
     /// Half of its length and width in millimetres.
     half: [f32; 2],
-    /// How high its stalk holds it, for leaves.
-    lift: f32,
-    /// How much it leans on its own, along and across.
-    lean: [f32; 2],
 }
 
 fn scaled(color: Color, by: f32) -> Color {
@@ -188,13 +181,7 @@ impl Square {
     /// Lets something fall. `surface` says how high it is and what colour it has at a place
     /// on it, from -1 to 1 along and across, or that it isn't there.
     fn fall(&mut self, fall: Fall, surface: impl Fn([f32; 2]) -> Option<(f32, Color)>) {
-        let Fall {
-            at,
-            along,
-            half,
-            lift,
-            lean,
-        } = fall;
+        let Fall { at, along, half } = fall;
         let across = [-along[1], along[0]];
         let below = |direction: [f32; 2], far: f32| {
             self.height([0, 1].map(|axis| at[axis] + direction[axis] * far))
@@ -212,10 +199,7 @@ impl Square {
             slopes[1] = rise * 2.0 / half[1];
         }
         // A stalk holds it up, unless it lies on something higher.
-        if base < lift {
-            (base, slopes) = (lift, [0.0; 2]);
-        }
-        let slopes = [0, 1].map(|axis| slopes[axis].clamp(-0.6, 0.6) + lean[axis]);
+        let slopes = [0, 1].map(|axis| slopes[axis].clamp(-0.6, 0.6));
         let step = self.step();
         let reach =
             [0, 1].map(|axis| (along[axis] * half[0]).abs() + (across[axis] * half[1]).abs());
@@ -257,8 +241,6 @@ impl Square {
             at,
             along: direction(random),
             half: [half[0], wide],
-            lift: 0.0,
-            lean: [0.0; 2],
         };
         self.fall(fall, |[u, v]| {
             let beside = (v * wide - bend * (u * u - 0.5)) / half[1];
@@ -317,8 +299,6 @@ impl Square {
                 at: anywhere(random),
                 along: direction(random),
                 half: [size, size],
-                lift: 0.0,
-                lean: [0.0; 2],
             };
             self.fall(fall, |[u, v]| {
                 let square = u * u + v * v;
@@ -338,8 +318,6 @@ impl Square {
                 at: anywhere(random),
                 along: direction(random),
                 half,
-                lift: 0.0,
-                lean: [0.0; 2],
             };
             self.fall(fall, |[u, v]| {
                 // Broken off along straight lines.
@@ -396,8 +374,6 @@ impl Square {
                 at: anywhere(random),
                 along: direction(random),
                 half: [long, size],
-                lift: 0.0,
-                lean: [0.0; 2],
             };
             square.fall(fall, |[u, v]| {
                 let square = u * u + v * v + edge * u * v;
@@ -406,117 +382,6 @@ impl Square {
         }
         square.year(random, 0.5, 0.18);
         square.crumbs_of_trees(random, 0.3);
-        square
-    }
-
-    /// A leaf with a rib in the middle, folded a little along it. `notch` is how deep it is
-    /// cut in at its tip, as in a heart.
-    fn leaf(&mut self, random: &mut Random, fall: Fall, notch: f32, color: Color) {
-        let light = random.between(0.75, 1.25);
-        let fold = random.between(0.12, 0.45) * fall.half[1];
-        self.fall(fall, |[u, v]| {
-            // Widest past the middle.
-            let from_base = (u + 1.0) * 0.5;
-            let width = (1.0 - u * u).max(0.0).sqrt() * (0.97 + 0.15 * u);
-            let is_cut = u > 1.0 - notch * (1.0 - v.abs() * 2.5).max(0.0);
-            let beside = v.abs();
-            (beside < width && !is_cut).then(|| {
-                let rib = (1.0 - beside * fall.half[1] / 0.6).max(0.0);
-                // Side ribs, as ripples.
-                let wave = (from_base * 6.0 - beside * 1.6).rem_euclid(1.0) - 0.5;
-                let shade = light * (0.92 + 0.45 * rib + 0.35 * wave * wave);
-                let curl = -0.12 * fall.half[0] * u * u;
-                (
-                    fold * beside + curl + 0.12 * wave.abs(),
-                    scaled(color, shade),
-                )
-            })
-        });
-    }
-
-    fn leaf_color(random: &mut Random) -> Color {
-        if random.below(45) == 0 {
-            return OLD_LEAF;
-        }
-        let young = random.between(0.0, 1.0);
-        mixed(LEAF, YOUNG_LEAF, young * young)
-    }
-
-    /// Small creeping leaves in pairs, and larger ones in threes, over needles.
-    fn leaves(random: &mut Random, side: usize) -> Self {
-        let mut square = Self::new(side);
-        square.year(random, 0.7, 1.0);
-        square.press();
-        square.year(random, 0.2, 0.7);
-        square.crumbs_of_trees(random, 0.6);
-        // Lower leaves first, as they are in the end.
-        for layer in 0..3 {
-            let height = 3.0 + 7.0 * layer as f32;
-            // Threes with leaves of 14 to 26 mm.
-            for _ in 0..number(0.22, 3.0 * 20.0 * 20.0 * 0.7) {
-                let middle = anywhere(random);
-                let first = direction(random);
-                let color = Self::leaf_color(random);
-                let long = random.between(7.0, 13.0);
-                let lift = height + random.between(0.0, 6.0);
-                for turn in 0..3 {
-                    // A third of a full turn: its cosine and sine.
-                    let [cos, sin] = [[1.0, 0.0], [-0.5, 0.866_025_4], [-0.5, -0.866_025_4]][turn];
-                    let along = [
-                        first[0] * cos - first[1] * sin,
-                        first[0] * sin + first[1] * cos,
-                    ];
-                    let fall = Fall {
-                        at: [0, 1].map(|axis| middle[axis] + along[axis] * long),
-                        along,
-                        half: [long, long * 1.05],
-                        lift,
-                        // They hang down from the middle.
-                        lean: [random.between(-0.35, 0.0), random.between(-0.15, 0.15)],
-                    };
-                    square.leaf(random, fall, 0.35, color);
-                }
-            }
-            // Pairs along a stem. Leaves are 5 to 16 mm long and 4 to 10 mm wide.
-            for _ in 0..number(0.55, 12.0 * 2.0 * 10.5 * 7.0 * 0.75) {
-                let mut at = anywhere(random);
-                let mut along = direction(random);
-                for _ in 0..12 {
-                    let turn = random.between(-0.35, 0.35);
-                    let next = [along[0] - along[1] * turn, along[1] + along[0] * turn];
-                    let length = (next[0] * next[0] + next[1] * next[1]).sqrt();
-                    along = next.map(|part| part / length);
-                    let gap = random.between(8.0, 15.0);
-                    let lift = height * 0.7 + random.between(0.0, 3.0);
-                    let stem = Fall {
-                        at: [0, 1].map(|axis| at[axis] + along[axis] * gap * 0.5),
-                        along,
-                        half: [gap * 0.55, 0.5],
-                        lift: lift * 0.6,
-                        lean: [0.0; 2],
-                    };
-                    square.fall(stem, |_| Some((0.8, scaled(SCALE, 0.8))));
-                    at = [0, 1].map(|axis| at[axis] + along[axis] * gap);
-                    let long = random.between(3.5, 8.0);
-                    let color = Self::leaf_color(random);
-                    for side in [-1.0, 1.0] {
-                        // Straight to the side, and a little forward.
-                        let out = [
-                            along[0] * 0.3 - along[1] * side * 0.954,
-                            along[1] * 0.3 + along[0] * side * 0.954,
-                        ];
-                        let fall = Fall {
-                            at: [0, 1].map(|axis| at[axis] + out[axis] * long),
-                            along: out,
-                            half: [long, long * random.between(0.62, 0.8)],
-                            lift,
-                            lean: [0; 2].map(|_| random.between(-0.25, 0.25)),
-                        };
-                        square.leaf(random, fall, 0.0, color);
-                    }
-                }
-            }
-        }
         square
     }
 
@@ -578,7 +443,7 @@ impl Square {
 /// Makes the pictures in the order in which ground.wgsl wants them. Always the same,
 /// whatever the number of threads.
 fn images(side: usize, pool: &Pool) -> Vec<GroundImage> {
-    let kinds = [Square::litter, Square::soil, Square::leaves];
+    let kinds = [Square::litter, Square::soil];
     let mut images: Vec<Option<GroundImage>> = kinds.iter().map(|_| None).collect();
     pool.for_each_chunk(&mut images, 1, |number, image| {
         let mut random = Random(number as u64 + 1);
@@ -636,8 +501,8 @@ mod tests {
     fn the_same_pictures_come_out_whatever_the_threads() {
         let [one, two] = [1, 3].map(|threads| images(SMALL, &Pool::new("test", threads)));
         assert!(one == two);
-        assert_eq!(one.len(), 3);
-        assert!(one[0] != one[1] && one[1] != one[2]);
+        assert_eq!(one.len(), 2);
+        assert!(one[0] != one[1]);
     }
 
     #[test]
@@ -655,10 +520,8 @@ mod tests {
             at: [0.0, WIDTH / 2.0],
             along: [1.0, 0.0],
             half: [100.0, 50.0],
-            lift: 0.0,
-            lean: [0.0; 2],
         };
-        square.fall(fall, |_| Some((1.0, LEAF)));
+        square.fall(fall, |_| Some((1.0, CRUMB)));
         let row = &square.heights[SMALL * SMALL / 2..][..SMALL];
         assert_eq!([row[0], row[SMALL - 1], row[SMALL / 2]], [1.0, 1.0, 0.0]);
     }

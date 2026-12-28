@@ -59,10 +59,9 @@ Dyrness and Acker [1] name the plant associations in which each species has most
 ## What still looks wrong
 
 - **Flat on slopes.** A model tilts along one direction only, and isn't bent. On steep ground, one side of a patch or of a beargrass tussock floats a little, and the other goes into the soil.
-- **Ends of patches.** Low plants fade out 30 to 40 m away. The ground there is only green, not in the colour of the species. The tall ones (beargrass, Solomon's seal, deer fern) could be seen from further.
+- **Ends of patches.** Low plants fade out 30 to 40 m away. The ground there is bare. The tall ones (beargrass, Solomon's seal, deer fern) could be seen from further.
 - **Deer fern** looks a little stiff, and its narrow leaflets blur into a smooth blade from 3 m on.
 - **Queencup beadlily** leaves look thick, as if made of rubber, and a bit too bright.
-- **Trailing blackberry and twinflower** nearly disappear on green ground, because the ground shows small green leaves of its own.
 - **All leaves are perfect:** no holes, no brown edges, no old leaves, no wet shine.
 - **Light doesn't come through leaves**, so patches in the sun look a bit solid.
 - **Plants ignore each other:** a patch can grow through a log or into a sword fern.

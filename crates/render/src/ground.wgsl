@@ -1,13 +1,7 @@
-// What the ground looks like: low plants, needles, soil and rock. For the terrain, and for things
-// that are made of the same. shared.wgsl goes before this file.
+// What the ground looks like: needles, soil and rock. For the terrain, and for things that are
+// made of the same. shared.wgsl goes before this file.
 
 // Linear light, not sRGB.
-const LEAST_GREEN = 0.62;
-const ALL_GREEN = 0.72;
-const LUSH = 0.3;
-const GROWTH = 0.5;
-const USUAL_GROWTH = 128.0 / 255.0;
-const LOW_PLANTS = vec3f(0.060, 0.098, 0.028);
 // Dry ones are nearly white, and wet ones dark.
 const TWIGS = vec3f(0.42, 0.40, 0.37);
 const SOIL = vec3f(0.150, 0.110, 0.075);
@@ -94,16 +88,13 @@ fn on_floor(position: vec3f) -> vec2f {
     return vec2f(steps) * view.spacing + view.camera_past + position.xz;
 }
 
-// Pictures for close up, made by the game: needles, soil and low plants. They only say how a
+// Pictures for close up, made by the game: needles and soil. They only say how a
 // place differs from the colours above. So the ground looks the same far away, where they
 // aren't looked up any more. Each has a root of its brightness and its height, and then how
 // steeply it rises along x and z.
 @group(3) @binding(0) var ground_colors: texture_2d_array<f32>;
 @group(3) @binding(1) var ground_slopes: texture_2d_array<f32>;
 @group(3) @binding(2) var ground_sampler: sampler;
-// How well low plants grow in every patch of the world: see `Ground::growth` in terrain.rs.
-@group(3) @binding(3) var growth_map: texture_2d<f32>;
-@group(3) @binding(4) var growth_sampler: sampler;
 
 // These three must match ground_pictures.rs. Metres that a picture covers:
 const PICTURE = 1.6;
@@ -121,7 +112,6 @@ const PICTURES_END = vec2f(0.010, 0.028);
 
 const LITTER_PICTURE = 0;
 const SOIL_PICTURE = 1;
-const LEAF_PICTURE = 2;
 
 // Where to look at a picture. So that nobody sees it repeat, it is moved by another distance
 // in every one of many winding patches. Where two of them meet, both are looked up.
@@ -176,45 +166,25 @@ fn detail(picture: i32, look: Look, seen: f32) -> Detail {
     return result;
 }
 
-// How well plants grow in this part of the forest, compared to what is usual: more than 0
-// is better. `position` is relative to the camera. Must match ground.rs.
-fn lushness_at(position: vec3f) -> f32 {
-    let luck = bumps(on_floor(position) + 77.0, 1.0 / 64.0).x;
-    // The map covers the whole world.
-    let place = vec2f(view.camera_index) * view.spacing + view.camera_past + position.xz;
-    let uv = place / (f32(view.last_index) * view.spacing);
-    let growth = textureSampleLevel(growth_map, growth_sampler, uv, 0.0).r;
-    return (luck - 0.5) * LUSH + (growth - USUAL_GROWTH) * GROWTH;
-}
-
-// Low plants, needles and soil. `place` is in metres, and `right` and `down` are how far the
-// next pixels are from there: bumps that are too small for them are left out before they
+// Needles and soil. All plants are things of their own. `place` is in metres, and `right` and
+// `down` are how far the next pixels are from there: bumps that are too small for them are left out before they
 // flicker. `fallen` is how much more has fallen here than elsewhere, from 0 to 1.
-// `lushness` is that of the place.
-fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: f32,
-    lushness: f32) -> Floor {
+fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: f32) -> Floor {
     let sides = vec2f(length(right), length(down));
     let pixel = max(sides.x, sides.y);
     let seen_small = 1.0 - smoothstep(0.22, 0.55, pixel * 4.0);
-    // Which one lies here, in patches of 4 m, 1 m and 25 cm.
+    // How light it is, in patches of 4 m, 1 m and 25 cm.
     let wide = bumps(place, 0.25);
     let middle = bumps(place + 31.0, 1.0);
     var small = vec3f(0.5, 0.0, 0.0);
     if seen_small > 0.0 {
         small = mix(small, bumps(place, 4.0), seen_small);
     }
-    // Must match ground.rs.
-    let patches = wide.x * 0.45 + middle.x * 0.3 + small.x * 0.17 + 0.04
-        + lushness;
-    // Plants need soil that stays where it is.
-    let flat = smoothstep(0.74, 0.92, normal.y);
-    var low = smoothstep(LEAST_GREEN, ALL_GREEN, patches + 0.09 * flat - 0.06 - 0.42 * fallen);
     let light = 0.85 + 0.32 * small.x;
-    // The rest is litter where the ground isn't too steep for it.
+    // It is litter where the ground isn't too steep for it.
     var lying = smoothstep(0.6, 0.85, normal.y + 0.25 * fallen);
     var litter = mix(OLD_LITTER, NEW_LITTER, saturate(small.x * 0.3 + 0.195 + 0.12 * fallen));
     var soil = SOIL;
-    var green = LOW_PLANTS;
     var slope = vec2f(0.0);
 
     // As the sampler sees it: long pixels are cut into up to 4 pieces.
@@ -230,44 +200,34 @@ fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: 
         look.share = saturate(fract(patch_at) * 4.0 - 3.0);
         look.right = right * blur;
         look.down = down * blur;
-        var height = 0.5;
-        if low < 1.0 && lying > 0.0 {
+        if lying > 0.0 {
             let needles = detail(LITTER_PICTURE, look, seen);
             litter *= needles.color;
             slope = needles.slope;
-            height = needles.height;
         }
-        if low < 1.0 && lying < 1.0 {
+        if lying < 1.0 {
             let crumbs = detail(SOIL_PICTURE, look, seen);
             soil *= crumbs.color;
             // Needles stay in the hollows of the soil.
             lying = mix(lying, on_top(lying, crumbs.height, 0.5), seen);
             slope = mix(crumbs.slope, slope, lying);
-            height = mix(crumbs.height, height, lying);
-        }
-        if low > 0.0 {
-            let leaves = detail(LEAF_PICTURE, look, seen);
-            green *= leaves.color;
-            low = mix(low, on_top(low, height, leaves.height), seen);
-            slope = mix(slope, leaves.slope, low);
         }
     }
     let ground = mix(soil, litter, lying);
-    // Twigs of 12 to 25 cm lie on everything but the plants.
+    // Twigs of 12 to 25 cm lie on everything.
     var twigs = vec2f(0.0);
     let seen_twigs = 1.0 - smoothstep(0.005, 0.012, pixel);
-    if seen_twigs > 0.0 && low < 1.0 {
+    if seen_twigs > 0.0 {
         twigs = strewn(place + 3.0, 4.0, 2, vec2f(0.38, 0.018));
-        twigs.y *= seen_twigs * (1.0 - low);
+        twigs.y *= seen_twigs;
     }
     let strewn_ground = mix(ground, TWIGS * (0.12 + 0.95 * twigs.x * twigs.x), twigs.y);
     // Solid rock, in layers, where nothing else can stay.
     let bare = smoothstep(0.62, 0.52, normal.y + 0.12 * (middle.x - 0.5) + 0.3 * fallen);
     let rock = ROCK * (0.75 + 0.5 * small.x);
     var result: Floor;
-    result.color = mix(mix(strewn_ground, green, low) * light, rock, bare);
-    // Plants make cushions, and litter is flatter.
-    result.slope = middle.yz * 0.10 + small.yz * mix(0.035, 0.06, low)
+    result.color = mix(strewn_ground * light, rock, bare);
+    result.slope = middle.yz * 0.10 + small.yz * 0.035
         + slope * (1.0 - bare) * (1.0 - twigs.y);
     return result;
 }

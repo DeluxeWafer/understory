@@ -1,23 +1,20 @@
-//! Where the ground is green. ground.wgsl decides that for every pixel, and this gives the
-//! same answer to whoever plants something there.
+//! Where low plants grow. The ground itself is only soil and needles: whoever plants
+//! something asks here.
 
 /// Must match `REPEAT` in ground.wgsl.
 const REPEAT: f32 = 1024.0;
 
-/// Between these, bare ground turns into green. Must match ground.wgsl. Chosen so that 27% of
+/// Between these, bare ground turns into plants. Chosen so that 27% of
 /// the ground is below plants, together with the larger ones: a test in the game counts that.
 const LEAST_GREEN: f32 = 0.62;
 const ALL_GREEN: f32 = 0.72;
 
-/// How much more of it is green where plants grow well. Must match ground.wgsl.
+/// How much more of it has plants where they grow well.
 const LUSH: f32 = 0.3;
-/// How far a map of the world can move the edge between bare and green. Must match
-/// ground.wgsl.
+/// How far a map of the world can move the edge between both.
 const GROWTH: f32 = 0.5;
 
-/// What [`Ground::growth`] has where as much grows as usual, from 0 to 1.
-///
-/// [`Ground::growth`]: crate::Ground::growth
+/// The `growth` of a place where as much grows as usual, from 0 to 1.
 const USUAL_GROWTH: f32 = 128.0 / 255.0;
 
 /// A number from 0 to 1 for every square. Must match `luck` in ground.wgsl.
@@ -49,11 +46,8 @@ pub fn lushness(place: [f32; 2]) -> f32 {
 }
 
 /// How much the ground is covered with low plants at a place in the world, in metres: from
-/// 0 to 1. It leaves out patches smaller than a metre, and what steep ground changes. Uses
-/// only maths that gives the same result on every computer. `growth` is what
-/// [`Ground::growth`] has there, from 0 to 1.
-///
-/// [`Ground::growth`]: crate::Ground::growth
+/// 0 to 1. It leaves out patches smaller than a metre. Uses only maths that gives the same
+/// result on every computer. `growth` is how well they grow there, from 0 to 1.
 pub fn low_plants(place: [f32; 2], growth: f32) -> f32 {
     let wide = bumps(place, 0.25);
     let middle = bumps(place.map(|at| at + 31.0), 1.0);
@@ -68,7 +62,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn some_of_the_ground_is_green_and_in_patches() {
+    fn some_of_the_ground_has_plants_in_patches() {
         let at = |index: i32| [index % 200, index / 200].map(|at| 7000.0 + at as f32 * 0.5);
         let all: Vec<_> = (0..40_000)
             .map(|index| low_plants(at(index), USUAL_GROWTH))

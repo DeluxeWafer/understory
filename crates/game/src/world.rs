@@ -155,7 +155,6 @@ pub fn for_renderer(land: &Land) -> Ground<'_> {
         side: map.side(),
         spacing: sim::SPACING,
         range: map.range(),
-        growth: land.undergrowth.low_plants(),
     }
 }
 

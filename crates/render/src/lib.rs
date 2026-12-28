@@ -82,7 +82,8 @@ mod tests {
                 .max()
         };
         assert_eq!(groups("depth_vertex"), Some(0));
-        assert_eq!(groups("vertex"), Some(3));
+        // The check does find what others look at.
+        assert_eq!(groups("fragment"), Some(3));
     }
 
     #[test]

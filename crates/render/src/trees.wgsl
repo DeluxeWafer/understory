@@ -321,8 +321,7 @@ fn ground_fragment(corner: Corner) -> @location(0) vec4f {
     }
     let normal = normalize(corner.normal);
     let place = on_floor(corner.position);
-    let ground = forest_floor(place, right, down, normal, corner.uv.x,
-        lushness_at(corner.position));
+    let ground = forest_floor(place, right, down, normal, corner.uv.x);
     let bumpy = normalize(normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     let sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
     return vec4f(lit(ground.color, bumpy, corner.color.a, 0.0, corner.position, view.haze, sun,

@@ -82,7 +82,7 @@ fn ranks(amounts: impl Iterator<Item = i32>, most: i32) -> Vec<i32> {
 pub struct Undergrowth {
     /// Shrubs and herbs, where [`USUAL`] is the average. Row after row, as in `GroundMaps`.
     patches: Vec<[u8; 2]>,
-    /// The same for the renderer: see [`render::Ground::growth`].
+    /// The herbs as `render::low_plants` wants them.
     low_plants: Vec<u8>,
     side: usize,
 }
@@ -140,8 +140,8 @@ pub fn make(map: &HeightMap, maps: &GroundMaps, pool: &Pool) -> Undergrowth {
     }
 }
 
-/// How far the edge between bare ground and green moves, for 0, a quarter, half and so on of
-/// the usual herbs. Chosen so that twice the herbs are twice the green: a test checks that.
+/// How far the edge between bare ground and low plants moves, for 0, a quarter, half and so on of
+/// the usual herbs. Chosen so that twice the herbs are twice the plants: a test checks that.
 const EDGES: [i32; 13] = [0, 80, 101, 116, 128, 139, 148, 157, 164, 172, 179, 186, 193];
 
 fn low_plants(herbs: i32) -> u8 {
@@ -152,10 +152,6 @@ impl Undergrowth {
     /// Shrubs and herbs in every patch, row after row.
     pub fn patches(&self) -> &[[u8; 2]] {
         &self.patches
-    }
-
-    pub fn low_plants(&self) -> &[u8] {
-        &self.low_plants
     }
 
     /// Between the middles of the four patches around a place, in metres.
@@ -267,7 +263,7 @@ mod tests {
         assert!(loose > solid * 1.1, "{loose:.2} {solid:.2}");
     }
 
-    /// The green of the ground follows the herbs.
+    /// The ground below low plants follows the herbs.
     #[test]
     fn twice_the_herbs_are_twice_the_green() {
         let green = |herbs: i32| {

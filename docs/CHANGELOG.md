@@ -1672,3 +1672,13 @@ Tests: How pictures of lean and sky are made: as bright as without, darker besid
 Known issues: With 64 kinds, three or four of the largest firs miss the limits of the outline test by 1 to 4 points, so 128 stays the default, and no limit was changed. The parity test fails 19 of 108 comparisons; it was 11 with 128 kinds, and 17 with 64 before light. Of the eight more, six are one person more or less that can be seen, and two are contrast with fast shadows. Less detail in dense stands is slower at large firs, because pictures of whole branches are mostly empty; long ones look blurry in sunlight up close. The step on the GPU that chooses branches has no automatic test. Leaving out the largest size of every tree picture for the Deck was only tried, for pictures to compare.
 Concepts: lean (a normal map in two colours), draw order and overdraw
 Unsafe / new dependencies: none
+
+## 2026-12-27: 64 kinds as the default, and plain ground (feat/branch-light)
+What changed: The game's file of Douglas-firs has 64 kinds of branches, with light and shade inside twigs, so the forest shows both now. The ground itself has no green any more, near or far: only soil, needles and twigs. Plants, and moss on logs and stones, are things of their own and stay where they were.
+Why: Ales agreed to 64 kinds and the new file, and asked for a base ground of plain dirt.
+How: `baker branches <folder>` makes 64 kinds, and `many` at the end still makes 128. The ground's shader lost its green patches, the picture of small leaves, and the map of how well low plants grow. `render::low_plants` stays, because it decides where plants stand.
+Measured: RX 6600 XT, 1920 x 1080, one run, young firs with soft shadows, averages in ms: terrain 0.37 of 1.0 (before 0.42), **foliage 4.76 of 4.0, over budget** (4.79), **shadows 3.74 of 2.5, over budget** (3.75), culling 0.33 of 0.5, CPU render prep 0.88 of 1.0. GPU memory in the first view 555 MB, before 564. The pictures of the ground are ready after 3.4 s in the background. Not measured on the laptop.
+Tests: **Wider limits, agreed with Ales:** with 64 kinds, six firs from 45 m on missed the outline test by up to 5 points at their closest level. For firs from 40 m on, the size may now be 87 to 115% (before 93 to 114), and 79% has to be in its place (before 84). Whole branches and smaller firs keep their limits. The test that shadows of the ground need only its shape now compares with the shader for pixels, because the one for corners reads no map any more. All 426 tests pass. The parity test fails the same 19 of 108 comparisons as before this change.
+Known issues: From 30 to 40 m on, where low plants end, the ground is brown now.
+Concepts: none
+Unsafe / new dependencies: none

@@ -85,11 +85,11 @@ From weight to metres: 1 ton per acre is 0.224 kg per m². A round piece of 1 m 
 
 **Colour.** Dry wood without bark is nearly white, wet wood dark grey, and wood that has lain for long is dark, lumpy and has crusts of lichen (Ales). Whether a piece is wet follows from where it is: wood on the ground stays wet, and above about 10 cm the air dries it from all sides. Old low piles are mostly wet, new high ones mostly dry, and moist ground has more wet twigs. The 10 cm and the shares are guesses. Weather doesn't change it yet: when it rains, all of it should turn dark.
 
-A low plant is one of 15 species, each where it grows in real forests: see [GROUND_PLANTS.md](GROUND_PLANTS.md). They end 30 to 40 m away, and the green of the ground goes on.
+A low plant is one of 15 species, each where it grows in real forests: see [GROUND_PLANTS.md](GROUND_PLANTS.md). They end 30 to 40 m away. Beyond that the ground is plain: it has no green of its own since 2026-12-27.
 
 ## The bare ground
 
-Since 2026-12-26, the ground close to the camera is drawn with three pictures: needles, soil, and small leaves. The game makes them when it starts, in `crates/game/src/ground_pictures.rs`.
+Since 2026-12-26, the ground close to the camera is drawn with two pictures: needles and soil. Until 2026-12-27 there was a third with small leaves, on green patches. **Ales wants the ground itself to be plain dirt**, so all green comes from plants and moss that are things of their own. The game makes them when it starts, in `crates/game/src/ground_pictures.rs`.
 
 **How they are made.** Thousands of simple shapes fall on a square of 1.6 m, one after the other. Each comes to rest like a stiff rod: it touches what is below it on both sides of its middle, so it can bridge a hollow. The result is a map of heights. How much sky every place sees, and which way it faces, follow from that. The square goes on at its other side, so copies show no line.
 
@@ -97,8 +97,6 @@ Since 2026-12-26, the ground close to the camera is drawn with three pictures: n
 | --- | --- | --- |
 | Douglas-fir needles | 15 to 30 mm long, 1 to 1.5 mm wide | [13] |
 | Hemlock needles | 8 to 15 mm long, 1.4 to 2 mm wide | Ales's description, width a guess |
-| Paired leaves (like twinflower) | 7 to 16 mm long, a bit narrower | 5 to 16 by 4 to 10 mm [14] |
-| Leaves in threes (like oxalis) | 14 to 26 mm | A guess |
 | Layers of needles | Three years, about 1.1 times the ground each, more in some patches | A guess: humus shows in a few places |
 | Press of a winter | Hollows lose 45% of their depth | A guess |
 | Twigs, scales of cones, flakes of bark | 160, 80 and 200 on a square metre, before others fall on them | A guess |
@@ -106,7 +104,7 @@ Since 2026-12-26, the ground close to the camera is drawn with three pictures: n
 
 **The colours further away have not changed.** A picture only says how much brighter or darker than the average a place is, for red, green and blue. So hills look the same, and nobody has to match two sets of colours.
 
-**Which one is where.** The same patches as before. Where two meet, the higher one is on top, so leaves reach over needles, and needles stay between crumbs of soil. The pictures are moved by another distance in every one of many winding patches, so nobody sees them repeat.
+**Which one is where.** Needles where the ground isn't too steep for them, and else soil. Where both meet, the higher one is on top, so needles stay between crumbs of soil. The pictures are moved by another distance in every one of many winding patches, so nobody sees them repeat.
 
 **How fine they have to be.** At 1920 x 1080, a pixel covers about 1 mm of the ground for each metre of distance. Someone standing is 1.7 m from the ground at their feet, so they see 1.7 mm at best.
 
@@ -120,9 +118,9 @@ Since 2026-12-26, the ground close to the camera is drawn with three pictures: n
 - 2048 x 2048 pixels on 1.6 m are 0.78 mm each. That shows needles, and is only looked at in full when crouching, on slopes, or on a screen with more than 1080 lines. The next smaller size, 1.6 mm, is what a standing player sees at their feet.
 - From 2 mm on, pictures get blurred faster than pixels grow: 8 times for pixels that are 4 times as large (`BLUR_FROM` and `BLUR_FASTER`). They fade out between 10 and 28 mm (`PICTURES_END`), which is 8 to 14 m away on flat ground. Then only the wide colours are left.
 - Reading up to 4 times where a pixel is long (anisotropic filtering) is right for flat ground up to 7 m away. Without it, ground would be blurry from 3 m on.
-- **Memory, calculated:** a picture has one byte per pixel for colour and height, and half a byte for slopes. With all smaller sizes, that is 8 MB for each, **24 MB** for three. The finest size alone is 18 of those. The Steam Deck could leave it out: its pixels cover 3 mm at one's feet, so nobody would see it. GPUs that can't read compressed pictures leave it out already, and need 32 MB.
+- **Memory, calculated:** a picture has one byte per pixel for colour and height, and half a byte for slopes. With all smaller sizes, that is 8 MB for each, **16 MB** for both. The finest size alone is 12 of those. The Steam Deck could leave it out: its pixels cover 3 mm at one's feet, so nobody would see it. GPUs that can't read compressed pictures leave it out already, and need about 21 MB.
 
-**Why the game makes them and not the baker.** The finished pictures have 24 MB, and compressed blocks hardly get smaller in a file. That is more than the limit of 10 MB. Making them takes 5.4 s on two background threads, while the world is being made anyway. The ground is ready 0.7 s later for it, and the forest 0.5 to 1.0 s. Until then, the ground has only its wide colours. They are the same on every computer, although nothing depends on that.
+**Why the game makes them and not the baker.** The finished pictures have 16 MB, and compressed blocks hardly get smaller in a file. That is more than the limit of 10 MB. Making them took 5.4 s on two background threads when there were three, while the world is being made anyway. The ground is ready 0.7 s later for it, and the forest 0.5 to 1.0 s. Until then, the ground has only its wide colours. They are the same on every computer, although nothing depends on that.
 
 The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
 

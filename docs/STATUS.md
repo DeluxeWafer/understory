@@ -26,7 +26,7 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 - **Files in `assets/experiments/` may be hard links:** worktrees share them with the main folder, so writing into one changes it everywhere. Delete the link in the worktree first, or bake into another folder.
 - **Only one of those files is in the repository:** `douglas_firs_twigs.branches`. Each new version adds about 28 MB to the history for good, so commit it only when a species is finished, and ask Ales first. The others can be baked again, but `lab_twigs.branches`, which the baker needs for it, comes from the button in the lab's "Whole tree" and is only on Ales's PC.
 - **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
-- **Over budget today** (RX 6600 XT, 1920 x 1080, soft shadows): foliage 4.56 of 4.0 ms among young firs and 4.08 at the stream, shadows 3.3 to 3.8 of 2.5 ms everywhere. On `feat/branch-light`, with the new file of firs, foliage takes 4.79 among young firs. Report such misses, and never change the budget.
+- **Over budget today** (RX 6600 XT, 1920 x 1080, soft shadows): foliage 4.56 of 4.0 ms among young firs and 4.08 at the stream, shadows 3.3 to 3.8 of 2.5 ms everywhere. On `feat/branch-light`, with the new file of firs, foliage takes 4.76 among young firs. Report such misses, and never change the budget.
 - **The parity test** last failed 11 of 108 comparisons: nine of "No shadows", and two of "On a slope". More than that is new. On `feat/branch-light`, with the new file of 64 kinds, it fails 19: six of the new ones are one person more or less that can be seen, and two are contrast with fast shadows.
 - **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
@@ -43,7 +43,7 @@ These hold up the most work:
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
 
 **Forest floor** (background in `GROUND.md`)
-- Does the new ground stay? It is always on, and costs 0.41 of 1.0 ms without shadows. Suggested: yes.
+- Does the new ground stay? It is always on, and costs 0.29 to 0.38 of 1.0 ms without shadows. Suggested: yes. Its green is gone since 2026-12-27, as you asked.
 - Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
 - Do logs and boulders block the player? Suggested: large ones yes, small ones no. Then they need shapes for physics, and trails need gaps.

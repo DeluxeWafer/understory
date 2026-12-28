@@ -235,9 +235,6 @@ impl SceneRenderer {
                 }
             });
         (self.ground).load(frame.device, frame.queue, scene.ground_pictures);
-        if let Some(ground) = &scene.ground {
-            (self.ground).load_growth(frame.device, frame.queue, ground.growth);
-        }
         let sky_light = self.sky_light.parts(scene.background);
         let look = Look {
             haze: if scene.mist.is_some() {
