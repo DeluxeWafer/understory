@@ -133,8 +133,9 @@ fn shapes() -> Vec<TreeShape> {
     shapes.extend(forms.map(|(recipe, seed)| ferns::fern(recipe, seed)));
     let forms = shrubs::FORMS.iter().zip(100..);
     shapes.extend(forms.map(|(recipe, seed)| shrubs::salal(recipe, seed)));
-    let forms = sprays::FORMS.iter().zip(104..);
-    shapes.extend(forms.map(|(recipe, seed)| sprays::red_huckleberry(recipe, seed)));
+    // Both are about as high as the average plant in the lab with this one.
+    let forms = sprays::FORMS.iter();
+    shapes.extend(forms.map(|recipe| sprays::red_huckleberry(recipe, 105)));
     shapes.extend(ground_plants::shapes());
     shapes
 }

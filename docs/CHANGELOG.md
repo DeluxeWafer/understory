@@ -1954,3 +1954,11 @@ Tests: seven new ones: size, upper sides up and differing numbers of leaflets, l
 Known issues: the yellow ends are too small to see from standing height. No fruit yet. Undersides have no colour of their own in the game.
 Concepts: outline and winding (how often an outline passes around a place tells whether it is inside)
 Unsafe / new dependencies: none. `floor.trees` has to be baked again.
+
+## 2026-12-28: Red huckleberry sags and spreads more (feat/daylight)
+What changed: Ales's second recipe for red huckleberry, in the lab and in the game, for the bush and the young one on logs: stems are more crooked (0.28 instead of 0.16), sheets sag more (21 degrees instead of 12) and tilt more differently (16 instead of 6). The bush in the game is another plant of the same recipe, because the old choice came out unusually low (127 cm): now 156 cm high and 266 wide. Twelve plants in the lab are 149 cm high on average.
+Why: Ales sent it.
+Measured: RX 6600 XT, 1920 x 1080, one run, foliage in ms: young firs 4.76 and salal in the sun 4.10, **both over the budget of 4.0 as before**, low forest 3.68, salal thicket 3.37. No change above 0.02. CPU render prep 0.96 to 0.97 of 1.0.
+Tests: the test for sag and tilt had a range that fitted only the old numbers. It now works that out from the recipe, and is stricter. The size test compares with the average of twelve plants in the lab. All 482 pass. The floor's hash is the same.
+Concepts: none new
+Unsafe / new dependencies: none. `floor.trees` has to be baked again.
