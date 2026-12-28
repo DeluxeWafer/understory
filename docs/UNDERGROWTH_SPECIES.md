@@ -6,6 +6,7 @@ Every plant below the trees: what is known of its shape, what the game draws now
 - [In the game: low plants](#in-the-game-low-plants)
 - [Not in the game yet](#not-in-the-game-yet)
 - [Suggested order](#suggested-order)
+- [The plant lab](#the-plant-lab)
 
 "Drawn" is read from the code, in `tools/baker/src/floor.rs` and `floor_images.rs`. Leaf sizes there are worked out from the size of a picture and of the card it is on. Real sizes come from the sources at the end.
 
@@ -127,6 +128,19 @@ None has flowers, fruit, holes or brown edges.
 3. **Vine maple** as arching thickets, once the branch lab can make its leaves.
 4. **Rhododendron:** leaves around the tip.
 5. **New:** red huckleberry for logs and stumps, then devil's club and lady fern for wet ground.
+
+## The plant lab
+
+Open `tools/plant_lab/index.html` in a browser. It grows sword fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape from numbers, and every number has a slider. **The game doesn't use these plants yet.**
+
+- **What it has that the game lacks:** woody stems that bend at every leaf, branches, the lobe on fern leaflets, a scaly stalk, a stem below Oregon grape, pale undersides, berries, and new fern fronds that are still rolled up.
+- **"Compared with real ones"** puts the averages of the plant beside the measurements above. Orange is outside of them. That isn't wrong for a very young or old plant.
+- **"A patch"** shows up to 19 plants of the same recipe, because single plants say little about a thicket. Heavy plants get fewer.
+- **Recipes:** changes stay in that browser. "Recipe" copies all numbers as text. Finished ones go into `tools/plant_lab/recipes/`, one file for each plant.
+- **Judged by eye, not measured:** all colours, and how many stems, branches and leaves the shrubs have.
+- **Not possible yet:** rhododendron (leaves around tips), devil's club (lobed leaves), and lady fern (fronds divided twice).
+
+**On the way into the game:** the lab's plants have 7,000 to 260,000 triangles, far too many for a forest. As with twigs, the baker has to turn a recipe into pictures on a few cards, and keep real stems close to the camera.
 
 ## What is still unknown
 

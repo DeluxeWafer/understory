@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Plant lab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#1d3028;--deep:#13211b;--panel:#294136;--line:#42604f;--ink:#eef4e6;--soft:#b4c9b6;--new:#b8e062;--bud:#e58a5b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Familjen Grotesk",system-ui,sans-serif;display:grid;grid-template:"top top" auto "stage side" minmax(0,1fr) "shelf side" auto/minmax(0,1fr) 360px;overflow:hidden}
+header{grid-area:top;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--deep)}
+h1{font-size:26px;line-height:1.05;margin:0 auto 0 0}
+button,select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 14px}
+button{cursor:pointer}button:hover:not(:disabled){background:#385747}button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--new);color:#1b2606;border-color:var(--new)}
+button.go{background:var(--bud);border-color:var(--bud);color:#2a1006;font-weight:700}button.go:hover{background:#f2a27a}
+:focus-visible{outline:3px solid var(--new);outline-offset:2px}
+#about{flex:1 1 100%;margin:0;color:var(--soft);font-size:15px}
+#stage{grid-area:stage;position:relative;background:var(--deep);min-height:0}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#views{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}#views button{pointer-events:auto}
+#foot{position:absolute;left:16px;right:16px;bottom:12px;pointer-events:none;color:#fff;text-shadow:0 1px 4px #000,0 0 10px #000}
+#bar{height:8px;border:2px solid #fff;border-top:0;margin-bottom:2px;width:100px}#cm{font-weight:700}
+#shelf{grid-area:shelf;display:flex;gap:8px;overflow-x:auto;padding:10px 16px;background:var(--deep)}
+#shelf button{flex:none;width:124px;padding:0 4px 5px;overflow:hidden;font-size:14px;line-height:1.2;display:flex;flex-direction:column;gap:4px;align-items:center}#shelf canvas{width:122px;height:78px}
+#side{grid-area:side;overflow-y:auto;border-left:1px solid var(--line)}
+details{border-bottom:1px solid var(--line)}summary{padding:12px 16px;font-weight:700;font-size:18px;cursor:pointer}
+.body{padding:0 16px 14px}.body p{margin:4px 0 8px;color:var(--soft);font-size:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding:4px 0}.row output{font-variant-numeric:tabular-nums;color:var(--new)}.row input,.row small{grid-column:1/-1}.row small{color:var(--soft);font-size:13px}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--new);cursor:pointer}
+.colors{display:grid;grid-template-columns:1fr 1fr;gap:8px}.colors label{display:flex;align-items:center;gap:8px;font-size:15px}input[type=color]{width:52px;height:44px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);flex:none}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}.off{color:var(--bud);font-weight:700}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(560px,92vw)}dialog::backdrop{background:#0009}dialog textarea{width:100%;height:220px;font:14px/1.4 ui-monospace,monospace;background:var(--deep)}h2{margin:0 0 8px;font-size:22px}
+#oops{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:20px;background:var(--deep)}#oops[hidden]{display:none}
+@media(max-width:820px){html,body{height:auto}body{overflow:visible;grid-template:"top" auto "stage" 60vh "shelf" auto "side" auto/minmax(0,1fr)}#side{border:0}header button{padding:6px 10px}h1{flex-basis:100%}#views button{padding:4px 10px}}
+</style></head><body>
+<header><h1>Plant lab</h1>
+<label>Plant <select id="kind"></select></label><button id="original">Original</button>
+<button id="undo">Undo</button><button id="redo">Redo</button><button id="dice">Surprise me</button><button id="other">Another one</button><button id="recipe">Recipe</button><p id="about"></p></header>
+<main id="stage"><canvas id="view" tabindex="0" aria-label="The plant. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
+<div id="views"></div><div id="foot"><div id="bar"></div><span id="cm"></span></div><div id="oops" hidden></div></main>
+<section id="shelf" aria-label="Starting points"></section><aside id="side"></aside>
+<dialog id="dlg"><h2>Recipe</h2><p>All the numbers behind this plant. Copy it to send or keep it, or paste one here and use it.</p><textarea id="text" spellcheck="false" aria-label="Recipe"></textarea><div class="btns"><button id="copy">Copy</button><button id="use" class="go">Use this</button><button id="close">Close</button></div><p id="said" role="status"></p></dialog>
+<script>
+{
+const $=i=>document.getElementById(i),root=document.documentElement;
+addEventListener('error',e=>{root.dataset.error=e.message+' @'+e.lineno});
+const oops=t=>{$('oops').hidden=false;$('oops').textContent=t};
+// ---------------------------------------------------------------- settings
+// id, name, from, to, step, start, hint
+const LEAF=(many,wide,base,tip,teeth,count)=>[
+ ['lwid','Width, compared to the length',.08,1,.01,wide],
+ ['base','Narrow at the base',.05,1.5,.01,base,'0 is round, 1.5 a long wedge'],
+ ['tip','Pointed tip',.2,2,.01,tip,'0.2 is blunt, 2 is drawn out'],
+ ['teeth','Teeth',0,.6,.01,teeth],['tcount','Teeth on each side',2,60,1,count],
+ ['fold','Folded along the middle',-.5,1,.01,.15],['curl','Curved down',-1,2,.01,.3],['wave','Wavy',0,1,.01,.15],
+ ['gloss','Shine',0,1,.01,.4],['vein','Veins',0,1,.01,.4]];
+// Plants whose large leaves all come from one place, each with rows of leaflets.
+const FROND=[
+['Plant','',[
+ ['count','Fronds',1,100,1,18],['long','Length of a frond (cm)',10,200,1,70,'With its stalk'],['lvar','Different lengths',0,1,.01,.3],
+ ['stem','Stem below them (cm)',0,80,1,0],['sthick','Its thickness (mm)',3,40,1,14],
+ ['foot','Width of the crown (cm)',0,30,.5,7],
+ ['rin','Inner ones rise (degrees)',0,90,1,80],['rout','Outer ones rise (degrees)',-20,90,1,38],
+ ['arch','Bend over (degrees)',0,170,1,70],['swing','Bend sideways',0,1,.01,.25],
+ ['dead','Dead ones, lying down',0,40,1,5],['fiddle','New ones, still rolled up',0,12,1,0]]],
+['Frond','',[
+ ['stalk','Bare stalk (% of the length)',0,50,1,18],['wide','Width (% of the length)',5,90,1,17],
+ ['pairs','Pairs of leaflets',3,70,1,42],['low','Narrow at its base',0,1,.01,.25],['high','Narrows towards the tip',.5,6,.1,2.6,'Small numbers make a triangle, large ones a strap'],
+ ['rthick','Thickness of the stalk (mm)',1,10,.1,3.4],['scales','Brown scales on the stalk',0,1,.01,.7],
+ ['lang','Angle of leaflets',20,100,1,82],['ldrop','Leaflets hang',-.5,1.5,.01,.12],
+ ['twist','Leaflets twist',0,1,.01,.12,'Flat in shade, twisted in the sun'],['lost','Missing leaflets',0,.6,.01,.01]]],
+['Leaflets','',[...LEAF(1,.2,.12,.75,.12,24),['ear','Lobe at the base',0,1.5,.01,.7,'On the side towards the tip of the frond'],['sori','Spores below',0,1,.01,.6]]]];
+// Shrubs: woody stems from below the ground, with a leaf at every bend.
+const SHRUB=[
+['Plant','',[
+ ['count','Stems',1,60,1,14],['tall','Length of a stem (cm)',10,350,1,75,'Of the longest ones'],['lvar','Different lengths',0,1,.01,.45],
+ ['foot','Width of the patch (cm)',0,200,1,75,'Stems come from roots below the ground, so there is no middle'],
+ ['lean','Stems lean (degrees)',0,70,1,20],['arch','Bend over (degrees)',-40,120,1,30],
+ ['zig','Zigzag (degrees)',0,60,1,24],['crook','Crooked',0,1,.01,.25],
+ ['dead','Dead stems',0,20,1,1]]],
+['Branches','',[
+ ['gens','Branches of branches',0,3,1,1],['bcount','Branches on a stem',0,30,1,4],['bfrom','They begin at (% of the height)',0,95,1,35],
+ ['blong','Length, compared to the stem',.05,1,.01,.42],['bang','Angle (degrees)',10,95,1,48],
+ ['s0','Thickness at the ground (mm)',1,40,.5,7],['s1','Thickness at the tip (mm)',.3,6,.1,1.6]]],
+['Where leaves are','',[
+ ['node','Between two leaves (cm)',.4,12,.1,3.6],['bare','Bare lower part (%)',0,95,1,30],
+ ['around','All around',0,1,.01,.12,'0 is two rows, 1 a spiral'],['gather','Gathered at the tips',0,1,.01,0],
+ ['lost','Missing leaves',0,.8,.01,.08]]],
+['Leaves','',[['llong','Length (cm)',.5,25,.1,7.5],['llvar','Different sizes',0,1,.01,.25],...LEAF(0,.6,.42,.8,.05,30),
+ ['lstalk','Stalk (mm)',0,60,1,7],['lang','Angle to the stem (degrees)',10,120,1,62],['light','Turned to the light',0,1,.01,.6],['ldrop','Hang',-.5,1.5,.01,.2]]],
+['Fruit','',[['fruit','Berries',0,1,.01,0],['fsize','Size (mm)',2,15,.5,8]]]];
+const COLORS=[['new','Newest leaves','#7fa04a'],['old','Old leaves','#365a2c'],['under','Below','#7d9668'],['vein','Veins','#a3b56e'],['dead','Dead leaves','#6b4a32'],['twig','Young stems','#7d5a3a'],['wood','Old stems','#6a5a4c'],['fruit','Berries','#2c2440']];
+const make=(groups,p={},c={},seed=7)=>({seed,p:{...Object.fromEntries(groups.flatMap(g=>g[2]).map(d=>[d[0],d[5]])),...p},c:{...Object.fromEntries(COLORS.map(d=>[d[0],d[2]])),...c}});
+let HUCK,HC,RED,RC,GRAPE,GC;
+// Name of the recipe file, name, how it grows, what is known, starting points, and what was
+// measured: what, from, to. Sources are in docs/UNDERGROWTH_SPECIES.md.
+const KINDS=[
+['sword_fern','Sword fern',FROND,'A crown of leathery, evergreen fronds: usually 11 to 23, sometimes 100. In shade leaflets lie flat, in the sun they twist and fronds stand upright. Each leaflet has a small lobe at its base.',[
+ ['In the shade',{},{new:'#6f9a45',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}],
+ ['In the sun',{count:23,long:55,twist:.6,rin:86,rout:58,arch:45,ldrop:.3},{new:'#8fae4e',old:'#4a6d30',under:'#8aa070',vein:'#93a860',twig:'#7d7440',wood:'#6a4a2c'}],
+ ['Young',{count:9,long:32,pairs:26,dead:1,stem:0,foot:3},{new:'#7fae4c',old:'#45753a',under:'#86a870',vein:'#8fae66',twig:'#6d6a3a',wood:'#6a4a2c'}],
+ ['Old giant',{count:62,long:105,dead:16,foot:16,pairs:52,arch:88},{new:'#6a9242',old:'#2b5229',under:'#76945f',vein:'#789555',twig:'#6d6a3a',wood:'#6a4a2c'}],
+ ['Spring',{fiddle:7},{new:'#79a84a',old:'#2f5a2c',under:'#7a9a66',vein:'#7d9a58',twig:'#6d6a3a',wood:'#6a4a2c'}]],
+ [['count','Fronds',11,23],['length','Length of a frond (cm)',48,87],['width','Width of a frond (cm)',5,25],['leaf','Leaflets (cm)',1,15],['stalk','Stalk (%)',12.5,25]]],
+['salal','Salal',SHRUB,'Thickets 30 to 90 cm high in the sun, thin and up to 3 m in shade. Stems bend at every leaf. Leathery, shining, evergreen leaves of 5 to 10 cm.',[
+ ['Usual',{},{new:'#7da24a',old:'#33592f',under:'#86a06c',vein:'#94ab68',twig:'#8a5238',wood:'#6d5546'}],
+ ['Sun, dense',{count:26,tall:52,node:2.8,bcount:6,arch:20,llong:6.5,bare:15},{new:'#97ac50',old:'#48692f',under:'#8fa470',vein:'#a0b06c',twig:'#9a4f36',wood:'#6d5546'}],
+ ['Deep shade, tall',{count:7,tall:210,lvar:.35,foot:120,lean:26,arch:44,bcount:5,bfrom:50,bare:62,node:5.2,llong:9.2,s0:13,blong:.3},{new:'#6f9a48',old:'#2f5630',under:'#7f9c68',vein:'#87a262',twig:'#7d5a3a',wood:'#6d5546'}],
+ ['With berries',{fruit:.55},{new:'#7da24a',old:'#33592f',under:'#86a06c',vein:'#94ab68',twig:'#8a5238',wood:'#6d5546',fruit:'#2b2540'}]],
+ [['height','Height (cm)',30,300],['leaf','Leaves (cm)',5,10],['leafwidth','Width of leaves (cm)',3,7],['lstalk','Stalk of a leaf (mm)',0,10]]],
+['huckleberry','Thinleaf huckleberry',SHRUB,'30 to 120 cm, up to 1.8 m, with many branches. Yellow-green, slightly angled twigs and thin leaves of 1.3 to 7 cm with fine teeth, which fall in autumn. High ground.',[
+ ['Usual',HUCK={count:9,tall:82,foot:42,lean:22,arch:18,zig:16,gens:2,bcount:7,bfrom:22,blong:.45,bang:42,s0:8,s1:1.1,node:1.9,bare:45,llong:3.6,lwid:.52,base:.6,tip:.95,teeth:.12,tcount:26,fold:.12,gloss:.12,vein:.35,lstalk:2,lang:52,light:.7,lost:.1},HC={new:'#94b455',old:'#5a8238',under:'#a0b684',vein:'#a8bd74',twig:'#8a8a44',wood:'#6f6052'}],
+ ['With berries',{...HUCK,fruit:.4},{...HC,fruit:'#2a1f38'}],
+ ['Autumn',{...HUCK,lost:.25},{...HC,new:'#b5482c',old:'#8c2a26',under:'#b06a50',vein:'#c98a5a'}],
+ ['Winter, bare',{...HUCK,lost:.8,bare:95},HC],
+ ['High and low',{...HUCK,tall:42,count:16,foot:60,llong:2.6,node:1.5,s0:5},HC]],
+ [['height','Height (cm)',30,120],['leaf','Leaves (cm)',1.3,7]]],
+['red_huckleberry','Red huckleberry',SHRUB,'1.2 to 3 m, often on rotten stumps and logs. Bright green, angled twigs all the way, and very thin, small leaves of 1.3 to 3.8 cm. Loses its leaves. Not in the game yet.',[
+ ['Usual',RED={count:5,tall:185,lvar:.3,foot:18,lean:16,arch:22,zig:18,gens:3,bcount:9,bfrom:30,blong:.4,bang:46,s0:16,s1:.9,node:2.1,bare:55,llong:2.2,lwid:.55,base:.55,tip:.4,teeth:0,fold:.05,gloss:.08,vein:.2,lstalk:1,lang:60,light:.8,lost:.12},RC={new:'#a5c465',old:'#77a348',under:'#aabf8c',vein:'#b3c986',twig:'#74993a',wood:'#6f6a48'}],
+ ['With berries',{...RED,fruit:.35,fsize:7},{...RC,fruit:'#c8321f'}],
+ ['Young, on a stump',{...RED,count:4,tall:70,gens:2,s0:6,foot:8},RC]],
+ [['height','Height (cm)',120,300],['leaf','Leaves (cm)',1.3,3.8]]],
+['oregon_grape','Dwarf Oregon grape',FROND,'10 to 60 cm. One short, upright stem without branches, and all leaves in a tuft at its top. Each is 25 to 45 cm long, with 7 to 21 thick leaflets with teeth like spines. Evergreen.',[
+ ['Usual',GRAPE={count:8,long:34,lvar:.25,stem:18,sthick:13,foot:1.5,rin:72,rout:18,arch:38,swing:.3,dead:1,stalk:14,wide:38,pairs:7,low:.12,high:6,rthick:2.6,scales:.1,lang:74,ldrop:0,twist:.15,lost:.02,lwid:.56,base:.22,tip:.7,teeth:.3,tcount:7,fold:.08,curl:.1,wave:.45,gloss:.4,vein:.45,ear:0,sori:0},GC={new:'#83a24c',old:'#37593a',under:'#8ca07a',vein:'#8ea56c',twig:'#7c5a36',wood:'#5e4c3c',dead:'#70422e'}],
+ ['New leaves',{...GRAPE,count:11},{...GC,new:'#b98a44'}],
+ ['Winter red',GRAPE,{...GC,new:'#8a5a38',old:'#5c3f38'}],
+ ['Tall, in shade',{...GRAPE,stem:30,count:10,long:38,pairs:9,rin:62},GC]],
+ [['height','Height (cm)',10,60],['length','Length of a leaf (cm)',25,45],['leaflets','Leaflets',7,21],['leaf','Leaflets (cm)',5,7.5]]]];
+const NOT_YET=['Rhododendron: needs leaves around the tips','Devil\'s club: needs lobed leaves','Lady fern: needs fronds divided twice'];
+const clone=s=>JSON.parse(JSON.stringify(s));
+const start=(k,n=0)=>make(KINDS[k][2],KINDS[k][4][n][1],KINDS[k][4][n][2]);
+// ---------------------------------------------------------------- vectors
+const add=(a,b,t=1)=>[a[0]+b[0]*t,a[1]+b[1]*t,a[2]+b[2]*t],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]},times=(a,t)=>[a[0]*t,a[1]*t,a[2]*t];
+const mix=(a,b,t)=>a+(b-a)*t,mix3=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
+const rgb=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255)**2.2),RAD=Math.PI/180,GOLD=2.399963;
+// The same numbers for the same part of the same plant, so that one slider changes one thing.
+const hash=(a,b)=>{let h=Math.imul(a^0x9e3779b9,0x85ebca6b)^Math.imul(b+0x7f4a7c15|0,0xc2b2ae35);h^=h>>>15;h=Math.imul(h,0x2c1b3c6d);h^=h>>>12;h=Math.imul(h,0x297a2d39);return(h^h>>>15)>>>0};
+const luck=(id,n)=>hash(id,n)/4294967296,even=(id,n)=>luck(id,n)*2-1;
+const square=(u,d)=>{const s=add(u,d,-dot(u,d));return Math.hypot(...s)<1e-4?unit(cross(d,[.3,.1,.9])):unit(s)};
+const turned=(a,axis,t)=>{const c=Math.cos(t),s=Math.sin(t);return add(add(times(a,c),cross(axis,a),s),axis,dot(axis,a)*(1-c))};
+// ---------------------------------------------------------------- triangles
+// Place, direction, colour, where on a leaf, and what it is: 0 wood, 1 leaf, 2 a dead leaf, 3 fruit.
+const ROOM=12,MOST=2600000;
+let points=new Float32Array(1<<20),corners=new Uint32Array(1<<20),np=0,nc=0,isFull=false;
+const roomy=(a,n)=>{if(n<=a.length)return a;const b=new a.constructor(Math.max(n,a.length*2));b.set(a);return b};
+function point(at,n,c,u,v,kind){points=roomy(points,(np+1)*ROOM);points.set([at[0],at[1],at[2],n[0],n[1],n[2],c[0],c[1],c[2],u,v,kind],np*ROOM);return np++}
+function face(a,b,c){corners=roomy(corners,nc+3);corners[nc++]=a;corners[nc++]=b;corners[nc++]=c}
+/// A round stem along a path of places with a radius and a colour each.
+function tube(path,sides=5){
+ if(np>MOST){isFull=true;return}
+ let u=null;const first=np;
+ path.forEach((h,i)=>{const a=path[Math.max(0,i-1)].at,b=path[Math.min(path.length-1,i+1)].at,d=unit(add(b,a,-1));u=square(u||[.31,.2,.93],d);const s=cross(d,u);
+  for(let k=0;k<sides;k++){const f=k/sides*2*Math.PI,n=add(times(u,Math.cos(f)),s,Math.sin(f));point(add(h.at,n,h.r),n,h.c,i,k/sides,0)}});
+ for(let i=0;i+1<path.length;i++)for(let k=0;k<sides;k++){const a=first+i*sides+k,b=first+i*sides+(k+1)%sides;face(a,b,a+sides);face(b,b+sides,a+sides)}
+}
+/// How wide a leaf is along its length, 1 at most.
+const outline=(p,t)=>{const a=p.base,b=p.tip,at=a/(a+b);return Math.pow(t,a)*Math.pow(1-t,b)/(Math.pow(at,a)*Math.pow(1-at,b))};
+/// One leaf or leaflet. `up` is its upper side, and `ear` the side of its lobe: -1, 0 or 1.
+function leaf(p,at,dir,up,len,wid,col,id,kind=1,ear=0,steps=6){
+ if(np>MOST){isFull=true;return}
+ up=square(up,dir);const side=cross(dir,up),first=np;let d=dir,u=up,c=at;
+ const drop=-p.curl*.9/steps;
+ for(let j=0;j<=steps;j++){
+  const t=(1-Math.cos(Math.PI*j/steps))/2,s=kind==2?.7:1,w=wid/2*s*outline(p,clamp(t,.015,.995)),lobe=ear?p.ear*wid*.42*smooth(0,.05,t+.02)*(1-smooth(.08,.26,t)):0;
+  const wave=p.wave*wid*.16*Math.sin(t*9+luck(id,71)*6);
+  const fold=p.fold+(kind==2?.8:0),cf=Math.cos(fold),sf=Math.sin(fold);
+  for(const v of[-1,0,1]){
+   const far=w+(v==ear?lobe:0),q=add(add(c,side,v*far*cf),u,Math.abs(v)*(far*sf+wave*v));
+   point(q,unit(add(u,side,-v*sf*.9-v*.12)),col,t,v,kind);
+  }
+  d=turned(d,side,drop);u=turned(u,side,drop);c=add(c,d,len*((1-Math.cos(Math.PI*(j+1)/steps))/2-t));
+ }
+ for(let j=0;j<steps;j++)for(let k=0;k<2;k++){const a=first+j*3+k;face(a,a+1,a+3);face(a+1,a+4,a+3)}
+}
+function berry(at,r,col){
+ const first=np;for(let i=0;i<=5;i++)for(let k=0;k<7;k++){const a=i/5*Math.PI,f=k/7*2*Math.PI,n=[Math.sin(a)*Math.cos(f),Math.cos(a),Math.sin(a)*Math.sin(f)];point(add(at,n,r),n,col,0,0,3)}
+ for(let i=0;i<5;i++)for(let k=0;k<7;k++){const a=first+i*7+k,b=first+i*7+(k+1)%7;face(a,a+7,b);face(b,a+7,b+7)}
+}
+// ---------------------------------------------------------------- growing
+/// What gets measured while a plant grows. Lengths in metres.
+const tally=()=>({count:0,length:[],width:[],leaf:[],leafwidth:[],leaflets:[],stems:0});
+/// `kind`: 0 alive, 1 dead and lying down, 2 still rolled up.
+function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
+ const steps=22,h=[Math.cos(heading),0,Math.sin(heading)],flat=[-h[2],0,h[0]];
+ const blade=1-p.stalk/100,path=[];let q=at;
+ for(let j=0;j<=steps;j++){
+  const t=j/steps;let a=rise-p.arch*RAD*Math.pow(t,1.35)*(kind?0:1)+(kind==2?smooth(.35,1,t)*11*t:0);
+  if(kind==1)a=mix(.5,-.12,smooth(0,.35,t));
+  const turn=even(id,3)*p.swing*t*1.1,fwd=add(times(h,Math.cos(turn)),flat,Math.sin(turn));
+  const d=add(times(fwd,Math.cos(a)),[0,1,0],Math.sin(a));
+  if(j)q=add(q,d,long/steps*(kind==2?1-.72*smooth(.3,.9,t):1));
+  if(q[1]<.012)q=[q[0],.012+.006*luck(id,5),q[2]];
+  const u=square(add([0,1,0],fwd,-.001),d),up=a>Math.PI/2?times(u,-1):u;
+  path.push({at:q,d,u:kind==2?u:up,r:p.rthick/2000*Math.sqrt(long/(p.long/100))*mix(1,.22,t)});
+ }
+ const place=t=>{const y=clamp(t)*steps,j=Math.min(steps-1,Math.floor(y)),g=y-j,a=path[j],b=path[j+1];return{at:mix3(a.at,b.at,g),d:unit(mix3(a.d,b.d,g)),u:unit(mix3(a.u,b.u,g)),r:mix(a.r,b.r,g)}};
+ const shade=.84+.32*luck(id,8),age=luck(id,9);
+ const green=mix3(c.new,c.old,kind==2?0:.35+.65*age).map(x=>x*shade),dry=c.dead.map(x=>x*shade),color=kind==1?dry:green;
+ // The stalk is brown below and green further up.
+ tube(path.map((h,j)=>({...h,c:kind==1?dry.map(x=>x*.7):mix3(c.wood,mix3(c.twig,green,.5),smooth(0,.4,j/steps)).map(x=>x*.9)})),5);
+ if(p.scales>0)for(let i=0,all=Math.round(p.scales*(kind==2?260:130)*long/.7);i<all;i++){
+  const t=Math.pow(luck(id,4000+i*3),1.4)*(kind==2?1:p.stalk/100*1.25),w=place(t),f=luck(id,4001+i*3)*6.283,s=cross(w.d,w.u),out=add(times(w.u,Math.cos(f)),s,Math.sin(f));
+  leaf({base:.3,tip:1.4,curl:.4,wave:0,fold:.2,ear:0},add(w.at,out,w.r*.8),unit(add(w.d,out,.7)),out,.004+.006*luck(id,4002+i*3),.0022,mix3(c.wood,c.dead,luck(id,4002+i*3)),id+i,2,0,2);
+ }
+ const n=p.pairs,few=n<15,half=long*p.wide/200;let leaflets=0;
+ for(let i=0;i<n;i++)for(const s of[-1,1]){
+  const k=i*2+(s>0),t=(i+.5+s*.14*(few?0:1))/(n+(few?.35:.2)),w=place(1-blade+blade*t);
+  if(luck(id,100+k)<p.lost*(kind==1?4:1)+(kind==1?.15:0))continue;
+  const size=mix(1-p.low,1,smooth(0,.3,t))*Math.pow(1-Math.pow(t,p.high),.85)*(kind==2?.16:1)*(.93+.14*luck(id,300+k));
+  const len=Math.max(.002,half/Math.max(.35,Math.sin(p.lang*RAD))*size);
+  const ang=(p.lang-(few?18:34)*Math.pow(t,3)+even(id,500+k)*4)*RAD,out=times(cross(w.d,w.u),s);
+  let dir=unit(add(times(w.d,Math.cos(ang)),out,Math.sin(ang)));dir=unit(add(dir,w.u,-p.ldrop*.6-(kind==1?.5:0)+.18*p.twist*even(id,700+k)));
+  const up=turned(w.u,dir,(s*.9+even(id,900+k)*.5)*p.twist*-1),v=.9+.2*luck(id,1100+k);
+  const width=Math.min(len*p.lwid,few?1:long*blade/n*1.7);
+  leaf(p,add(w.at,out,w.r),dir,up,len,width,mix3(color,kind==1?c.dead:c.new,.25*t).map(x=>x*v),hash(id,k),kind==1?2:1,p.ear>0?-s:0,isPiece?14:few?8:6);leaflets++;
+  if(!kind&&t>.2&&t<.7)seen.leaf.push(len),seen.leafwidth.push(width);
+ }
+ if(few&&kind!=2){const w=place(1),len=half*.95;leaf(p,w.at,w.d,w.u,len,len*p.lwid,color,id,kind==1?2:1,0,8);leaflets++}
+ if(!kind){seen.count++;seen.length.push(long);seen.width.push(half*2);seen.leaflets.push(leaflets)}
+}
+function growFronds(s,c,at0,seen,isPiece){
+ const p=s.p,top=add(at0,[0,p.stem/100,0]);
+ if(isPiece){frond({...p,arch:12,swing:0},c,[0,.05,0],0,.08,p.long/100,hash(s.seed,2),0,seen,true);return}
+ if(p.stem>0){const path=[];for(let j=0;j<=8;j++){const t=j/8;path.push({at:add(at0,[Math.sin(t*3+s.seed)*.012*t,p.stem/100*t-.02*(1-t),Math.cos(t*2.3+s.seed)*.012*t]),r:p.sthick/2000*mix(1.1,.85,t)*(1+.12*(j%2)),c:mix3(c.wood,c.twig,t*.7)})}tube(path,7);top.splice(0,3,...path[8].at);seen.stems++}
+ const one=(i,all,kind)=>{const id=hash(s.seed,i*7+kind*5000+11),part=(i+.5)/all,a=i*GOLD+even(id,1)*.35+kind;
+  const long=p.long/100*(1+even(id,2)*p.lvar*.6)*(kind==2?.85:1),foot=p.foot/200*(kind==2?.4:Math.sqrt(part));
+  const rise=(mix(p.rin,p.rout,kind==1?1:part)+even(id,4)*7)*RAD;
+  frond(p,c,add(top,[Math.cos(a)*foot,p.stem?-luck(id,6)*.03:0,Math.sin(a)*foot]),a,kind==2?1.4:rise,long,id,kind,seen)};
+ for(let i=0;i<p.count;i++)one(i,p.count,0);
+ for(let i=0;i<p.dead;i++)one(i,p.dead,1);
+ for(let i=0;i<p.fiddle;i++)one(i,p.fiddle,2);
+}
+function growShrub(s,c,at0,seen,isPiece){
+ const p=s.p,up=[0,1,0];
+ const hang=(id,at,d,u,size,age)=>{
+  // Turned to the light: the stalk bends until the upper side faces the sky.
+  const flat=unit([d[0],d[1]*(1-p.light*.75),d[2]]);let dir=unit(add(flat,up,-p.ldrop*.55+even(id,31)*.12));
+  const len=p.llong/100*size*(1+even(id,32)*p.llvar*.6),n=square(add(mix3(u,up,p.light),[even(id,33),0,even(id,34)],.22),dir);
+  const stalk=p.lstalk/1000*size,end=add(at,dir,stalk),v=.86+.28*luck(id,35);
+  if(stalk>.0015)tube([{at,r:.0007+len*.007,c:c.twig},{at:end,r:.0006+len*.005,c:mix3(c.twig,c.vein,.5)}],3);
+  leaf(p,end,dir,n,len,len*p.lwid,mix3(c.new,c.old,clamp(age+even(id,36)*.2)).map(x=>x*v),id,1,0,isPiece?20:len>.04?8:5);
+  seen.leaf.push(len);seen.leafwidth.push(len*p.lwid);
+ };
+ if(isPiece){hang(hash(s.seed,3),[0,.02,0],[1,0,0],up,1,.6);return}
+ const shoot=(at,d,long,r0,order,id,isDead)=>{
+  const node=p.node/100*(order>1?.85:1),n=Math.max(2,Math.round(long/node)),step=long/n,path=[{at,r:r0,c:c.wood}];
+  let u=square(add(up,[even(id,40),0,even(id,41)],.3),d),side=cross(d,u);const tips=p.s1/2000,buds=[];
+  const spiral=p.around*GOLD,bend=-p.arch*RAD/n*(order?.5:1);
+  for(let j=0;j<n;j++){
+   const t=(j+1)/n,way=j%2?1:-1;
+   // Down to the ground, but never into it.
+   const axis=cross(d,up);if(Math.hypot(...axis)>.05)d=turned(d,unit(axis),bend*2*t);
+   d=unit(add(add(d,[even(id,200+j*3),even(id,201+j*3)*.5,even(id,202+j*3)],p.crook*.22),up,at[1]<.06&&order?.25:0));
+   u=square(u,d);side=cross(d,u);
+   const seg=turned(d,u,way*p.zig*RAD/2);at=add(at,seg,step);if(at[1]<.01)at[1]=.01;
+   const r=mix(r0,tips,Math.pow(t,.8)),young=smooth(.35,1,t)*(order?1:.8)+order*.12;
+   path.push({at,r,c:mix3(c.wood,c.twig,clamp(young)).map(x=>isDead?x*.75+.05:x)});
+   const f=way>0?0:Math.PI,out=turned(cross(seg,u),seg,f+j*spiral);
+   buds.push({at:add(at,out,r*.7),d:seg,u,out,t,r,j});
+  }
+  tube(path,order?4:6);if(isDead){if(order<1)return;return}
+  seen.tips=(seen.tips||0)+1;
+  const isLast=order>=p.gens,from=p.bfrom/100;
+  // Branches, spread over the upper part.
+  if(!isLast){const many=Math.max(order?1:0,Math.round(p.bcount*(order?.55:1)));
+   for(let i=0;i<many;i++){const t=mix(order?.15:from,.96,(i+.5+even(id,600+i)*.35)/many),b=buds[Math.min(n-1,Math.max(0,Math.round(t*n)-1))],bid=hash(id,700+i);
+    const a=(p.bang+even(bid,1)*10)*RAD,out=turned(b.out,b.d,even(bid,2)*.7),dir=unit(add(add(times(b.d,Math.cos(a)),out,Math.sin(a)),up,.18));
+    shoot(b.at,dir,long*p.blong*mix(1.15,.55,(t-from)/(1.001-from))*(.75+.5*luck(bid,3)),Math.max(tips,b.r*.68),order+1,bid,false)}}
+  const bare=p.bare/100*(order?.25/order:1);
+  buds.forEach(b=>{const lid=hash(id,1000+b.j);
+   if(b.t<bare||luck(lid,1)<p.lost||luck(lid,2)<p.gather*(1-smooth(.4,1,b.t))*1.1)return;
+   const a=(p.lang+even(lid,3)*12)*RAD,dir=unit(add(times(b.d,Math.cos(a)),b.out,Math.sin(a)));
+   hang(lid,b.at,dir,b.u,mix(.8,1,smooth(0,.3,b.t))*mix(1,.72,smooth(.8,1,b.t)),1-.85*smooth(.68,1.08,b.t));
+   if(p.fruit>0&&b.t>.35&&luck(lid,4)<p.fruit*.8){const r=p.fsize/2000*(.8+.4*luck(lid,5)),stem=add(b.at,[even(lid,6)*.004,-.012-r,even(lid,7)*.004]);tube([{at:b.at,r:.0006,c:c.twig},{at:stem,r:.0005,c:c.twig}],3);berry(add(stem,[0,-r,0]),r,c.fruit.map(x=>x*(.8+.5*luck(lid,8))))}
+  });
+  const end=buds[n-1];if(p.bare<95)hang(hash(id,5),end.at,unit(add(end.d,up,-.1)),end.u,.7,0);
+ };
+ for(let i=0;i<p.count+p.dead;i++){
+  const id=hash(s.seed,i*3+17),isDead=i>=p.count,a=i*GOLD+even(id,1)*.6,far=p.foot/200*Math.sqrt((i%p.count+.5)/p.count)*(.8+.4*luck(id,2));
+  // Outer stems lean outwards, and all of them a little in any direction.
+  const at=add(at0,[Math.cos(a)*far,-.01,Math.sin(a)*far]),lean=p.lean*RAD*(.45+1.1*luck(id,4)),w=a+even(id,5)*1.4;
+  const long=p.tall/100*(1-p.lvar*.75*luck(id,6))*(isDead?.6:1);
+  shoot(at,unit([Math.cos(w)*Math.sin(lean),Math.cos(lean),Math.sin(w)*Math.sin(lean)]),long,p.s0/2000*Math.sqrt(long/(p.tall/100)),0,id,isDead);
+  if(!isDead)seen.count++;
+ }
+}
+/// Fills the buffers. `view`: "plant", "leaf" for one leaf or frond, or "patch" for many plants.
+function grow(k,s,view){
+ np=nc=0;isFull=false;const c=Object.fromEntries(Object.entries(s.c).map(([n,v])=>[n,rgb(v)])),seen=tally();
+ const isFrond=KINDS[k][2]==FROND,one=(s,at)=>(isFrond?growFronds:growShrub)(s,c,at,seen,view=='leaf');
+ if(view=='patch'){
+  const wide=isFrond?Math.max(.35,Math.min(s.p.long/100*1.25,.16+s.p.stem/60+s.p.long/100)):Math.max(.3,s.p.foot/100*.95);
+  let many=19;for(let i=0;i<many;i++){if(i==1)many=clamp(Math.floor(MOST*.9/np),3,19);const r=wide*Math.sqrt(i)*.68,a=i*GOLD;one({...s,seed:hash(s.seed,i*91+(i?1:0))%99991},[Math.cos(a)*r,0,Math.sin(a)*r])}
+ }else one(s,[0,0,0]);
+ const low=[1e9,1e9,1e9],high=[-1e9,-1e9,-1e9];
+ for(let i=0;i<np;i++)for(let j=0;j<3;j++){const x=points[i*ROOM+j];if(x<low[j])low[j]=x;if(x>high[j])high[j]=x}
+ const mean=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:0,cm=l=>mean(l)*100;
+ return{low,high,triangles:nc/3,isFull,facts:{count:seen.count,height:high[1]*100,spread:Math.max(high[0]-low[0],high[2]-low[2])*100,length:cm(seen.length),width:cm(seen.width),leaf:cm(seen.leaf),leafwidth:cm(seen.leafwidth),leaves:seen.leaf.length,leaflets:mean(seen.leaflets),stalk:s.p.stalk,lstalk:s.p.lstalk}};
+}
+// ---------------------------------------------------------------- drawing
+const canvas=$('view'),gl=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
+if(!gl){oops('This browser can\'t show 3D pictures (WebGL 2). Try Chrome, Edge or Firefox.');throw Error('no WebGL 2')}
+const LIGHT=`uniform mat4 uSun;uniform highp sampler2DShadow uShade;uniform vec3 uTo;uniform float uBright;
+float sun(vec3 p,vec3 n){vec4 q=uSun*vec4(p+n*.004,1);vec3 s=q.xyz*.5+.5;s.z-=.0016;float a=0.;for(int i=0;i<9;i++)a+=texture(uShade,vec3(s.xy+(vec2(i%3,i/3)-1.)/2048.,s.z));return a/9.;}
+vec3 finish(vec3 c){c=c*1.08;c=c*(1.+c*.12)/(1.+c*.5);return pow(clamp(c,0.,1.),vec3(1./2.2));}
+vec3 sky(vec3 n){return mix(vec3(.20,.17,.12),vec3(.52,.62,.72),n.y*.5+.5);}`;
+const TEETH=`uniform vec2 uTeeth;bool cut(vec2 uv,float kind){if(kind<.5||kind>1.5)return false;float s=fract(uv.x*uTeeth.y);return abs(uv.y)>1.-uTeeth.x*s*min(1.,uv.x*12.);}`;
+const program=(v,f)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const x=gl.createShader(t);gl.shaderSource(x,'#version 300 es\nprecision highp float;precision highp int;'+s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));gl.attachShader(p,x)}
+ ['aAt','aN','aC','aUv'].forEach((n,i)=>gl.bindAttribLocation(p,i,n));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const name=gl.getActiveUniform(p,i).name;u[name]=gl.getUniformLocation(p,name)}return{p,u}};
+const plant=program(`in vec3 aAt,aN,aC,aUv;uniform mat4 uAll;out vec3 at,n,c,uv;void main(){at=aAt;n=aN;c=aC;uv=aUv;gl_Position=uAll*vec4(aAt,1);}`,
+`in vec3 at,n,c,uv;out vec4 o;uniform vec3 uEye,uUnder,uVein;uniform vec4 uLook;uniform vec3 uSize;${LIGHT}${TEETH}
+void main(){if(cut(uv.xy,uv.z))discard;vec3 N=normalize(n),V=normalize(uEye-at);bool below=dot(N,V)<0.;if(below)N=-N;vec3 col=c;float shine=0.;bool leaf=uv.z>.5&&uv.z<2.5;
+ if(leaf){float a=abs(uv.y),mid=1.-smoothstep(.02,.07+.05*(1.-uv.x),a),side=abs(fract(uv.x*uLook.z-a*1.1)-.5)*2.;float line=smoothstep(.82,.98,side)*(1.-a*.7);
+  if(below)col=mix(uUnder*(.75+.25*dot(c,vec3(2.))),c,.25);
+  col=mix(col,uVein,(mid*.75+line*.3)*uLook.y);col*=1.-.22*uLook.y*(1.-side)*(1.-mid);
+  if(uv.z>1.5)col=c*(.8+.3*side);
+  else if(below&&uLook.w>0.){vec2 s=vec2(fract(uv.x*14.)-.5,(a-.48)*3.2);if(uv.x>.08&&uv.x<.92&&length(s)<.34)col=mix(col,vec3(.16,.075,.03),uLook.w);}
+  shine=below||uv.z>1.5?.03:uLook.x;}
+ if(uv.z>2.5)shine=.35;
+ float d=dot(N,uTo),s=sun(at,N)*uBright;float deep=mix(.42,1.,smoothstep(0.,1.,at.y/uSize.y))*mix(.72,1.,smoothstep(0.,.8,length(at.xz)/uSize.x));
+ vec3 light=sky(N)*deep*mix(1.15,.9,uBright)+vec3(1.55,1.4,1.12)*max(d,0.)*s;
+ vec3 r=col*light;if(leaf&&uv.z<1.5)r+=col*vec3(1.1,1.25,.45)*max(-d,0.)*s*.85;
+ vec3 h=normalize(uTo+V);float f=.04+.5*pow(1.-max(dot(N,V),0.),5.);r+=shine*(pow(max(dot(N,h),0.),38.)*s*1.1+f*sky(reflect(-V,N))*deep);
+ o=vec4(finish(r),1);}`);
+const depth=program(`in vec3 aAt,aUv;uniform mat4 uSun;out vec3 uv;void main(){uv=aUv;gl_Position=uSun*vec4(aAt,1);}`,`in vec3 uv;${TEETH}void main(){if(cut(uv.xy,uv.z))discard;}`);
+const ground=program(`in vec3 aAt;uniform mat4 uAll;uniform float uWide;out vec3 at;void main(){at=vec3(aAt.x*uWide,0,aAt.z*uWide);gl_Position=uAll*vec4(at,1);}`,
+`in vec3 at;out vec4 o;uniform float uWide;uniform vec3 uBack;${LIGHT}
+float hash(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float soft(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+void main(){float far=length(at.xz)/uWide;float fine=1.-smoothstep(.1,.5,length(fwidth(at.xz))*90.);vec3 c=mix(vec3(.040,.027,.018),vec3(.105,.073,.047),soft(at.xz*9.)*.35+soft(at.xz*31.)*.3+mix(.5,soft(at.xz*140.),fine)*.35);
+ vec3 r=c*(sky(vec3(0,1,0))*.8+vec3(1.55,1.4,1.12)*uTo.y*sun(at,vec3(0,1,0))*uBright);o=vec4(mix(finish(r),uBack,smoothstep(.45,1.,far)),1);}`);
+const buffers={points:gl.createBuffer(),corners:gl.createBuffer(),floor:gl.createBuffer()},shapes={plant:gl.createVertexArray(),floor:gl.createVertexArray()};
+gl.bindVertexArray(shapes.plant);gl.bindBuffer(gl.ARRAY_BUFFER,buffers.points);for(let i=0;i<4;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,ROOM*4,i*12)}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffers.corners);
+gl.bindVertexArray(shapes.floor);gl.bindBuffer(gl.ARRAY_BUFFER,buffers.floor);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,0,-1,1,0,-1,-1,0,1,1,0,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.bindVertexArray(null);
+const map=gl.createTexture(),mapTarget=gl.createFramebuffer();
+gl.bindTexture(gl.TEXTURE_2D,map);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,2048,2048);
+for(const[k,v]of[['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE'],['COMPARE_MODE','COMPARE_REF_TO_TEXTURE'],['COMPARE_FUNC','LEQUAL']])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[v]);
+gl.bindFramebuffer(gl.FRAMEBUFFER,mapTarget);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,map,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+const times4=(a,b)=>{const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)for(let k=0;k<4;k++)o[i*4+j]+=b[i*4+k]*a[k*4+j];return o};
+const looking=(eye,to)=>{const f=unit(add(eye,to,-1)),r=unit(cross(Math.abs(f[1])>.999?[0,0,1]:[0,1,0],f)),u=cross(f,r);return new Float32Array([r[0],u[0],f[0],0,r[1],u[1],f[1],0,r[2],u[2],f[2],0,-dot(r,eye),-dot(u,eye),-dot(f,eye),1])};
+const lens=(fov,shape,n,f)=>{const t=1/Math.tan(fov/2);return new Float32Array([t/shape,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0])};
+const box=(r,n,f)=>new Float32Array([1/r,0,0,0,0,1/r,0,0,0,0,2/(n-f),0,0,0,(f+n)/(n-f),1]);
+const TO=unit([.55,.75,.36]),BACK=[.62,.69,.66],FOV=32*RAD;
+let grown=null,cam={yaw:.6,pitch:.28,far:2,at:[0,.3,0]},sunView=null,isSunny=true;
+function load(g){
+ gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,buffers.points);gl.bufferData(gl.ARRAY_BUFFER,points.subarray(0,np*ROOM),gl.DYNAMIC_DRAW);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffers.corners);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,corners.subarray(0,nc),gl.DYNAMIC_DRAW);
+ const mid=mix3(g.low,g.high,.5),r=Math.hypot(...add(g.high,g.low,-1))/2+.05;
+ sunView=times4(box(r,.01,r*4),looking(add(mid,TO,r*2),mid));g.count=nc;return g;
+}
+function paint(s,g,cam,w,h){
+ const teeth=()=>[s.p.teeth,s.p.tcount];
+ gl.enable(gl.DEPTH_TEST);gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,mapTarget);gl.viewport(0,0,2048,2048);gl.clear(gl.DEPTH_BUFFER_BIT);
+ gl.useProgram(depth.p);gl.uniformMatrix4fv(depth.u.uSun,false,sunView);gl.uniform2f(depth.u.uTeeth,...teeth());gl.bindVertexArray(shapes.plant);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffers.corners);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,0);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.clearColor(...BACK,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bindTexture(gl.TEXTURE_2D,map);
+ const cp=Math.cos(cam.pitch),eye=add(cam.at,[Math.sin(cam.yaw)*cp*cam.far,Math.sin(cam.pitch)*cam.far,Math.cos(cam.yaw)*cp*cam.far]);if(eye[1]<.02)eye[1]=.02;
+ const all=times4(lens(FOV,w/h,cam.far*.02,cam.far*6+20),looking(eye,cam.at));
+ for(const x of[ground,plant]){gl.useProgram(x.p);gl.uniformMatrix4fv(x.u.uAll,false,all);gl.uniformMatrix4fv(x.u.uSun,false,sunView);gl.uniform1i(x.u.uShade,0);gl.uniform3f(x.u.uTo,...TO);gl.uniform1f(x.u.uBright,isSunny?1:0)}
+ gl.uniform3f(plant.u.uEye,...eye);gl.uniform3f(plant.u.uUnder,...rgb(s.c.under));gl.uniform3f(plant.u.uVein,...rgb(s.c.vein));gl.uniform2f(plant.u.uTeeth,...teeth());
+ gl.uniform4f(plant.u.uLook,s.p.gloss,s.p.vein,s.p.pairs>=15?14:9,s.p.sori||0);gl.uniform3f(plant.u.uSize,Math.max(.05,(g.high[0]-g.low[0])*.45),Math.max(.05,g.high[1]*.8),0);
+ gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,0);
+ gl.useProgram(ground.p);gl.uniform1f(ground.u.uWide,Math.max(2,cam.far*3));gl.uniform3f(ground.u.uBack,...BACK);gl.bindVertexArray(shapes.floor);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+}
+const fitted=(g,shape,view)=>{const size=add(g.high,g.low,-1),wide=Math.max(size[0],size[2]),r=Math.max(size[1]*.7,wide*.5/Math.min(1.6,shape)),mid=mix3(g.low,g.high,.5);
+ return view=='leaf'?{yaw:0,pitch:1.15,far:wide*.62/Math.tan(FOV/2)/Math.min(1.7,shape),at:mid}:{yaw:.6,pitch:view=='patch'?.42:.3,far:r*1.12/Math.tan(FOV/2),at:[mid[0],size[1]*.45,mid[2]]}};
+let waiting=false;const draw=()=>{if(waiting)return;waiting=true;requestAnimationFrame(()=>{waiting=false;show()})};
+function show(){
+ const ratio=Math.min(2,devicePixelRatio||1),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));if(canvas.width!=w||canvas.height!=h){canvas.width=w;canvas.height=h}
+ if(!grown)return;paint(now,grown,cam,w,h);
+ const metre=canvas.clientHeight/2/Math.tan(FOV/2)/cam.far,sizes=[.005,.01,.02,.05,.1,.2,.5,1,2],long=sizes.findLast(x=>x*metre<170)||.005;$('bar').style.width=long*metre+'px';
+ $('cm').textContent=(long<1?+(long*100).toFixed(1)+' cm':long+' m')+(grown.isFull?' (too large to show everything)':'');
+}
+// ---------------------------------------------------------------- the page
+let kind=0,now=start(0),view='plant',past=[],next=[];
+const stored=(()=>{try{return JSON.parse(localStorage.getItem('plant lab'))||{}}catch{return{}}})();
+// An untouched plant isn't kept, so that a better original shows the next time.
+const keep=()=>{if(JSON.stringify(now)==JSON.stringify(start(kind)))delete stored[KINDS[kind][0]];else stored[KINDS[kind][0]]=now;stored.kind=KINDS[kind][0];try{localStorage.setItem('plant lab',JSON.stringify(stored))}catch{}};
+/// Only known numbers within their limits, whatever was pasted.
+function checked(k,s){const groups=KINDS[k][2],o=start(k);if(Number.isFinite(s?.seed))o.seed=s.seed|0;
+ for(const g of groups)for(const d of g[2])if(Number.isFinite(s?.p?.[d[0]]))o.p[d[0]]=clamp(s.p[d[0]],d[2],d[3]);
+ for(const d of COLORS)if(/^#[0-9a-f]{6}$/i.test(s?.c?.[d[0]]))o.c[d[0]]=s.c[d[0]];return o}
+let last=0;const remember=()=>{if(Date.now()-last>700)past.push(clone(now)),past.length>200&&past.shift();last=Date.now();next=[];buttons()};
+const buttons=()=>{$('undo').disabled=!past.length;$('redo').disabled=!next.length};
+function rebuild(isNew){
+ const shape=canvas.clientWidth/Math.max(1,canvas.clientHeight),before=grown,real=view=='plant'?null:grow(kind,now,'plant').facts;grown=load(grow(kind,now,view));
+ if(isNew||!before)cam=fitted(grown,shape,view);facts(real||grown.facts);draw();root.dataset.ready=KINDS[kind][0]+' '+view+' '+grown.triangles;
+}
+let later=0;const soon=()=>{if(!later)later=requestAnimationFrame(()=>{later=0;rebuild(false);keep()})};
+function facts(f){const table=$('match');
+ const n=x=>x>=20?Math.round(x):+x.toFixed(1);
+ table.innerHTML='<tr><th>What</th><th>Here</th><th>Measured</th></tr>'+KINDS[kind][5].map(([id,name,a,b])=>`<tr><td>${name}</td><td class="${f[id]<a||f[id]>b?'off':''}">${n(f[id])}</td><td>${a?a+' to '+b:'up to '+b}</td></tr>`).join('')+`<tr><td>${KINDS[kind][2]==FROND?'Leaflets':'Leaves'} in all</td><td>${f.leaves}</td><td>unknown</td></tr><tr><td>Across (cm)</td><td>${n(f.spread)}</td><td></td></tr>`}
+const written=(d,v)=>d[4]>=1?String(Math.round(v)):v.toFixed(d[4]<.1?2:1);
+const named=t=>KINDS[kind][0]=='oregon_grape'?t.replace('Fronds','Leaves').replace('Frond','Leaf').replace('frond','leaf'):t;
+function panel(){
+ const side=$('side'),open=[...side.querySelectorAll('details')].map(x=>x.open);side.textContent='';
+ const part=(name,i)=>{const d=document.createElement('details');d.open=open.length?!!open[i]:i<2;d.innerHTML='<summary></summary><div class="body"></div>';d.firstChild.textContent=named(name);side.append(d);return d.lastChild};
+ const m=part('Compared with real ones',0);m.innerHTML='<p>Averages of this plant, for leaves that are alive. Orange is outside of what was measured.</p><table id="match"></table>';
+ KINDS[kind][2].forEach((g,i)=>{const b=part(g[0],i+1);for(const d of g[2]){const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<label for="p_${d[0]}"></label><output></output><input type="range" id="p_${d[0]}" min="${d[2]}" max="${d[3]}" step="${d[4]}">`;r.firstChild.textContent=named(d[1]);
+  const input=r.children[2],out=r.children[1];input.value=now.p[d[0]];out.textContent=written(d,now.p[d[0]]);if(d[6]){const h=document.createElement('small');h.textContent=d[6];r.append(h)}
+  input.oninput=()=>{remember();now.p[d[0]]=+input.value;out.textContent=written(d,+input.value);soon()};b.append(r)}});
+ const b=part('Colours',99),box=document.createElement('div');box.className='colors';b.append(box);for(const[id,name]of COLORS){const l=document.createElement('label'),i=document.createElement('input');i.type='color';i.value=now.c[id];i.oninput=()=>{remember();now.c[id]=i.value;soon()};l.append(i,name);box.append(l)}
+ const later=part('Not here yet',99);for(const t of NOT_YET){const p=document.createElement('p');p.textContent=t;later.append(p)}
+}
+function shelf(){
+ const box=$('shelf');box.textContent='';const w=canvas.width,h=canvas.height;canvas.width=366;canvas.height=234;
+ KINDS[kind][4].forEach(([name],i)=>{const s=start(kind,i),g=load(grow(kind,s,'plant'));paint(s,g,fitted(g,366/234,'plant'),366,234);
+  const b=document.createElement('button'),c=document.createElement('canvas');c.width=366;c.height=234;c.getContext('2d').drawImage(canvas,0,0);b.append(c,name);b.onclick=()=>{last=0;remember();now=start(kind,i);after()};box.append(b)});
+ canvas.width=w;canvas.height=h;
+}
+const after=(isNew=true)=>{panel();rebuild(isNew);keep();buttons()};
+function choose(k){kind=k;now=checked(k,stored[KINDS[k][0]]);past=[];next=[];$('kind').value=k;$('about').textContent=KINDS[k][3];$('side').textContent='';shelf();grown=null;after()}
+KINDS.forEach((k,i)=>$('kind').add(new Option(k[1],i)));$('kind').onchange=()=>choose(+$('kind').value);
+$('original').onclick=()=>{last=0;remember();now=start(kind);after()};
+$('undo').onclick=()=>{next.push(now);now=past.pop();last=0;after(false)};$('redo').onclick=()=>{past.push(now);now=next.pop();last=0;after(false)};
+$('other').onclick=()=>{last=0;remember();now.seed=Math.floor(Math.random()*99999);after(false)};
+$('dice').onclick=()=>{last=0;remember();for(const g of KINDS[kind][2])for(const d of g[2])if(Math.random()<.4&&!['stem','fruit','fiddle','dead','sori','lost'].includes(d[0]))now.p[d[0]]=clamp(Math.round((now.p[d[0]]*(1+(Math.random()-.5)*.6)+(d[3]-d[2])*(Math.random()-.5)*.06)/d[4])*d[4],d[2],d[3]);now.seed=Math.floor(Math.random()*99999);after()};
+const views=$('views');for(const[id,name]of[['plant','One plant'],['patch','A patch'],['leaf','One leaf']]){const b=document.createElement('button');b.textContent=name;b.id='v_'+id;b.setAttribute('aria-pressed',id==view);b.onclick=()=>{view=id;for(const x of views.querySelectorAll('[id^=v_]'))x.setAttribute('aria-pressed',x==b);rebuild(true)};views.append(b)}
+{const b=document.createElement('button');b.id='sunny';b.textContent='Sunlight';b.setAttribute('aria-pressed',true);b.onclick=()=>{isSunny=!isSunny;b.setAttribute('aria-pressed',isSunny);draw()};views.append(b);
+ const v=document.createElement('button');v.textContent='From above';v.onclick=()=>{cam.pitch=1.5;draw()};const e=document.createElement('button');e.textContent='From the side';e.onclick=()=>{cam.pitch=.06;draw()};views.append(v,e)}
+$('recipe').onclick=()=>{$('text').value=JSON.stringify({plant:KINDS[kind][0],...now});$('said').textContent='';$('dlg').showModal()};$('close').onclick=()=>$('dlg').close();
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('text').value);$('said').textContent='Copied.'}catch{$('text').select();$('said').textContent=document.execCommand('copy')?'Copied.':'Press Ctrl+C to copy it.'}};
+$('use').onclick=()=>{let r;try{r=JSON.parse($('text').value)}catch{$('said').textContent='This is not a whole recipe. It has to begin with { and end with }.';return}
+ const k=KINDS.findIndex(x=>x[0]==r?.plant);if(k<0){$('said').textContent='This recipe doesn\'t say which plant it is for.';return}
+ if(k!=kind){stored[KINDS[k][0]]=checked(k,r);choose(k)}else{last=0;remember();now=checked(k,r);after()}$('dlg').close()};
+const zoom=f=>{cam.far=clamp(cam.far*f,.04,30);draw()},turn=(x,y)=>{cam.yaw-=x;cam.pitch=clamp(cam.pitch+y,-.05,1.55);draw()};
+const held=new Map();let apart=0;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);held.set(e.pointerId,[e.clientX,e.clientY]);apart=0};
+canvas.onpointermove=e=>{const h=held.get(e.pointerId);if(!h)return;const x=e.clientX-h[0],y=e.clientY-h[1];held.set(e.pointerId,[e.clientX,e.clientY]);
+ if(held.size>1){const[a,b]=[...held.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(apart)zoom(apart/d);apart=d}
+ else if(e.buttons&2||e.shiftKey){const m=cam.far*Math.tan(FOV/2)*2/canvas.clientHeight;cam.at=add(add(cam.at,[Math.cos(cam.yaw),0,-Math.sin(cam.yaw)],-x*m),[0,1,0],y*m);draw()}
+ else turn(x*.008,y*.008)};
+canvas.onpointerup=canvas.onpointercancel=e=>{held.delete(e.pointerId);apart=0};canvas.oncontextmenu=e=>e.preventDefault();
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-120,120)*.0015))},{passive:false});
+canvas.onkeydown=e=>{const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.08],ArrowDown:[0,-.08]}[e.key];if(k)turn(...k);else if('+='.includes(e.key))zoom(.88);else if(e.key=='-')zoom(1.14);else return;e.preventDefault()};
+new ResizeObserver(draw).observe(canvas);
+// For the test below, and to look at numbers in the console.
+window.lab={KINDS,start,grow,checked,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),view:id=>$('v_'+id).click(),buffers:()=>[points.slice(0,np*ROOM),corners.slice(0,nc)]};
+choose(Math.max(0,KINDS.findIndex(k=>k[0]==stored.kind)));
+// With #check at the end of the address, the page tests itself. The answer is in data-check.
+if(location.hash=='#check'){
+ const wrong=[],ids=new Set();
+ KINDS.forEach((k,i)=>{
+  k[2].flatMap(g=>g[2]).forEach(d=>{if(!(d[2]<=d[5]&&d[5]<=d[3]))wrong.push(k[0]+': start of '+d[0])});
+  k[4].forEach(([name],n)=>{const s=start(i,n),at=k[0]+', '+name;
+   if(JSON.stringify(checked(i,clone(s)))!=JSON.stringify(s))wrong.push(at+': a recipe changes when it is read');
+   const g=grow(i,s,'plant'),a=points.slice(0,np*ROOM),b=corners.slice(0,nc),most=np;
+   if(!nc||g.isFull)wrong.push(at+': empty or too large');
+   if(!a.every(Number.isFinite)||!b.every(x=>x<most))wrong.push(at+': broken triangles');
+   if(g.low[1]<-.12)wrong.push(at+': reaches into the ground');
+   if(!n)for(const[id,what,from,to]of k[5])if(!(g.facts[id]>=from&&g.facts[id]<=to))wrong.push(at+': '+what+' is '+g.facts[id]);
+   grow(i,s,'plant');if(np!=most||!a.every((x,j)=>x===points[j]))wrong.push(at+': not the same twice')});
+  ids.add(k[0]);if(grow(i,start(i),'patch').isFull)wrong.push(k[0]+': patch too large');
+ });
+ if(ids.size!=KINDS.length)wrong.push('two plants with one name');
+ root.dataset.check=wrong.join('; ')||'all fine';rebuild(true);
+}
+}
+</script></body></html>

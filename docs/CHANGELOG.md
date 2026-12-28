@@ -1692,3 +1692,13 @@ Tests: thickness is the same wherever the camera is, 90% of tested ground is bel
 Known issues: The blanket casts no shadow. Nobody walks on it yet. A thick log can still go under for a short stretch.
 Concepts: normal map (again), overdraw
 Unsafe / new dependencies: none
+
+## 2026-12-27: A lab for undergrowth plants (feat/plant-lab)
+What changed: A new page for the browser, `tools/plant_lab/index.html`, grows sword fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape, with a slider for every number. It shows one plant, a patch or a single leaf, compares sizes with measurements, and copies recipes as text. The game itself is unchanged.
+Why: Ales chose it as the next step. The game's shrubs are bundles of leaves without wood, and Ales can judge shapes better by moving sliders than by reading numbers.
+How: Two ways of growing are enough for all five: large leaves with rows of leaflets from one place (fern, Oregon grape), and woody stems with a leaf at every bend (the others). Chance depends only on the number of the plant and of its part, so one slider changes one thing.
+Measured: Nothing in the game changed. In the browser on the development PC, a plant takes 2 to 52 ms to grow, and a patch 22 to 680 ms. Plants have 7,000 to 260,000 triangles, so they can't go into the game as they are.
+Tests: With `#check` at the end of the address, the page grows every starting point twice and compares, looks for broken triangles, reads recipes back, and compares the first starting point of each plant with the measurements. Sliders, undo, recipes and broken recipes were tried by hand in the built-in browser.
+Known issues: Colours and numbers of stems and leaves are judgement. Sliders are slow with a patch of large plants.
+Concepts: recipe (again), seed (again)
+Unsafe / new dependencies: none
