@@ -1843,3 +1843,11 @@ Tests: one new, for the edge's slope and colour. One check in the lab ("the edge
 Known issues: from more than about 2 m away, the yellow line can hardly be seen.
 Concepts: none new
 Unsafe / new dependencies: none. `floor.trees` has to be baked again.
+
+## 2026-12-28: Fainter leaf border and calmer waves on salal (feat/daylight)
+What changed: The yellow line along the edge of salal leaves goes from 0.35 to 0.12, as in Ales's recipe. Waves in the edge are about half as high (0.5 instead of 0.97), in the lab and in the game, for all five forms.
+Why: Ales asked for both. Ales's recipe still had 0.97 for the waves; Claude chose 0.5 by eye.
+Measured: not again. Only numbers in the recipes changed, and with them the leaf's pictures, not the number of leaves.
+Tests: all 465 pass. The parity test wasn't run again.
+Concepts: none new
+Unsafe / new dependencies: none. `floor.trees` has to be baked again.
