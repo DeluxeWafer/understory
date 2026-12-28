@@ -2,7 +2,7 @@
 //! docs/GROUND.md. The square root of the colour, like all materials.
 
 use crate::{
-    ferns, ground_plants, shrubs, species, sprays,
+    ferns, grape, ground_plants, shrubs, species, sprays,
     tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
 use game::Random;
@@ -55,7 +55,7 @@ pub fn all() -> Vec<Image> {
         rotten_wood(),
         ferns::picture(&ferns::AVERAGE, 700),
         shrubs::picture(),
-        oregon_grape(),
+        grape::picture(),
         ground_plants::oxalis_picture(),
         rhododendron(),
         huckleberry(),
@@ -349,53 +349,6 @@ impl Shoot {
         self.paint(&mut painter, [0.5, 0.6], [0.5, 0.88], &mut random);
         painter.image
     }
-}
-
-/// One leaf with 9 to 19 stiff leaflets in pairs, like those of holly.
-fn oregon_grape() -> Image {
-    let green = [66.0, 98.0, 58.0];
-    let mut painter = Painter::new(green, false);
-    let mut random = Random(720);
-    painter.strip([0.5, 0.0], [0.5, 0.88], 0.009, [128.0, 96.0, 62.0]);
-    const PAIRS: usize = 7;
-    for number in 0..=PAIRS * 2 {
-        let along = (number / 2) as f32 / PAIRS as f32;
-        let side = match number {
-            last if last == PAIRS * 2 => 0.0,
-            _ if number % 2 == 0 => 1.0,
-            _ => -1.0,
-        };
-        let long = mix(0.36, 0.25, along);
-        let color = varied(green, &mut random);
-        let from = [0.5, mix(0.14, 0.78, along)];
-        let angle = side * 1.2 + random.between(-0.08, 0.08);
-        painter.leaf(&LeafShape {
-            from,
-            angle,
-            long,
-            wide: long * 0.38,
-            pointed: 1.0,
-            color,
-            rib: 0.3,
-        });
-        // Spines along the edge.
-        for tooth in 1..6 {
-            for edge in [-1.0, 1.0] {
-                let far = long * tooth as f32 / 6.5;
-                let place = [from[0] + angle.sin() * far, from[1] + angle.cos() * far];
-                painter.leaf(&LeafShape {
-                    from: place,
-                    angle: angle + edge * 0.95,
-                    long: long * 0.27 * (1.0 - tooth as f32 / 9.0),
-                    wide: long * 0.09,
-                    pointed: 1.0,
-                    color,
-                    rib: 0.0,
-                });
-            }
-        }
-    }
-    painter.image
 }
 
 /// The end of a stem: long leaves around it, 8 to 20 cm.

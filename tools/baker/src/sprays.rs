@@ -298,23 +298,23 @@ fn along(stem: &Stem, at: f32) -> Vector {
 }
 
 /// One half of a strip, on one side of a branch.
-struct Half {
-    ends: [Vector; 2],
-    up: Vector,
+pub struct Half {
+    pub ends: [Vector; 2],
+    pub up: Vector,
     /// -1 for left and 1 for right.
-    way: f32,
-    wide: f32,
+    pub way: f32,
+    pub wide: f32,
     /// How far it hangs down, as an angle.
-    hangs: f32,
-    material: u8,
+    pub hangs: f32,
+    pub material: u8,
     /// Where its ends are in the picture.
-    down: [f32; 2],
-    colors: [[u8; 3]; 2],
-    open_sky: f32,
+    pub down: [f32; 2],
+    pub colors: [[u8; 3]; 2],
+    pub open_sky: f32,
 }
 
 impl Half {
-    fn add(&self, mesh: &mut TreeMesh) {
+    pub fn add(&self, mesh: &mut TreeMesh) {
         let ahead = unit(add(self.ends[1], self.ends[0], -1.0));
         let up = square(self.up, ahead);
         let out = scaled(cross(ahead, up), self.way);

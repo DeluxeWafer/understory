@@ -174,7 +174,7 @@ const PLANTS: [Plant; 8] = [
     Plant {
         kind: kind::OREGON_GRAPE,
         layer: Layer::Shrubs,
-        covers: 42,
+        covers: 55,
         cover: 130,
         height: [-1, 0, 1050, 1400],
         wetness: [-1, 20, 130, 190],
@@ -1965,7 +1965,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x45EE_5647_E82D_35F5;
+    const EXPECTED_HASH: u64 = 0xDF3D_BCDF_965D_6B0C;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {

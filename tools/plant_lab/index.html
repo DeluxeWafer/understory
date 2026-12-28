@@ -108,12 +108,14 @@ const SHRUB=[
 ['Leaves','',[['llong','Length (cm)',.5,25,.1,7.5],['llvar','Different sizes',0,1,.01,.25],...LEAF(0,.6,.42,.8,.05,30),
  ['lstalk','Stalk (mm)',0,60,1,7],['lang','Angle to the stem (degrees)',10,120,1,62],['light','Turned to the light',0,1,.01,.6],['ldrop','Hang',-.5,1.5,.01,.2]]],
 ['Whole leaves','For plants whose leaves are made of leaflets, such as Oregon grape. The length above is that of one leaflet then.',[
- ['leaflets','Leaflets',1,25,2,1,'1 is a simple leaf. Otherwise pairs, and one at the end'],['gap','Between two pairs (cm)',.5,12,.1,3.5],
+ ['leaflets','Leaflets',1,25,2,1,'1 is a simple leaf. Otherwise pairs, and one at the end'],['lfvary','Number of pairs differs',0,5,.1,0,'Each leaf has up to this many more or fewer'],['gap','Between two pairs (cm)',.5,12,.1,3.5],
  ['petiole','Stalk below the first pair (cm)',0,30,.5,5],['rachis','Whole leaf bends over (degrees)',-40,140,1,35],['spread','Angle of leaflets (degrees)',30,110,1,72]]],
 ['Lobes','Points along the edge, with scooped curves between them, as in holly.',[
  ['lobes','Lobes on each side',0,14,1,0],['odd','Number differs',0,5,.1,0,'Each side of each leaflet has up to this many more or fewer'],['deep','How deep',0,.8,.01,.3],['point','How pointed',0,2,.01,.7,'0 is round lobes, 1 is sharp, 2 is needles'],
- ['spine','Longer points',0,2,.01,0,'They reach out beyond the leaf, and so does its tip'],['ragged','Uneven size',0,1,.01,0,'Some lobes take up more of the edge and are longer, others are small. Left and right differ, too'],
+ ['spine','Longer points',0,2,.01,0,'They reach out beyond the leaf, and so does its tip'],['front','More lobes towards the tip',0,1.5,.01,0,'They stand closer together there'],
+ ['ragged','Uneven size',0,1,.01,0,'Some lobes take up more of the edge and are longer, others are small. Left and right differ, too'],
  ['aim','Points sweep forward (degrees)',-85,85,1,30,'0 is straight out. Below 0 they sweep back to the base. They bend more and more towards their ends'],
+ ['aimtip','More sweep near the tip (degrees)',0,60,1,0,'Added to the sweep, little at the base and all of it at the tip'],['tipcol','Coloured points',0,1,.01,0,'The very ends of the points, in the colour "Edge of broad leaves"'],
  ['ruffle','Edge curls between the points',-1.5,1.5,.01,.6,'The edge between points curls up, and the points down. Below 0 it is the other way round'],
  ['rvary','Curls differ',0,1,.01,.5,'From one leaflet to the next, and from one lobe to the next']]],
 ['Broad leaf','The shape and surface of single leaves. All of it works without side veins, too.',[
@@ -138,11 +140,8 @@ const SUN_H={"count":10,"tall":68,"node":3.6,"bang":36,"lwid":0.44,"base":0.5,"t
 const SHADE_H={"count":6,"tall":95,"lean":36,"bang":68,"blong":0.6,"bcount":6,"bfrom":35,"flat":0.9,"gather":0.2,"lwid":0.68,"base":0.46,"tip":0.5,"drip":0,"curl":0.3,"waves":4,"wavesize":0.55,"llvar":0.6,"llong":4.4,"bulge":0.45,"light":1,"ldrop":0.05,"lang":62,"fruit":0.05},SHADE_HC={"new":"#2a5233","old":"#1f4029","twig":"#6f7a3e"};
 // Ales's red huckleberry of 2026-12-28.
 const RED={"count":7,"tall":185,"lvar":0.3,"foot":18,"lean":19,"arch":30,"zig":20,"crook":0.16,"dead":1,"gens":2,"bcount":17,"bfrom":30,"blong":0.2,"bang":74,"s0":16,"s1":0.9,"node":0.8,"bare":55,"around":0,"gather":0,"flat":0.82,"sag":12,"tilt":6,"dense":0.19,"sunny":0.1,"lost":0.12,"llong":1.7,"llvar":0.25,"lwid":0.68,"base":0.55,"tip":0.72,"teeth":0,"tcount":30,"fold":0.05,"curl":0.3,"wave":0.15,"groove":0.35,"gloss":0.08,"vein":1,"lstalk":1,"lang":87,"light":0.82,"ldrop":0.49,"veins":5,"crowd":0.7,"sweep":0.38,"swap":0.45,"reach":0.8,"wander":0.5,"thin":0.25,"saddle":0.1,"belly":0.1,"bulge":0.2,"bvary":0.6,"drip":0,"waves":0.5,"wavesize":0.2,"rim":0,"border":0,"fruit":0,"fsize":8},RC={"new":"#588448","old":"#447632","under":"#aabf8c","vein":"#b3c986","dead":"#6b4a32","twig":"#74993a","wood":"#6f6a48","fruit":"#2c2440","edge":"#c2b04a"};
-// A first try at dwarf Oregon grape, for Ales to tune.
-const GRAPE={count:4,tall:20,lvar:.4,foot:34,lean:12,arch:8,zig:10,crook:.2,dead:0,gens:1,bcount:0,s0:11,s1:6,node:1.2,bare:55,around:1,gather:.3,lost:.05,
- llong:7,llvar:.2,lwid:.66,base:.36,tip:.88,teeth:0,fold:.08,curl:.15,groove:.3,gloss:.5,vein:.45,lstalk:0,lang:62,light:.35,ldrop:0,leaflets:11,gap:4.4,petiole:7,rachis:38,spread:76,
- lobes:6,deep:.3,point:1.1,spine:.3,ragged:.6,aim:42,odd:1.5,ruffle:0,rvary:.5,veins:6,sweep:.6,reach:.9,saddle:.1,belly:.1,bulge:.3,bvary:.5,drip:0,waves:14,wavesize:1},
- GC={new:'#5f8438',old:'#24452a',under:'#8ca07a',vein:'#7f9a5c',twig:'#7c5a36',wood:'#5e4c3c',dead:'#70422e'};
+// Ales's dwarf Oregon grape of 2026-12-28.
+const GRAPE={"count":4,"tall":30,"lvar":0.4,"foot":34,"lean":12,"arch":8,"zig":10,"crook":0,"dead":4,"gens":1,"bcount":2,"bfrom":35,"blong":0.48,"bang":48,"s0":11,"s1":6,"node":2.3,"bare":55,"around":0.05,"gather":0.3,"flat":0.42,"sag":0,"tilt":4,"dense":0,"sunny":0,"lost":0.05,"llong":6.2,"llvar":0.2,"lwid":0.61,"base":0.36,"tip":0.71,"teeth":0,"tcount":30,"fold":0.16,"curl":1.16,"wave":0.15,"groove":1,"gloss":0.64,"vein":1,"lstalk":0,"lang":62,"light":0.35,"ldrop":0,"leaflets":11,"gap":3.8,"petiole":8.5,"rachis":38,"spread":76,"lobes":3,"odd":1.7,"deep":0.13,"point":0.25,"spine":0.7,"ragged":0.29,"aim":22,"ruffle":0.01,"rvary":0.41,"veins":5.5,"crowd":0,"sweep":0.29,"swap":0.46,"reach":0.58,"wander":0.69,"thin":0.18,"saddle":-0.18,"belly":-0.49,"bulge":0,"bvary":0.27,"drip":0,"waves":5.5,"wavesize":0.58,"rim":0.08,"border":0,"fruit":0,"fsize":8,"lfvary":1.5,"front":0.35,"aimtip":18,"tipcol":0.45},GC={"new":"#587439","old":"#24452a","under":"#8ca07a","vein":"#7f9a5c","dead":"#70422e","twig":"#7c5a36","wood":"#5e4c3c","fruit":"#2c2440","edge":"#c2b04a"};
 // Name of the recipe file, name, how it grows, what is known, starting points, and what was
 // measured: what, from, to. Sources are in docs/UNDERGROWTH_SPECIES.md.
 const KINDS=[
@@ -182,10 +181,10 @@ const KINDS=[
  ['Young, on a stump',{...RED,count:4,tall:70,s0:6,foot:8},RC,'red_huckleberry_young']],
  [['height','Height (cm)',120,300],['leaf','Leaves (cm)',1.3,3.8]]],
 ['oregon_grape','Dwarf Oregon grape',SHRUB,'10 to 60 cm. Short, upright, woody stems with hardly any branches, and leaves gathered at their tops. Each is 25 to 45 cm long, with 7 to 21 thick leaflets, whose edges have points like spines and curl between them. Evergreen.',[
- ['Usual',GRAPE,GC],
+ ['Usual',GRAPE,GC,'oregon_grape'],
  ['New leaves',GRAPE,{...GC,new:'#b98a44'}],
  ['Winter red',GRAPE,{...GC,new:'#8a5a38',old:'#5c3f38'}],
- ['Tall, in shade',{...GRAPE,tall:34,count:3,leaflets:17,wavesize:.7,rachis:50},GC]],
+ ['Tall, in shade',{...GRAPE,tall:42,count:3,leaflets:15,rachis:50},GC]],
  [['height','Height (cm)',10,60],['length','Length of a leaf (cm)',25,45],['leaflets','Leaflets',7,21],['leaf','Leaflets (cm)',5,7.5]]]];
 const NOT_YET=['Rhododendron: needs leaves around the tips','Devil\'s club: needs lobed leaves','Lady fern: needs fronds divided twice'];
 const clone=s=>JSON.parse(JSON.stringify(s));
@@ -250,7 +249,7 @@ function leaf(p,at,dir,up,len,wid,col,id,kind=1,ear=0,steps=6,bends=null){
 }
 /// A broad leaf: a saddle whose halves arch up on their own, with waves here and there in its edge.
 /// `rows` along it and `cols` across each half. Side veins and bulges between them are in the shader.
-function broadLeaf(p,at,dir,up,len,wid,col,id,rows,cols){
+function broadLeaf(p,at,dir,up,len,wid,col,id,rows,cols,edge=col){
  if(np>MOST){isFull=true;return}
  up=square(up,dir);const side=cross(dir,up),own=n=>1+even(id,n)*.8*p.bvary,saddle=p.saddle*own(81),belly=p.belly*own(82);
  const look=[p.bulge*own(83),Math.floor(p.veins+luck(id,84))+.005+luck(id,87)*.985,Math.floor(p.veins+luck(id,85))];
@@ -260,7 +259,7 @@ function broadLeaf(p,at,dir,up,len,wid,col,id,rows,cols){
   waves.push({v:i%2?1:-1,t:mix(.08,.95,at/Math.ceil(many/2)),long:Math.min(.1,.9/many)*mix(.7,1.3,luck(id,502+i*4)),high:((i>>1)%2?-1:1)*(luck(id,503+i*4)<.2?-1:1)*mix(.5,1.3,luck(id,504+i*4))*p.wavesize*.85})}
  else for(let i=0;i<many;i++)
   waves.push({v:luck(id,90+i*5)<.5?-1:1,t:mix(.18,.7,luck(id,91+i*5)),long:mix(.07,.13,luck(id,92+i*5)),high:(luck(id,93+i*5)<.5?-1:1)*mix(.6,1.2,luck(id,94+i*5))*p.wavesize*wid*.16});
- if(p.lobes){lobedLeaf(p,at,dir,up,side,len,wid,col,id,cols,{saddle,belly,look,waves,isWavy});return}
+ if(p.lobes){lobedLeaf(p,at,dir,up,side,len,wid,col,edge,id,cols,{saddle,belly,look,waves,isWavy});return}
  const fold=p.fold+saddle*.5,cf=Math.cos(fold),sf=Math.sin(fold),wide=cols*2+1,grid=[];let c=at,before=0;
  if(isWavy)rows=Math.max(rows,Math.round(many*1.3));
  const ruffle=p.lobes?p.ruffle*(1+even(id,88)*.7*p.rvary):0,room=len/((p.lobes||0)+1),ahead=p.lobes?Math.min(p.forward*(p.deep+p.spine*.3)*wid*.5,.28*room):0;
@@ -286,7 +285,7 @@ function broadLeaf(p,at,dir,up,len,wid,col,id,rows,cols){
 /// A broad leaf with lobes. First comes a smooth leaf without any, as a formula: `on(t,x)` is the place at
 /// `t` along it and `x` metres from its middle. The lobes are then cut out of it. So the surface bends,
 /// waves and has veins as if there were no lobes, and no point pulls a fold out from the middle.
-function lobedLeaf(p,at,dir,up,side,len,wid,col,id,cols,{saddle,belly,look,waves,isWavy}){
+function lobedLeaf(p,at,dir,up,side,len,wid,col,edge,id,cols,{saddle,belly,look,waves,isWavy}){
  const fine=cols>4,fold=p.fold+saddle*.5,cf=Math.cos(fold),sf=Math.sin(fold),angle=t=>{t=clamp(t);return saddle*1.1*(.35-t)-p.curl*.9*t};
  const part=t=>{const e=clamp(t,.004,.998);return t>=1?0:outline(p,e)*(1-p.drip*.85*smooth(.56,.93,e))},ragged=p.ragged;
  // Lobes of the left and the right edge: where each begins and ends, its size, and the curves next to it.
@@ -294,6 +293,7 @@ function lobedLeaf(p,at,dir,up,side,len,wid,col,id,cols,{saddle,belly,look,waves
   const n=Math.max(0,Math.round(p.lobes+p.odd*even(id,540+s))),own=(what,i)=>even(id,what+i*2+s),room=[],size=[],begin=[.07+.93*.5/(n+1)];
   for(let i=0;i<n;i++){room.push(1+ragged*.8*own(400,i));size.push(clamp(1+ragged*(.45*own(440,i)+.55*own(400,i)),.08,2))}
   const all=room.reduce((a,b)=>a+b,.5);for(let i=0;i<n;i++)begin.push(begin[i]+room[i]/all*(1-begin[0]));
+  if(p.front)for(let i=1;i<=n;i++)begin[i]=1-(1-begin[0])*Math.pow((1-begin[i])/(1-begin[0]),1+p.front);
   const deep=begin.map((_,i)=>clamp(p.deep*(1+.5*ragged*own(480,i)),0,.9));
   const curl=Array.from({length:n*2+2},(_,i)=>1.5*p.ruffle*(1+even(id,88)*.7*p.rvary)*(1+own(300,i)*.8*p.rvary));
   // Which lobe a place is in, and how far along it. The last one, up to the tip, is only half a lobe.
@@ -312,6 +312,7 @@ function lobedLeaf(p,at,dir,up,side,len,wid,col,id,cols,{saddle,belly,look,waves
  const sharp=3.5+6*Math.max(0,p.point-1),round=Math.min(1,p.point),longer=p.spine*.16*wid/len;
  const places=fine?[0,.08,.18,.28,.36,.42,.46,.48,.5,.52,.54,.58,.64,.72,.82,.92]:[0,...(waves.length>8?[.22]:[]),p.point>1?.42:.38,.5,p.point>1?.58:.62,...(waves.length>8?[.78]:[])];
  const body=fine?8:2,out=fine?5:p.spine>.3||p.point>1?2:1,across=body+out;
+ const isLast=(q,e)=>q.i==e.n;
  for(const e of edges){
   const rows=[0,.025,e.begin[0]*.5].map(t=>({t,i:0,x:0}));
   for(let i=0;i<=e.n;i++)for(const x of places){if(i==e.n&&x>=.5)break;rows.push({i,x,t:i<e.n?mix(e.begin[i],e.begin[i+1],x):mix(e.begin[i],1,x*2)})}
@@ -319,7 +320,7 @@ function lobedLeaf(p,at,dir,up,side,len,wid,col,id,cols,{saddle,belly,look,waves
   // Half the leaf without its points, how far a point reaches out there, and that at its middle.
   for(const q of rows){const f=wid/2*part(q.t),isTip=q.i==e.n,deep=mix(e.deep[q.i],e.deep[Math.min(e.n,q.i+1)],q.x),big=isTip?1:e.size[q.i];
    const reach=x=>{const d=Math.abs(x-.5)*2;return f*deep*big*mix((1+Math.cos(Math.PI*d))/2,Math.pow(1-d,sharp),round)+(isTip?0:p.spine*.225*wid*mix(.4,1,part(q.t))*big*Math.pow(1-d,3+3*p.point))};
-   q.base=f*(1-deep);q.high=reach(q.x);q.most=reach(.5);q.aim=isTip?0:(p.aim+ragged*25*e.own(520,q.i))*RAD;q.more=isTip?longer*Math.pow(q.x*2,2):0;
+   q.base=f*(1-deep);q.high=reach(q.x);q.most=reach(.5);q.aim=isTip?0:(p.aim+p.aimtip*(e.begin[q.i]+e.begin[q.i+1])/2+ragged*25*e.own(520,q.i))*RAD;q.more=isTip?longer*Math.pow(q.x*2,2):0;
    // Points swing around their foot. Their length stays, and they bend more towards their ends.
    q.spot=h=>{const a=clamp(q.aim*(.6+.5*Math.min(1,h/Math.max(1e-9,q.most))),-1.45,1.45);return[q.t+q.more+Math.sin(a)*h/len,q.base+Math.cos(a)*h]};q.end=q.spot(q.high)}
   const first=np;
@@ -328,7 +329,9 @@ function lobedLeaf(p,at,dir,up,side,len,wid,col,id,cols,{saddle,belly,look,waves
    for(let k=0;k<=across;k++){const h=q.high*Math.max(0,k-body)/out,[t,x]=k<=body?[q.t+q.more,q.base*k/body]:q.spot(h),X=x*e.w,g=step*(fine?1.5:1),w=wid*.03,u=read(ups,t);
     let n=cross(add(on(t,X+w),on(t,X-w),-1),add(on(t+g,X),on(t-g,X),-1));if(dot(n,u)<0&&k<=body)n=times(n,-1);
     if(Math.hypot(...n)<1e-14)n=u;const inside=k<=body?x:q.base+h;
-    point(on(t,X),unit(n),col,q.t,k==across?e.w:k?e.w*Math.min(.999,all>0?inside/all:k/across):0,1,look,[t,X/read(wides,t),Math.max(0,all-inside)/len*slope])}
+    // The end of each point, and that of the leaf.
+    const ends=p.tipcol*(isLast(q,e)?smooth(.965,1,q.t):k>body?smooth(.5,1,h/Math.max(1e-9,q.most)):0);
+    point(on(t,X),unit(n),ends?mix3(col,edge,ends):col,q.t,k==across?e.w:k?e.w*Math.min(.999,all>0?inside/all:k/across):0,1,look,[t,X/read(wides,t),Math.max(0,all-inside)/len*slope])}
   });
   for(let j=0;j+1<rows.length;j++)for(let k=0;k<across;k++){const a=first+j*(across+1)+k,b=a+across+1;face(a,a+1,b);face(a+1,b+1,b)}
  }
@@ -422,17 +425,23 @@ function growShrub(s,c,at0,seen,isPiece){
   const lit=p.sunny*smooth(.3,.85,at[1]/(p.tall/100))*(luck(id,37)<.2+.7*p.sunny?1:.25),light=mix(p.light,1,lit),sky=mix3(up,TO,.6*lit);
   const flat=unit([d[0],d[1]*(1-light*.75),d[2]]);let dir=unit(add(flat,up,-p.ldrop*.55*(1-.7*lit)+even(id,31)*.12));
   const len=p.llong/100*size*(1+even(id,32)*p.llvar*.6),n=square(add(mix3(u,sky,light),[even(id,33),0,even(id,34)],.22),dir);
-  if(p.leaflets>1){whole(id,at,dir,n,size,age,lit);return}
+  if(p.leaflets>1){const[way,face]=settled(id,at,dir,lit);whole(id,at,way,face,size,age,lit);return}
   const stalk=p.lstalk/1000*size,end=add(at,dir,stalk),v=.86+.28*luck(id,35);
   if(stalk>.0015)tube([{at,r:.0007+len*.007,c:c.twig},{at:end,r:.0006+len*.005,c:mix3(c.twig,c.vein,.5)}],3);
   const color=mix3(c.new,c.old,clamp(age+even(id,36)*.2)).map((x,i)=>mix(x,PALE[i],.26*lit)*v);
   // Small leaves need fewer triangles, and there are more of them.
-  const isSmall=heavy||p.llong<5;broadLeaf(p,end,dir,n,len,len*p.lwid,color,id,isPiece?64:isSmall?8:12,isPiece?12:isSmall?2:3);
+  const isSmall=heavy||p.llong<5;broadLeaf(p,end,dir,n,len,len*p.lwid,color,id,isPiece?64:isSmall?8:12,isPiece?12:isSmall?2:3,c.edge);
   seen.leaf.push(len);seen.leafwidth.push(len*p.lwid);
  };
+ /// Whole leaves lean out of the plant with their upper side to the sky. One that grew straight up would
+ /// have no upper side, and chance would turn it anywhere.
+ const settled=(id,at,d,lit)=>{
+  const steep=Math.asin(clamp(d[1],-1,1)),out=unit([at[0]-at0[0]+even(id,42)*.01,0,at[2]-at0[2]+even(id,43)*.01]);
+  const flat=unit(add([d[0],0,d[2]],out,.8*smooth(.5,1.3,steep))),rise=steep>.6?.6+(steep-.6)*.35:Math.max(steep,-.25),dir=add(times(flat,Math.cos(rise)),up,Math.sin(rise));
+  return[dir,square(add(mix3(up,TO,.6*lit),[even(id,33),0,even(id,34)],.15),dir)]};
  /// A leaf made of leaflets: a stalk that bends over, with pairs along it and one leaflet at its end.
  const whole=(id,at,dir,n,size,age,lit)=>{
-  const pairs=(p.leaflets-1)/2,first=p.petiole/100*size,gap=p.gap/100*size,long=first+gap*(pairs-.4),steps=Math.max(6,pairs*2),v=.86+.28*luck(id,35),axis=cross(dir,n);
+  const pairs=Math.max(1,Math.round((p.leaflets-1)/2+(p.lfvary?even(id,41)*p.lfvary:0))),first=p.petiole/100*size,gap=p.gap/100*size,long=first+gap*(pairs-.4),steps=Math.max(6,pairs*2),v=.86+.28*luck(id,35),axis=cross(dir,n);
   const path=[],r=.0009+long*.004;let q=at,d=dir,u=n,b=0;
   const color=age=>mix3(c.new,c.old,clamp(age)).map((x,i)=>mix(x,PALE[i],.26*lit)*v),tone=color(age+even(id,36)*.2);
   for(let j=0;j<=steps;j++){const t=j/steps,to=-p.rachis*RAD*(1+even(id,38)*.3)*Math.pow(t,1.3);if(j)q=add(q,turned(dir,axis,(b+to)/2),long/steps);b=to;d=turned(dir,axis,to);u=turned(n,axis,to);
@@ -441,7 +450,7 @@ function growShrub(s,c,at0,seen,isPiece){
   const on=x=>{const y=clamp(x/long)*steps,j=Math.min(steps-1,Math.floor(y)),g=y-j,a=path[j],b=path[j+1];return{at:mix3(a.at,b.at,g),d:unit(mix3(a.d,b.d,g)),u:unit(mix3(a.u,b.u,g))}};
   const one=(k,w,dir,part)=>{const lid=hash(id,50+k),len=p.llong/100*size*part*(1+even(lid,32)*p.llvar*.6),face=square(add(w.u,[even(lid,33),even(lid,39)*.5,even(lid,34)],.2),dir),end=add(w.at,dir,p.lstalk/1000*size);
    if(p.lstalk>1)tube([{at:w.at,r:.0008,c:tone},{at:end,r:.0007,c:tone}],3);
-   broadLeaf(p,end,dir,face,len,len*p.lwid,color(age+even(lid,36)*.12).map(x=>x*(.94+.12*luck(lid,35))),lid,isPiece?64:8,isPiece?8:heavy?2:3);seen.leaf.push(len);seen.leafwidth.push(len*p.lwid)};
+   broadLeaf(p,end,dir,face,len,len*p.lwid,color(age+even(lid,36)*.12).map(x=>x*(.94+.12*luck(lid,35))),lid,isPiece?64:8,isPiece?8:heavy?2:3,c.edge);seen.leaf.push(len);seen.leafwidth.push(len*p.lwid)};
   let many=1;
   for(let i=0;i<pairs;i++)for(const s of[-1,1]){const k=i*2+(s>0);if(luck(id,60+k)<p.lost*.4)continue;
    const w=on(first+gap*(i+even(id,120+k)*.06)),t=(i+.5)/pairs,a=(p.spread-14*t*t+even(id,150+k)*7)*RAD;
@@ -731,7 +740,7 @@ if(location.hash=='#check'){
   }
   if(start(i).p.veins>=1){
    // One leaf without waves. Rows run along it, from its base to its tip, and columns across.
-   const s=start(i);Object.assign(s.p,{waves:0,bvary:0,ldrop:0,light:1,tip:1.09,drip:1,leaflets:1,lobes:0});
+   const s=start(i);Object.assign(s.p,{waves:0,bvary:0,ldrop:0,light:1,tip:1.09,drip:1,leaflets:1,lobes:0,belly:Math.max(.1,s.p.belly)});
    const one=()=>{grow(i,s,'leaf');const l=[];for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)l.push([...points.subarray(j*ROOM,(j+1)*ROOM)]);return l},l=one(),wide=25,g=(j,k)=>l[j*wide+k],rows=l.length/wide-1;
    const apart=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),width=t=>{const j=l.findIndex(q=>q[9]>=t)/wide|0;return apart(g(j,0),g(j,24))};
    // Height above the straight line between two places, along the upper side in the middle of the leaf.
@@ -746,7 +755,7 @@ if(location.hash=='#check'){
   }
   if(k[2]==SHRUB){
    // One leaflet with lobes. Every row runs from the middle to the edge, first those of one side.
-   const one=(more,view='leaf')=>{const s=start(i);Object.assign(s.p,{leaflets:1,lobes:5,odd:0,deep:.4,point:.7,aim:0,ruffle:0,rvary:0,spine:0,ragged:0,waves:0,bvary:0,saddle:0,belly:0,fold:0,curl:0,drip:0,ldrop:0},more);if(more.seed)s.seed=more.seed;const g=grow(i,s,view),l=[];
+   const one=(more,view='leaf')=>{const s=start(i);Object.assign(s.p,{leaflets:1,lobes:5,odd:0,deep:.4,point:.7,aim:0,ruffle:0,rvary:0,spine:0,ragged:0,front:0,aimtip:0,tipcol:0,waves:0,bvary:0,saddle:0,belly:0,fold:0,curl:0,drip:0,ldrop:0},more);if(more.seed)s.seed=more.seed;const g=grow(i,s,view),l=[];
     for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)l.push([...points.subarray(j*ROOM,(j+1)*ROOM)]);return[l,g]};
    // For both sides: how wide the leaf is at each row, how far along its edge is, and how high.
    const sides=more=>{const o=[[],[]];let mid;for(const q of one(more)[0]){if(q[10]==0)mid=q;else if(Math.abs(q[10])==1)o[+(q[10]>0)].push({wide:Math.hypot(q[0]-mid[0],q[2]-mid[2]),t:q[9],at:q[15],high:q[1]-mid[1],y:Math.abs(q[16])})}return o};
@@ -765,12 +774,20 @@ if(location.hash=='#check'){
    // Points swing both ways, and the curves between them stay where they are.
    const swing=aim=>{const o=sides({aim,spine:1})[0];return[Math.max(...o.map(x=>x.at-x.t)),Math.min(...o.map(x=>x.at-x.t))]},[f1]=swing(60),[,b1]=swing(-60);
    if(!(f1>.05&&b1<-.05&&sides({aim:60,spine:1})[0].filter(x=>Math.abs(x.at-x.t)<1e-6).length>=5))wrong.push(k[0]+': points do not sweep');
+   // Lobes crowd towards the tip, points sweep more there, and only the ends of points have their own colour.
+   const middle=front=>{const o=sides({front})[0].slice(0,-1),y=o.map(x=>x.t);return y.reduce((a,b)=>a+b,0)/y.length};
+   if(!(middle(1)>middle(0)+.05))wrong.push(k[0]+': lobes do not crowd towards the tip');
+   const late=sides({aimtip:60,spine:1})[0].map(x=>[x.t,x.at-x.t]),near=(a,b)=>Math.max(...late.filter(x=>x[0]>a&&x[0]<b).map(x=>x[1]));if(!(near(.65,.92)>near(.15,.4)*1.3))wrong.push(k[0]+': points do not sweep more near the tip');
+   const plain=one({spine:1,point:1})[0],spots=one({spine:1,point:1,tipcol:1})[0].map((q,j)=>Math.abs(q[6]-plain[j][6])>.02),share=spots.filter(x=>x).length/spots.length;if(!(share>.005&&share<.3))wrong.push(k[0]+': ends of points have the wrong colour, '+share);
    // Lobes leave no fold: in every row, upper sides near the middle face as they do without lobes.
    const facing=deep=>{const o=[];for(const q of one({deep,point:1.5,belly:1,fold:.3,saddle:.8})[0])if(q[10]==0)o.push(q.slice(3,6));return o},f0=facing(0),f2=facing(.8);
    if(!(f0.length>20&&f0.every((n,j)=>dot(n,f2[j])>.99999)))wrong.push(k[0]+': lobes fold the leaf');
    const turns=waves=>{const l=one({waves,wavesize:1,lobes:0})[0],o=[];for(let j=0;j<l.length;j+=25)o.push(l[j][1]-l[j+12][1]);return o.filter((y,j)=>j&&y*o[j-1]<0).length};
    if(!(turns(24)>=6&&turns(24)>turns(6)))wrong.push(k[0]+': not many waves');
-   const s=start(i);Object.assign(s.p,{leaflets:9,lost:0});if(grow(i,s,'leaf').facts.leaves!=9)wrong.push(k[0]+': not nine leaflets');
+   const s=start(i);Object.assign(s.p,{leaflets:9,lost:0,lfvary:0});if(grow(i,s,'leaf').facts.leaves!=9)wrong.push(k[0]+': not nine leaflets');
+   // Upper sides of whole leaves face up, also on stems that stand upright.
+   {const s=start(i);Object.assign(s.p,{leaflets:9,rachis:0,curl:0,lobes:0,lean:0,saddle:0,flat:0,sunny:0,ldrop:0});let down=0,all=0;grow(i,s,'plant');for(let j=0;j<np;j++){const q=points.subarray(j*ROOM,(j+1)*ROOM);if(q[11]==1&&q[10]==0){all++;if(q[4]<.3)down++}}if(!(all&&down<all*.01))wrong.push(k[0]+': '+down+' of '+all+' places on leaves face down')}
+   const kinds=new Set();s.p.lfvary=2;for(let x=0;x<20;x++){s.seed=x;kinds.add(grow(i,s,'leaf').facts.leaves)}if(!(kinds.size>=4&&[...kinds].every(n=>n%2&&n>=5&&n<=13)))wrong.push(k[0]+': leaflets '+[...kinds]);
   }
   if(k[2]==FROND){
    // A single frond grows along x, so upper sides that face its tip point there.

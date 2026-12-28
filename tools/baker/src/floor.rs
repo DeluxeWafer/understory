@@ -10,7 +10,7 @@ use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 use crate::{
     ferns,
     floor_images::{self, Picture},
-    ground_plants, shrubs, sprays,
+    grape, ground_plants, shrubs, sprays,
     tree_images::{SIDE, mix},
     trees::{Vector, add, cross, length, unit},
 };
@@ -24,6 +24,7 @@ pub fn bake() -> Species {
             ferns::large_pictures(),
             shrubs::large_pictures(),
             sprays::large_pictures(),
+            grape::large_pictures(),
         ]
         .concat(),
         bark_size: ferns::LARGE,
@@ -109,7 +110,7 @@ fn shapes() -> Vec<TreeShape> {
         ferns::fern(&ferns::AVERAGE, 60),
         ferns::fern(&ferns::SMALL, 61),
         shrubs::salal(&shrubs::USUAL, 62),
-        plant(63, &OREGON_GRAPE),
+        grape::oregon_grape(&grape::USUAL, 63),
         ground_plants::oxalis(64),
         rhododendron(65),
         plant(66, &HUCKLEBERRY),
@@ -1487,17 +1488,6 @@ struct Plant {
     foot: f32,
     color: Vector,
 }
-
-const OREGON_GRAPE: Plant = Plant {
-    picture: Picture::OregonGrape,
-    count: 9,
-    long: [0.28, 0.46],
-    wide: 0.62,
-    rise: [0.45, 1.2],
-    bend: [0.4, 0.9],
-    foot: 0.1,
-    color: [235.0, 240.0, 235.0],
-};
 
 const HUCKLEBERRY: Plant = Plant {
     picture: Picture::Huckleberry,

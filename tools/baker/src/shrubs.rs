@@ -1,7 +1,8 @@
 //! Salal for the game, from the recipes of the plant lab. It grows here as it does in the lab:
 //! `growShrub` in index.html. Close to the camera, the outer leaves are leaves of their own,
 //! and what is behind them is on large cards that show many. Far away there are only cards.
-//! sprays.rs uses the same growth for shrubs with many small leaves.
+//! sprays.rs uses the same growth for shrubs with many small leaves, and grape.rs for one whose
+//! leaves are made of leaflets with lobes.
 
 use game::Random;
 use std::f32::consts::{PI, TAU};
@@ -87,6 +88,170 @@ pub struct LeafLook {
     rim: f32,
     /// How much of the edge's own colour is along it.
     border: f32,
+    /// How deep the groove along the middle is.
+    groove: f32,
+    /// Lobes on the left and right, cut out of the leaf that the numbers above describe.
+    lobes: Option<[Edge; 2]>,
+    /// How much of the edge's own colour the ends of points have.
+    pointed: f32,
+}
+
+/// One edge of a leaf with lobes. All are in lengths, at even steps along it.
+struct Edge {
+    /// How far the leaf reaches.
+    cut: Vec<f32>,
+    /// How far it would without points, and how far those reach out.
+    foot: Vec<f32>,
+    points: Vec<f32>,
+    /// Along and across, from the stalk to the tip. Points that sweep forward hang over, so
+    /// there can be a gap in front of one before the leaf ends in `cut`.
+    outline: Vec<[f32; 2]>,
+    /// Where its tip ends.
+    tip: f32,
+}
+
+impl Edge {
+    const STEPS: usize = 400;
+    const FROM: f32 = -0.1;
+    const TO: f32 = 1.4;
+
+    fn read(table: &[f32], t: f32) -> f32 {
+        let at = (t - Self::FROM) / (Self::TO - Self::FROM) * Self::STEPS as f32;
+        let at = at.clamp(0.0, Self::STEPS as f32 - 0.001);
+        let index = at as usize;
+        mix(table[index], table[index + 1], at.fract())
+    }
+
+    /// Raises a table to a straight line between two places.
+    fn draw(table: &mut [f32], [a, b]: [[f32; 2]; 2]) {
+        let step = (Self::TO - Self::FROM) / Self::STEPS as f32;
+        let [low, high] = if a[0] <= b[0] { [a, b] } else { [b, a] };
+        for (index, value) in table.iter_mut().enumerate() {
+            let t = Self::FROM + index as f32 * step;
+            if (low[0]..=high[0]).contains(&t) {
+                let part = (t - low[0]) / (high[0] - low[0]).max(1e-9);
+                *value = value.max(mix(low[1], high[1], part));
+            }
+        }
+    }
+
+    /// As `lobedLeaf` in the lab. `half` is half the width of the leaf without lobes.
+    fn new(recipe: &Recipe, random: &mut Random, half: impl Fn(f32) -> f32) -> Self {
+        let p = |name| recipe.number(name);
+        let (wide, ragged) = (p("lwid"), p("ragged"));
+        let count = (p("lobes") + p("odd") * even(random)).round().max(0.0) as usize;
+        let rooms: Vec<_> = (0..count).map(|_| even(random)).collect();
+        let sizes: Vec<_> = (rooms.iter())
+            .map(|room| (1.0 + ragged * (0.45 * even(random) + 0.55 * room)).clamp(0.08, 2.0))
+            .collect();
+        let rooms: Vec<_> = rooms.iter().map(|own| 1.0 + ragged * 0.8 * own).collect();
+        let all = rooms.iter().sum::<f32>() + 0.5;
+        let first = 0.07 + 0.93 * 0.5 / (count + 1) as f32;
+        let mut sum = 0.0;
+        let mut begins = vec![first];
+        for room in &rooms {
+            sum += room / all;
+            // More of them towards the tip.
+            begins.push(1.0 - (1.0 - first) * (1.0 - sum).powf(1.0 + p("front")));
+        }
+        let deep: Vec<_> = (begins.iter())
+            .map(|_| (p("deep") * (1.0 + 0.5 * ragged * even(random))).clamp(0.0, 0.9))
+            .collect();
+        let sweeps: Vec<_> = (0..count).map(|_| 25.0 * ragged * even(random)).collect();
+        let (point, spine) = (p("point"), p("spine"));
+        let sharp = 3.5 + 6.0 * (point - 1.0).max(0.0);
+        let longer = spine * 0.16 * wide;
+        let empty = || vec![0.0; Self::STEPS + 1];
+        let (mut cut, mut foot, mut points) = (empty(), empty(), empty());
+        let base = half(first) * (1.0 - deep[0]);
+        let mut before = [[0.0, 0.0]; 3];
+        let mut outline = vec![before[0]];
+        const PARTS: usize = 40;
+        // Up to the first lobe, with the curve of the leaf itself.
+        for index in 1..=PARTS {
+            let t = first * index as f32 / PARTS as f32;
+            let now = [[t, half(t) * (1.0 - deep[0])], [t, 0.0], [t, 0.0]];
+            Self::draw(&mut cut, [before[0], now[0]]);
+            Self::draw(&mut foot, [before[0], now[0]]);
+            outline.push(now[0]);
+            before = now;
+        }
+        before[0] = [first, base];
+        before[1] = [first, base];
+        for lobe in 0..=count {
+            // The last one, up to the tip, is only half a lobe.
+            let is_tip = lobe == count;
+            let end = if is_tip { 1.0 } else { begins[lobe + 1] };
+            let next = deep[(lobe + 1).min(count)];
+            let size = if is_tip { 1.0 } else { sizes[lobe] };
+            for index in 0..=PARTS {
+                let part = index as f32 / PARTS as f32;
+                let t = mix(begins[lobe], end, part);
+                let x = if is_tip { part / 2.0 } else { part };
+                let deep = mix(deep[lobe], next, x);
+                let full = half(t);
+                let reach = |x: f32| {
+                    let near = 1.0 - (x - 0.5).abs() * 2.0;
+                    let round = (1.0 - (near * PI).cos()) / 2.0;
+                    let lobe = mix(round, near.powf(sharp), point.min(1.0));
+                    let more = if is_tip {
+                        0.0
+                    } else {
+                        let far = mix(0.4, 1.0, (full / (wide / 2.0)).min(1.0));
+                        spine * 0.225 * wide * far * near.powf(3.0 + 3.0 * point)
+                    };
+                    (full * deep * lobe + more) * size
+                };
+                let (high, most) = (reach(x), reach(0.5));
+                let foot_here = full * (1.0 - deep);
+                let more = if is_tip { longer * part * part } else { 0.0 };
+                let sweep = if is_tip {
+                    0.0
+                } else {
+                    let middle = (begins[lobe] + begins[lobe + 1]) / 2.0;
+                    (p("aim") + p("aimtip") * middle + sweeps[lobe]).to_radians()
+                };
+                // Points swing around their foot, and bend more towards their ends.
+                let bend = 0.6 + 0.5 * (high / most.max(1e-9)).min(1.0);
+                let (sin, cos) = (sweep * bend).clamp(-1.45, 1.45).sin_cos();
+                let now = [
+                    [t + more + sin * high, foot_here + cos * high],
+                    [t + more, foot_here],
+                    [t + more, most],
+                ];
+                Self::draw(&mut cut, [before[0], now[0]]);
+                Self::draw(&mut foot, [before[1], now[1]]);
+                Self::draw(&mut points, [before[2], now[2]]);
+                outline.push(now[0]);
+                before = now;
+            }
+        }
+        Self {
+            cut,
+            foot,
+            points,
+            outline,
+            tip: 1.0 + longer,
+        }
+    }
+
+    /// Whether a place is part of the leaf: `x` is how far it is from the middle.
+    fn holds(&self, t: f32, x: f32) -> bool {
+        if x > Self::read(&self.cut, t) {
+            return false;
+        }
+        if x <= Self::read(&self.foot, t) {
+            return true;
+        }
+        // How often the outline passes further out, forwards less backwards.
+        let passes = self.outline.windows(2).map(|line| {
+            let [a, b] = [line[0], line[1]];
+            let way = i32::from(b[0] > t) - i32::from(a[0] > t);
+            let far = || mix(a[1], b[1], (t - a[0]) / (b[0] - a[0]));
+            if way != 0 && far() >= x { way } else { 0 }
+        });
+        passes.sum::<i32>() != 0
+    }
 }
 
 /// How wide the rolled edge of a leaf is, in lengths, and how steep it gets.
@@ -102,7 +267,7 @@ impl LeafLook {
         let mut own = || 1.0 + 0.8 * p("bvary") * even(random);
         let [saddle, belly, bulge] = ["saddle", "belly", "bulge"].map(|name| p(name) * own());
         let mut veins = || (p("veins") + random.between(0.0, 1.0)).floor();
-        Self {
+        let mut look = Self {
             wide: p("lwid"),
             base: p("base"),
             tip: p("tip"),
@@ -126,11 +291,70 @@ impl LeafLook {
             waves: waves(recipe, random),
             rim: p("rim"),
             border: p("border"),
+            groove: 0.0,
+            lobes: None,
+            pointed: 0.0,
+        };
+        if recipe.number_or_none("lobes") > 0.0 {
+            let half = |t: f32| look.wide / 2.0 * look.outline(t);
+            let lobes = [0; 2].map(|_| Edge::new(recipe, random, half));
+            look.groove = p("groove");
+            look.pointed = p("tipcol");
+            look.lobes = Some(lobes);
         }
+        look
+    }
+
+    /// How wide it is along its length without lobes, 1 at most.
+    fn outline(&self, t: f32) -> f32 {
+        if !(0.0..1.0).contains(&t) {
+            return 0.0;
+        }
+        let shape = |t: f32| t.powf(self.base) * (1.0 - t).powf(self.tip);
+        shape(t) / shape(self.base / (self.base + self.tip))
+    }
+
+    /// How far it reaches at a place, in lengths, where [`Self::half`] is what its surface
+    /// follows. Only lobes make them differ.
+    pub fn reach(&self, t: f32, side: f32) -> f32 {
+        match &self.lobes {
+            Some(lobes) => Edge::read(&lobes[usize::from(side > 0.0)].cut, t),
+            None => self.half(t, side),
+        }
+    }
+
+    /// Whether a place is part of the leaf.
+    pub fn holds(&self, t: f32, x: f32) -> bool {
+        match &self.lobes {
+            Some(lobes) => lobes[usize::from(x > 0.0)].holds(t, x.abs()),
+            None => (0.0..1.0).contains(&t) && x.abs() <= self.half(t, x.signum()),
+        }
+    }
+
+    /// Where it ends, in lengths.
+    pub fn end(&self) -> f32 {
+        (self.lobes.iter().flatten()).fold(1.0, |end, edge| edge.tip.max(end))
+    }
+
+    /// How much of the edge's own colour the end of a point has here.
+    fn is_point(&self, t: f32, x: f32) -> f32 {
+        let Some(lobes) = &self.lobes else {
+            return 0.0;
+        };
+        let edge = &lobes[usize::from(x > 0.0)];
+        let out = x.abs() - Edge::read(&edge.foot, t);
+        let part = out / Edge::read(&edge.points, t).max(1e-6);
+        let last = step(edge.tip - 0.05, edge.tip, t);
+        let is_last = t > edge.tip - 0.1;
+        self.pointed * if is_last { last } else { step(0.5, 1.0, part) }
     }
 
     /// Half of its width at a place, in lengths. `side` is -1 or 1.
     fn half(&self, t: f32, side: f32) -> f32 {
+        if self.lobes.is_some() {
+            // Never 0, because points and the tip reach out beyond the outline.
+            return self.wide / 2.0 * self.outline(t).hypot(0.24);
+        }
         let t = t.clamp(0.004, 0.998);
         let shape = |t: f32| t.powf(self.base) * (1.0 - t).powf(self.tip);
         let drip = 1.0 - self.drip * 0.85 * step(0.56, 0.93, t);
@@ -158,8 +382,8 @@ impl LeafLook {
     /// How far it is to the edge, in lengths, `x` lengths beside the middle.
     fn edge_distance(&self, t: f32, x: f32) -> f32 {
         let side = x.signum();
-        let slope = (self.half(t + 0.004, side) - self.half(t - 0.004, side)) / 0.008;
-        (self.half(t, side) - x.abs()) / (1.0 + slope * slope).sqrt()
+        let slope = (self.reach(t + 0.004, side) - self.reach(t - 0.004, side)) / 0.008;
+        (self.reach(t, side) - x.abs()) / (1.0 + slope * slope).sqrt()
     }
 
     fn many(&self, v: f32) -> f32 {
@@ -198,6 +422,7 @@ impl LeafLook {
             * (1.0 - 0.7 * step(0.5, 1.0, t));
         half * (a * self.fold.sin() + 0.9 * self.belly * a * (1.0 - a))
             + self.bulge * 0.04 * wave * fades
+            + 0.75 * self.groove * half * (a - 0.275 * a * a)
             + WAVES * self.wave(t, v)
             - self.rim * RIM_STEEP / (2.0 * RIM) * (RIM - self.edge_distance(t, x)).max(0.0).powi(2)
     }
@@ -231,6 +456,25 @@ impl LeafLook {
 fn waves(recipe: &Recipe, random: &mut Random) -> Vec<[f32; 4]> {
     let p = |name| recipe.number(name);
     let many = (p("waves") + 0.9 * even(random)).round().max(0.0) as usize;
+    if p("waves") > 4.0 {
+        // Spread along both edges, mostly up and down in turns. In the lab they bend the edge
+        // around by an angle. This is how far that lifts it.
+        let one = |index: usize| {
+            let (pair, side) = (index / 2, if index.is_multiple_of(2) { -1.0 } else { 1.0 });
+            let at = pair as f32 + 0.5 + 0.4 * even(random);
+            let up = if pair.is_multiple_of(2) { 1.0 } else { -1.0 };
+            let up = if random.between(0.0, 1.0) < 0.2 {
+                -up
+            } else {
+                up
+            };
+            let bend = random.between(0.5, 1.3) * p("wavesize") * 0.85;
+            let long = (0.9 / many as f32).min(0.1) * random.between(0.7, 1.3);
+            let at = mix(0.08, 0.95, at / many.div_ceil(2) as f32);
+            [side, at, long, up * bend / 2.6 * p("lwid") / 2.0]
+        };
+        return (0..many).map(one).collect();
+    }
     let mut one = || {
         let mut way = || if random.below(2) == 0 { -1.0 } else { 1.0 };
         let [side, up] = [way(), way()];
@@ -296,7 +540,7 @@ impl Canvas {
     pub fn leaf(&mut self, look: &LeafLook, spot: &Spot) {
         let (sin, cos) = spot.angle.sin_cos();
         let pixel = 1.0 / spot.scale[0].min(spot.scale[1]);
-        let reach = spot.scale.map(|scale| scale * 1.1 + 2.0);
+        let reach = spot.scale.map(|scale| scale * (look.end() + 0.1) + 2.0);
         let range = |axis: usize, low: usize, high: usize| {
             let first = (spot.from[axis] - reach[axis]).max(low as f32) as usize;
             first..((spot.from[axis] + reach[axis]).max(0.0) as usize).min(high)
@@ -307,7 +551,7 @@ impl Canvas {
                 let down = (y as f32 + 0.5 - spot.from[1]) / spot.scale[1];
                 let [t, beside] = [right * sin + down * cos, right * cos - down * sin];
                 let half = look.half(t, beside.signum());
-                if !(0.0..1.0).contains(&t) || beside.abs() > half {
+                if !(0.0..look.end()).contains(&t) || !look.holds(t, beside) {
                     continue;
                 }
                 let v = beside / half;
@@ -325,6 +569,7 @@ impl Canvas {
                 let line = 1.0 - step(0.006, 0.014 + pixel, look.edge_distance(t, beside));
                 let line = look.border * line * 0.01 / (0.01 + pixel * 0.5);
                 let color = blend(color, self.edge, line);
+                let color = blend(color, self.edge, look.is_point(t, beside));
                 self.dot(
                     y * self.size[0] + x,
                     color.map(|part| part * spot.light * edge),
@@ -471,9 +716,25 @@ pub struct Stem {
     pub is_dead: bool,
 }
 
+/// A leaf made of leaflets.
+pub struct Whole {
+    /// Its stalk, from the stem to the leaflet at its end, and which way is up there.
+    pub path: Vec<(Vector, Vector)>,
+    pub radius: f32,
+    /// How large it is, compared to the recipe.
+    pub size: f32,
+    /// How far along its stalk the first pair is, from 0 to 1.
+    pub first: f32,
+    pub color: Color,
+    /// Its leaflets in [`Grown::leaves`]. The last one is that at its end.
+    pub leaflets: std::ops::Range<usize>,
+}
+
 #[derive(Default)]
 pub struct Grown {
+    /// Or leaflets, if there are whole leaves.
     pub leaves: Vec<Leaf>,
+    pub wholes: Vec<Whole>,
     pub stems: Vec<Stem>,
 }
 
@@ -533,6 +794,8 @@ struct Shrub<'a> {
     long: f32,
     varied: f32,
     stalk: f32,
+    /// How many a leaf is made of.
+    leaflets: f32,
     greens: [Color; 2],
     random: Random,
     grown: Grown,
@@ -562,6 +825,10 @@ impl Shrub<'_> {
         let towards = unit(add(flat, UP, hangs));
         let long = self.long * size * (1.0 + self.even() * self.varied * 0.6);
         let sky = between(UP, SUN, 0.6 * lit);
+        if self.leaflets > 1.0 {
+            self.whole(stem, at, [towards, sky], [size, age, lit]);
+            return;
+        }
         let any = [self.even(), 0.0, self.even()];
         let up = square(add(between(u, sky, light), any, 0.22), towards);
         let age = (age + self.even() * 0.2).clamp(0.0, 1.0);
@@ -577,6 +844,108 @@ impl Shrub<'_> {
             below: 0.0,
             out: UP,
             stem,
+        });
+    }
+
+    /// A leaf made of leaflets: `settled` and `whole` in the lab.
+    fn whole(&mut self, stem: usize, at: Vector, [d, sky]: [Vector; 2], look: [f32; 3]) {
+        let recipe = self.recipe;
+        let p = |name| recipe.number(name);
+        let [size, age, lit] = look;
+        // Out of the plant, with the upper side to the sky. One that grew straight up would
+        // have no upper side, and chance would turn it anywhere.
+        let steep = d[1].clamp(-1.0, 1.0).asin();
+        let any = [self.even() * 0.01, 0.0, self.even() * 0.01];
+        let out = unit(add([at[0], 0.0, at[2]], any, 1.0));
+        let flat = unit(add([d[0], 0.0, d[2]], out, 0.8 * step(0.5, 1.3, steep)));
+        let rise = if steep > 0.6 {
+            0.6 + (steep - 0.6) * 0.35
+        } else {
+            steep.max(-0.25)
+        };
+        let ahead = add(scaled(flat, rise.cos()), UP, rise.sin());
+        let any = [self.even(), 0.0, self.even()];
+        let up = square(add(sky, any, 0.15), ahead);
+
+        let pairs = (p("leaflets") - 1.0) / 2.0 + self.even() * p("lfvary");
+        let pairs = pairs.round().max(1.0) as usize;
+        let [first, gap] = ["petiole", "gap"].map(|name| p(name) / 100.0 * size);
+        let long = first + gap * (pairs as f32 - 0.4);
+        let steps = (pairs * 2).max(6);
+        let axis = cross(ahead, up);
+        let bends = p("rachis").to_radians() * (1.0 + self.even() * 0.3);
+        let shade = 0.86 + 0.28 * self.luck();
+        let greens = self.greens;
+        let color = |age: f32| {
+            let color = blend(greens[0], greens[1], age.clamp(0.0, 1.0));
+            blend(color, PALE, PALER * lit).map(|part| part * shade)
+        };
+        let mut path = vec![(at, ahead, up)];
+        let (mut place, mut before) = (at, 0.0);
+        for index in 1..=steps {
+            let bend = -bends * (index as f32 / steps as f32).powf(1.3);
+            let middle = turned(ahead, axis, (before + bend) / 2.0);
+            place = add(place, middle, long / steps as f32);
+            place[1] = place[1].max(0.012);
+            path.push((place, turned(ahead, axis, bend), turned(up, axis, bend)));
+            before = bend;
+        }
+        let on = |far: f32| {
+            let at = (far / long).clamp(0.0, 1.0) * steps as f32;
+            let index = (at as usize).min(steps - 1);
+            let part = at - index as f32;
+            let (a, b) = (path[index], path[index + 1]);
+            [
+                between(a.0, b.0, part),
+                unit(between(a.1, b.1, part)),
+                unit(between(a.2, b.2, part)),
+            ]
+        };
+        let from = self.grown.leaves.len();
+        let leaflet = |shrub: &mut Self, [at, _, up]: [Vector; 3], towards: Vector, part| {
+            let any = [shrub.even(), shrub.even() * 0.5, shrub.even()];
+            let own = 1.0 + shrub.even() * shrub.varied * 0.6;
+            let color = color(age + shrub.even() * 0.12);
+            let light = 0.94 + 0.12 * shrub.luck();
+            shrub.grown.leaves.push(Leaf {
+                at: add(at, towards, shrub.stalk * size),
+                towards,
+                up: square(add(up, any, 0.2), towards),
+                long: shrub.long * size * part * own,
+                color: color.map(|part| part * light),
+                below: 0.0,
+                out: UP,
+                stem,
+            });
+        };
+        let (lost, spread) = (p("lost") * 0.4, p("spread"));
+        for pair in 0..pairs {
+            for way in [-1.0, 1.0] {
+                let far = first + gap * (pair as f32 + self.even() * 0.06);
+                let along = (pair as f32 + 0.5) / pairs as f32;
+                let angle = spread - 14.0 * along * along + self.even() * 7.0;
+                let (sin, cos) = angle.to_radians().sin_cos();
+                let lift = 0.12 + self.even() * 0.14;
+                let is_lost = self.luck() < lost;
+                let [at, d, u] = on(far);
+                let towards = add(scaled(d, cos), cross(d, u), way * sin);
+                let towards = unit(add(towards, u, lift));
+                let part = (PI * (along * 0.8 + 0.15).clamp(0.0, 1.0)).sin();
+                if !is_lost {
+                    leaflet(self, [at, d, u], towards, mix(0.78, 1.0, part));
+                }
+            }
+        }
+        let end = on(long);
+        leaflet(self, end, end[1], 1.0);
+        let to = self.grown.leaves.len();
+        self.grown.wholes.push(Whole {
+            path: path.into_iter().map(|(at, _, up)| (at, up)).collect(),
+            radius: 0.0009 + long * 0.004,
+            size,
+            first: first / long,
+            color: color(age),
+            leaflets: from..to,
         });
     }
 
@@ -599,7 +968,7 @@ impl Shrub<'_> {
         let mut buds = Vec::new();
         for index in 0..count {
             let along = (index + 1) as f32 / count as f32;
-            let way = if index % 2 == 0 { -1.0 } else { 1.0 };
+            let way = if index.is_multiple_of(2) { -1.0 } else { 1.0 };
             let axis = cross(d, UP);
             if length(axis) > 0.05 {
                 d = turned(d, unit(axis), bend * 2.0 * along);
@@ -692,6 +1061,9 @@ impl Shrub<'_> {
                 continue;
             }
             let angle = (lang + self.even() * 12.0).to_radians();
+            // Whole leaves at the top of a stem stand more upright.
+            let upright = mix(1.15, 0.4, step(0.5, 1.0, bud.along));
+            let angle = angle * if self.leaflets > 1.0 { upright } else { 1.0 };
             let d = add(scaled(bud.ahead, angle.cos()), bud.out, angle.sin());
             let size = mix(0.8, 1.0, step(0.0, 0.3, bud.along))
                 * mix(1.0, 0.72, step(0.8, 1.0, bud.along));
@@ -719,6 +1091,7 @@ pub fn grow(recipe: &Recipe, seed: u64) -> Grown {
         long: p("llong") / 100.0,
         varied: p("llvar"),
         stalk: p("lstalk") / 1000.0,
+        leaflets: recipe.number_or_none("leaflets"),
         greens: [recipe.color("new"), recipe.color("old")],
         random: Random(seed),
         grown: Grown::default(),

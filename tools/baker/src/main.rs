@@ -8,6 +8,7 @@ mod ferns;
 mod floor;
 mod floor_images;
 mod geology;
+mod grape;
 mod ground_plants;
 mod growth;
 mod leaf_files;

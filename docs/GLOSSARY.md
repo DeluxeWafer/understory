@@ -157,6 +157,7 @@ Terms are added the first time they come up in a change.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.
 - **Warm-up:** running for a moment before measuring, until loading is done and the processor and GPU have settled at their working speed.
 - **Whorl:** a ring of branches at the same height. A young Douglas-fir grows about one a year. Leaves can stand in whorls too, as in bunchberry.
+- **Winding:** how often an outline passes around a place. If it is not zero, the place is inside. It works for any shape, also for one with parts that hang over, such as the points of an Oregon grape leaf.
 - **Workspace:** a group of packages that share one lock file, one build folder and common settings.
 - **Zone:** a named stretch of code that Tracy shows as a bar on its timeline.
 - **Bit field:** several small numbers packed side by side into one larger number, each with a fixed number of bits. A tree's turn, size, tint, lean and model share 32 bits. Whoever reads them has to know the same layout.

@@ -53,7 +53,7 @@ Two sources say how much of the ground is below plants. One survey of old Dougla
 | --- | --- | --- | --- |
 | Sword fern | Fronds 50 to 180 cm; 11 to 23 per plant in redwood forests | Moist, rich soil, up to 2,200 m. Covers 34% on average where it rules, up to 80% | Moist, best below 750 m, none above 1,200 |
 | Salal | 0.4 to 3 m, leaves 5 to 10 cm | Up to about 800 m | Dry, best below 700 m, none above 1,000 |
-| Oregon grape | 10 to 60 cm | Up to 1,829 m, stands deep shade | Medium, best below 1,050 m, none above 1,400 |
+| Oregon grape | 10 to 60 cm; in the game about 36 cm high and 1.1 m wide | Up to 1,829 m, stands deep shade | Medium, best below 1,050 m, none above 1,400 |
 | Oregon oxalis | A low carpet | Moist ground | Moist, best below 650 m, none above 950 |
 | Pacific rhododendron | 1 to 5 m, leaves 8 to 20 cm | Ridges with thin, rocky soil; open and tree-like in shade | Dry, 550 to 1,250 m |
 | Red huckleberry | 1.2 to 3 m | Up to about 1,200 m near Mount Hood; often on dead wood | Medium, best below 900 m, none above 1,250; also on rotten logs |
