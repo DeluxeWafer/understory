@@ -144,6 +144,26 @@ All of these numbers are guesses, to be judged by eye.
 
 **Walking, as Ales knows it:** large logs carry you, and are slippery. The layer between them gives way with a crunch, in places up to the thigh, although the false floor was 60 cm above the real one. There are hollows under logs, some with stinging nettles.
 
+## Planned: a bit of dirt on everything
+
+Memo from Ales, 2026-12-27. Not built yet. **One layer adds dirt to everything that stands or lies on the ground,** instead of every plant, trunk and rock bringing its own. It began with sword fern, which should stand on a small mound.
+
+**Its place in the order:**
+
+1. Plants, trees and rocks are placed.
+2. **Dirt:** small mounds at their feet, and some dirt on their lowest parts.
+3. The web of dead twigs (the blanket of litter) goes over it, and follows the mounds.
+
+**What exists already, and could move into it:**
+
+- Mounds of soil at thick trunks: models of their own, in two sizes (`mound` in `tools/baker/src/floor.rs`).
+- Russet dirt in the bark, up to 90 cm high (`with_dirt` in `trees.wgsl`).
+- The blanket already works out a height every 25 cm from the things around it (`litter.rs`). Mounds of dirt could use the same way, but a small fern may need finer steps.
+
+**To find out:** how high and wide mounds are for each kind of thing, whether dirt gathers on the uphill side as at trunks, how to put dirt on rocks and stems without drawing them twice, and what it costs. It counts as terrain: 1.0 ms on the reference PC and 2.0 on the Deck.
+
+**Until then:** plants from the plant lab get no mound of their own.
+
 ## Next, without a decision
 
 - A finer picture of moss on stones: its strands are too large up close.

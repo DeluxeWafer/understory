@@ -138,6 +138,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 7. **Wind from the land:** often calm, strong on ridges, weak in valleys. `exposure` in `forest.rs` is a start. The wind that moves trees is the same everywhere now, from the southwest.
 
 **Asked for by Ales, without a place in that order**
+- **A bit of dirt on everything:** one layer for plants, trees and rocks, after they are placed and before the web of twigs. The memo is in [GROUND.md](GROUND.md#planned-a-bit-of-dirt-on-everything).
 - **Big nurse logs:** built. Still missing: young hemlocks in rows on them, and a softer edge of the moss, which follows the triangles of the model.
 - **Moss:** stones follow the wetness of the place now. Old logs still have the same moss everywhere, which needs models of dry logs.
 - **Outlines of moss:** still smooth. Next: a ragged strip along mossy limbs that turns to the camera, and then small tufts on logs and stones, near the camera only.
