@@ -4,6 +4,7 @@
 mod bark;
 mod epiphytes;
 mod evolve;
+mod ferns;
 mod floor;
 mod floor_images;
 mod geology;

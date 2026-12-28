@@ -1712,3 +1712,13 @@ Tests: The page's own test also checks that leaflets tilt the right way, and tha
 Known issues: How strong each of these is was set by eye. Shrubs in a patch differ only by chance, not in character.
 Concepts: normal map (again)
 Unsafe / new dependencies: none
+
+## 2026-12-27: Sword ferns from the plant lab, in nine forms (feat/plant-lab)
+What changed: The game's sword ferns come from Ales's recipe now, and there are nine forms instead of two: young, 18 fronds, average, very uneven, old with 45, upright ones for the sun, double, giant double, and half ferns on trunks and rocks. The plant lab has them as starting points, with sliders for a second crown and for half a plant.
+Why: Ales described how real ones differ by light, water and age, and sent a recipe for the average one.
+How: The baker reads the lab's recipe files. A frond is one bent strip that follows the lab's curve, with a picture of its leaflets painted from the same numbers. Most ferns have about 18 fronds. A second group has 45, mostly in old forest and on wet ground. Some parts of the forest, about 100 m wide, have older ferns than others. Where trunks are few and the slope is sunny, ferns are upright and stand together. Half ferns are placed on the measured surface of trunks and on ledges that a test compares with the rocks.
+Measured: RX 6600 XT, 1920 x 1080, one run each, soft shadows, averages in ms, before and after. Low forest: foliage 3.72 and 3.74 of 4.0, **shadows 3.24 and 3.25 of 2.5, over budget**, whole GPU 8.50 and 8.54. Young firs: **foliage 4.75 and 4.77 of 4.0, over budget**, **shadows 3.71 and 3.72, over budget**, whole GPU 9.90 and 9.93. Terrain unchanged at 0.40 to 0.60 of 1.0. CPU render prep 0.89 of 1.0. GPU memory in the first view 564 MB, as before. Not measured on the laptop.
+Tests: recipes are read as the lab writes them, models are as high as in the lab, half ferns hold on to something, and the number of fronds has its middle at 18 to 20 with more large ones on moist ground. The hash of the floor changed on purpose. Tests about plant cover keep their limits. All 438 pass. The parity test was not run.
+Known issues: All 64 places for models are used now. The lab's own test remarks that Ales's average fern has 24 fronds, one more than measured averages. A half fern can stand a few centimetres off the bark or sink into it, because trunks are uneven. The shares of the forms are judgement.
+Concepts: distribution with two peaks
+Unsafe / new dependencies: none

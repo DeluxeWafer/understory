@@ -31,6 +31,7 @@ Terms are added the first time they come up in a change.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
 - **Depth prepass:** drawing only the depths first, and then the colours of just the pixels in front. It saves work where many things overlap, but everything is drawn twice.
 - **Depth-aware upsampling:** making a small picture larger, but blending only pixels that are about as far away. Otherwise light from behind a trunk would spill over its edge.
+- **Distribution with two peaks:** most values lie around two sizes, and fewer in between. Sword ferns have about 18 fronds or about 45. An average alone would hide that.
 - **Dithering:** choosing for each pixel separately, with a pattern that looks random, which of two things to show. From a distance it looks like a blend, but costs much less.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.
 - **Entity component system (ECS):** a way to store everything in the world. An entity is just a number. Components are its data, such as a position or a speed. Systems are functions that work on every entity with certain components. Data of the same kind lies side by side in memory, which is fast to go through.

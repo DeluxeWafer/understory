@@ -2,7 +2,7 @@
 //! docs/GROUND.md. The square root of the colour, like all materials.
 
 use crate::{
-    ground_plants, species,
+    ferns, ground_plants, species,
     tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
 use game::Random;
@@ -41,6 +41,8 @@ pub enum Picture {
     SolomonsSeal,
     Blackberry,
     Beargrass,
+    // From ferns.rs again.
+    UnevenFern,
 }
 
 pub fn all() -> Vec<Image> {
@@ -50,7 +52,7 @@ pub fn all() -> Vec<Image> {
         moss(),
         bark,
         rotten_wood(),
-        sword_fern(),
+        ferns::picture(&ferns::AVERAGE, 700),
         salal(),
         oregon_grape(),
         ground_plants::oxalis_picture(),
@@ -61,6 +63,7 @@ pub fn all() -> Vec<Image> {
         bare_wood(),
     ];
     images.extend(ground_plants::pictures());
+    images.push(ferns::picture(&ferns::FORMS[6], 701));
     images
 }
 
@@ -287,35 +290,6 @@ pub(crate) fn varied(color: Color, random: &mut Random) -> Color {
         color[1] * light,
         color[2] * light * (1.0 - warm),
     ]
-}
-
-/// One frond, from its stalk at the top of the picture to its tip. Many narrow
-/// leaflets stand out on both sides, shorter towards the tip.
-fn sword_fern() -> Image {
-    let green = [70.0, 100.0, 44.0];
-    let mut painter = Painter::new(green, false);
-    let mut random = Random(700);
-    const PAIRS: usize = 46;
-    for pair in 0..PAIRS {
-        let along = pair as f32 / PAIRS as f32;
-        let y = 0.07 + 0.9 * along;
-        // Widest a third of the way.
-        let long = 0.47 * (along * 6.0 + 0.45).min(1.0) * (1.0 - along).powf(0.62);
-        for (side, shift) in [(-1.0, 0.0), (1.0, 0.009)] {
-            let color = varied(green, &mut random);
-            painter.leaf(&LeafShape {
-                from: [0.5, y + shift],
-                angle: side * (1.42 - 0.35 * along + random.between(-0.06, 0.06)),
-                long: long.max(0.015) * random.between(0.94, 1.0),
-                wide: 0.022,
-                pointed: 0.75,
-                color: color.map(|part| part * mix(0.92, 1.14, along)),
-                rib: 0.12,
-            });
-        }
-    }
-    painter.strip([0.5, 0.0], [0.5, 0.99], 0.008, [112.0, 104.0, 60.0]);
-    painter.image
 }
 
 /// A leafy shoot with egg-shaped leaves that take turns on both sides. `wide` is
@@ -568,7 +542,7 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::Beargrass as usize + 1);
+        assert_eq!(images.len(), Picture::UnevenFern as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;

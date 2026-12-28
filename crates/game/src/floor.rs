@@ -61,6 +61,7 @@ pub(crate) mod kind {
     pub const LARGE_LOGS: u8 = 15;
     /// Fine twigs and cones.
     pub const TWIGS: u8 = 18;
+    /// Sword ferns, from the plant lab: 24 fronds and 18. More of them are at `FERNS`.
     pub const LARGE_FERN: u8 = 19;
     pub const SMALL_FERN: u8 = 20;
     pub const SALAL: u8 = 21;
@@ -80,9 +81,19 @@ pub(crate) mod kind {
     pub const PILES: u8 = 35;
     /// Two of these: a large branch, and the trunk of a small tree.
     pub const LIMBS: u8 = 37;
+    /// Seven more forms of sword fern, in the order of `FORMS` in the baker's ferns.rs.
+    pub const FERNS: u8 = 39;
+    pub const YOUNG_FERN: u8 = FERNS;
+    pub const OLD_FERN: u8 = FERNS + 1;
+    pub const SUN_FERN: u8 = FERNS + 2;
+    pub const DOUBLE_FERN: u8 = FERNS + 3;
+    pub const GIANT_FERN: u8 = FERNS + 4;
+    /// Grows on trunks and rocks, towards its x axis.
+    pub const HALF_FERN: u8 = FERNS + 5;
+    pub const UNEVEN_FERN: u8 = FERNS + 6;
     /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
     /// each of the first three.
-    pub const LOW_PLANTS: u8 = 39;
+    pub const LOW_PLANTS: u8 = FERNS + 7;
     pub const TWINFLOWER: u8 = LOW_PLANTS;
     pub const BUNCHBERRY: u8 = LOW_PLANTS + 2;
     pub const VANILLA_LEAF: u8 = LOW_PLANTS + 4;
@@ -115,6 +126,8 @@ struct Plant {
     wetness: [i32; 4],
 }
 
+/// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
+/// their forms, and `covers` is the average of those.
 const PLANTS: [Plant; 7] = [
     Plant {
         kind: kind::LARGE_FERN,
@@ -172,6 +185,45 @@ const PLANTS: [Plant; 7] = [
         height: [200, 800, 1650, 2000],
         wetness: [0, 40, 200, 250],
     },
+];
+
+/// How much ground each form of sword fern covers, like `Plant::covers`, from how wide the
+/// models are.
+#[cfg(test)]
+const FERN_COVERS: [(u8, i32); 9] = [
+    (kind::LARGE_FERN, 150),
+    (kind::SMALL_FERN, 95),
+    (kind::YOUNG_FERN, 37),
+    (kind::OLD_FERN, 260),
+    (kind::SUN_FERN, 90),
+    (kind::DOUBLE_FERN, 190),
+    (kind::GIANT_FERN, 1100),
+    (kind::HALF_FERN, 30),
+    (kind::UNEVEN_FERN, 130),
+];
+
+/// Places on the sides of the three kinds of outcrops where a half fern can hold on: where,
+/// in metres, and which of 64 turns it grows towards. A test in the baker compares them with
+/// the models.
+pub const LEDGES: [[([f32; 3], i32); 4]; 3] = [
+    [
+        ([0.99, 0.77, -0.99], 8),
+        ([-1.15, 1.32, -1.15], 24),
+        ([-0.20, 1.10, 0.20], 40),
+        ([0.92, 0.66, 0.92], 56),
+    ],
+    [
+        ([0.58, 1.47, -0.58], 8),
+        ([-1.13, 2.52, -1.13], 24),
+        ([-1.15, 2.10, 1.15], 40),
+        ([1.27, 1.26, 1.27], 56),
+    ],
+    [
+        ([1.28, 0.60, -1.28], 8),
+        ([-0.69, 1.02, -0.69], 24),
+        ([-1.43, 0.85, 1.43], 40),
+        ([1.31, 0.51, 1.31], 56),
+    ],
 ];
 
 /// How much ground a carpet of low plants covers, like `Plant::covers`.
@@ -253,6 +305,12 @@ const PATCHES: Hills = Hills {
     octaves: 2,
 };
 
+/// Parts of the forest with older and younger ferns, about 100 m wide.
+const FERN_AGES: Hills = Hills {
+    widest_log2: 7,
+    ..PATCHES
+};
+
 /// What there is of everything at one place.
 struct Site<'a> {
     patch: &'a Patch,
@@ -311,6 +369,8 @@ struct Planter<'a> {
     ground: &'a GroundMaps,
     undergrowth: &'a Undergrowth,
     patches: [Noise; PLANTS.len()],
+    /// In which parts of the forest ferns are old, and where they are young.
+    fern_ages: Noise,
     /// Where branches have piled up.
     piles: Noise,
     low_plants: LowPlants,
@@ -356,6 +416,7 @@ fn grow_with(
         ground,
         undergrowth,
         patches: std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES)),
+        fern_ages: Noise::new(SEED + 40, &FERN_AGES),
         piles: Noise::new(SEED + 20, &PATCHES),
         low_plants: LowPlants::new(),
         trunks,
@@ -400,6 +461,12 @@ fn grow_with(
         all.append(&mut planter.things);
     }
     (all, planter.litter)
+}
+
+/// How far out the bark of a thick trunk is at some height above the ground, in its radii.
+/// The middle of what the models have: they are wider below, most of all at their roots.
+fn bark_at(above: f32) -> f32 {
+    1.0 + 0.25 * (1.4 - above).max(0.0)
 }
 
 /// Sines and cosines from the standard library differ between computers. Turning again
@@ -626,9 +693,11 @@ impl Planter<'_> {
         let Some(litter) = &self.litter else { return };
         let share = match thing.model {
             // Branches come down on what is there already, and more falls on them.
-            kind::LIMBS..kind::LOW_PLANTS => 0.6,
+            kind::LIMBS..kind::FERNS => 0.6,
+            // It holds on to a trunk or a rock.
+            kind::HALF_FERN => return,
             // These grow through it, and new leaves are always on top.
-            kind::LARGE_FERN..kind::MOUND => 0.8,
+            kind::LARGE_FERN..kind::MOUND | kind::FERNS..kind::LOW_PLANTS => 0.8,
             kind::PILES..kind::LIMBS => 0.8,
             kind::TWIGS | kind::CARPETS..kind::PILES | kind::LOW_PLANTS.. => 0.95,
             _ => return,
@@ -646,6 +715,7 @@ impl Planter<'_> {
         let trunks: Vec<_> = (self.trunks.near(corner.map(|at| at * 16), 0).copied()).collect();
         for trunk in trunks {
             self.foot(&trunk);
+            self.fern_on_trunk(&trunk);
         }
         // 39 of these squares per hectare, and 156 of the smaller ones.
         for (large, side, chance) in [(true, 16, 172), (false, 8, 50)] {
@@ -836,6 +906,7 @@ impl Planter<'_> {
         let kind = kind::OUTCROPS + shape as u8;
         let ground = self.height(middle);
         self.add(kind, middle, ground, turn, size, 90 + random.below(70));
+        self.ferns_on_rock(shape as usize, middle, turn, size);
         // What has broken off lies below it.
         for number in 0..3 + likely / 40 {
             let towards = [0, 1].map(|_| (random.below(192) - 96) as f32 / 16.0);
@@ -907,8 +978,137 @@ impl Planter<'_> {
         for (number, plant) in PLANTS.iter().enumerate() {
             left -= self.share(number, plant, &site, whole);
             if left < 0 {
-                self.add(plant.kind, at, ground, turn, size, tint);
+                if matches!(plant.kind, kind::LARGE_FERN | kind::SMALL_FERN) {
+                    let patch = *site.patch;
+                    self.fern(at, turn, tint, &patch, random);
+                } else {
+                    self.add(plant.kind, at, ground, turn, size, tint);
+                }
                 return;
+            }
+        }
+    }
+
+    /// A sword fern in the form that suits the place, as Ales knows them. Most plants have
+    /// about 18 fronds. A second group has about 45, mostly in old forest and on moist ground.
+    /// Longer fronds come with more of them: that is in the recipes of the models. In the sun
+    /// they are straight, upright and stand close together.
+    fn fern(&mut self, at: [f32; 2], turn: i32, tint: i32, patch: &Patch, random: &mut Random) {
+        let sixteenths = at.map(|at| (at * 16.0) as i32);
+        let near = || self.trunks.near(sixteenths, SHED_REACH * 16);
+        // Few and thin trunks around it let light in, and more on slopes that face the sun.
+        let open = suits(shed(near(), sixteenths), [-2, -1, 40, 130]);
+        let sun = i32::from(patch.sunlight) * ALL / i32::from(sim::FLAT_SUNLIGHT);
+        let sun = open * (sun - ALL / 4).clamp(0, ALL) / ALL;
+        let thickest = near()
+            .filter(|trunk| {
+                let away = [0, 1].map(|axis| trunk.at[axis] - sixteenths[axis]);
+                away[0] * away[0] + away[1] * away[1] < (SHED_REACH * 16).pow(2)
+            })
+            .map(|trunk| trunk.radius)
+            .max();
+        let old = suits(thickest.unwrap_or(0), [25, 60, 1000, 1001]);
+        let wet = suits(i32::from(patch.wetness), [90, 200, 256, 257]);
+        let whole = at.map(|at| at as i32);
+        let age = self.fern_ages.height(whole[0], whole[1]) / STEPS_PER_METRE;
+        if random.below(ALL) < sun * 7 / 8 {
+            // Close together, but not more of them: fewer places have any.
+            if random.below(100) >= 45 {
+                return;
+            }
+            for number in 0..1 + random.below(4) {
+                let far = 7 + random.below(8);
+                let [x, z] = self.turns[((turn + number * 25) % 64) as usize];
+                let far = if number == 0 { 0.0 } else { far as f32 / 16.0 };
+                let there = [at[0] + x * far, at[1] + z * far];
+                let is_dry = self.site(there).patch.wetness != OPEN_WATER;
+                if is_dry && !self.is_at_trunk(there, 9) {
+                    let ground = self.height(there);
+                    let [turn, size] = [random.below(64), 85 + random.below(80)];
+                    self.add(kind::SUN_FERN, there, ground, turn, size, tint);
+                }
+            }
+            return;
+        }
+        // Of 1000.
+        let large = (10 + 120 * old / ALL + 190 * wet / ALL + age * 3 / 4).clamp(20, 550);
+        let young = (110 + 90 * (ALL - old) / ALL - age).clamp(30, 420);
+        let mut left = random.below(1000);
+        let mut is_one_of = |share: i32| {
+            left -= share;
+            left < 0
+        };
+        // The largest need old forest and water, and room between the trunks.
+        let giants = large * old / ALL * wet / ALL / 6;
+        let form = if is_one_of(giants) && !self.is_at_trunk(at, 24) {
+            kind::GIANT_FERN
+        } else if is_one_of(large / 5) {
+            kind::DOUBLE_FERN
+        } else if is_one_of(large - large / 5) {
+            kind::OLD_FERN
+        } else if is_one_of(young) {
+            kind::YOUNG_FERN
+        } else {
+            match random.below(100) {
+                ..52 => kind::SMALL_FERN,
+                52..82 => kind::LARGE_FERN,
+                _ => kind::UNEVEN_FERN,
+            }
+        };
+        let size = match form {
+            kind::YOUNG_FERN => 60 + random.below(140),
+            kind::GIANT_FERN => 80 + random.below(80),
+            _ => 95 + random.below(70),
+        };
+        let ground = self.height(at);
+        self.add(form, at, ground, turn, size, tint);
+    }
+
+    /// Half a fern on the side of a thick, mossy trunk.
+    fn fern_on_trunk(&mut self, trunk: &Trunk) {
+        let mut random = luck(9, trunk.at);
+        let at = trunk.at.map(|at| at as f32 / 16.0);
+        let wetness = i32::from(self.site(at).patch.wetness);
+        let mossy = suits(wetness, [130, 215, 254, 255]);
+        if trunk.radius < 30 || random.below(ALL) >= mossy / 5 {
+            return;
+        }
+        let turn = random.below(64);
+        let [x, z] = self.turns[turn as usize];
+        let above = (9 + random.below(17)) as f32 / 16.0;
+        let far = trunk.radius as f32 / 100.0 * bark_at(above);
+        let there = [at[0] + x * far, at[1] + z * far];
+        let ground = self.height(at) + above;
+        // On a slope, the ground can be just as high there.
+        if ground > self.height(there) + 0.3 {
+            let [size, tint] = [70 + random.below(110), 80 + random.below(100)];
+            self.add(kind::HALF_FERN, there, ground, turn, size, tint);
+        }
+    }
+
+    /// Half ferns on the ledges of an outcrop, more where it is moist. `turn` and `size` are
+    /// those of the rock.
+    fn ferns_on_rock(&mut self, shape: usize, middle: [f32; 2], turn: i32, size: i32) {
+        let mut random = luck(10, middle.map(|at| (at * 16.0) as i32));
+        let wetness = i32::from(self.site(middle).patch.wetness);
+        let likely = ALL / 8 + suits(wetness, [60, 190, 256, 257]) * 5 / 8;
+        let larger = (size + 128) as f32 / 255.0;
+        for (at, towards) in LEDGES[shape] {
+            if random.below(ALL) >= likely {
+                continue;
+            }
+            let [x, z] = self.turns[turn.rem_euclid(64) as usize];
+            let [right, up, back] = at.map(|at| at * larger);
+            let there = [
+                middle[0] + x * right - z * back,
+                middle[1] + z * right + x * back,
+            ];
+            let ground = self.height(middle) + up;
+            // On a slope, only the lower side sticks out.
+            if ground > self.height(there) + 0.25 {
+                let turn = (turn + towards).rem_euclid(64);
+                let [size, tint] = [70 + random.below(110), 80 + random.below(100)];
+                self.add(kind::HALF_FERN, there, ground, turn, size, tint);
             }
         }
     }
@@ -1242,6 +1442,14 @@ mod tests {
         })
     }
 
+    /// How much ground a large plant covers, like `Plant::covers`, and what it belongs to.
+    fn large_plant(model: u8) -> Option<(i32, Layer)> {
+        let fern = FERN_COVERS.iter().find(|fern| fern.0 == model);
+        let plant = PLANTS.iter().find(|plant| plant.kind == model);
+        let plant = plant.map(|plant| (plant.covers, plant.layer));
+        fern.map(|fern| (fern.1, Layer::Herbs)).or(plant)
+    }
+
     /// Places all over the map, 1.5 km apart.
     fn places() -> impl Iterator<Item = [i32; 2]> {
         (0..100).map(|index| [index % 10, index / 10].map(|at| 800 + at * 1500))
@@ -1334,7 +1542,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x8F4D_DEC4_E5A7_B340;
+    const EXPECTED_HASH: u64 = 0x7B34_A054_2830_C719;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -1396,8 +1604,10 @@ mod tests {
                 let covers = |tree: &&Tree| {
                     let size = 0.5 + f32::from(tree.size) / 255.0;
                     let reach = match tree.model {
+                        kind::HALF_FERN => return false,
+                        kind::FERNS..kind::LOW_PLANTS => 0.7,
                         kind::CARPETS..kind::PILES => 0.95,
-                        kind::PILES..kind::LOW_PLANTS => 0.9,
+                        kind::PILES..kind::FERNS => 0.9,
                         // Half as wide as they are: see the baker's ground_plants.rs.
                         kind::TRILLIUM | kind::DEER_FERN => 0.3,
                         kind::LOW_PLANTS.. => 0.6,
@@ -1443,14 +1653,107 @@ mod tests {
         assert!(gone < LOW_REACH as f32 - MOVED, "{gone}");
     }
 
+    /// How many fronds each form has, from its recipe: both plants of a double fern count.
+    const FRONDS: [(u8, i32); 9] = [
+        (kind::YOUNG_FERN, 8),
+        (kind::HALF_FERN, 9),
+        (kind::SMALL_FERN, 18),
+        (kind::UNEVEN_FERN, 20),
+        (kind::LARGE_FERN, 24),
+        (kind::SUN_FERN, 30),
+        (kind::DOUBLE_FERN, 43),
+        (kind::OLD_FERN, 45),
+        (kind::GIANT_FERN, 83),
+    ];
+
+    /// Ales, from real ones: the median is close to 18 fronds, with a second group near 45,
+    /// most of all in old forest and where there is much water.
+    #[test]
+    fn ferns_have_18_fronds_or_45() {
+        let (_, ground, _) = land();
+        // On dry and moist ground.
+        let places = on_each(|_, things| {
+            let mut counts = [[0; 2]; FRONDS.len()];
+            for thing in things {
+                if let Some(form) = FRONDS.iter().position(|form| form.0 == thing.model) {
+                    let [x, z] = thing.at.map(|at| at as usize / sim::PATCH as usize);
+                    let wetness = ground.patches()[z * ground.side() + x].wetness;
+                    counts[form][usize::from(wetness >= 170)] += 1;
+                }
+            }
+            counts
+        });
+        let counts: [[usize; 2]; FRONDS.len()] = std::array::from_fn(|form| {
+            [0, 1].map(|wet| places.iter().map(|counts| counts[form][wet]).sum())
+        });
+        let all: usize = counts.iter().flatten().sum();
+        for ((_, fronds), [dry, wet]) in FRONDS.iter().zip(counts) {
+            let share = (dry + wet) as f32 / all as f32 * 100.0;
+            println!("{fronds} fronds: {share:.1}%, {dry} on dry and {wet} on moist ground");
+        }
+        assert!(counts.iter().flatten().sum::<usize>() > 10_000);
+        assert!(counts.iter().all(|count| count[0] + count[1] > 0));
+        let mut below = 0;
+        let median = FRONDS.iter().zip(counts).find(|(_, count)| {
+            below += count[0] + count[1];
+            below * 2 >= all
+        });
+        let median = median.map(|(fern, _)| fern.1);
+        assert!(
+            median.is_some_and(|median| (18..=20).contains(&median)),
+            "{median:?}"
+        );
+        // Large ones, of all on dry and on moist ground.
+        let large = [0, 1].map(|wet| {
+            let all: usize = counts.iter().map(|count| count[wet]).sum();
+            let large: usize = counts[6..].iter().map(|count| count[wet]).sum();
+            large as f32 / all as f32
+        });
+        assert!(large[1] > large[0] * 1.4 && large[1] < 0.6, "{large:?}");
+    }
+
+    #[test]
+    fn half_ferns_hold_on_to_something() {
+        let (map, ground, undergrowth) = land();
+        let mut found = [0; 2];
+        let whole = WorldPosition::from_metres(0, 0.0, 0);
+        for place in places() {
+            let corners = [-REACH - 40, REACH + 40].map(|far| place.map(|at| at + far));
+            let trunks = forest::trunks(map, ground, corners[0], corners[1]);
+            let things = grow(map, ground, undergrowth, place);
+            let away = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+            for fern in things.iter().filter(|thing| thing.model == kind::HALF_FERN) {
+                let is_at_trunk = trunks.iter().any(|trunk| {
+                    let at = trunk.at.map(|at| at as f32 / 16.0);
+                    let radii = away(at, fern.at) / (trunk.radius as f32 / 100.0);
+                    let foot = map.height_at(&whole.translated([at[0], 0.0, at[1]]));
+                    (radii - bark_at(fern.ground - foot)).abs() < 0.03
+                });
+                let is_at_rock = things.iter().any(|thing| {
+                    (kind::OUTCROPS..kind::LOGS).contains(&thing.model)
+                        && away(thing.at, fern.at) < 3.2
+                });
+                assert!(is_at_trunk || is_at_rock, "{fern:?}");
+                found[usize::from(is_at_rock)] += 1;
+                let there = whole.translated([fern.at[0], 0.0, fern.at[1]]);
+                assert!(fern.ground > map.height_at(&there) + 0.2);
+            }
+        }
+        println!(
+            "{} half ferns on trunks and {} on rocks",
+            found[0], found[1]
+        );
+        assert!(found[0] > 20 && found[1] > 20, "{found:?}");
+    }
+
     /// Without the low plants. They would be most of what one sees in a real forest too.
     #[test]
     fn large_plants_are_most_of_the_cover() {
         let covered = on(|things| {
             let covers = things.iter().map(|thing| {
-                let plant = PLANTS.iter().find(|plant| plant.kind == thing.model);
+                let plant = large_plant(thing.model);
                 let size = 0.5 + f64::from(thing.size) / 255.0;
-                plant.map_or(0.0, |plant| f64::from(plant.covers) * size * size)
+                plant.map_or(0.0, |plant| f64::from(plant.0) * size * size)
             });
             covers.sum::<f64>() / 100.0
         });
@@ -1497,7 +1800,7 @@ mod tests {
             });
             let wood = near.map(|thing| {
                 let number = match thing.model {
-                    kind::LITTER..kind::LOW_PLANTS => usize::from(thing.model - kind::LITTER) + 1,
+                    kind::LITTER..kind::FERNS => usize::from(thing.model - kind::LITTER) + 1,
                     _ => return 0.0,
                 };
                 WOOD_METRES[number][1] * (0.5 + f32::from(thing.size) / 255.0)
@@ -1523,7 +1826,7 @@ mod tests {
         let mut shares = on_each(|_, things| {
             let discs: Vec<_> = (things.iter())
                 .filter_map(|thing| {
-                    let plant = PLANTS.iter().find(|plant| plant.kind == thing.model);
+                    let plant = large_plant(thing.model);
                     // As far as they reach: see the baker's ground_plants.rs.
                     let low = match thing.model {
                         kind::TRILLIUM | kind::DEER_FERN => Some(28),
@@ -1531,7 +1834,7 @@ mod tests {
                         kind::CARPETS..kind::LITTER => Some(CARPET),
                         _ => None,
                     };
-                    let covers = plant.map(|plant| plant.covers).or(low)?;
+                    let covers = plant.map(|plant| plant.0).or(low)?;
                     let size = 0.5 + f32::from(thing.size) / 255.0;
                     Some((
                         thing.at,
@@ -1574,8 +1877,8 @@ mod tests {
         for layer in [Layer::Shrubs, Layer::Herbs] {
             let mut all = on_each(|place, things| {
                 let covers = things.iter().filter_map(|thing| {
-                    let is_it = |plant: &&Plant| plant.kind == thing.model && plant.layer == layer;
-                    PLANTS.iter().find(is_it).map(|plant| plant.covers)
+                    let plant = large_plant(thing.model);
+                    plant.filter(|plant| plant.1 == layer).map(|plant| plant.0)
                 });
                 let cover = f64::from(covers.sum::<i32>()) / 100.0 / area();
                 (undergrowth.at(layer, place), cover)
@@ -1610,9 +1913,7 @@ mod tests {
                 let wood = things.iter().map(|thing| {
                     let number = match thing.model {
                         kind::TWIGS => 0,
-                        kind::LITTER..kind::LOW_PLANTS => {
-                            usize::from(thing.model - kind::LITTER) + 1
-                        }
+                        kind::LITTER..kind::FERNS => usize::from(thing.model - kind::LITTER) + 1,
                         _ => return 0.0,
                     };
                     // Low things are only planted closer to the camera.

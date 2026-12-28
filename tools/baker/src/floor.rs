@@ -8,6 +8,7 @@ use std::f32::consts::{PI, TAU};
 use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
+    ferns,
     floor_images::{self, Picture},
     ground_plants,
     tree_images::{SIDE, mix},
@@ -100,9 +101,8 @@ fn shapes() -> Vec<TreeShape> {
     }
     shapes.push(wooden(SEEDS[0], twigs));
     shapes.extend([
-        // Fronds: 23 of 87 cm on moist ground, and 14 of 60 cm on dry ground.
-        plant(60, &fern(23, 0.87)),
-        plant(61, &fern(14, 0.6)),
+        ferns::fern(&ferns::AVERAGE, 60),
+        ferns::fern(&ferns::SMALL, 61),
         plant(62, &SALAL),
         plant(63, &OREGON_GRAPE),
         ground_plants::oxalis(64),
@@ -123,6 +123,8 @@ fn shapes() -> Vec<TreeShape> {
         wooden(SEEDS[5], |wood, detailed| limb(wood, detailed, [5.0, 0.11])),
         wooden(SEEDS[6], |wood, detailed| limb(wood, detailed, [9.0, 0.15])),
     ]);
+    let forms = ferns::FORMS.iter().zip(90..);
+    shapes.extend(forms.map(|(recipe, seed)| ferns::fern(recipe, seed)));
     shapes.extend(ground_plants::shapes());
     shapes
 }
@@ -875,7 +877,10 @@ fn carpet(seed: u64, carpet: &Carpet) -> TreeShape {
             let heading = random.between(0.0, TAU);
             let long = random.between(carpet.long[0], carpet.long[1]);
             let rise = random.between(carpet.rise[0], carpet.rise[1]);
-            let shade = random.between(195.0, 245.0) as u8;
+            let shade = random.between(195.0, 245.0);
+            // The picture of fronds is as light as the freshest ones.
+            let is_fern = carpet.shoot == Picture::SwordFern;
+            let shade = (shade * if is_fern { 0.75 } else { 1.0 }) as u8;
             if !detailed && number % 3 > 0 {
                 continue;
             }
@@ -1471,23 +1476,7 @@ struct Plant {
     bend: [f32; 2],
     /// How far from the middle they come out of the ground.
     foot: f32,
-    /// Brown ones that lie on the ground.
-    dead: u32,
     color: Vector,
-}
-
-fn fern(count: u32, long: f32) -> Plant {
-    Plant {
-        picture: Picture::SwordFern,
-        count,
-        long: [long * 0.75, long * 1.25],
-        wide: 0.2,
-        rise: [0.75, 1.35],
-        bend: [0.8, 1.5],
-        foot: 0.05,
-        dead: count / 4,
-        color: [235.0, 240.0, 235.0],
-    }
 }
 
 const SALAL: Plant = Plant {
@@ -1498,7 +1487,6 @@ const SALAL: Plant = Plant {
     rise: [0.7, 1.4],
     bend: [0.3, 1.1],
     foot: 0.5,
-    dead: 0,
     color: [235.0, 240.0, 235.0],
 };
 
@@ -1510,7 +1498,6 @@ const OREGON_GRAPE: Plant = Plant {
     rise: [0.45, 1.2],
     bend: [0.4, 0.9],
     foot: 0.1,
-    dead: 0,
     color: [235.0, 240.0, 235.0],
 };
 
@@ -1522,15 +1509,13 @@ const HUCKLEBERRY: Plant = Plant {
     rise: [0.8, 1.45],
     bend: [0.2, 0.9],
     foot: 0.22,
-    dead: 0,
     color: [235.0, 240.0, 230.0],
 };
 
 fn plant(seed: u64, plant: &Plant) -> TreeShape {
     both(|mesh, detailed| {
         let mut random = Random(seed);
-        for number in 0..plant.count + plant.dead {
-            let is_dead = number >= plant.count;
+        for number in 0..plant.count {
             let part = number as f32 / plant.count as f32;
             let heading = number as f32 * 2.399_963 + random.between(-0.3, 0.3);
             let mut between = |range: [f32; 2]| random.between(range[0], range[1]);
@@ -1540,11 +1525,7 @@ fn plant(seed: u64, plant: &Plant) -> TreeShape {
             let bend = between(plant.bend);
             let foot = plant.foot * part.sqrt();
             let shade = between([0.9, 1.06]);
-            let color = if is_dead {
-                [255.0, 190.0, 150.0]
-            } else {
-                scaled(plant.color, shade)
-            };
+            let color = scaled(plant.color, shade);
             // Without small ones, the others are a little wider, to cover as much.
             if !detailed && number % 2 == 1 {
                 continue;
@@ -1552,13 +1533,13 @@ fn plant(seed: u64, plant: &Plant) -> TreeShape {
             let ribbon = Ribbon {
                 from: [heading.cos() * foot, 0.0, heading.sin() * foot],
                 heading,
-                rise: if is_dead { 0.35 } else { rise },
-                bend: if is_dead { 0.65 } else { bend },
+                rise,
+                bend,
                 long,
                 wide: long * plant.wide * if detailed { 1.0 } else { 1.5 },
                 picture: plant.picture,
                 color: color.map(|part| part.min(255.0) as u8),
-                sky: if is_dead { 0.5 } else { 1.0 },
+                sky: 1.0,
             };
             ribbon.add(mesh, if detailed { 5 } else { 2 });
         }
@@ -1904,7 +1885,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 57);
+        assert_eq!(shapes.len(), 64);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());
@@ -1926,6 +1907,58 @@ mod tests {
             }
             let [near, far] = [0, 1].map(|mesh| shape.meshes[mesh].indices.len());
             assert!(far < near, "shape {number}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod ledges {
+    use super::*;
+
+    /// Where a level line from outside first meets a model, towards its middle at some height.
+    pub fn side(shape: &TreeShape, turn: i32, high: f32) -> Option<Vector> {
+        let angle = turn as f32 / 64.0 * TAU;
+        // As the game turns things.
+        let out = [angle.cos(), 0.0, -angle.sin()];
+        let mesh = &shape.meshes[0];
+        let from = add([0.0, high, 0.0], out, 20.0);
+        let hits = mesh.indices.chunks(3).filter_map(|corners| {
+            let [a, b, c] = [0, 1, 2].map(|at| mesh.vertices[corners[at] as usize].position);
+            let [ab, ac] = [add(b, a, -1.0), add(c, a, -1.0)];
+            let towards = scaled(out, -1.0);
+            let p = cross(towards, ac);
+            let size = dot(ab, p);
+            if size.abs() < 1e-9 {
+                return None;
+            }
+            let s = add(from, a, -1.0);
+            let u = dot(s, p) / size;
+            let q = cross(s, ab);
+            let v = dot(towards, q) / size;
+            let far = dot(ac, q) / size;
+            (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 0.0).then_some(far)
+        });
+        let nearest = hits.fold(f32::MAX, f32::min);
+        (nearest < 20.0).then(|| add(from, out, -nearest))
+    }
+
+    /// Run it with `--nocapture` to get a new table.
+    #[test]
+    fn half_ferns_hold_on_to_the_rock() {
+        let outcrops = &shapes()[7..10];
+        for (shape, high) in outcrops.iter().zip([2.2, 4.2, 1.7]) {
+            let line = [(8, 0.35), (24, 0.6), (40, 0.5), (56, 0.3)].map(|(turn, part)| {
+                let at = side(shape, turn, high * part).expect("rock there");
+                format!("([{:.2}, {:.2}, {:.2}], {turn})", at[0], at[1], at[2])
+            });
+            println!("    [{}],", line.join(", "));
+        }
+        for (shape, ledges) in outcrops.iter().zip(game::LEDGES) {
+            for (at, turn) in ledges {
+                let there = side(shape, turn, at[1]).expect("rock there");
+                let off = add(there, at, -1.0);
+                assert!(dot(off, off).sqrt() < 0.03, "{at:?} and not {there:?}");
+            }
         }
     }
 }

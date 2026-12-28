@@ -12,20 +12,32 @@ Every plant below the trees: what is known of its shape, what the game draws now
 
 ## In the game: ferns and shrubs
 
-All of them except rhododendron and vine maple are made the same way: flat pictures of a frond, a leaf or a leafy shoot, on bent strips that start at the ground. None has wood that you can see, which is the largest mistake for the shrubs.
+All of them except sword fern, rhododendron and vine maple are made the same way: flat pictures of a frond, a leaf or a leafy shoot, on bent strips that start at the ground. None has wood that you can see, which is the largest mistake for the shrubs.
 
 ### Sword fern, *Polystichum munitum*
 
 | | Real | Drawn |
 | --- | --- | --- |
-| Fronds in a plant | 11 to 23 on average, sometimes 75 to 100 [1] | Large: 23, and 5 dead ones. Small: 14, and 3 dead |
-| Length of a frond | 20 to 250 cm. Averages of 48 to 87 cm at seven redwood sites [1] | Large: 65 to 109 cm. Small: 45 to 75 cm |
-| Width of a frond | 5 to 25 cm [2] | A fifth of the length: 9 to 22 cm |
-| Leaflets | 1 to 15 cm long. A small lobe at the base points to the tip of the frond, and each has a short stalk [1][3] | 46 pairs, narrow, without the lobe |
-| Stalk below the leaflets | An eighth to a quarter of the frond, with dense scales [1] | Bare for a fourteenth, without scales |
-| Habit | A crown on a short, upright root stock. It doesn't creep. Leathery and evergreen. In shade all leaflets lie in one plane, in sun they twist and fronds stand more upright [1] | A crown. Flat everywhere |
+| Fronds in a plant | 11 to 23 on average, sometimes 75 to 100 [1] | Nine forms with 8 to 46, and dead ones |
+| Length of a frond | 20 to 250 cm. Averages of 48 to 87 cm at seven redwood sites [1] | Longer with more fronds: 37 cm with 8, 61 with 18, 92 with 45, 185 for giants |
+| Width of a frond | 5 to 25 cm [2] | A sixth of the length |
+| Leaflets | 1 to 15 cm long. A small lobe at the base points to the tip of the frond, and each has a short stalk [1][3] | 42 pairs with the lobe, an S-curve and a groove, painted from the recipe |
+| Stalk below the leaflets | An eighth to a quarter of the frond, with dense scales [1] | 18% of the frond, with scales |
+| Habit | A crown on a short, upright root stock. It doesn't creep. Leathery and evergreen. In shade all leaflets lie in one plane, in sun they twist and fronds stand more upright [1] | A crown. Upright and dense in the sun |
 
-**To correct:** the lobe at the base of leaflets, a longer scaly stalk, and perhaps shorter fronds for the large one. Low dead fronds are there already.
+**Ales's ferns** (2026-12-27, from real ones). The recipes are in `tools/plant_lab/recipes`, and the baker reads them:
+
+| Form | Fronds | Where |
+| --- | --- | --- |
+| Eighteen fronds, average (Ales's recipe), very uneven | 18, 24, 20 | Everywhere. Most ferns |
+| Young | 8 | More where trunks are thin, and in some parts of the forest |
+| Old | 45 | Old forest and moist ground. The second group |
+| Double | 24 and 19 | A fifth of the large ones |
+| Giant double, 1.8 m high | 46 and 37 | Rare: only where the forest is old and the ground wet |
+| In the sun | 30 | Few or thin trunks around it, and a sunny slope. Straight, upright, 1 to 4 close together |
+| Half | 9 | On thick trunks where it is wet, 0.6 to 1.6 m up, and on ledges of outcrops |
+
+Of all ferns on the tested ground, the middle one has 18 to 20 fronds, and 17% have 43 or more. **Judgement, not measured:** the shares, and that frond length grows with the number of fronds to the power of 0.45.
 
 ### Salal, *Gaultheria shallon*
 
@@ -131,7 +143,7 @@ None has flowers, fruit, holes or brown edges.
 
 ## The plant lab
 
-Open `tools/plant_lab/index.html` in a browser. It grows sword fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape from numbers, and every number has a slider. **The game doesn't use these plants yet.**
+Open `tools/plant_lab/index.html` in a browser. It grows sword fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape from numbers, and every number has a slider. **The game has the sword ferns from here, but none of the others yet.**
 
 - **What it has that the game lacks:** woody stems that bend at every leaf, branches, the lobe on fern leaflets, a scaly stalk, a stem below Oregon grape, pale undersides, berries, and new fern fronds that are still rolled up.
 - **Sword ferns differ a lot, though all are one species** (Ales, 2026-12-27, from real ones): leaflets have an S-curve, turn about their own axis so that the upper side faces the tip of the frond, and have a slight V-shaped groove. Fronds are even or very uneven, some are curled, some perked up, and some droop with a strong S. The lab has sliders and starting points for each. "Plants in a patch differ" spreads them around the recipe. That unevenness grows with a frond's age is Ales's guess, and has its own slider.

@@ -23,7 +23,9 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 **Good to know:**
 
 - **When a recipe arrives:** replace the part "twig" (or "tree") in `tools/twig_lab/recipes/<species>_tree.json`, and the same text in `KINDS` in `tools/twig_lab/index.html`. Then open the page through a local web server with `#check` and with `#treecheck` at the end of the address: `data-check` on the page must say "all fine".
-- **The plant lab tests itself, too:** open `tools/plant_lab/index.html#check`. When a recipe arrives, put it into `tools/plant_lab/recipes/<plant>.json` and make it the first starting point in `KINDS`.
+- **The plant lab tests itself, too:** open `tools/plant_lab/index.html#check`. When a recipe arrives, put it into `tools/plant_lab/recipes/<plant>.json` and make it the first starting point in `KINDS`. The check compares those files only when the page comes from a local web server. **It has one remark today:** "Average: Fronds is 24", because Ales's fern has one more than the measured averages of 11 to 23. Anything else is new.
+- **`floor.trees` has to be baked again** after changes to ferns or anything else on the floor: `cargo run --release -p baker floor <another folder>`, then replace the link in `assets/experiments`. An older file doesn't fit the game on `feat/plant-lab`, because models were added.
+- **All 64 places for models of the forest floor are used** (`MAX_MODELS` in `crates/render/src/trees.rs`), since `feat/plant-lab` added seven ferns. `feat/rock-kinds` needs more, so raise the limit before merging both.
 - **Files in `assets/experiments/` may be hard links:** worktrees share them with the main folder, so writing into one changes it everywhere. Delete the link in the worktree first, or bake into another folder.
 - **Only one of those files is in the repository:** `douglas_firs_twigs.branches`. Each new version adds about 28 MB to the history for good, so commit it only when a species is finished, and ask Ales first. The others can be baked again, but `lab_twigs.branches`, which the baker needs for it, comes from the button in the lab's "Whole tree" and is only on Ales's PC.
 - **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
@@ -40,7 +42,7 @@ These hold up the most work:
 | Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
 | How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Western hemlock's twig is done. Next silver fir: with Douglas-fir those are most of our forest | Their final recipes and bark, and putting them into the forest |
 | May the Deck leave out the largest size of every tree picture? Ales wants good shade there more than the newest effects | Yes | Memory on the Deck |
-| How should each undergrowth plant look? The plant lab has five: see [Test](#test) | Sword fern first, because it covers the most ground | New models of shrubs and ferns |
+| How should the shrubs look? The plant lab has four, see [Test](#test). Sword fern is done, with Ales's recipe | Salal next | New models of shrubs |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
 
 **Forest floor** (background in `GROUND.md`)
@@ -88,6 +90,7 @@ These hold up the most work:
 - [ ] **Dense stands** (`feat/branch-light`): walk through young firs. Do branches change too visibly 2 m away? The slider "m of detail in the densest stands" in "Trees" moves it. In sunlight, long branches look blurry there.
 - [ ] **Blanket of litter** (`feat/litter-blanket`): `cargo run --release -p game -- --litter`, then turn on "Stones, logs and plants" in the panel "Forest floor". Do mounds look natural, and does it look like twigs and not like a printed carpet? Watch for a visible edge about 30 m away.
 - [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
+- [ ] **Sword ferns** (`feat/plant-lab`): turn on "Stones, logs and plants" in the panel "Forest floor" and walk. Are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
 - [ ] **The plant lab** (`feat/plant-lab`): open `tools/plant_lab/index.html` in a browser, and pick a plant at the top. Are stems, leaves and colours right? Send the text from "Recipe" when one is. What it can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.

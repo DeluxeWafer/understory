@@ -29,7 +29,7 @@ mod undergrowth;
 mod world;
 
 /// For the baker, so that it wears down the same rock that the game shows.
-pub use floor::WOOD_METRES;
+pub use floor::{LEDGES, WOOD_METRES};
 pub use ground::{bedrock, units};
 /// For the baker too.
 pub use random::Random;
