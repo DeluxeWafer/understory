@@ -23,7 +23,7 @@ Updated on 2026-12-27. Read it after `CLAUDE.md`. **This is the one list of what
 Ales has judged and likes: sword ferns with their normal maps, walking and crouching, the smooth reflections of low plants, and far trees. Not judged yet: the blanket of litter (off by default).
 
 **Next, in the order Ales chose:**
-1. **The other plants from the plant lab into the game,** like the sword fern: salal first. Its leaves have their real shape in the lab since 2026-12-27; Ales judges them and sends the recipe. They can use the same sharp pictures and normal maps (`large_pictures` in `tools/baker/src/ferns.rs`), and need free places for models: see below.
+1. **The other plants from the plant lab into the game,** like the sword fern: salal first. Ales's recipe arrived on 2026-12-27, with four more forms beside it: `tools/plant_lab/recipes/salal*.json`. In the game, light, water and the age of the forest should choose the form, as for ferns. They can use the same sharp pictures and normal maps (`large_pictures` in `tools/baker/src/ferns.rs`), and need free places for models: see below.
 2. **Western hemlock in the forest, with Ales's twig:** [steps](TREES.md#the-next-species-with-lab-twigs). Ales works on the next species in the labs at the same time, and sends recipes as text from the button "Recipe".
 3. Noted for later: one layer of dirt on everything (`GROUND.md`), and proper rocks and rivers, which Ales looks forward to.
 
@@ -52,7 +52,7 @@ These hold up the most work:
 | Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
 | How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Western hemlock's twig is done. Next silver fir: with Douglas-fir those are most of our forest | Their final recipes and bark, and putting them into the forest |
 | May the Deck leave out the largest size of every tree picture? Ales wants good shade there more than the newest effects | Yes | Memory on the Deck |
-| How should the shrubs look? The plant lab has four, see [Test](#test). Sword fern is done, with Ales's recipe | Salal next | New models of shrubs |
+| How should the shrubs look? The plant lab has four, see [Test](#test). Sword fern is done, with Ales's recipe | Salal's recipe is here: judge its other four forms | New models of shrubs |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
 
 **Forest floor** (background in `GROUND.md`)
@@ -104,7 +104,7 @@ These hold up the most work:
 - [x] **Far trees** (`feat/plant-lab`): Ales flew over them on 2026-12-27: "very close to seamless". One species still needs work, mostly on its foliage, which is Ales's part. How strong the shade is: `STRENGTH` in `crates/render/src/self_shade.rs`, then bake `douglas_firs_twigs.branches` again.
 - [ ] **Walking and low plants** (`feat/plant-lab`): F walks or flies, C crouches, lies down and stands up. Do the heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
 - [ ] **Sharp ferns** (`feat/plant-lab`): press F to walk and C to crouch beside a sword fern. Do you still see polygons? Then walk back to about 15 m: does the change to the simpler fern show? How strong the groove is: `leans` in `paint` in `tools/baker/src/ferns.rs`. If you like it, the other plants can get the same.
-- [ ] **Salal leaves** (`feat/plant-lab`): in the plant lab, pick salal and press "Six leaves", then "Original" if you had changed it before. Are saddle, arched halves, bulges and waves strong enough? The sliders are in "Broad leaf".
+- [ ] **Salal leaves** (`feat/plant-lab`): in the plant lab, pick salal and press "Six leaves", then "Original" if you had changed it before. Are the veins right now? Then try the five forms at the bottom: is the big old thicket dense and tall enough, and "Sun, dense" pale enough? The sliders are in "Broad leaf" and "Where leaves are".
 - [ ] **The plant lab** (`feat/plant-lab`): open `tools/plant_lab/index.html` in a browser, and pick a plant at the top. Are stems, leaves and colours right? Send the text from "Recipe" when one is. What it can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
 - [ ] **Species in the labs:** open `tools/twig_lab/index.html` and `tools/texture_lab/index.html` in a browser, and pick a species at the top. Changes stay in that browser until you save a file. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 - [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.

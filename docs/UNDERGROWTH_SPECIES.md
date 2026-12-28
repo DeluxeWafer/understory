@@ -147,7 +147,8 @@ Open `tools/plant_lab/index.html` in a browser. It grows sword fern, salal, thin
 
 - **What it has that the game lacks:** woody stems that bend at every leaf, branches, the lobe on fern leaflets, a scaly stalk, a stem below Oregon grape, pale undersides, berries, and new fern fronds that are still rolled up.
 - **Sword ferns differ a lot, though all are one species** (Ales, 2026-12-27, from real ones): leaflets have an S-curve, turn about their own axis so that the upper side faces the tip of the frond, and have a slight V-shaped groove. Fronds are even or very uneven, some are curled, some perked up, and some droop with a strong S. The lab has sliders and starting points for each. "Plants in a patch differ" spreads them around the recipe. That unevenness grows with a frond's age is Ales's guess, and has its own slider.
-- **Salal leaves** (Ales, 2026-12-27): a saddle like a potato chip, but each half arches up on its own. The outline is a fat bay leaf that curves in to a pointed tip. Each half has 5 or 6 side veins, closer together towards the tip, with a bulge between them that varies by leaf. One or two waves can be anywhere in the edge. The sliders are in "Broad leaf". How strong each is was set by eye, from one photo that Ales chose.
+- **Salal leaves** (Ales, 2026-12-27): a saddle like a potato chip, but each half arches up on its own. The outline is a fat bay leaf that curves in to a pointed tip. Each half has 5 or 6 side veins, closer together towards the tip, with a bulge between them that varies by leaf. One or two waves can be anywhere in the edge. The sliders are in "Broad leaf". The main vein is thin. Side veins alternate a little between left and right, end before the edge, and wander slightly. The recipe is Ales's.
+- **How salal grows** (Ales, 2026-12-27): denser towards the top. In sunny places, branches turn to the sun, and more leaves are paler and face up. There are big old thickets, and small plants as undergrowth. The lab has "Denser towards the top" and "Sunny place" for this, and five forms: usual, big old thicket (2 m), small undergrowth (26 cm), dense in the sun, and tall in deep shade. Forms other than the usual one are Claude's draft. The height of old thickets is an estimate: only the range up to 3 m has a source.
 - **"Six leaves"** shows six different leaves or fronds of the same recipe.
 - **"Compared with real ones"** puts the averages of the plant beside the measurements above. Orange is outside of them. That isn't wrong for a very young or old plant.
 - **"A patch"** shows up to 19 plants of the same recipe, because single plants say little about a thicket. Heavy plants get fewer.
@@ -155,7 +156,7 @@ Open `tools/plant_lab/index.html` in a browser. It grows sword fern, salal, thin
 - **Judged by eye, not measured:** all colours, and how many stems, branches and leaves the shrubs have.
 - **Not possible yet:** rhododendron (leaves around tips), devil's club (lobed leaves), and lady fern (fronds divided twice).
 
-**On the way into the game:** the lab's plants have 7,000 to 260,000 triangles, far too many for a forest. As with twigs, the baker has to turn a recipe into pictures on a few cards, and keep real stems close to the camera.
+**On the way into the game:** the lab's plants have 7,000 to 1.8 million triangles, far too many for a forest. As with twigs, the baker has to turn a recipe into pictures on a few cards, and keep real stems close to the camera.
 
 ## What is still unknown
 

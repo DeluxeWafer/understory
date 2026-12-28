@@ -1770,3 +1770,13 @@ Tests: the page's own test also checks that a salal leaf is a saddle, that both 
 Known issues: How strong everything is was set by eye. Bulges don't show in the outline of a leaf seen from the side.
 Concepts: saddle, normal map (again)
 Unsafe / new dependencies: none
+
+## 2026-12-27: Ales's salal, with finer veins and five forms (feat/plant-lab)
+What changed: The lab's salal starts from Ales's recipe. Its main vein is much thinner. Side veins alternate between left and right, end before the edge, and wander a little. Two new sliders make shrubs denser towards the top and turn them to the sun. New forms: big old thicket, small undergrowth, dense in the sun, and tall in deep shade.
+Why: Ales compared the leaf with real ones, and described how salal grows in sun and shade.
+How: Each leaf carries a random number that shifts its veins, so no two match. "Denser towards the top" moves branches up and drops low leaves. "Sunny place" bends branches to the sun, and near the top it makes more leaves flat, turned to the sun and paler. Ales's recipe came before these sliders, so its values for them (0.5 and 0.3) and for the veins are drafts.
+Measured: Nothing in the game changed. Triangles in the lab: usual 327,000, big old thicket 1.8 million, small undergrowth 14,000. The game needs far simpler models.
+Tests: the page's own test also checks that the slider moves leaves up, that leaves in the sun face it and are paler, and that the five recipe files match the lab. Its only remark is the known one about 24 fronds.
+Known issues: A patch of big thickets shows only two or so, because more don't fit. The shape of the four new forms is judgement.
+Concepts: none new
+Unsafe / new dependencies: none
