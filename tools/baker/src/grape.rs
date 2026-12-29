@@ -13,7 +13,7 @@ use crate::{
     shrubs::{
         Canvas, Grown, Leaf, LeafLook, Spot, Whole, between, grow, moment, open_sky, tint, wood,
     },
-    sprays::Half,
+    sprays::{Half, WHOLE},
     tree_images::{Image, SIDE, mix},
     trees::{add, cross, unit},
 };
@@ -40,19 +40,23 @@ fn look(tile: usize, folded: bool) -> LeafLook {
     LeafLook::new(&USUAL, &mut Random(760 + tile as u64), folded)
 }
 
-/// Two triangles on each side of the middle, or one, that hold every leaflet of the picture.
+/// Two triangles on each side of the middle, or one, that hold all leaves of a picture.
 /// All are in lengths.
-struct Diamond {
+pub struct Diamond {
     /// Where its corners on the middle line are.
-    ends: [f32; 2],
+    pub ends: [f32; 2],
     /// Where the other two are, and how far they are away.
     widest: f32,
-    half: f32,
+    pub half: f32,
 }
 
 impl Diamond {
     fn new() -> Self {
         let looks: Vec<_> = (0..TILES).map(|tile| look(tile, false)).collect();
+        Self::around(&looks)
+    }
+
+    pub fn around(looks: &[LeafLook]) -> Self {
         let end = looks.iter().fold(0.0, |end, look| look.end().max(end));
         let ends = [-0.22, end + 0.03];
         let reach = |t: f32| {
@@ -176,10 +180,18 @@ pub fn picture() -> Image {
 // ---------------------------------------------------------------- models
 
 /// How leaflets are bent, as `broadLeaf` in the lab: a saddle, a curl and a fold.
-struct Bends {
-    saddle: f32,
-    curl: f32,
-    fold: f32,
+pub struct Bends {
+    pub saddle: f32,
+    pub curl: f32,
+    pub fold: f32,
+}
+
+/// The large picture that leaves are cut out of.
+pub struct Print {
+    pub material: u8,
+    /// How many leaves are above each other in it.
+    pub tiles: usize,
+    pub fresh: Color,
 }
 
 impl Bends {
@@ -201,10 +213,17 @@ impl Bends {
 }
 
 /// One leaflet. Its edges have the light of the bent surface, and waves come from the picture.
-fn leaflet(mesh: &mut TreeMesh, leaf: &Leaf, frame: &Diamond, bends: &Bends, tile: usize) {
+pub fn leaflet(
+    mesh: &mut TreeMesh,
+    leaf: &Leaf,
+    frame: &Diamond,
+    bends: &Bends,
+    print: &Print,
+    [tile, is_bent]: [usize; 2],
+) {
     let side = cross(leaf.towards, leaf.up);
     let first = mesh.vertices.len() as u32;
-    let is_bent = leaf.below < BENT;
+    let is_bent = is_bent == 1;
     let corners = [
         (frame.ends[0], 0.0),
         (frame.ends[1], 0.0),
@@ -227,11 +246,11 @@ fn leaflet(mesh: &mut TreeMesh, leaf: &Leaf, frame: &Diamond, bends: &Bends, til
             position: place,
             normal: unit(add(up, side, -across * bends.fold.sin())),
             open_sky: open_sky(leaf.below),
-            color: tint(leaf.color, fresh()),
-            material: LEAFLETS,
+            color: tint(leaf.color, print.fresh),
+            material: print.material,
             uv: [
                 0.5 + across * 0.499,
-                (tile as f32 + mix(0.002, 0.998, down)) / TILES as f32,
+                (tile as f32 + mix(0.002, 0.998, down)) / print.tiles as f32,
             ],
             along_branch: leaf.at[1].max(0.0) * 0.5,
             moment: moment(leaf.at),
@@ -299,6 +318,7 @@ fn card(mesh: &mut TreeMesh, grown: &Grown, whole: &Whole, size: &Card, random: 
             // Leaflets bend down, so on average they are that much lower.
             hangs: 0.35 + even(random) * 0.15,
             material: Picture::OregonGrape as u8,
+            across: WHOLE,
             down: [0.002, 0.998],
             colors: [color; 2],
             open_sky: open_sky(mean(|leaf| leaf.below)),
@@ -311,6 +331,11 @@ pub fn oregon_grape(recipe: &Recipe, seed: u64) -> TreeShape {
     let p = |name| recipe.number(name);
     let grown = grow(recipe, seed);
     let (frame, size) = (Diamond::new(), Card::new());
+    let print = Print {
+        material: LEAFLETS,
+        tiles: TILES,
+        fresh: fresh(),
+    };
     both(|mesh, near| {
         let mut random = Random(seed + 1);
         for stem in &grown.stems {
@@ -342,7 +367,8 @@ pub fn oregon_grape(recipe: &Recipe, seed: u64) -> TreeShape {
                 fold: p("fold") + p("saddle") * own * 0.5,
             };
             let tile = random.below(TILES as i32) as usize;
-            leaflet(mesh, leaf, &frame, &bends, tile);
+            let is_bent = usize::from(leaf.below < BENT);
+            leaflet(mesh, leaf, &frame, &bends, &print, [tile, is_bent]);
         }
     })
 }

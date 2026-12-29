@@ -109,9 +109,13 @@ pub(crate) mod kind {
     pub const RED_HUCKLEBERRY: u8 = RED_HUCKLEBERRIES;
     /// Only on logs, and gone as soon as those are.
     pub const YOUNG_RED_HUCKLEBERRY: u8 = RED_HUCKLEBERRIES + 1;
+    /// Two more forms of [`HUCKLEBERRY`], in the order of `FORMS` in the baker's huckleberry.rs.
+    pub const HUCKLEBERRIES: u8 = RED_HUCKLEBERRIES + 2;
+    pub const SUN_HUCKLEBERRY: u8 = HUCKLEBERRIES;
+    pub const SHADE_HUCKLEBERRY: u8 = HUCKLEBERRIES + 1;
     /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
     /// each of the first three.
-    pub const LOW_PLANTS: u8 = RED_HUCKLEBERRIES + 2;
+    pub const LOW_PLANTS: u8 = HUCKLEBERRIES + 2;
     pub const TWINFLOWER: u8 = LOW_PLANTS;
     pub const BUNCHBERRY: u8 = LOW_PLANTS + 2;
     pub const VANILLA_LEAF: u8 = LOW_PLANTS + 4;
@@ -224,7 +228,7 @@ const COLORS: [[u8; 3]; PLANTS.len()] = [
     [53, 78, 44],
     [54, 76, 33],
     [68, 94, 48],
-    [75, 104, 43],
+    [40, 73, 51],
     [64, 107, 45],
 ];
 /// The same for all low plants together.
@@ -277,6 +281,14 @@ const SALAL_COVERS: [(u8, i32); 5] = [
     (kind::SMALL_SALAL, 28),
     (kind::SUN_SALAL, 125),
     (kind::SHADE_SALAL, 300),
+];
+
+/// The same for thinleaf huckleberry.
+#[cfg(test)]
+const HUCKLEBERRY_COVERS: [(u8, i32); 3] = [
+    (kind::HUCKLEBERRY, 120),
+    (kind::SUN_HUCKLEBERRY, 82),
+    (kind::SHADE_HUCKLEBERRY, 260),
 ];
 
 /// Which of 64 turns points the x axis of a model towards the sun: that is where branches
@@ -893,7 +905,7 @@ impl<'a> Planter<'a> {
     fn raise(&self, thing: &mut Tree) {
         let Some(litter) = &self.litter else { return };
         // Shrubs on logs stand on wood.
-        let is_red = (kind::RED_HUCKLEBERRIES..kind::LOW_PLANTS).contains(&thing.model);
+        let is_red = (kind::RED_HUCKLEBERRIES..kind::HUCKLEBERRIES).contains(&thing.model);
         if is_red && thing.ground > self.height(thing.at) + 0.02 {
             return;
         }
@@ -1195,6 +1207,9 @@ impl<'a> Planter<'a> {
                 } else if plant.kind == kind::SALAL {
                     let patch = *site.patch;
                     self.salal(at, tint, &patch, random);
+                } else if plant.kind == kind::HUCKLEBERRY {
+                    let patch = *site.patch;
+                    self.huckleberry(at, [turn, size, tint], &patch, random);
                 } else if plant.kind == kind::RED_HUCKLEBERRY {
                     self.add(plant.kind, at, ground, turn, size.min(150), tint);
                 } else {
@@ -1285,6 +1300,32 @@ impl<'a> Planter<'a> {
         let open = suits(shed(near, sixteenths), [-2, -1, 40, 130]);
         let sun = i32::from(patch.sunlight) * ALL / i32::from(sim::FLAT_SUNLIGHT);
         [open, open * (sun - ALL / 4).clamp(0, ALL) / ALL]
+    }
+
+    /// Thinleaf huckleberry in the form that suits the place, as Ales knows it: small, yellow
+    /// green and open in the sun, broad and dark in deep shade. How many of each there are is a
+    /// guess.
+    fn huckleberry(
+        &mut self,
+        at: [f32; 2],
+        [turn, size, tint]: [i32; 3],
+        patch: &Patch,
+        random: &mut Random,
+    ) {
+        let [open, sun] = self.light(at, patch);
+        let left = random.below(1000);
+        let in_sun = sun * 850 / ALL;
+        let (form, turn) = if left < in_sun {
+            // Its leaves face the sun.
+            let turn = (TO_SUN + random.below(17) - 8).rem_euclid(64);
+            (kind::SUN_HUCKLEBERRY, turn)
+        } else if left < in_sun + 250 * (ALL - open) / ALL {
+            (kind::SHADE_HUCKLEBERRY, turn)
+        } else {
+            (kind::HUCKLEBERRY, turn)
+        };
+        let ground = self.height(at);
+        self.add(form, at, ground, turn, size, tint);
     }
 
     /// Salal in the form that suits the place, as Ales knows it: pale and dense in the sun,
@@ -1775,8 +1816,10 @@ mod tests {
         let salal = SALAL_COVERS.iter().find(|salal| salal.0 == model);
         let plant = PLANTS.iter().find(|plant| plant.kind == model);
         let plant = plant.map(|plant| (plant.covers, plant.layer));
-        let salal = salal.map(|salal| (salal.1, Layer::Shrubs));
-        fern.map(|fern| (fern.1, Layer::Herbs)).or(salal).or(plant)
+        let mut berries = HUCKLEBERRY_COVERS.iter();
+        let shrub = salal.or(berries.find(|form| form.0 == model));
+        let shrub = shrub.map(|shrub| (shrub.1, Layer::Shrubs));
+        fern.map(|fern| (fern.1, Layer::Herbs)).or(shrub).or(plant)
     }
 
     /// Places all over the map, 1.5 km apart.
@@ -1965,7 +2008,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0xDF3D_BCDF_965D_6B0C;
+    const EXPECTED_HASH: u64 = 0x408F_69F4_77A8_DBBB;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2135,6 +2178,30 @@ mod tests {
         assert!(large[1] > large[0] * 1.4 && large[1] < 0.6, "{large:?}");
     }
 
+    /// Every form grows somewhere, and `covers` in `PLANTS` is about what one plant covers.
+    #[test]
+    fn huckleberry_has_the_form_that_suits_its_place() {
+        let counts = on_each(|_, things| {
+            HUCKLEBERRY_COVERS
+                .map(|(model, _)| things.iter().filter(|thing| thing.model == model).count())
+        });
+        let counts: [usize; 3] =
+            std::array::from_fn(|form| counts.iter().map(|counts| counts[form]).sum());
+        let all = counts.iter().sum::<usize>() as f32;
+        let shares = counts.map(|count| count as f32 / all);
+        let covers: f32 = (HUCKLEBERRY_COVERS.iter().zip(shares))
+            .map(|((_, covers), share)| *covers as f32 * share)
+            .sum();
+        println!("usual, sun, shade: {shares:.3?} of {all}, cover {covers:.0}");
+        assert!(shares.iter().all(|share| *share > 0.05));
+        let planned = PLANTS.iter().find(|plant| plant.kind == kind::HUCKLEBERRY);
+        let planned = planned.expect("it grows").covers as f32;
+        assert!(
+            (covers / planned - 1.0).abs() < 0.15,
+            "{covers}, not {planned}"
+        );
+    }
+
     /// All forms grow somewhere, thickets are rare, and `covers` in `PLANTS` is about what
     /// one plant of salal covers.
     #[test]
@@ -2167,7 +2234,7 @@ mod tests {
     fn red_huckleberry_stands_on_the_ground_or_on_a_log() {
         let (map, ..) = land();
         let whole = WorldPosition::from_metres(0, 0.0, 0);
-        let is_red = |model| (kind::RED_HUCKLEBERRIES..kind::LOW_PLANTS).contains(&model);
+        let is_red = |model| (kind::RED_HUCKLEBERRIES..kind::HUCKLEBERRIES).contains(&model);
         let found = on_each(|place, things| {
             let mut found = [0; 2];
             for bush in things.iter().filter(|thing| is_red(thing.model)) {

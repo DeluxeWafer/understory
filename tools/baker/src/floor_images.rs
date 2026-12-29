@@ -2,7 +2,7 @@
 //! docs/GROUND.md. The square root of the colour, like all materials.
 
 use crate::{
-    ferns, grape, ground_plants, shrubs, species, sprays,
+    ferns, grape, ground_plants, huckleberry, shrubs, species, sprays,
     tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
 use game::Random;
@@ -58,7 +58,7 @@ pub fn all() -> Vec<Image> {
         grape::picture(),
         ground_plants::oxalis_picture(),
         rhododendron(),
-        huckleberry(),
+        huckleberry::picture(),
         trailing(),
         whorls(),
         bare_wood(),
@@ -294,63 +294,6 @@ pub(crate) fn varied(color: Color, random: &mut Random) -> Color {
     ]
 }
 
-/// A leafy shoot with egg-shaped leaves that take turns on both sides. `wide` is
-/// the width of a leaf as a part of its length.
-struct Shoot {
-    seed: u64,
-    leaves: usize,
-    long: f32,
-    wide: f32,
-    lean: f32,
-    green: Color,
-    stalk: Color,
-}
-
-impl Shoot {
-    fn paint(&self, painter: &mut Painter, from: Point, to: Point, random: &mut Random) {
-        painter.strip(from, to, 0.007, self.stalk);
-        let along_shoot = (to[0] - from[0]).atan2(to[1] - from[1]);
-        for number in 0..=self.leaves {
-            let along = (number as f32 + 0.5) / (self.leaves as f32 + 0.5);
-            let place = [0, 1].map(|axis| mix(from[axis], to[axis], along.min(1.0)));
-            let side = match number {
-                last if last == self.leaves => 0.0,
-                _ if number % 2 == 0 => 1.0,
-                _ => -1.0,
-            };
-            let lean = side * self.lean + random.between(-0.2, 0.2);
-            let long = self.long * random.between(0.8, 1.1);
-            painter.leaf(&LeafShape {
-                from: place,
-                angle: along_shoot + lean,
-                long,
-                wide: long * self.wide,
-                pointed: 1.0,
-                color: varied(self.green, random),
-                rib: 0.25,
-            });
-        }
-    }
-
-    /// A stem with side shoots.
-    fn branched(&self, sides: usize, reach: f32) -> Image {
-        let mut painter = Painter::new(self.green, false);
-        let mut random = Random(self.seed);
-        painter.strip([0.5, 0.0], [0.5, 0.7], 0.011, self.stalk);
-        for number in 0..sides {
-            let along = (number as f32 + 0.6) / sides as f32;
-            let side = if number % 2 == 0 { 1.0 } else { -1.0 };
-            let from = [0.5, 0.08 + 0.55 * along];
-            let angle = side * random.between(0.75, 1.05);
-            let far = reach * random.between(0.85, 1.1) * mix(1.0, 0.75, along);
-            let to = [from[0] + angle.sin() * far, from[1] + angle.cos() * far];
-            self.paint(&mut painter, from, to, &mut random);
-        }
-        self.paint(&mut painter, [0.5, 0.6], [0.5, 0.88], &mut random);
-        painter.image
-    }
-}
-
 /// The end of a stem: long leaves around it, 8 to 20 cm.
 fn rhododendron() -> Image {
     let green = [74.0, 102.0, 54.0];
@@ -372,20 +315,6 @@ fn rhododendron() -> Image {
         }
     }
     painter.image
-}
-
-/// Fine green twigs with small thin leaves.
-fn huckleberry() -> Image {
-    let shoot = Shoot {
-        seed: 750,
-        leaves: 12,
-        long: 0.07,
-        wide: 0.6,
-        lean: 0.95,
-        green: [98.0, 134.0, 58.0],
-        stalk: [96.0, 108.0, 56.0],
-    };
-    shoot.branched(13, 0.4)
 }
 
 /// Dry wood without bark, bleached by sun and rain: light grey fibres with fine dark cracks

@@ -39,8 +39,8 @@ pub const FORMS: [Recipe; 4] = [
 /// Towards the sun, for a plant that isn't turned. Must match `TO_SUN` in the game's floor.rs.
 const SUN: Vector = [0.75, 0.66, 0.0];
 /// What leaves in the sun fade to, as in the lab.
-const PALE: Color = [0.27, 0.33, 0.085];
-const PALER: f32 = 0.26;
+pub const PALE: Color = [0.27, 0.33, 0.085];
+pub const PALER: f32 = 0.26;
 /// The first of the large pictures: they come after those of ferns.
 const LEAVES: u8 = GROWN_BARK + 4;
 const CLUSTERS: u8 = GROWN_BARK + 6;

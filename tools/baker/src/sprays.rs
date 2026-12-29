@@ -67,7 +67,7 @@ fn usual_branch() -> f32 {
 }
 
 /// How far leaves reach to each side of a twig, and how far apart nodes are, in metres.
-fn sizes(recipe: &Recipe) -> [f32; 2] {
+pub fn sizes(recipe: &Recipe) -> [f32; 2] {
     let p = |name| recipe.number(name);
     [
         p("llong") * 1.18 / 100.0 + p("lstalk") / 1000.0,
@@ -77,31 +77,35 @@ fn sizes(recipe: &Recipe) -> [f32; 2] {
 
 // ---------------------------------------------------------------- pictures
 
-/// Draws twigs into a picture. Places are in metres, and its x axis is in the middle.
-struct Painter<'a> {
-    canvas: &'a mut Canvas,
-    random: Random,
+/// Draws twigs into a picture. Places are in metres.
+pub struct Painter<'a> {
+    pub canvas: &'a mut Canvas,
+    pub recipe: &'a Recipe,
+    pub random: Random,
+    /// Where its x axis is, in pixels.
+    pub middle: f32,
     /// Pixels for each metre, to the right and down.
-    scale: [f32; 2],
-    rows: [usize; 2],
+    pub scale: [f32; 2],
+    pub rows: [usize; 2],
 }
 
 impl Painter<'_> {
     fn pixel(&self, [x, y]: [f32; 2]) -> [f32; 2] {
         [
-            self.canvas.size[0] as f32 / 2.0 + x * self.scale[0],
+            self.middle + x * self.scale[0],
             self.rows[0] as f32 + y * self.scale[1],
         ]
     }
 
     /// `angle` is 0 for down and positive to the right.
-    fn leaf(&mut self, from: [f32; 2], angle: f32, size: f32) {
-        let p = |name| USUAL.number(name);
+    pub fn leaf(&mut self, from: [f32; 2], angle: f32, size: f32) {
+        let recipe = self.recipe;
+        let p = |name| recipe.number(name);
         let random = &mut self.random;
         let long = p("llong") / 100.0 * size * (1.0 + even(random) * p("llvar") * 0.6);
         let angle = angle + even(random) * 0.12;
         let stalk = p("lstalk") / 1000.0;
-        let look = LeafLook::new(USUAL, random, true);
+        let look = LeafLook::new(recipe, random, true);
         let tilt = [0; 2].map(|_| even(random) * 0.3);
         let light = random.between(0.8, 1.0);
         let spot = Spot {
@@ -116,8 +120,8 @@ impl Painter<'_> {
     }
 
     /// A round piece of wood. Both ends have a place and half of a thickness.
-    fn wood(&mut self, [(a, thick), (b, thin)]: [([f32; 2], f32); 2]) {
-        let color = USUAL.color("twig");
+    pub fn wood(&mut self, [(a, thick), (b, thin)]: [([f32; 2], f32); 2]) {
+        let color = self.recipe.color("twig");
         let ahead = [b[0] - a[0], b[1] - a[1]];
         let long = ahead[0].hypot(ahead[1]);
         let ahead = ahead.map(|part| part / long);
@@ -129,8 +133,7 @@ impl Painter<'_> {
         };
         for y in range(1, self.rows[0], self.rows[1]) {
             for x in range(0, 0, self.canvas.size[0]) {
-                let middle = self.canvas.size[0] as f32 / 2.0;
-                let right = (x as f32 + 0.5 - middle) / self.scale[0] - a[0];
+                let right = (x as f32 + 0.5 - self.middle) / self.scale[0] - a[0];
                 let down = (y as f32 + 0.5 - self.rows[0] as f32) / self.scale[1] - a[1];
                 let along = right * ahead[0] + down * ahead[1];
                 let beside = right * ahead[1] - down * ahead[0];
@@ -159,6 +162,8 @@ pub fn large_pictures() -> Vec<Image> {
     for tile in 0..TILES {
         let mut painter = Painter {
             canvas: &mut canvas,
+            recipe: USUAL,
+            middle: LARGE[0] as f32 / 2.0,
             random: Random(740 + tile as u64),
             scale: [LARGE[0] as f32 / 2.0 / half, side as f32 / (SPAN * node)],
             rows: [tile * side, (tile + 1) * side],
@@ -210,6 +215,8 @@ pub fn picture() -> Image {
     let side = SIDE as f32;
     let mut painter = Painter {
         canvas: &mut canvas,
+        recipe: USUAL,
+        middle: side / 2.0,
         random: Random(745),
         scale: [
             side / 2.0 / (BRANCH_HALF * long),
@@ -297,6 +304,9 @@ fn along(stem: &Stem, at: f32) -> Vector {
     between(stem.path[index].0, stem.path[index + 1].0, part)
 }
 
+/// All of a picture for a strip, see [`Half::across`].
+pub const WHOLE: [f32; 2] = [0.5, 0.499];
+
 /// One half of a strip, on one side of a branch.
 pub struct Half {
     pub ends: [Vector; 2],
@@ -307,6 +317,8 @@ pub struct Half {
     /// How far it hangs down, as an angle.
     pub hangs: f32,
     pub material: u8,
+    /// Where its middle is in the picture, and how far its edge is away.
+    pub across: [f32; 2],
     /// Where its ends are in the picture.
     pub down: [f32; 2],
     pub colors: [[u8; 3]; 2],
@@ -331,7 +343,10 @@ impl Half {
                 open_sky: self.open_sky,
                 color: self.colors[end],
                 material: self.material,
-                uv: [0.5 + self.way * 0.499 * far as f32, self.down[end]],
+                uv: [
+                    self.across[0] + self.way * self.across[1] * far as f32,
+                    self.down[end],
+                ],
                 along_branch: at[1].max(0.0) * 0.5,
                 moment: moment(at),
             });
@@ -373,6 +388,7 @@ fn strips(mesh: &mut TreeMesh, stem: &Stem, look: &Look, below: f32, random: &mu
                 wide: look.half,
                 hangs: look.hangs + even(random) * 0.25,
                 material: TWIGS,
+                across: WHOLE,
                 down: ends.map(|at| {
                     let part = (at - FIRST) / SPAN;
                     (tile as f32 + part.clamp(0.002, 0.998)) / TILES as f32
@@ -414,7 +430,7 @@ fn single(mesh: &mut TreeMesh, leaf: &Leaf, look: &Look) {
 }
 
 /// How many layers of leaves are outside of each stem's own ones, on average.
-fn layers(grown: &Grown) -> Vec<f32> {
+pub fn layers(grown: &Grown) -> Vec<f32> {
     let mut sums = vec![[0.0f32; 2]; grown.stems.len()];
     for leaf in &grown.leaves {
         let sum = &mut sums[leaf.stem];
@@ -466,6 +482,7 @@ pub fn red_huckleberry(recipe: &Recipe, seed: u64) -> TreeShape {
                         // card some height.
                         hangs: 0.15 + even(&mut random) * 0.35,
                         material: Picture::RedHuckleberry as u8,
+                        across: WHOLE,
                         down: [start.max(0.002), 1.0].map(|at| at / BRANCH_LONG),
                         colors: [0.3, 0.9].map(|along| look.tint(along, light)),
                         open_sky: open_sky(*below),

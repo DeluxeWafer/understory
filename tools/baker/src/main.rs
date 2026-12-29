@@ -11,6 +11,7 @@ mod geology;
 mod grape;
 mod ground_plants;
 mod growth;
+mod huckleberry;
 mod leaf_files;
 mod shared_branches;
 mod shrubs;

@@ -10,7 +10,7 @@ use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 use crate::{
     ferns,
     floor_images::{self, Picture},
-    grape, ground_plants, shrubs, sprays,
+    grape, ground_plants, huckleberry, shrubs, sprays,
     tree_images::{SIDE, mix},
     trees::{Vector, add, cross, length, unit},
 };
@@ -25,6 +25,7 @@ pub fn bake() -> Species {
             shrubs::large_pictures(),
             sprays::large_pictures(),
             grape::large_pictures(),
+            huckleberry::large_pictures(),
         ]
         .concat(),
         bark_size: ferns::LARGE,
@@ -113,7 +114,7 @@ fn shapes() -> Vec<TreeShape> {
         grape::oregon_grape(&grape::USUAL, 63),
         ground_plants::oxalis(64),
         rhododendron(65),
-        plant(66, &HUCKLEBERRY),
+        huckleberry::huckleberry(0, 66),
         // Around trunks this thick. The game makes them up to half larger or smaller.
         mound(70, 0.4),
         mound(71, 1.0),
@@ -136,6 +137,7 @@ fn shapes() -> Vec<TreeShape> {
     // Both are about as high as the average plant in the lab with this one.
     let forms = sprays::FORMS.iter();
     shapes.extend(forms.map(|recipe| sprays::red_huckleberry(recipe, 105)));
+    shapes.extend([1, 2].map(|form| huckleberry::huckleberry(form, 66)));
     shapes.extend(ground_plants::shapes());
     shapes
 }
@@ -666,7 +668,7 @@ impl Log {
                     bend: 0.5,
                     long: random.between(0.25, 0.6),
                     wide: 0.3,
-                    picture: Picture::Huckleberry,
+                    picture: Picture::RedHuckleberry,
                     color: [235, 240, 235],
                     sky: 0.95,
                 };
@@ -829,7 +831,7 @@ struct Carpet {
 const TRAILING: Carpet = Carpet {
     flat: Picture::Trailing,
     high: [0.025, 0.06],
-    shoot: Picture::Huckleberry,
+    shoot: Picture::RedHuckleberry,
     shoots: 22,
     long: [0.07, 0.13],
     rise: [0.3, 0.9],
@@ -1476,65 +1478,6 @@ impl Ribbon {
     }
 }
 
-/// Many ribbons from one place in the ground.
-struct Plant {
-    picture: Picture,
-    count: u32,
-    long: [f32; 2],
-    /// Of the length.
-    wide: f32,
-    rise: [f32; 2],
-    bend: [f32; 2],
-    /// How far from the middle they come out of the ground.
-    foot: f32,
-    color: Vector,
-}
-
-const HUCKLEBERRY: Plant = Plant {
-    picture: Picture::Huckleberry,
-    count: 20,
-    long: [0.6, 1.25],
-    wide: 0.62,
-    rise: [0.8, 1.45],
-    bend: [0.2, 0.9],
-    foot: 0.22,
-    color: [235.0, 240.0, 230.0],
-};
-
-fn plant(seed: u64, plant: &Plant) -> TreeShape {
-    both(|mesh, detailed| {
-        let mut random = Random(seed);
-        for number in 0..plant.count {
-            let part = number as f32 / plant.count as f32;
-            let heading = number as f32 * 2.399_963 + random.between(-0.3, 0.3);
-            let mut between = |range: [f32; 2]| random.between(range[0], range[1]);
-            let long = between(plant.long);
-            // The inner ones are steeper.
-            let rise = mix(plant.rise[1], plant.rise[0], part) + between([-0.1, 0.1]);
-            let bend = between(plant.bend);
-            let foot = plant.foot * part.sqrt();
-            let shade = between([0.9, 1.06]);
-            let color = scaled(plant.color, shade);
-            // Without small ones, the others are a little wider, to cover as much.
-            if !detailed && number % 2 == 1 {
-                continue;
-            }
-            let ribbon = Ribbon {
-                from: [heading.cos() * foot, 0.0, heading.sin() * foot],
-                heading,
-                rise,
-                bend,
-                long,
-                wide: long * plant.wide * if detailed { 1.0 } else { 1.5 },
-                picture: plant.picture,
-                color: color.map(|part| part.min(255.0) as u8),
-                sky: 1.0,
-            };
-            ribbon.add(mesh, if detailed { 5 } else { 2 });
-        }
-    })
-}
-
 /// A flat card. `size` is half of its side, and `lean` moves its corners up and down.
 fn card(mesh: &mut TreeMesh, at: Vector, size: f32, turn: f32, lean: Vector, look: (Picture, f32)) {
     let first = mesh.vertices.len() as u32;
@@ -1879,7 +1822,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 70);
+        assert_eq!(shapes.len(), 72);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());
