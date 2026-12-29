@@ -27,6 +27,8 @@ pub struct PlantedTrees {
     /// Whether near trees have every twig, whatever their size in the picture.
     /// Changed by the debug panel.
     near: bool,
+    /// See `Scene::skip_hidden`.
+    pub skip_hidden: bool,
     /// How damp the air is, for moss and lichen. Changed by the debug panel.
     damp: f32,
     grove: GroveTest,
@@ -43,6 +45,7 @@ impl Default for PlantedTrees {
             wind: trees::BREEZE,
             seconds: 0.0,
             near: true,
+            skip_hidden: true,
             damp: damp::TYPICAL,
             grove: GroveTest::default(),
             leaves: LeafTest::default(),
@@ -360,6 +363,7 @@ const WAYS: [Way; 3] = [
 /// Test trees around the camera. Returns what to plant, if anything.
 fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layout> {
     ui.checkbox(&mut planted.near, "Every twig up to 30 m away");
+    ui.checkbox(&mut planted.skip_hidden, "Leave out what is hidden");
     let grove = &mut planted.grove;
     let mut layout = None;
     ui.add_enabled_ui(planted.planting.is_none(), |ui| {

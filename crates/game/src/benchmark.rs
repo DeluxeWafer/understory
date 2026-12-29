@@ -770,6 +770,7 @@ impl App for Benchmark {
             // As in the game.
             smooth: true,
             exposure: Some(Exposure::default()),
+            skip_hidden: true,
             overlay: None,
             ground_pictures: self.ground_pictures.get(),
             floor: (step.trees)

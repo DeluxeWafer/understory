@@ -1992,3 +1992,30 @@ Measured: RX 6600 XT, soft shadows, one run, in ms, at 85% (1632 x 918) and 82% 
 Known issues: Nobody has compared the sharpness of 82% and 85% yet.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-28: The GPU leaves out hidden trees and branches (feat/skip-hidden-trees)
+What changed: Trees and branches that are completely behind others aren't drawn any more. The picture is the same, pixel for pixel. In the panel for trees, "Leave out what is hidden" turns it off, to compare.
+Why: Foliage was over its budget. A search for the reason showed that Douglas-firs cost about 2.6 ms, and that about half of that went into pictures of far trees, nearly all of them hidden: more than a million per frame. Salal costs almost nothing (0 to 0.15 ms). Ales asked for hidden branches to be left out, too.
+How: The camera's trees are drawn in two turns. First the ground, all that lies on it, and the trees less than 30 m away. From the depths of that, the GPU makes a small map of how far away the furthest thing is in every part of the picture (`furthest.wgsl`). Then it compares every block of 64 trees, every tree and every whole branch further away than 30 m with that map (`hidden.wgsl`), and draws only what isn't behind it. Each is tested as a box that is a little too large, with room for the wind, so if in doubt it is drawn. All of this happens within one frame. Many engines use the depths of the frame before, which is cheaper, but then things can pop up late when the camera turns.
+Not included: things on the floor, branches of trees closer than 30 m that are behind each other, and shadows.
+Render prep paid for the second turn, so four things got cheaper: settings of branches are only sent when they change (smooth edges had made them look different in every frame), what the GPU needs for each view is written without slow iterators (0.05 to 0.01 ms per frame), draw calls that can never have anything are left out, and the ground clears the picture itself.
+Measured: RX 6600 XT, 1920 x 1080, soft shadows, one run per view, in ms, before and after:
+
+| View | Foliage (4.0) | Culling (0.5) | Whole GPU |
+| --- | --- | --- | --- |
+| Young firs | 4.78 → 3.45 | 0.36 → 0.41 | 8.13 → 6.82 |
+| Low forest | 3.82 → 2.68 | 0.22 → 0.36 | 7.19 → 6.17 |
+| Salal in the sun, north | 5.38 → 3.74 | 0.27 → 0.41 | 8.93 → 7.42 |
+| Salal in the sun, east | 5.36 → 3.66 | 0.36 → 0.41 | 8.94 → 7.24 |
+| Salal in the sun, south | 4.39 → 2.85 | 0.30 → 0.41 | 7.74 → 6.26 |
+| Salal in the sun, west | 4.60 → 3.11 | 0.28 → 0.41 | 8.11 → 6.70 |
+| Thicket, north | 2.50 → 2.03 | 0.13 → 0.33 | 5.86 → 5.58 |
+| Thicket, east | 2.65 → 2.07 | 0.12 → 0.32 | 5.83 → 5.45 |
+| Thicket, south | 5.02 → 3.13 | 0.32 → 0.39 | 8.53 → 6.68 |
+| Thicket, west | 5.19 → 3.31 | 0.42 → 0.44 | 8.92 → 7.00 |
+
+"Before" is the same program with the switch off: for young firs, salal east and thicket west from an early build of this branch, for the others from the last one, whose "off" is up to 0.2 ms slower in foliage than `main` was. Shadows 1.64 to 1.86 of 2.5, unchanged. CPU render prep 0.95 to 0.98 of 1.0, measured in two views (0.94 to 0.96 before). Not measured: the laptop, and the Deck.
+Tests: 13 views, each in calm and in storm, drawn with and without hidden things: no pixel differs. The same check with a mistake of 10% built in on purpose found it. The parity test has a new comparison for it, "hidden things drawn too", which passes in all nine views. It fails 32 of 117 comparisons, the same number as before (32 of 108). Three new unit tests, for the size of the map, for numbers that shaders and code share, and for the edges of a box in the picture. All 490 pass.
+Known issues: the 30 m are a guess that worked at once. Other distances were not tried.
+Concepts: occlusion culling, depth pyramid
+Unsafe / new dependencies: none

@@ -10,13 +10,14 @@ use crate::{
     clear::clear,
     exposure::{self, Exposure, TONE_BYTES, light_around},
     forest_data::{Detail, Seen},
+    furthest::{self, Furthest, FurthestMaker, Hidden, Turn},
     ground_pictures::{GroundPictures, GroundTextures},
     mist::{Mist, MistImage, MistRenderer},
     shadows::{MAX_MAPS, ShadowMaps, Shadows},
     sky::{SkyLight, SkyRenderer, from_all_sides, sky_on_ground},
     smooth::{self, History, Smoother},
     terrain::{Ground, Look, Overlay, Terrain, View},
-    trees::{Forest, Trees},
+    trees::{self, Forest, Trees},
 };
 
 /// The distance in metres that gets a depth of 1. Anything closer to the camera
@@ -89,6 +90,9 @@ pub struct Scene<'a> {
     /// Mist, and shafts of light where shadows fall through it. `None` for only the usual
     /// haze, which costs nothing and has no shadows.
     pub mist: Option<Mist>,
+    /// Whether to leave out trees and branches that are behind others. The picture is the same
+    /// either way.
+    pub skip_hidden: bool,
     /// Whether to smooth edges, by blending every picture with those before it.
     pub smooth: bool,
     /// Makes the picture as bright as for eyes that are used to the light there. `None` shows
@@ -116,6 +120,8 @@ struct Images {
     resolution: Resolution,
     size: [u32; 2],
     depth: wgpu::TextureView,
+    /// What is hidden, and for the undergrowth and the trees how to look at it.
+    furthest: (Furthest, [Hidden; 2]),
     scene: SceneImage,
     /// Only for smooth edges, and how to draw both of its pictures.
     history: Option<(History, [wgpu::BindGroup; 2])>,
@@ -139,6 +145,7 @@ pub struct SceneRenderer {
     sky_light: SkyLight,
     ground: GroundTextures,
     smoother: Smoother,
+    furthest: FurthestMaker,
     upscale: wgpu::RenderPipeline,
     /// The same for smoothed pictures, which are a little blurred.
     sharpen: wgpu::RenderPipeline,
@@ -193,6 +200,7 @@ impl SceneRenderer {
             shadows,
             ground,
             smoother: Smoother::new(device),
+            furthest: FurthestMaker::new(device),
             upscale: upscale("fragment"),
             sharpen: upscale("sharpened"),
             tone: device.create_buffer(&wgpu::BufferDescriptor {
@@ -267,6 +275,7 @@ impl SceneRenderer {
             } else {
                 scene.background
             },
+            background: scene.background,
             lines: scene.grid_lines,
         };
         if ground.is_some() {
@@ -374,7 +383,9 @@ impl SceneRenderer {
             color: &images.scene.view,
             depth: &images.depth,
         };
-        clear(&mut frame.encoder, &target, scene.background, profiler);
+        if ground.is_none() {
+            clear(&mut frame.encoder, &target, scene.background, profiler);
+        }
         if let Some(view) = &ground {
             (self.terrain).draw(
                 &mut frame.encoder,
@@ -389,12 +400,57 @@ impl SceneRenderer {
                 height: size[1],
                 shapes: Detail::EveryTwig,
             };
-            for (trees, forest) in &forests {
-                if let Some(forest) = forest {
-                    let encoder = &mut frame.encoder;
-                    trees.choose(encoder, frame.queue, 0, view, camera, forest, profiler);
-                    trees.draw(encoder, &target, forest, profiler);
+            let forests = forests.map(|(trees, forest)| Some((trees, forest.as_ref()?)));
+            let encoder = &mut frame.encoder;
+            for (trees, forest) in forests.iter().flatten() {
+                trees.prepare(frame.queue, 0, view, camera, forest);
+                trees.reset(encoder);
+            }
+            let first = if scene.skip_hidden {
+                Turn::Near
+            } else {
+                Turn::All
+            };
+            let mut pass = furthest::start(encoder, profiler);
+            for (number, forest) in forests.iter().enumerate() {
+                // What lies on the ground hides far more than there is to hide of it.
+                let turn = if number == 0 { Turn::All } else { first };
+                if let Some((trees, forest)) = forest {
+                    trees.find(&mut pass, 0, turn, forest);
                 }
+            }
+            drop(pass);
+            if let Some((floor, forest)) = &forests[0] {
+                floor.draw(encoder, &target, forest, profiler);
+            }
+            let draw = |encoder: &mut _, profiler: &mut _| {
+                let all = || forests[1..].iter().flatten();
+                if all().any(|(trees, forest)| trees.needs_two_passes(forest)) {
+                    for (trees, forest) in all() {
+                        trees.draw(encoder, &target, forest, profiler);
+                    }
+                    return;
+                }
+                let mut pass = trees::start(encoder, &target, true, profiler);
+                for (trees, forest) in all() {
+                    trees.draw_in(&mut pass, forest);
+                }
+            };
+            draw(encoder, profiler);
+            if scene.skip_hidden {
+                let (furthest, hidden) = &images.furthest;
+                for (trees, _) in forests[1..].iter().flatten() {
+                    trees.reset(encoder);
+                }
+                let mut pass = furthest::start(encoder, profiler);
+                self.furthest.make(&mut pass, furthest);
+                for (forest, hidden) in forests[1..].iter().zip(hidden) {
+                    if let Some((trees, forest)) = forest {
+                        trees.find(&mut pass, 0, Turn::Rest(hidden), forest);
+                    }
+                }
+                drop(pass);
+                draw(encoder, profiler);
             }
             let camera = (&scene.camera, aspect);
             let encoder = &mut frame.encoder;
@@ -492,6 +548,9 @@ impl SceneRenderer {
             view,
         };
         let depth = image("scene depth", DEPTH_FORMAT, usage).create_view(&Default::default());
+        let furthest = self.furthest.room(frame.device, size, &depth);
+        let hidden =
+            [&self.undergrowth, &self.trees].map(|trees| trees.hidden(frame.device, &furthest));
         let history = is_smooth.then(|| {
             let views = [(); 2].map(|()| {
                 image("earlier frames", smooth::FORMAT, usage).create_view(&Default::default())
@@ -513,6 +572,7 @@ impl SceneRenderer {
             size,
             mist,
             depth,
+            furthest: (furthest, hidden),
             scene,
             history,
         }

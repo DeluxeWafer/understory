@@ -28,10 +28,17 @@ impl LinearColor {
         });
         Self { r, g, b }
     }
+
+    /// What fills an image with it as a pass begins.
+    pub(crate) fn everywhere(self) -> wgpu::LoadOp<wgpu::Color> {
+        let Self { r, g, b } = self;
+        wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 })
+    }
 }
 
 /// Fills the image with `color` and empties its depth buffer. Counted as sky,
-/// because the sky is what will fill the background later.
+/// because the sky is what will fill the background later. Only for when there is no ground yet:
+/// that does the same as it begins, because every pass is work for the CPU.
 pub(crate) fn clear(
     encoder: &mut wgpu::CommandEncoder,
     target: &Target,
@@ -48,12 +55,7 @@ pub(crate) fn clear(
             depth_slice: None,
             resolve_target: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color {
-                    r: color.r,
-                    g: color.g,
-                    b: color.b,
-                    a: 1.0,
-                }),
+                load: color.everywhere(),
                 store: wgpu::StoreOp::Store,
             },
         })],

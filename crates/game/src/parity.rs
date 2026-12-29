@@ -135,6 +135,8 @@ struct Setting {
     /// Its number in `shadows::WAYS`.
     shadows: usize,
     smooth: bool,
+    /// See `Scene::skip_hidden`.
+    skip_hidden: bool,
     size: [u32; 2],
 }
 
@@ -146,12 +148,14 @@ const REFERENCE: Setting = Setting {
     quality: Quality::Best,
     shadows: REAL_SUN,
     smooth: true,
+    skip_hidden: true,
     size: SIZE,
 };
 const DECK: Setting = Setting {
     quality: Quality::Potato,
     shadows: SLOW,
     smooth: true,
+    skip_hidden: true,
     size: DECK_SIZE,
 };
 
@@ -190,7 +194,12 @@ fn settings() -> Vec<(String, Setting)> {
         size: DECK_SIZE,
         ..REFERENCE
     };
+    let all_drawn = Setting {
+        skip_hidden: false,
+        ..REFERENCE
+    };
     let others = [
+        ("hidden things drawn too", all_drawn),
         ("rough edges", rough),
         ("slow shadows, rough", rough_slow),
         ("960 x 600", small),
@@ -520,6 +529,7 @@ impl App for Test {
                 mist: None,
                 smooth: setting.smooth,
                 exposure: Some(Exposure::default()),
+                skip_hidden: setting.skip_hidden,
             };
             read_back.draw(frame, renderer, &scene, &mut self.profiler);
             // Counted in frames instead of seconds, so that every computer does the same.
@@ -781,7 +791,8 @@ mod tests {
     fn every_setting_is_compared_and_the_reference_comes_first_and_last() {
         let all = settings();
         let [qualities, ways] = [Quality::ALL.len(), shadows::WAYS.len()];
-        assert_eq!(all.len(), 1 + (qualities - 1) + (ways - 1) + 5);
+        assert_eq!(all.len(), 1 + (qualities - 1) + (ways - 1) + 6);
+        assert!(all.iter().any(|(_, setting)| !setting.skip_hidden));
         assert_eq!(all[0].1, REFERENCE);
         assert_eq!(all.last().unwrap().1, REFERENCE);
         for way in 0..ways {

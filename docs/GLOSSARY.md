@@ -29,6 +29,7 @@ Terms are added the first time they come up in a change.
 - **Crate:** the unit Rust compiles at one time, either a library or a program.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
+- **Depth pyramid:** a small map that says how far away the furthest thing is in every part of the picture, in several sizes, each half as wide as the one before. One look at the size that fits tells whether something large is hidden. Also called Hi-Z.
 - **Depth prepass:** drawing only the depths first, and then the colours of just the pixels in front. It saves work where many things overlap, but everything is drawn twice.
 - **Depth-aware upsampling:** making a small picture larger, but blending only pixels that are about as far away. Otherwise light from behind a trunk would spill over its edge.
 - **Distribution with two peaks:** most values lie around two sizes, and fewer in between. Sword ferns have about 18 fronds or about 45. An average alone would hide that.
@@ -53,6 +54,7 @@ Terms are added the first time they come up in a change.
 - **Fresnel effect:** surfaces reflect more light the more slanted one looks at them. A lake is clear at your feet and a mirror far away.
 - **Specular highlight:** the bright spot where a smooth surface mirrors the sun or a lamp towards you. The smoother the surface, the smaller and brighter the spot.
 - **Occlusion:** something stands in the way of light. A reflection is occluded when something stands in the direction that the surface mirrors, even if there is plenty of sky elsewhere.
+- **Occlusion culling:** skipping things that are behind others, before the GPU spends time on them. See culling and depth pyramid.
 - **Gradient noise:** smooth randomness. The world is divided into cells, every cell corner gets a slope in a random direction, and the slopes are blended in between.
 - **Ground cover:** low plants that grow so close together that they hide the soil.
 - **Hash:** one number worked out from a lot of data. If any of the data changes, so does the number, so comparing two hashes compares everything.

@@ -318,6 +318,16 @@ impl ForestData {
         buffers.chain(images).collect()
     }
 
+    /// The part of these models from the first to the last one that has anything to draw at this
+    /// level. wgpu checks every draw call, even those without a single triangle.
+    pub(crate) fn with_any(&self, models: Range<usize>, level: usize) -> Range<usize> {
+        let has_any =
+            |model: &usize| self.lists[*model].room > 0 && self.draws[*model][level][0] > 0;
+        let first = models.clone().find(has_any).unwrap_or(models.end);
+        let end = models.rev().find(has_any).map_or(first, |last| last + 1);
+        first..end
+    }
+
     /// The contents of `Forest` in tree_data.wgsl. `eye` decides what is in view, and
     /// `camera` how detailed it is.
     pub(crate) fn forest_bytes(
@@ -329,32 +339,33 @@ impl ForestData {
         seconds_before: f32,
     ) -> [u8; FOREST_BYTES] {
         let mut bytes = [0; FOREST_BYTES];
-        let sides = eye.sides();
-        let sides = sides.iter().flatten().map(|number| number.to_le_bytes());
-        let models = (self.measures.iter().zip(&self.lists)).flat_map(|(measure, lists)| {
-            let [height, radius] = measure.map(f32::to_le_bytes);
-            [
-                height,
-                radius,
-                lists.first.to_le_bytes(),
-                lists.room.to_le_bytes(),
-            ]
-        });
-        let leaves = (0..MAX_MODELS).flat_map(|model| {
-            let colors = forest.leaf_colors.get(model).copied().unwrap_or_default();
+        // This runs for every eye and every forest, so it is written for speed: with iterators
+        // for everything, it took 0.05 ms per frame.
+        let mut places = bytes.as_chunks_mut::<4>().0.iter_mut();
+        let mut put = |numbers: &[f32]| {
+            for (number, place) in numbers.iter().zip(&mut places) {
+                *place = number.to_le_bytes();
+            }
+        };
+        put(eye.sides().as_flattened());
+        for ([height, radius], lists) in self.measures.iter().zip(&self.lists) {
+            let [first, room] = [lists.first, lists.room].map(f32::from_bits);
+            put(&[*height, *radius, first, room]);
+        }
+        for model in 0..MAX_MODELS {
             let LeafColors {
                 near_branch: [a, b, c],
                 tips: [d, e, f],
                 top: [g, h, i],
                 top_share,
-            } = colors;
-            [a, b, c, 0.0, d, e, f, 0.0, g, h, i, top_share].map(f32::to_le_bytes)
-        });
+            } = forest.leaf_colors.get(model).copied().unwrap_or_default();
+            put(&[a, b, c, 0.0, d, e, f, 0.0, g, h, i, top_share]);
+        }
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
         let of_metre = camera.view.pixels_per_metre(camera.height);
         let least = camera.shapes.levels().start;
-        let changes = (0..MAX_MODELS).flat_map(|model| {
+        for model in 0..MAX_MODELS {
             let branches = (self.branches.as_ref()).filter(|branches| branches.has(model));
             let (mut pixels, mut metres) = match branches {
                 // So many times its height away, a tree is this tall. Its near mesh is only a
@@ -368,15 +379,10 @@ impl ForestData {
             };
             pixels[..least].fill(f32::MAX);
             metres[..least].fill(0.0);
-            [pixels, metres].into_iter().flatten().map(f32::to_le_bytes)
-        });
-        // Shadows of plants are only close to the camera, where those are meshes.
-        let has_pictures = camera.shapes == Detail::EveryTwig;
-        let pictures = (0..MAX_MODELS).map(|model| {
-            let metres = forest.picture_metres.get(model).filter(|_| has_pictures);
-            metres.copied().unwrap_or(0.0)
-        });
-        let sizes = [
+            put([pixels, metres].as_flattened());
+        }
+        put(&[
+            f32::from_bits(self.count),
             of_metre,
             fade,
             forest.wind.seconds,
@@ -384,16 +390,13 @@ impl ForestData {
             seconds_before,
             forest.wind.towards[0],
             forest.wind.towards[1],
-        ];
-        let all = (sides.chain(models))
-            .chain(leaves)
-            .chain(changes)
-            .chain([self.count.to_le_bytes()])
-            .chain(sizes.map(f32::to_le_bytes))
-            .chain(self.shapes.solid.map(u32::to_le_bytes))
-            .chain(pictures.map(f32::to_le_bytes));
-        for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(all) {
-            *place = number;
+        ]);
+        put(&self.shapes.solid.map(f32::from_bits));
+        // Shadows of plants are only close to the camera, where those are meshes.
+        let has_pictures = camera.shapes == Detail::EveryTwig;
+        for model in 0..MAX_MODELS {
+            let metres = forest.picture_metres.get(model).filter(|_| has_pictures);
+            put(&[metres.copied().unwrap_or(0.0)]);
         }
         bytes
     }

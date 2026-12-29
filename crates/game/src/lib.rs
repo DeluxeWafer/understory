@@ -159,6 +159,7 @@ impl App for Game {
             shadows: self.shadows.for_renderer(),
             mist: self.mist.for_renderer(),
             exposure: self.exposure.for_renderer(),
+            skip_hidden: self.trees.skip_hidden,
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);

@@ -1,6 +1,6 @@
 // Finds the trees in view and sorts them into lists: one for every model and
 // level of detail. Runs on the GPU, for many trees at the same time.
-// shared.wgsl and tree_data.wgsl go before this file.
+// shared.wgsl, tree_data.wgsl, and hidden.wgsl or nothing_hidden.wgsl go before this file.
 
 // What an indirect draw call reads from memory.
 struct Draw {
@@ -40,9 +40,28 @@ fn choose_blocks(@builtin(global_invocation_id) id: vec3u) {
         return;
     }
     let block = blocks[id.x];
-    if may_see(relative(block.xyz), block.w) {
+    let center = relative(block.xyz);
+    // The wind can move a treetop a little out of its ball.
+    let radius = block.w + 1.5;
+    if may_have_turn(length(center) - radius, length(center) + radius)
+        && may_see(center, block.w)
+        && !is_hidden(center, vec3f(radius))
+    {
         seen_blocks[atomicAdd(&dispatch.x, 1u)] = id.x;
     }
+}
+
+// `center` is its middle, and `size` its height and radius.
+fn is_tree_hidden(tree: Tree, center: vec3f, size: vec2f) -> bool {
+    let wind = length(forest.wind);
+    let pull = pull(tree);
+    // Half of how far the trunk leans.
+    let half = lean(pull, size.x, size.x) * 0.5;
+    // Longer branches on one side, a trunk's belly, and swaying: see `grown` and `bend`.
+    let aside = size.y * (1.0 + 0.3 * length(pull)) + 0.7 * forest.are_trees
+        + size.x * 0.03 * wind * forest.are_trees + 0.2;
+    let up = size.x * 0.5 + size.y * (abs(tilt(tree)) + 0.035 * wind) + 0.5;
+    return is_hidden(center + half, vec3f(aside, up, aside) + abs(half));
 }
 
 // How many trees of this block go into each list. Counting them together first
@@ -68,7 +87,10 @@ fn choose(
         let center = relative_place(tree) + vec3f(0.0, size.x * 0.5, 0.0);
         // What lies on a slope reaches further.
         let reach = size.y * select(1.35, 1.0, forest.are_trees > 0.0);
-        if may_see(center, length(vec2f(size.x * 0.5, reach))) {
+        if has_turn(away(tree))
+            && may_see(center, length(vec2f(size.x * 0.5, reach)))
+            && !is_tree_hidden(tree, center, size)
+        {
             let share = shares(tree);
             levels[0] = share.x > 0.0;
             levels[1] = share.x < 1.0 && share.y > 0.0;

@@ -18,7 +18,7 @@ Run it after every change to trees, plants, shadows, resolutions or settings.
 
 **Nine views**, all near eye level: five of the real forest with stones, logs and plants, and four stands of lab firs. "Best", "Better" and "Potato" only change trees with shared branches: the stands, and the living Douglas-firs of the real forest. The wind stands still.
 
-**The reference** is the best of everything: Best, "Real sun" shadows, smooth edges, 1920 x 1080. Against that, every setting is changed on its own. There are also two combinations: "Slow" shadows without smooth edges, and a weak PC (Potato, "Slow" shadows, 960 x 600). Not all 72 combinations are drawn. Shadows never move a leaf, and the other settings don't change the light, so together they do what they do alone.
+**The reference** is the best of everything: Best, "Real sun" shadows, smooth edges, 1920 x 1080. Against that, every setting is changed on its own. One of them draws hidden trees and branches too, which must not change anything. There are also two combinations: "Slow" shadows without smooth edges, and a weak PC (Potato, "Slow" shadows, 960 x 600). Not all 72 combinations are drawn. Shadows never move a leaf, and the other settings don't change the light, so together they do what they do alone.
 
 **Noise.** Smooth edges and fading branches differ a little from picture to picture. So every result is the average of 16 pictures, after a warm-up. At the end of every view, the reference is drawn again and compared with itself. If that takes up more than half of a limit, the log says "TOO MUCH NOISE", and the test fails.
 

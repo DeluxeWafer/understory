@@ -536,14 +536,15 @@ impl Terrain {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
+                    load: look.background.everywhere(),
                     store: wgpu::StoreOp::Store,
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: target.depth,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
+                    // Infinitely far away: see `NEAR`.
+                    load: wgpu::LoadOp::Clear(0.0),
                     store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: None,
@@ -820,6 +821,8 @@ fn block_indices() -> impl Iterator<Item = u16> {
 pub(crate) struct Look {
     /// What far away things fade to.
     pub haze: LinearColor,
+    /// What the whole picture is filled with before the ground is drawn.
+    pub background: LinearColor,
     /// Whether to draw grid lines every 1 m and every 100 m.
     pub lines: bool,
 }
@@ -847,6 +850,8 @@ pub(crate) struct View {
     phase: [f32; 2],
     last_index: i32,
     range: [f32; 2],
+    /// How tall the picture is compared to something 1 m tall that is 1 m away, times 2.
+    zoom: f32,
 }
 
 /// Distance after which grid lines repeat, in metres.
@@ -883,6 +888,7 @@ impl View {
             phase: camera.position.phase(LINES_REPEAT),
             last_index: ground.side as i32 - 1,
             range: ground.range,
+            zoom: 1.0 / to_top,
         }
     }
 
@@ -977,8 +983,9 @@ impl View {
     /// How many pixels tall something of 1 m is at 1 m away, in a picture with
     /// this height.
     pub fn pixels_per_metre(&self, height: u32) -> f32 {
-        let up = self.up.iter().map(|part| part * part).sum::<f32>().sqrt();
-        up * height as f32 / 2.0
+        // Not the length of `up`: that differs in its last digits from frame to frame, and what
+        // follows from this only gets sent to the GPU when it changes.
+        self.zoom * height as f32 / 2.0
     }
 
     /// False if everything above or below a square of the map is certainly out of view, or at
@@ -1294,6 +1301,9 @@ mod tests {
         let view = View::new(&camera, 1.5, &GROUND);
         // 1 m up at 1 m away is the top edge, half the picture from its middle.
         assert!((view.pixels_per_metre(600) - 300.0).abs() < 0.01);
+        // Exactly the same while edges are smoothed.
+        let moved = view.clone().moved([1e-3, -2e-3], 1.0);
+        assert_eq!(moved.pixels_per_metre(600), view.pixels_per_metre(600));
         let inside = |point: [f32; 3]| {
             let dot = |side: [f32; 4]| -> f32 { (0..3).map(|i| side[i] * point[i]).sum() };
             view.sides().map(|side| dot(side) + side[3] >= 0.0)

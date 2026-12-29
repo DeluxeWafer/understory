@@ -9,6 +9,7 @@ mod clear;
 mod compress;
 mod exposure;
 mod forest_data;
+mod furthest;
 mod ground;
 mod ground_pictures;
 mod impostor;
@@ -99,6 +100,9 @@ mod tests {
         let tree_data = include_str!("tree_data.wgsl");
         let shadows = include_str!("shadows.wgsl");
         let ground = include_str!("ground.wgsl");
+        let furthest_data = include_str!("furthest_data.wgsl");
+        let hidden = include_str!("hidden.wgsl");
+        let all = include_str!("nothing_hidden.wgsl");
         let shaders = [
             vec![include_str!("upscale.wgsl")],
             vec![include_str!("read_back.wgsl")],
@@ -127,10 +131,27 @@ mod tests {
                 include_str!("branch_data.wgsl"),
                 include_str!("branches.wgsl"),
             ],
-            vec![shared, tree_data, include_str!("choose_trees.wgsl")],
+            vec![furthest_data, include_str!("furthest.wgsl")],
+            vec![shared, tree_data, all, include_str!("choose_trees.wgsl")],
             vec![
                 shared,
                 tree_data,
+                furthest_data,
+                hidden,
+                include_str!("choose_trees.wgsl"),
+            ],
+            vec![
+                shared,
+                tree_data,
+                furthest_data,
+                hidden,
+                include_str!("branch_data.wgsl"),
+                include_str!("choose_branches.wgsl"),
+            ],
+            vec![
+                shared,
+                tree_data,
+                all,
                 include_str!("branch_data.wgsl"),
                 include_str!("choose_branches.wgsl"),
             ],

@@ -14,6 +14,7 @@ use crate::{
     branch_file::BranchChange,
     branches::{Branches, NearTrees, PlantedBranches, SHARED_BUFFERS},
     forest_data::{Detail, ForestData, Images, Lists, Part, Seen, Shapes, call_of},
+    furthest::{Furthest, Hidden, Turn, for_turns},
     impostor::Pictures,
     scene::{DEPTH_FORMAT, Target},
     terrain::{EYES, View},
@@ -272,8 +273,8 @@ struct Planted {
 
 /// What it takes to choose and draw trees for one view.
 struct Eye {
-    blocks_group: wgpu::BindGroup,
-    choose_group: wgpu::BindGroup,
+    /// To choose blocks and then trees, for every `Turn` that this eye has.
+    groups: Vec<[wgpu::BindGroup; 2]>,
     draw_group: wgpu::BindGroup,
 }
 
@@ -292,8 +293,9 @@ struct Pipelines {
 
 pub(crate) struct Trees {
     /// Finds the blocks in view, and then the trees in those.
-    choose_blocks: wgpu::ComputePipeline,
-    choose: wgpu::ComputePipeline,
+    /// In the order of `Turn::number`.
+    choose_blocks: [wgpu::ComputePipeline; 3],
+    choose: [wgpu::ComputePipeline; 3],
     /// Leaves that are meshes, leaves that are cards or cards of two sizes, and
     /// pictures.
     solid: Pipelines,
@@ -338,6 +340,17 @@ impl Trees {
             concat!(
                 include_str!("shared.wgsl"),
                 include_str!("tree_data.wgsl"),
+                include_str!("nothing_hidden.wgsl"),
+                include_str!("choose_trees.wgsl")
+            ),
+        );
+        let choose_rest = module(
+            "choose trees that aren't hidden",
+            concat!(
+                include_str!("shared.wgsl"),
+                include_str!("tree_data.wgsl"),
+                include_str!("furthest_data.wgsl"),
+                include_str!("hidden.wgsl"),
                 include_str!("choose_trees.wgsl")
             ),
         );
@@ -439,16 +452,7 @@ impl Trees {
             depth: pipeline(vertex, depth, false),
             after_depth: pipeline(vertex, Some(after_depth), true),
         };
-        let compute = |name| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(name),
-                layout: None,
-                module: &choose,
-                entry_point: Some(name),
-                compilation_options: Default::default(),
-                cache: None,
-            })
-        };
+        let compute = |name| for_turns(device, [&choose, &choose_rest], name);
         Self {
             choose_blocks: compute("choose_blocks"),
             choose: compute("choose"),
@@ -640,10 +644,12 @@ impl Trees {
                     resource,
                 })
                 .collect();
-            Eye {
-                blocks_group: buffers_group(
+            // Only the camera has more than one turn.
+            let turns = 0..if eye == 0 { 3 } else { 1 };
+            let blocks_group = |turn: usize| {
+                buffers_group(
                     device,
-                    &self.choose_blocks,
+                    &self.choose_blocks[turn],
                     &[
                         (0, view),
                         (1, forest),
@@ -651,10 +657,12 @@ impl Trees {
                         (6, &seen_blocks),
                         (7, &seen),
                     ],
-                ),
-                choose_group: buffers_group(
+                )
+            };
+            let choose_group = |turn: usize| {
+                buffers_group(
                     device,
-                    &self.choose,
+                    &self.choose[turn],
                     &[
                         (0, view),
                         (1, forest),
@@ -663,7 +671,12 @@ impl Trees {
                         (4, &chosen),
                         (6, &seen_blocks),
                     ],
-                ),
+                )
+            };
+            Eye {
+                groups: turns
+                    .map(|turn| [blocks_group(turn), choose_group(turn)])
+                    .collect(),
                 draw_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("trees"),
                     layout: &self.draw_layout,
@@ -714,25 +727,8 @@ impl Trees {
         forest: &Forest,
         profiler: &mut Profiler,
     ) {
-        let Some(planted) = self.ready() else { return };
-        let data = forest.data;
-        let eye = &planted.eyes[number];
-        let _zone = profiler::zone!("choose trees");
-        // Shadows have no motion, so theirs needs no calculating.
-        let before = (self.seconds.filter(|_| number == 0))
-            .map_or(forest.wind.seconds, |[before, _]| before);
-        let bytes = data.forest_bytes(view, camera, forest, before);
-        queue.write_buffer(&self.forests[number], 0, &bytes);
-        let (none, no_blocks) = (&planted.empty, NO_BLOCKS.len() as u64);
-        encoder.copy_buffer_to_buffer(none, 0, &planted.seen, 0, no_blocks);
-        let no_draws = none.size() - no_blocks;
-        encoder.copy_buffer_to_buffer(none, no_blocks, &planted.draws, 0, no_draws);
-        if let (Some(branches), Some(data)) = (&planted.branches, &data.branches) {
-            let change = forest.branch_change.unwrap_or(data.change());
-            let pixels = camera.view.pixels_per_metre(1080);
-            branches.start(queue, data, change, pixels, forest.tufts);
-            branches.reset(encoder);
-        }
+        self.prepare(queue, number, view, camera, forest);
+        self.reset(encoder);
         let stage = if number == 0 {
             Stage::Culling
         } else {
@@ -742,17 +738,77 @@ impl Trees {
             label: Some("choose trees"),
             timestamp_writes: profiler.time_compute_pass(stage),
         });
-        pass.set_pipeline(&self.choose_blocks);
-        pass.set_bind_group(0, &eye.blocks_group, &[]);
+        self.find(&mut pass, number, Turn::All, forest);
+    }
+
+    /// Tells the GPU what an eye sees. Once per frame for each, before `find`.
+    pub fn prepare(
+        &self,
+        queue: &wgpu::Queue,
+        number: usize,
+        view: &View,
+        camera: Seen,
+        forest: &Forest,
+    ) {
+        let Some(planted) = self.ready() else { return };
+        let data = forest.data;
+        let _zone = profiler::zone!("choose trees");
+        // Shadows have no motion, so theirs needs no calculating.
+        let before = (self.seconds.filter(|_| number == 0))
+            .map_or(forest.wind.seconds, |[before, _]| before);
+        let bytes = data.forest_bytes(view, camera, forest, before);
+        queue.write_buffer(&self.forests[number], 0, &bytes);
+        if let (Some(branches), Some(data)) = (&planted.branches, &data.branches) {
+            let change = forest.branch_change.unwrap_or(data.change());
+            let pixels = camera.view.pixels_per_metre(1080);
+            branches.start(queue, data, change, pixels, forest.tufts);
+        }
+    }
+
+    /// Forgets what was found last. Call before every `find`, once that has been drawn.
+    pub fn reset(&self, encoder: &mut wgpu::CommandEncoder) {
+        let Some(planted) = self.ready() else { return };
+        let (none, no_blocks) = (&planted.empty, NO_BLOCKS.len() as u64);
+        encoder.copy_buffer_to_buffer(none, 0, &planted.seen, 0, no_blocks);
+        let no_draws = none.size() - no_blocks;
+        encoder.copy_buffer_to_buffer(none, no_blocks, &planted.draws, 0, no_draws);
+        if let Some(branches) = &planted.branches {
+            branches.reset(encoder);
+        }
+    }
+
+    /// Finds the trees and branches to draw.
+    pub fn find(&self, pass: &mut wgpu::ComputePass, number: usize, turn: Turn, forest: &Forest) {
+        let Some(planted) = self.ready() else { return };
+        let [blocks_group, choose_group] = &planted.eyes[number].groups[turn.number()];
+        pass.set_pipeline(&self.choose_blocks[turn.number()]);
+        pass.set_bind_group(0, blocks_group, &[]);
+        if let Turn::Rest([hidden, ..]) = turn {
+            pass.set_bind_group(1, hidden, &[]);
+        }
         // 64 blocks at a time: see `workgroup_size`.
-        let blocks = data.count.div_ceil(BLOCK as u32);
+        let blocks = forest.data.count.div_ceil(BLOCK as u32);
         pass.dispatch_workgroups(blocks.div_ceil(64), 1, 1);
-        pass.set_pipeline(&self.choose);
-        pass.set_bind_group(0, &eye.choose_group, &[]);
+        pass.set_pipeline(&self.choose[turn.number()]);
+        pass.set_bind_group(0, choose_group, &[]);
+        if let Turn::Rest([_, hidden, _]) = turn {
+            pass.set_bind_group(1, hidden, &[]);
+        }
         pass.dispatch_workgroups_indirect(&planted.seen, 0);
         if let Some(branches) = &planted.branches {
-            self.branches.choose(&mut pass, branches, number);
+            self.branches.choose(pass, branches, number, turn);
         }
+    }
+
+    /// What `find` needs to look at this map.
+    pub fn hidden(&self, device: &wgpu::Device, furthest: &Furthest) -> Hidden {
+        let rest = 2;
+        [
+            &self.choose_blocks[rest],
+            &self.choose[rest],
+            self.branches.rest(),
+        ]
+        .map(|pipeline| furthest.group(device, pipeline))
     }
 
     fn leaves(&self, forest: &Forest) -> &Pipelines {
@@ -795,8 +851,7 @@ impl Trees {
         let data = forest.data;
         let _zone = profiler::zone!("trees");
         let leaves = self.leaves(forest);
-        // Branches are never drawn in two passes: that took longer for small cards.
-        if forest.depth_first && planted.branches.is_none() {
+        if self.needs_two_passes(forest) {
             let pipelines = [&leaves.depth, &self.pictures.depth, &self.ground.depth];
             planted.pass(encoder, target, data, pipelines, false, profiler);
             let pipelines = [
@@ -806,16 +861,70 @@ impl Trees {
             ];
             planted.pass(encoder, target, data, pipelines, true, profiler);
         } else {
-            let pipelines = [&leaves.alone, &self.pictures.alone, &self.ground.alone];
-            let mut pass = planted.start(encoder, target, true, profiler);
-            // The nearest things first: they hide others.
-            if let Some(branches) = &planted.branches {
-                pass.set_bind_group(0, &planted.eyes[0].draw_group, &[]);
-                self.branches.draw(&mut pass, branches);
-            }
-            planted.draw(&mut pass, 0, Detail::EveryTwig, data, pipelines);
+            let mut pass = start(encoder, target, true, profiler);
+            self.draw_in(&mut pass, forest);
         }
     }
+
+    /// Whether depths come first, and then colours. Never with branches: that took longer for
+    /// small cards.
+    pub fn needs_two_passes(&self, forest: &Forest) -> bool {
+        let has_branches = |planted: &Planted| planted.branches.is_some();
+        forest.depth_first && !self.ready().is_some_and(has_branches)
+    }
+
+    /// The same in one pass, which [`start`] began. More than one forest can share it: every
+    /// pass is work for the CPU.
+    pub fn draw_in(&self, pass: &mut wgpu::RenderPass, forest: &Forest) {
+        let Some(planted) = self.ready() else { return };
+        let _zone = profiler::zone!("trees");
+        let leaves = self.leaves(forest);
+        let pipelines = [&leaves.alone, &self.pictures.alone, &self.ground.alone];
+        // The nearest things first: they hide others.
+        if let Some(branches) = &planted.branches {
+            pass.set_bind_group(0, &planted.eyes[0].draw_group, &[]);
+            self.branches.draw(pass, branches);
+        }
+        planted.draw(pass, 0, Detail::EveryTwig, forest.data, pipelines);
+    }
+}
+
+/// Starts to draw trees on top of what is there.
+pub(crate) fn start<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    target: &Target,
+    has_color: bool,
+    profiler: &mut Profiler,
+) -> wgpu::RenderPass<'a> {
+    let color = [Some(wgpu::RenderPassColorAttachment {
+        view: target.color,
+        depth_slice: None,
+        resolve_target: None,
+        ops: wgpu::Operations {
+            load: wgpu::LoadOp::Load,
+            store: wgpu::StoreOp::Store,
+        },
+    })];
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("trees"),
+        color_attachments: if has_color { &color } else { &[] },
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: target.depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: profiler.time_pass(Stage::Foliage),
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    if has_color {
+        pass.set_bind_group(2, target.shadows, &[]);
+        pass.set_bind_group(3, target.ground, &[]);
+    }
+    pass
 }
 
 impl Planted {
@@ -857,46 +966,8 @@ impl Planted {
         has_color: bool,
         profiler: &mut Profiler,
     ) {
-        let mut pass = self.start(encoder, target, has_color, profiler);
+        let mut pass = start(encoder, target, has_color, profiler);
         self.draw(&mut pass, 0, Detail::EveryTwig, data, pipelines);
-    }
-
-    fn start<'a>(
-        &self,
-        encoder: &'a mut wgpu::CommandEncoder,
-        target: &Target,
-        has_color: bool,
-        profiler: &mut Profiler,
-    ) -> wgpu::RenderPass<'a> {
-        let color = [Some(wgpu::RenderPassColorAttachment {
-            view: target.color,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            },
-        })];
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("trees"),
-            color_attachments: if has_color { &color } else { &[] },
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: target.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: profiler.time_pass(Stage::Foliage),
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        if has_color {
-            pass.set_bind_group(2, target.shadows, &[]);
-            pass.set_bind_group(3, target.ground, &[]);
-        }
-        pass
     }
 
     fn draw(
@@ -920,14 +991,18 @@ impl Planted {
                 // Mostly one part: ground has a shader of its own.
                 let mut first = 0;
                 for part in data.are_ground[..models].chunk_by(|a, b| is_picture || a == b) {
+                    let used = data.with_any(first..first + part.len(), level);
+                    first += part.len();
+                    if used.is_empty() {
+                        continue;
+                    }
                     pass.set_pipeline(match (is_picture, part[0]) {
                         (true, _) => pictures,
                         (false, true) => ground,
                         (false, false) => meshes,
                     });
-                    let call = (call_of(first, level) * DRAW_BYTES) as u64;
-                    pass.multi_draw_indexed_indirect(&self.draws, call, part.len() as u32);
-                    first += part.len();
+                    let call = (call_of(used.start, level) * DRAW_BYTES) as u64;
+                    pass.multi_draw_indexed_indirect(&self.draws, call, used.len() as u32);
                 }
                 continue;
             }

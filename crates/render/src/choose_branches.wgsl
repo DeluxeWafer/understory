@@ -1,7 +1,7 @@
 // Goes through all branches of the trees that are close, and sorts those in view into
 // lists: small cards, groups of twigs, sprays, and whole branches as a few cards. Close up it
-// also goes through the twigs of a branch. shared.wgsl, tree_data.wgsl and branch_data.wgsl go
-// before this file.
+// also goes through the twigs of a branch. shared.wgsl, tree_data.wgsl, hidden.wgsl or
+// nothing_hidden.wgsl, and branch_data.wgsl go before this file.
 
 struct Draw {
     index_count: u32,
@@ -282,9 +282,10 @@ fn choose_branches(
     let place = places[place_number];
     let kind = kinds[place.kind];
 
-    let ball = relative_place(tree) + turned(on_tree(place, kind.ball.xyz), angle) * size;
+    let middle_of_ball = turned(on_tree(place, kind.ball.xyz), angle) * size;
+    let ball = relative_place(tree) + middle_of_ball;
     let radius = kind.ball.w * place.size * size;
-    if !may_see(ball, radius) {
+    if !may_see(ball, radius) || is_branch_hidden(tree, middle_of_ball, radius) {
         return;
     }
     // From where on the tree the camera is.
@@ -300,10 +301,9 @@ fn choose_branches(
     let crowded = standing(id).y;
     let end = mix(most, min(most, settings.crowded * long), crowded);
     var share = 0.0;
-    // Shadows have no details. Branches that are too far away could skip this too, but then
-    // they would be in the lists before the near ones, and get drawn for nothing: foliage took
-    // 0.17 ms more, and choosing 0.03 ms less.
-    if end > 0.0 {
+    // Shadows have no details, and neither have branches that are too far away: `limit` is never
+    // more than `end`.
+    if far * size * (1.0 - settings.fade) < end {
         let towards = away / far;
         let seen =
             vec3f(dot(towards, place.along), dot(towards, place_up(place)), dot(towards, place.side));
@@ -365,6 +365,16 @@ fn choose_branches(
     if share < 1.0 {
         add_to(settings.kinds * STAGES, settings.whole_first, whole_room(), branch);
     }
+}
+
+// For a ball around a branch, with its middle in metres from the foot of the tree.
+fn is_branch_hidden(tree: Tree, middle: vec3f, radius: f32) -> bool {
+    let tall = measure(tree).x;
+    let place = relative_place(tree) + grown(tree, middle, tall) + bend(tree, middle, tall);
+    // Branches can be up to 1.3 times as long, which also stretches the ball. The rest is for
+    // the belly of a trunk, and for moving up and down.
+    let swing = length(forest.wind) * 0.035 * (length(middle.xz) + radius);
+    return is_hidden(place, vec3f(radius * 1.35 + swing + 0.3));
 }
 
 // How much damper a tree stands than the forest, and how crowded, from 0 to 1. Must match

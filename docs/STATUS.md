@@ -15,13 +15,14 @@ Updated on 2026-12-28. Read it after `CLAUDE.md`. **This is the one list of what
 - **Merged into `main` on 2026-12-27:** `feat/slope-trunks`, with `feat/plant-cover`, `feat/crooked-sticks` and `feat/rough-trunks` below it.
 - **Merged into `main` on 2026-12-26:** `feat/tonight`, with everything that was finished. Not in it: `feat/rock-kinds` with `feat/moss-ground` inside it (another session).
 - **Merged into `main` on 2026-12-28:** `feat/daylight`, with everything of the plant lab below it.
+- **Waiting to be merged:** `feat/skip-hidden-trees`. The GPU leaves out trees and branches that are behind others. Foliage is within its budget at the full 1920 x 1080 in all ten places measured.
 - **Merged into `main` on 2026-12-27, too:** `feat/lab-firs-in-forest`. The living Douglas-firs of the forest have twigs from the lab.
 
 ## For a new session
 
-**Start here: `main`.** `feat/daylight` was merged into it on 2026-12-28, with `feat/plant-lab`, `feat/shared-branch-lists`, `feat/branch-light` and `feat/litter-blanket` inside. So it has the new light, the shrubs from the plant lab, and 20 more species in the lab. Make a new branch for the next change.
+**Start here: `main`,** or `feat/skip-hidden-trees` until that is merged. `feat/daylight` was merged into it on 2026-12-28, with `feat/plant-lab`, `feat/shared-branch-lists`, `feat/branch-light` and `feat/litter-blanket` inside. So it has the new light, the shrubs from the plant lab, and 20 more species in the lab. Make a new branch for the next change.
 
-**First question for Ales:** the picture size. The game draws the scene at 82% of the window and stretches it, and the window stays as large as before. Ales wanted to come back to this. Are the pictures on plants and trees (textures) meant, too?
+**First question for Ales:** the picture size, which has room to go up since hidden trees are left out. The game draws the scene at 82% of the window and stretches it, and the window stays as large as before. Ales wanted to come back to this. Are the pictures on plants and trees (textures) meant, too?
 
 Ales has judged and likes: sword ferns with their normal maps, walking and crouching, the smooth reflections of low plants, and far trees. Not judged yet: the blanket of litter (off by default).
 
@@ -42,7 +43,7 @@ Ales has judged and likes: sword ferns with their normal maps, walking and crouc
 - **Only one of those files is in the repository:** `douglas_firs_twigs.branches`. Each new version adds about 28 MB to the history for good, so commit it only when a species is finished, and ask Ales first.
 - **To bake it, use the right lab file:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. That happened once on 2026-12-27. Copy the right one into an empty folder and run `baker branches <that folder>`. The result must be about 27.8 MB, not 26.9. Both lab files come from the button in the lab's "Whole tree" and are only on Ales's PC.
 - **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `kit\pictures` takes pictures from fixed places and compares them, with a `README.md`. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
-- **Over budget at the full 1920 x 1080 on 2026-12-28:** foliage 4.80 of 4.0 ms among young firs, and 4.15 at salal in the sun. Before the new light (RX 6600 XT, 1920 x 1080, soft shadows): foliage 4.87 of 4.0 ms among young firs, and 3.88 in low forest, which fits. Shadows 3.91 and 3.40 of 2.5 ms. Report such misses, and never change the budget.
+- **Foliage at the full 1920 x 1080, with hidden trees left out** (`feat/skip-hidden-trees`; RX 6600 XT, soft shadows, budget 4.0 ms): 3.45 among young firs, 3.66 to 3.74 at salal in the sun, which is the worst of ten views. Before: 4.8 and up to 5.4. **CPU render prep is still close to its limit,** 0.95 to 0.98 of 1.0. Report misses, and never change the budget.
 - **The parity test** fails 13 of 108 comparisons on `feat/plant-lab`: nine of "No shadows", two of "Fast shadows" (contrast), and one person more or less that can be seen, at 960 x 600 and on a weak PC. More than that is new.
 - **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
@@ -69,7 +70,7 @@ These hold up the most work:
 **Light and settings**
 - **How bright, how contrasty, how green?** (`feat/daylight`) The sliders are in the panels "Exposure" and "Shadows". Claude chose all their values from pictures.
 - **All strengths of light and shade are at 1, and all shadow maps have 1024 pixels** (Ales, 2026-12-28).
-- **Foliage at 1920 x 1080 is over its budget only among young firs now** (4.71 of 4.0 ms; 3.26 to 3.93 in the other three places). At 85% size it is 3.91 there. The game starts at 82% of the window with smooth edges since 2026-12-28 (foliage among young firs with all shrubs: 3.85, and 4.80 at the full size); benchmarks still measure all of 1920 x 1080. **CPU render prep is close to its limit:** 0.96 to 0.98 of 1.0 ms. The first two rows below are done. What each way to save foliage brought before that, on average over those four places, in ms:
+- **Foliage is within its budget at the full 1920 x 1080** since hidden trees are left out (`feat/skip-hidden-trees`): 3.74 of 4.0 ms at worst. So the picture size of 82% could go up again. The numbers in this paragraph and the table are from before that: 4.71 among young firs, and 3.91 at 85% size. The game starts at 82% of the window with smooth edges since 2026-12-28 (foliage among young firs with all shrubs: 3.85, and 4.80 at the full size); benchmarks still measure all of 1920 x 1080. **CPU render prep is close to its limit:** 0.96 to 0.98 of 1.0 ms. The first two rows below are done. What each way to save foliage brought before that, on average over those four places, in ms:
 
   | What | Foliage | What one sees |
   | --- | --- | --- |

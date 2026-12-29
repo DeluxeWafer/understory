@@ -16,6 +16,7 @@ use wgpu::util::DeviceExt;
 use crate::{
     branch_file::{BranchChange, BranchedTrees, CARDS, Image, Kind, MOST_SHARING, Standing},
     forest_data::Images,
+    furthest::Turn,
     impostor::Cards,
     lying::EVEN,
     outline,
@@ -730,6 +731,8 @@ pub(crate) struct PlantedBranches {
     pack_group: wgpu::BindGroup,
     fill_group: wgpu::BindGroup,
     choose_groups: [wgpu::BindGroup; EYES],
+    /// For the camera, if some are hidden.
+    rest_group: wgpu::BindGroup,
     draw_groups: [wgpu::BindGroup; 2],
     lists: Lists,
     /// Whether there is anything to draw, for every stage of every kind.
@@ -809,7 +812,8 @@ pub(crate) struct Branches {
     count: wgpu::ComputePipeline,
     pack: wgpu::ComputePipeline,
     fill: wgpu::ComputePipeline,
-    choose: wgpu::ComputePipeline,
+    /// For every branch in view, and for those that aren't hidden.
+    choose: [wgpu::ComputePipeline; 2],
     /// Small cards, groups, wood of twigs, sprays, the branch itself, and whole branches.
     draw: [wgpu::RenderPipeline; STAGES + 1],
     tufts: wgpu::RenderPipeline,
@@ -837,6 +841,18 @@ impl Branches {
             concat!(
                 include_str!("shared.wgsl"),
                 include_str!("tree_data.wgsl"),
+                include_str!("nothing_hidden.wgsl"),
+                include_str!("branch_data.wgsl"),
+                include_str!("choose_branches.wgsl")
+            ),
+        );
+        let choose_rest = module(
+            "choose branches that aren't hidden",
+            concat!(
+                include_str!("shared.wgsl"),
+                include_str!("tree_data.wgsl"),
+                include_str!("furthest_data.wgsl"),
+                include_str!("hidden.wgsl"),
                 include_str!("branch_data.wgsl"),
                 include_str!("choose_branches.wgsl")
             ),
@@ -853,11 +869,11 @@ impl Branches {
                 include_str!("branches.wgsl")
             ),
         );
-        let compute = |name| {
+        let compute = |module, name| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(name),
                 layout: None,
-                module: &choose,
+                module,
                 entry_point: Some(name),
                 compilation_options: Default::default(),
                 cache: None,
@@ -907,10 +923,10 @@ impl Branches {
             })
         };
         Self {
-            count: compute("count_trees"),
-            pack: compute("pack_lists"),
-            fill: compute("fill_lists"),
-            choose: compute("choose_branches"),
+            count: compute(&choose, "count_trees"),
+            pack: compute(&choose, "pack_lists"),
+            fill: compute(&choose, "fill_lists"),
+            choose: [&choose, &choose_rest].map(|module| compute(module, "choose_branches")),
             draw: [
                 pipeline("small_vertex", "small_fragment", true),
                 pipeline("group_vertex", "group_fragment", true),
@@ -1003,6 +1019,26 @@ impl Branches {
                 entries: &entries,
             })
         });
+        let choose_group = |pipeline, eye: usize| {
+            buffers_group(
+                device,
+                pipeline,
+                &[
+                    (0, &near.views[eye]),
+                    (1, &near.forests[eye]),
+                    (2, near.trees),
+                    (3, near.chosen),
+                    (4, near.draws),
+                    (5, &settings[eye.min(1)]),
+                    (6, &places),
+                    (7, &kinds),
+                    (8, &draws),
+                    (9, &chosen),
+                    (11, &directions),
+                    (12, &rows),
+                ],
+            )
+        };
         PlantedBranches {
             count_group: buffers_group(
                 device,
@@ -1019,26 +1055,8 @@ impl Branches {
                 &self.fill,
                 &[(5, &settings[0]), (8, &draws), (9, &chosen)],
             ),
-            choose_groups: std::array::from_fn(|eye| {
-                buffers_group(
-                    device,
-                    &self.choose,
-                    &[
-                        (0, &near.views[eye]),
-                        (1, &near.forests[eye]),
-                        (2, near.trees),
-                        (3, near.chosen),
-                        (4, near.draws),
-                        (5, &settings[eye.min(1)]),
-                        (6, &places),
-                        (7, &kinds),
-                        (8, &draws),
-                        (9, &chosen),
-                        (11, &directions),
-                        (12, &rows),
-                    ],
-                )
-            }),
+            choose_groups: std::array::from_fn(|eye| choose_group(&self.choose[0], eye)),
+            rest_group: choose_group(&self.choose[1], 0),
             draw_groups,
             buffers: [rows, indices, places, kinds],
             settings,
@@ -1052,14 +1070,31 @@ impl Branches {
         }
     }
 
+    /// The pipeline that looks for hidden branches.
+    pub fn rest(&self) -> &wgpu::ComputePipeline {
+        &self.choose[1]
+    }
+
     /// Call after the near trees have been chosen for the same eye in the same pass.
-    pub fn choose(&self, pass: &mut wgpu::ComputePass, planted: &PlantedBranches, eye: usize) {
+    pub fn choose(
+        &self,
+        pass: &mut wgpu::ComputePass,
+        planted: &PlantedBranches,
+        eye: usize,
+        turn: Turn,
+    ) {
         pass.set_pipeline(&self.count);
         pass.set_bind_group(0, &planted.count_group, &[]);
         pass.dispatch_workgroups(1, 1, 1);
         let visit = |pass: &mut wgpu::ComputePass, dispatch| {
-            pass.set_pipeline(&self.choose);
-            pass.set_bind_group(0, &planted.choose_groups[eye], &[]);
+            if let Turn::Rest([_, _, hidden]) = turn {
+                pass.set_pipeline(&self.choose[1]);
+                pass.set_bind_group(0, &planted.rest_group, &[]);
+                pass.set_bind_group(1, hidden, &[]);
+            } else {
+                pass.set_pipeline(&self.choose[0]);
+                pass.set_bind_group(0, &planted.choose_groups[eye], &[]);
+            }
             pass.dispatch_workgroups_indirect(&planted.dispatch, dispatch);
         };
         visit(pass, 0);
@@ -1092,8 +1127,17 @@ impl Branches {
             pass.set_pipeline(pipeline);
             if planted.lists.pool > 0 {
                 pass.set_vertex_buffer(0, planted.chosen.slice(..));
-                let first = (call_of(kinds, 0, stage) * DRAW_BYTES) as u64;
-                pass.multi_draw_indexed_indirect(&planted.draws, first, kinds as u32);
+                // Only branches have some of the stages, and only twigs the others.
+                let has_any = |kind: &usize| planted.has_any[*kind][stage];
+                let first = (0..kinds).find(has_any).unwrap_or(kinds);
+                let end = (first..kinds)
+                    .rev()
+                    .find(has_any)
+                    .map_or(first, |last| last + 1);
+                if first < end {
+                    let call = (call_of(kinds, first, stage) * DRAW_BYTES) as u64;
+                    pass.multi_draw_indexed_indirect(&planted.draws, call, (end - first) as u32);
+                }
                 continue;
             }
             for (kind, lists) in planted.lists.kinds.iter().enumerate() {
@@ -1106,6 +1150,13 @@ impl Branches {
             }
         }
         pass.set_pipeline(&self.tufts);
+        if planted.lists.pool > 0 {
+            let models = planted.lists.tufts.len() as u32;
+            pass.set_vertex_buffer(0, planted.chosen.slice(..));
+            pass.multi_draw_indexed_indirect(&planted.draws, planted.tuft_call(0), models);
+            planted.draw_whole(pass, &self.draw[STAGES]);
+            return;
+        }
         for (model, list) in planted.lists.tufts.iter().enumerate() {
             if !list.is_empty() {
                 pass.set_vertex_buffer(0, planted.list(list));
