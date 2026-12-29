@@ -2,7 +2,7 @@
 
 Made on 2026-12-29 from `main` at 7191064. No game code was changed: all measuring code is removed again. What to build is for Ales to decide. Once something here is built or refused, its line in [STATUS.md](STATUS.md) counts, not this file.
 
-**Built since then:** findings 1 and 2, on `feat/deck-pictures`. Finding 1 follows the resolution only by 30%, because with that the parity test finds nothing new. See the changelog.
+**Built since then:** findings 1 and 2 (`feat/deck-pictures`), and 3 (`feat/skip-indirect-check`). Finding 1 follows the resolution only by 30%, because with that the parity test finds nothing new. See the changelog.
 
 ## In short
 

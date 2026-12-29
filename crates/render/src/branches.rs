@@ -1266,6 +1266,34 @@ mod tests {
     }
 
     #[test]
+    fn draw_calls_stay_inside_their_buffers() {
+        // Release builds have nothing else that checks this.
+        for (trees, has_pool) in [(5, false), (5, true), (100_000, true)] {
+            let data = data(trees);
+            let lists = data.lists(has_pool);
+            let draws = whole_numbers(&data.draws(&lists));
+            let indices = data.shapes.indices.len() as u32 / 4;
+            let calls = data.rooms.len() * STAGES + 1 + data.trees.len();
+            for draw in draws.chunks(5).take(calls) {
+                assert!(draw[2] + draw[0] <= indices, "{draw:?}");
+                // The GPU counts them.
+                assert_eq!(draw[1], 0);
+                assert!(has_pool || draw[4] == 0);
+            }
+            for (model, tufts) in data.shapes.tufts.iter().enumerate() {
+                let first = draws[(data.rooms.len() * STAGES + 1 + model) * 5 + 2];
+                assert!(first + tufts.len() as u32 * 6 <= indices);
+            }
+            // Lists follow each other, so the shader's `whole_room` is what lies between them.
+            assert_eq!(lists.whole.end, lists.tufts[0].start);
+            for pair in lists.tufts.windows(2) {
+                assert_eq!(pair[0].end, pair[1].start);
+            }
+            assert_eq!(lists.tufts.last().unwrap().end, lists.unsorted.start);
+        }
+    }
+
+    #[test]
     fn groups_only_cover_what_is_in_their_picture() {
         let mut tree = BranchedTrees::read(&file()).unwrap();
         // Both groups have this one. Only its left half has something.

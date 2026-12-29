@@ -80,3 +80,5 @@ RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
 **With fuller cards of whole hemlock branches** (`fix/fuller-branch-cards`, 2026-12-29): 15 of 126 fail, as before the new hemlocks. Both new misses are gone.
 
 **With pictures sooner for weak PCs** (`feat/deck-pictures`, 2026-12-29): 15 of 126 fail, the same ones as before. Trees with shared branches become pictures sooner with fewer than 1080 rows, and "Slow" shadows have pictures of trees in their second map. How much sooner was chosen with this test: following the number of rows completely gave 20 misses, and about half of the way 17. The new ones were trees hiding one or two people, and light in blocks just above its limit. No limit was changed.
+
+**One comparison is right at its limit** (`feat/skip-indirect-check`, 2026-12-29): among the lab firs of all sizes, light in blocks differs by 15.0 of 15 steps on the weak PC. It was 9.6 before "Slow" shadows got pictures of trees in their second map. Noise decides whether it passes, so the same program fails 15 or 16 of 126. No limit was changed.

@@ -69,19 +69,57 @@ pub(crate) struct Gpu {
     last_update: Instant,
 }
 
-impl Gpu {
-    /// Picks a graphics card, opens it and prepares the window for drawing.
-    pub(crate) fn new(window: Arc<Window>, vsync: bool) -> Result<Self, Error> {
-        let instance = wgpu::Instance::new(instance_settings().with_env());
-        let surface = instance.create_surface(window.clone())?;
+/// A graphics card that wgpu chose for a window.
+struct Opened {
+    instance: wgpu::Instance,
+    surface: wgpu::Surface<'static>,
+    adapter: wgpu::Adapter,
+    info: wgpu::AdapterInfo,
+    /// Whether wgpu checks what the GPU itself writes into draw calls.
+    checks_calls: bool,
+}
 
+impl Opened {
+    fn new(settings: wgpu::InstanceDescriptor, window: &Arc<Window>) -> Result<Self, Error> {
+        let checks_calls = settings.flags.contains(CALL_CHECKS);
+        let instance = wgpu::Instance::new(settings);
+        let surface = instance.create_surface(window.clone())?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             // The discrete card, on machines that also have an integrated one.
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: Some(&surface),
             ..Default::default()
         }))?;
-        let info = adapter.get_info();
+        Ok(Self {
+            info: adapter.get_info(),
+            instance,
+            surface,
+            adapter,
+            checks_calls,
+        })
+    }
+}
+
+impl Gpu {
+    /// Picks a graphics card, opens it and prepares the window for drawing.
+    pub(crate) fn new(window: Arc<Window>, vsync: bool) -> Result<Self, Error> {
+        let mut opened = Opened::new(instance_settings().with_env(), &window)?;
+        let skips = skips_call_checks(opened.info.backend, cfg!(debug_assertions));
+        if skips && opened.checks_calls {
+            // wgpu wants to know this before it can say which backend it chose, so open the same
+            // GPU again.
+            match Opened::new(unchecked_settings(), &window) {
+                Ok(again) if again.info.name == opened.info.name => opened = again,
+                _ => log::warn!("wgpu keeps checking draw calls: opening the GPU again failed"),
+            }
+        }
+        let Opened {
+            instance,
+            surface,
+            adapter,
+            info,
+            checks_calls,
+        } = opened;
         log::info!(
             "GPU: {} ({:?}), backend: {}, driver: {} {}",
             info.name,
@@ -90,6 +128,12 @@ impl Gpu {
             info.driver,
             info.driver_info
         );
+        let checked = if checks_calls {
+            "checked"
+        } else {
+            "not checked"
+        };
+        log::info!("indirect draw calls: {checked}");
 
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -256,6 +300,27 @@ fn instance_settings() -> wgpu::InstanceDescriptor {
     settings
 }
 
+/// wgpu's checks of indirect draw calls, whose numbers the GPU writes itself.
+const CALL_CHECKS: wgpu::InstanceFlags = wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL;
+
+/// Whether to do without [`CALL_CHECKS`]. They cost the CPU 0.15 to 0.2 ms per frame, and with
+/// them, a wrong draw call draws nothing instead of possibly crashing the driver. So debug
+/// builds keep them. On DirectX 12, `instance_index` is wrong in shaders without them.
+fn skips_call_checks(backend: wgpu::Backend, is_debug: bool) -> bool {
+    backend == wgpu::Backend::Vulkan && !is_debug
+}
+
+/// As [`instance_settings`], for Vulkan without [`CALL_CHECKS`]. The environment variable
+/// `WGPU_VALIDATION_INDIRECT_CALL=1` still turns them on.
+fn unchecked_settings() -> wgpu::InstanceDescriptor {
+    let mut settings = instance_settings();
+    settings.flags.remove(CALL_CHECKS);
+    let mut settings = settings.with_env();
+    // Without the checks, no other backend may be chosen.
+    settings.backends = wgpu::Backends::VULKAN;
+    settings
+}
+
 /// The surface size to use for a window of `size`, or `None` if there is
 /// nothing to draw to. wgpu panics on a zero size and rejects one above `max`.
 fn drawable_size(size: PhysicalSize<u32>, max: u32) -> Option<PhysicalSize<u32>> {
@@ -277,6 +342,19 @@ mod tests {
             settings.backend_options.dx12.shader_compiler,
             wgpu::Dx12Compiler::Fxc
         );
+    }
+
+    #[test]
+    fn only_vulkan_in_release_builds_skips_checks_of_draw_calls() {
+        use wgpu::Backend::{Dx12, Gl, Metal, Vulkan};
+        assert!(skips_call_checks(Vulkan, false));
+        assert!(!skips_call_checks(Vulkan, true));
+        for backend in [Dx12, Gl, Metal] {
+            assert!(!skips_call_checks(backend, false));
+        }
+        // What is opened first keeps them, because it may be any backend.
+        assert!(instance_settings().flags.contains(CALL_CHECKS));
+        assert_eq!(unchecked_settings().backends, wgpu::Backends::VULKAN);
     }
 
     #[test]

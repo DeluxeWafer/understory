@@ -133,8 +133,8 @@ fn end_of(first: u32, wide: f32, room: u32) -> f32 {
 fn pack_lists(@builtin(local_invocation_index) index: u32) {
     let state = branch_draws[packing()].index_count;
     let count = atomicLoad(&branch_draws[packing()].count);
-    let whole = atomicLoad(&branch_draws[settings.kinds * STAGES].count);
-    let is_full = state == 0 && (count > settings.pool || whole > whole_room());
+    // `choose_branches` makes this too large as well if whole branches had too little room.
+    let is_full = state == 0 && count > settings.pool;
     // Often nothing is close enough for details.
     let has_lists = !is_full && state < 2 && count > 0;
     // One invocation alone would take 0.07 ms for all lists. So each adds up a few that
@@ -219,13 +219,17 @@ fn draw_of(kind: u32, stage: u32) -> u32 {
     return stage * settings.kinds + kind;
 }
 
-// For whole branches and for tufts, whose lists have a fixed place. There is room for all
-// tufts, or whole branches get chosen again: see `pack_lists`.
-fn add_to(draw: u32, first: u32, room: u32, branch: vec2u) {
+// For whole branches and for tufts, whose lists have a fixed place. False if there is no room.
+// The count never stays above `room`: release builds don't check draw calls, and one that
+// reads past its list can crash the graphics driver.
+fn add_to(draw: u32, first: u32, room: u32, branch: vec2u) -> bool {
     let at = atomicAdd(&branch_draws[draw].count, 1u);
-    if at < room {
-        chosen[first + at] = branch;
+    if at >= room {
+        atomicSub(&branch_draws[draw].count, 1u);
+        return false;
     }
+    chosen[first + at] = branch;
+    return true;
 }
 
 // How many entries this branch needs in the pool.
@@ -363,7 +367,12 @@ fn choose_branches(
         }
     }
     if share < 1.0 {
-        add_to(settings.kinds * STAGES, settings.whole_first, whole_room(), branch);
+        let has_room =
+            add_to(settings.kinds * STAGES, settings.whole_first, whole_room(), branch);
+        if !has_room {
+            // Has `pack_lists` choose again. For shadows, nothing reads this.
+            atomicMax(&branch_draws[packing()].count, settings.pool + 1);
+        }
     }
 }
 
@@ -404,7 +413,8 @@ fn add_tufts_of(tree: Tree, id: u32, model: u32) {
     // Must match `how_damp` in branches.rs.
     let ends = min(settings.tufts, 1.0 - settings.tufts);
     let damp = saturate(settings.tufts + own * min(ends * 2.5, 1.0));
-    add_to(draw, settings.places[model].z, MOST_TUFTS, vec2u(id, bitcast<u32>(damp)));
+    // Without a pool, a model with fewer trees has a shorter list, but it never has more trees.
+    _ = add_to(draw, settings.places[model].z, MOST_TUFTS, vec2u(id, bitcast<u32>(damp)));
 }
 
 // Most twigs of a large branch are too far away to show more than their picture.

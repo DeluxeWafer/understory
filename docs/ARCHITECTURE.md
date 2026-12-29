@@ -64,7 +64,7 @@ The renderer sends finished data to the GPU in parts of at most 1 MB (`Part` in 
 `Gpu::draw_frame` in `crates/platform/src/gpu.rs`: wait for the screen → `App::update` → `App::draw` → finish, submit and present.
 
 - **`update`** is the profiler's "game logic": ticks, camera, and collecting finished background work.
-- **`draw`** until the submit is "render prep". That is the CPU budget closest to its limit.
+- **`draw`** until the submit is "render prep". That is the CPU budget closest to its limit, about 0.8 of 1.0 ms with Better.
 
 ### Drawing order
 
@@ -99,7 +99,7 @@ The CPU never learns which trees were drawn.
 1. `choose_trees.wgsl`: `choose_blocks` drops blocks of 64 trees that are out of view, then `choose` sorts single trees into lists, one for each model and level.
 2. There are three levels (`LEVELS`): every twig, a simpler mesh, and a picture from the nearest of several sides (`impostor.rs`).
 3. **Trees with shared branches** are different: the living Douglas-firs and western hemlocks. Near ones are lists of places for a few kinds of branches. `choose_branches.wgsl` chooses a level for every branch: twigs on small cards, groups, sprays, or the whole branch as a picture. `branches.rs` draws them. Far ones are pictures like all others: from 3.6 times their height on, and a little sooner if the picture has fewer than 1080 rows (`picture_distance` in `forest_data.rs`).
-4. Each list is one indirect draw call: the GPU fills in how many there are.
+4. Each list is one indirect draw call: the GPU fills in how many there are. **Release builds on Vulkan don't check those numbers** (`skips_call_checks` in the platform's `gpu.rs`), because that costs the CPU up to 0.2 ms. So a shader must never leave a count that is larger than its list. If pictures flicker or the driver crashes after a change here, try `WGPU_VALIDATION_INDIRECT_CALL=1`, or a debug build.
 
 `Quality` in the game's `trees.rs` (Best, Better, Potato) changes the distances for branches, and `shadows::of_quality` chooses the shadows: "Real sun", "Fast" and "Slow". The game starts with Better.
 

@@ -701,6 +701,9 @@ mod tests {
         assert_eq!([0, 1].map(|call| firsts[call]), [0, 3]);
         assert_eq!([0, 1].map(|call| firsts[MAX_MODELS + call]), [1, 5]);
         assert_eq!([0, 1].map(|call| firsts[MAX_MODELS * 2 + call]), [2, 7]);
+        // Release builds have nothing else that checks this.
+        let indices = data.shapes.indices.len() as u32 / 4;
+        assert!(draws(true).iter().all(|draw| draw[2] + draw[0] <= indices));
     }
 
     #[test]

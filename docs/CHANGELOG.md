@@ -2151,3 +2151,15 @@ Tests: two new ones, for the distance and for which maps have models. The parity
 Known issues: at 0.6 instead of 0.3, foliage in "Low forest" would take 1.15 instead of 1.26, for one more hidden person among the lab firs. Ales decides.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-29: Render prep without wgpu's checks (feat/skip-indirect-check)
+What changed:
+- Release builds on Vulkan no longer have wgpu check every indirect draw call. Debug builds and DirectX 12 still do. The log says which: "indirect draw calls: checked" or "not checked". `WGPU_VALIDATION_INDIRECT_CALL=1` turns the checks on again.
+- wgpu wants to know this before it can say which backend it chose. So the game opens the GPU as before, and if that is Vulkan, opens it once more without the checks. If that fails or gives another GPU, the first one stays.
+- A bug that nobody has seen yet is fixed. If a map of shadows ever had more than 262,144 whole branches, its draw call would have read entries of other lists, because only writing stopped at the end of the list. Now the count stops there as well. The checks wouldn't have noticed: they only compare with the whole buffer.
+Why: finding 3 of `AUDIT.md`. Render prep was at its limit, and the next species needs some of it.
+Measured: RX 6600 XT, four views, averages of two runs each, taking turns. **CPU render prep** of 1.0 ms: Better 0.98 to 1.01 before, 0.81 to 0.82 after. Potato 0.83 to 0.84 before, 0.68 after. Best 0.99 to 1.02 before, 0.81 to 0.83 after. VRAM -8 MB. GPU: culling -0.01, everything else within 0.04. Opening the GPU twice adds about 0.03 s to the start, which is less than starts differ anyway. Not measured: the laptop. The Deck uses Vulkan too.
+Tests: which builds and backends skip the checks, and that all draw calls stay inside their index buffers and lists. To try the full list, a temporary build had room for only 1,024 whole branches: the old shader still drew more than that, and with the new one shadows take up to 0.12 ms less. The parity test fails 16 of 126 in one run without the checks and 15 in the next, and 15 with them. The one that comes and goes is noise at a limit: see `PARITY.md`.
+Known issues: a wrong draw call in a release build can now crash the graphics driver. The parity test and the benchmark use release builds, so new shaders for culling should also run once with `WGPU_VALIDATION_INDIRECT_CALL=1`, or in a debug build.
+Concepts: undefined behaviour
+Unsafe / new dependencies: none

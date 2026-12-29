@@ -150,6 +150,7 @@ Terms are added the first time they come up in a change.
 - **Tracy:** a separate program that connects to the running game and shows where each frame's time went.
 - **Trait:** a list of functions a type promises to provide. Code can then work with any type that keeps the promise, without knowing which one it is.
 - **Transmittance:** the part of the light that gets through something. Two equal layers of leaves that each let half through leave a quarter, so it shrinks by multiplying and never quite reaches zero.
+- **Undefined behaviour:** what a rule leaves completely open. If a draw call reads past the end of a buffer, it may show nothing, garbage, or crash the driver, and that can differ from PC to PC. So "it works here" proves nothing.
 - **Undergrowth:** in this game, all trees below the canopy.
 - **Unit test:** a small function marked `#[test]` that checks one piece of code. `cargo test` runs them all.
 - **Uplift:** the slow rise of land, pushed up from below. Where it is as fast as erosion, mountains keep their height while their rock is replaced.
