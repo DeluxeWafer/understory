@@ -44,7 +44,7 @@ Ales has judged and likes: sword ferns with their normal maps, walking and crouc
 - **To bake it, use the right lab file:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. That happened once on 2026-12-27. Copy the right one into an empty folder and run `baker branches <that folder>`. The result must be about 27.8 MB, not 26.9. Both lab files come from the button in the lab's "Whole tree" and are only on Ales's PC.
 - **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `kit\pictures` takes pictures from fixed places and compares them, with a `README.md`. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
 - **Foliage at the full 1920 x 1080, with hidden trees left out** (`feat/skip-hidden-trees`; RX 6600 XT, soft shadows, budget 4.0 ms): 3.45 among young firs, 3.66 to 3.74 at salal in the sun, which is the worst of ten views. Before: 4.8 and up to 5.4. **CPU render prep is still close to its limit,** 0.95 to 0.98 of 1.0. Report misses, and never change the budget.
-- **The parity test** fails 13 of 108 comparisons on `feat/plant-lab`: nine of "No shadows", two of "Fast shadows" (contrast), and one person more or less that can be seen, at 960 x 600 and on a weak PC. More than that is new.
+- **The parity test** fails 32 of 117 comparisons since the new light: nine of "No shadows", 14 of "Slow" and "Fast" shadows, six of the weak PC (which uses "Slow"), and one each of "Better", "Potato" and 960 x 600. More than that is new.
 - **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
 ## Decide
@@ -86,7 +86,7 @@ These hold up the most work:
 - **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
 - **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. The strength is 1 now; it was 2.4 before the new light. The ground is still matt.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
-- The parity test finds 32 of 108 comparisons outside its limits, 16 before the new light. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" shadows put patches of sun in other places, which the brighter picture shows now: see [PARITY.md](PARITY.md).
+- The parity test finds 32 of 117 comparisons outside its limits, 16 before the new light. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" shadows put patches of sun in other places, which the brighter picture shows now: see [PARITY.md](PARITY.md).
 - Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
 
 **Trees**
@@ -158,7 +158,7 @@ These hold up the most work:
 Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED` change the world, so `EXPECTED_HASH` in `forest.rs` changes too: only on purpose, and say so in the changelog.
 
 **On the laptop**
-- [ ] **Shadow benchmark:** run the newest `understory-shadow-benchmark` in `understory-builds`, one .exe. Older ones lack "Slow" shadows and the dense stand. It says which shadows and how much forest floor a Steam Deck can afford.
+- [ ] **Shadow benchmark:** build a new one first with `tools/harness/package_benchmark.ps1`: the old packages were deleted on 2026-12-28 to free disk space. It says which shadows and how much forest floor a Steam Deck can afford.
 - [ ] **Tree benchmark:** decides whether leaves stay cards on weak hardware, and whether far hills need a canopy layer. Make a new one with `package_benchmark.ps1 tree`.
 
 The branch benchmark is done (2026-12-25): Potato is low enough for foliage on the Deck, Better isn't.
