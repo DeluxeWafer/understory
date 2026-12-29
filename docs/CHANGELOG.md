@@ -1974,3 +1974,13 @@ Tests: five new ones: size compared with the lab, far ones having as much leaf a
 Known issues: no berries in the game yet, though the recipe has some. Undersides have no colour of their own. In shade the leaves look a little blue, which is the recipe's green (#32623f) in the light of the sky.
 Concepts: none new
 Unsafe / new dependencies: none. `floor.trees` has to be baked again: the floor has 72 models now.
+
+## 2026-12-28: The rest of the undergrowth in the plant lab (feat/daylight)
+What changed: 20 more plants in the lab, so all 25 species of the notes are there now. Ferns: lady fern and deer fern. Shrubs: oval-leaf huckleberry, Pacific rhododendron, devil's club and vine maple. Low plants: twinflower, bunchberry, vanilla leaf, oxalis, goldthread, inside-out flower, foamflower and coolwort, trillium, prince's pine, queencup beadlily, evergreen violet, starry Solomon's seal, trailing blackberry and beargrass. Each has 3 to 6 starting points. The list of plants is in three groups.
+Why: Ales asked for the remainder of the species. Nothing in the game changes until Ales has tuned them.
+How: The lab couldn't grow many of these shapes, so shrubs have new sliders, all off for the plants that were there before. "Hands and fans": lobes that start at one point (2 make a heart, 3 to 5 a fan, 7 to 9 a hand) and leaflets that start at one point, also divided twice. "Around stems and tips": pairs and rings of leaves, and leaves around the ends of branches. Also stems that creep, branches that stand up, spines, blades of grass, and clusters of berries at the tips. Ferns can have fronds divided twice, and upright fronds with spores. Low plants use the same sliders with other limits.
+Measured: not the game, which is unchanged. In the lab, vine maple is the heaviest with 870,000 triangles, and takes about 0.7 s to grow again after a slider moves.
+Tests: 98 views of the five older plants are exactly the same as before, compared number by number. The lab's check covers the new shapes and all new plants, and takes about a minute instead of half. It can be split now: `#check-1of3`, `#check-2of3` and `#check-3of3` in three tabs. It has only its known remark, about sword fern.
+Known issues: every recipe of a new plant is Claude's, made from the measurements in the notes. Numbers of stems, colours and unevenness are guesses. No plant has flowers. Vine maple doesn't take root where it touches the ground. Blackberry shows the first 90 cm of its stems. Mushrooms are not in, because no species has been chosen. Recipes of older plants get extra lines for the new sliders when copied, which the baker ignores.
+Concepts: none new
+Unsafe / new dependencies: none
