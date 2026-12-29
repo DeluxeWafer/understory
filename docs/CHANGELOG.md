@@ -2090,3 +2090,13 @@ Tests: a new one checks that thicker needles fill gaps, leave the cards alone an
 Known issues: needles on the smallest branches run together a little, which only shows close up with "Potato". A few small sprigs on the pictures float beside their branch, as before.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-29: A guide to how the program fits together, and a shorter status (feat/architecture-guide)
+What changed: `docs/ARCHITECTURE.md` is new. It says what is built and what is only planned, in which order a frame is drawn, how shaders are joined, which values must match and which of those no test guards, what is in the files, what to bake after which change, and where to start for common changes. `docs/STATUS.md` is about a quarter shorter: the history of merges and finished steps is gone, because this changelog has it. `CLAUDE.md` tells new sessions to read the guide and to keep it true.
+Corrected in `STATUS.md`: the game starts with "Fast" shadows and not "Soft"; two files with shared branches are in the repository and not one; "Current phase" in `CLAUDE.md` is P2 already; the laptop has measured shadows on battery; `lean`, `reach` and `BELLY` are in `tree_data.wgsl`.
+Why: every session had to work out the same things from the code again, and some old lines pointed the wrong way.
+Measured: nothing, because no code changed.
+Tests: none new. Every file, link and name in both documents was looked up in the repository.
+Known issues: `DESIGN.md` still describes the plan as if it were built, such as the "extract" step. The guide lists the differences. Many values that must match still have no test.
+Concepts: none new
+Unsafe / new dependencies: none

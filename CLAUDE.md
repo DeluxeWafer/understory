@@ -1,6 +1,6 @@
 # CLAUDE.md: project "understory"
 
-Read this whole file at the start of every session, then `docs/STATUS.md` (what is open, and what a new session needs to know), `docs/DESIGN.md` and the latest entries in `docs/CHANGELOG.md`. Before work on story, vaults, wildlife, skills or survival, also read `docs/STORY.md`. It is a copy of a document Ales edits elsewhere: don't change its decisions, and build only on rows marked Decided.
+Read this whole file at the start of every session, then `docs/STATUS.md` (what is open, and what a new session needs to know), `docs/ARCHITECTURE.md` (what is built, and where to find it), `docs/DESIGN.md` and the latest entries in `docs/CHANGELOG.md`. Before work on story, vaults, wildlife, skills or survival, also read `docs/STORY.md`. It is a copy of a document Ales edits elsewhere: don't change its decisions, and build only on rows marked Decided.
 
 ## What this is
 
@@ -124,10 +124,10 @@ Unsafe / new dependencies: <none, or list>
 
 ## Session routine
 
-1. Read this file, `docs/STATUS.md`, `docs/DESIGN.md` and the latest changelog entries.
+1. Read this file, `docs/STATUS.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN.md` and the latest changelog entries.
 2. Restate the task and say which crates it touches. If it crosses a layer boundary or a budget, say so before starting.
 3. Work in small steps, building and testing after each one.
-4. Finish with the teaching explanation, measurements, changelog entry and commit. Bring `docs/STATUS.md` up to date.
+4. Finish with the teaching explanation, measurements, changelog entry and commit. Bring `docs/STATUS.md` up to date, and `docs/ARCHITECTURE.md` if the change makes something in it wrong.
 
 ## Current phase
 
