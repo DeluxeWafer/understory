@@ -685,4 +685,28 @@ mod tests {
             assert!(level.iter().all(|pixel| pixel[0] == 255));
         }
     }
+
+    #[test]
+    fn the_shaders_have_the_same_numbers() {
+        let trees = include_str!("trees.wgsl");
+        for (name, expected) in [
+            ("SIDES", SIDES as f32),
+            ("ROWS", ROWS as f32),
+            ("LEVEL_ROW", LEVEL_ROW as f32),
+            ("ROW_ANGLE", ROW_ANGLE),
+            ("STEEPEST_LEAF", STEEPEST_LEAF),
+            ("GROWN_BARK", f32::from(GROWN_BARK)),
+            ("GROUND", f32::from(GROUND)),
+            ("BARK_STEPS", BARK_STEPS),
+        ] {
+            assert_eq!(crate::tests::constant(trees, name), expected, "{name}");
+        }
+        assert!(trees.contains(&format!("if part < {ALMOST_NONE:?} {{")));
+        let branches = include_str!("branches.wgsl");
+        for (cards, name) in [(Cards::Small, "SMALL_NOISE"), (Cards::Large, "LARGE_NOISE")] {
+            let [from, to] = CARD_NOISE[cards as usize];
+            let line = format!("const {name} = vec2f({from:?}, {to:?});");
+            assert!(branches.contains(&line), "{line}");
+        }
+    }
 }

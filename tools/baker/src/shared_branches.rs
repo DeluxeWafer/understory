@@ -27,7 +27,7 @@ pub struct Shared {
     /// Its number among all species.
     pub species: usize,
     /// The models that are cut, by their number in the species. Must match `BRANCHED` in the
-    /// game's trees.rs.
+    /// game's trees.rs: a test compares them.
     pub models: &'static [usize],
     /// The name of the file with all of them.
     pub file: &'static str,
@@ -2232,5 +2232,34 @@ mod tests {
             new.far.clone_from(&old.far);
         }
         assert!(read == twigs);
+    }
+
+    /// With other models, or in another order, the game would put the branches of one tree on
+    /// the trunk of another. It only notices if there are more or fewer.
+    #[test]
+    fn the_game_expects_the_same_models_in_the_same_order() {
+        let expected = game::shared_models();
+        assert_eq!(expected.len(), SHARED.len());
+        for (shared, (name, models, file)) in SHARED.iter().zip(expected) {
+            // "Western hemlock" is `western_hemlock` here.
+            let name = name.to_lowercase().replace([' ', '-'], "_");
+            assert_eq!(kind(shared).name, name);
+            let models: Vec<_> = models.iter().copied().map(usize::from).collect();
+            assert_eq!(shared.models, models, "{name}");
+            // `bake_branches` gives it this name.
+            assert_eq!(format!("{}_twigs.branches", shared.file), file);
+        }
+    }
+
+    #[test]
+    fn the_shader_has_the_same_numbers() {
+        let shader = include_str!("../../../crates/render/src/branches.wgsl");
+        for line in [
+            format!("const CARD_FACING = {CARD_FACING:?};"),
+            format!("const WOOD_SIDES = {WOOD_SIDES}u;"),
+            format!("const BARK_SIZE = {:?};", crate::trees::BARK_SIZE),
+        ] {
+            assert!(shader.lines().any(|there| there == line), "{line}");
+        }
     }
 }

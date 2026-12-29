@@ -132,4 +132,11 @@ mod tests {
         let first = u16::from_le_bytes([bytes[0], bytes[1]]);
         assert_eq!(f64::from(first) / STEPS_PER_METRE, 304.8125);
     }
+
+    #[test]
+    fn the_game_reads_the_same_heights() {
+        let file = bake(&input(25, |_, _| 100.0), 1.0).unwrap();
+        let survey = sim::Survey::read(&file).unwrap();
+        assert_eq!(survey.height(0, 0), 100 * sim::STEPS_PER_METRE);
+    }
 }

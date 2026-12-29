@@ -17,6 +17,9 @@ pub const GROUND_PICTURE: f32 = 1.6;
 const BRIGHTEST: f32 = 4.0;
 /// The steepest slope that a picture can hold. Must match `STEEPEST` in ground.wgsl.
 const STEEPEST: f32 = 2.0;
+/// How many times longer than wide the piece of ground in a pixel can be before it gets
+/// blurred. Must match `STRETCHED` in ground.wgsl.
+const STRETCHED: u16 = 4;
 
 /// The ground from above.
 #[derive(Debug, PartialEq)]
@@ -188,8 +191,7 @@ impl GroundTextures {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            // Must match `STRETCHED` in ground.wgsl.
-            anisotropy_clamp: 4,
+            anisotropy_clamp: STRETCHED,
             ..Default::default()
         });
         // Average colours, and level.
@@ -350,5 +352,14 @@ mod tests {
         // The game's have 2048 pixels along each side.
         assert!(bytes(&pictures) * (2048 / 64) * (2048 / 64) < 32 << 20);
         assert!(bytes(&pictures.halved()) * 3 < bytes(&pictures));
+    }
+
+    #[test]
+    fn the_shader_has_the_same_numbers() {
+        let number = |name| crate::tests::constant(include_str!("ground.wgsl"), name);
+        assert_eq!(number("PICTURE"), GROUND_PICTURE);
+        assert_eq!(number("BRIGHTEST"), BRIGHTEST);
+        assert_eq!(number("STEEPEST"), STEEPEST);
+        assert_eq!(number("STRETCHED"), f32::from(STRETCHED));
     }
 }

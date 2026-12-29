@@ -144,21 +144,28 @@ rg "[Mm]ust match" crates tools
 - Sizes in bytes of `Forest`, `Shadows`, `View`, `Mist`, `Sky`, `BranchSettings` and `Kind`. Only the size: two fields that swap places are not noticed.
 - `MAX_MODELS` and the number of lists, in three shaders.
 - The sun's direction and light, the colours of the sky, what leaves and needles reflect, the numbers of the mist, of the furthest depths and of the view from above.
+- Numbers of trees, branches, the canopy, the blanket, the ground and its pictures, pictures of trees, and the smoothing of edges. These tests are called `the_shaders_have_the_same_numbers` or something like it. They read the shader's text with `constant` in the tests of the renderer's `lib.rs`.
+- The order of the models on the floor, and which recipe belongs to each: `kind` in the game's `floor.rs`, `named_shapes` in the baker's.
+- Which models share branches, and in which file: `BRANCHED` in the game's `trees.rs`, `SHARED` in the baker's `shared_branches.rs`.
+
+The baker takes some numbers straight from the game, so they can't differ: the size of logs (`LOG_METRES`), the trunks that mounds are made for (`MOUND_TRUNKS`) and the tallest low plant (`LOW_TALLEST`).
+
+**These tests compare source code with source code.** They can't tell whether `floor.trees` or a `.branches` file was baked before a change. Bake again after one: see [From a lab to the game](#from-a-lab-to-the-game).
 
 **No test compares these with the other side. A mistake gives a wrong picture, and nothing warns you:**
 
-| Value | Places |
+| What | Places |
 | --- | --- |
-| How far a trunk leans | `LEAN` in `forest_data.rs`, `lean` in `tree_data.wgsl` |
-| How far leaves move in one frame, for smooth edges | `MOST_RISEN` in `trees.wgsl` and `smooth.wgsl`, and in the tests of `smooth.rs` |
-| Where something was in the picture before | `before` in `smooth.wgsl` and `smooth.rs` |
-| Squares, heights and crowns of the canopy | `canopy.rs`, `canopy.wgsl` |
-| The blanket's points, thickness and where it ends | `blanket.rs`, `blanket.wgsl`, `terrain.wgsl` |
-| Sides, rows and materials of pictures | `impostor.rs`, `trees.wgsl` |
-| Draw calls and lists of branches | `branches.rs`, `branch_data.wgsl`, `choose_branches.wgsl` |
-| Pictures of the ground | `ground_pictures.rs`, `ground.wgsl` |
-| **Order of the models on the floor** | `kind` in the game's `floor.rs`, and `shapes` in the baker's `floor.rs` and `ground_plants.rs` |
-| **Which models share branches** | `BRANCHED` in the game's `trees.rs`, `SHARED` in the baker's `shared_branches.rs` |
+| Where something was in the picture before | `before` in `smooth.wgsl` and in the tests of `smooth.rs` |
+| Random numbers and bumps of the ground | `luck` and `bumps` in `ground.wgsl` and `ground.rs` |
+| How green a colour is, and which bark comes next | `leaf_share` in `trees.wgsl` and `trees.rs`, `older` in `impostor.rs` |
+| How damp a tree stands | `how_damp` in `branches.rs`, `choose_branches.wgsl` |
+| Where detail fades out | `shares` and `picture_share` in `tree_data.wgsl`, and in tests of the game's `floor.rs` |
+| Light and brown needles on branches | `branches.wgsl`, `open_sky`, `browned` and `leaf_corner` in the baker's `trees.rs` |
+| Order of fields in a struct | Every struct that Rust fills for a shader |
+| Whatever the labs draw | `tools/plant_lab`, `tools/twig_lab`, and the baker's file for each plant |
+
+Most of these are formulas, not single numbers, so comparing text wouldn't show that they give the same results.
 
 After changing one of these, look at the picture.
 
@@ -257,7 +264,9 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | A view or setting of a benchmark | `benchmark.rs`. New numbers can't be compared with old logs |
 | What the parity test compares | `parity.rs`, `compare.rs`, `PARITY.md` |
 
-**A new model on the forest floor:** add it to `shapes` in the baker and to `kind` in the game at the same place, bake `floor.trees`, plant it in `floor.rs`, and update the floor's hash.
+**A new model on the forest floor:** give it a name in `kind` in the game, add it with that name to `named_shapes` in the baker at the same place (a test compares them), bake `floor.trees`, plant it in `floor.rs`, and update the floor's hash.
+
+**A new constant on both sides:** add it to the test that compares the others.
 
 **A new number for a shader:** add it to the struct in Rust and in WGSL in the same order, update the constant with its size (a uniform block grows in steps of 16 bytes), and run `cargo test -p render`.
 

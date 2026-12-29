@@ -136,7 +136,7 @@ struct Branched {
     /// Which of the [`SPECIES`].
     species: usize,
     /// Its models in the file, by their number in the species. Must match `SHARED` in the
-    /// baker's shared_branches.rs.
+    /// baker's shared_branches.rs: a test there compares them.
     models: &'static [u8],
     file: &'static str,
 }
@@ -161,6 +161,12 @@ const BRANCHED: [Branched; 2] = [
         file: "western_hemlocks_twigs.branches",
     },
 ];
+
+/// What the forest expects from the baker: the names of species whose trees share branches,
+/// their models in the file, and the file.
+pub fn shared_models() -> [(&'static str, &'static [u8], &'static str); BRANCHED.len()] {
+    BRANCHED.map(|branched| (SPECIES[branched.species].0, branched.models, branched.file))
+}
 
 /// Every file with twigs from the lab that the forest wants: see `read_experiment`.
 pub fn twig_files() -> [&'static str; BRANCHED.len()] {

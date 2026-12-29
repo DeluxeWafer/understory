@@ -171,3 +171,5 @@ Terms are added the first time they come up in a change.
 - **Tone curve:** the rule for how bright real light looks on a screen. It gives most of the screen's range to medium light, and squeezes what is very bright into the rest ("tone mapping").
 - **High dynamic range (HDR):** storing light in numbers that can go far above white and far below the darkest step of a screen.
 - **Render scale:** drawing the scene with fewer pixels than the window has, and stretching it. 85% of the width and height are 72% of the pixels. Smooth edges hide most of the difference, because they collect detail from several frames.
+- **Single source of truth:** keeping a number in only one place, from which everything else takes it. Then there is no second copy that could be forgotten. Where two copies are needed, as in Rust and in a shader, a test has to compare them.
+- **Mutation testing:** breaking the code on purpose to see whether a test notices. A test that stays green then proves nothing.

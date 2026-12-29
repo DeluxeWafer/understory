@@ -52,8 +52,9 @@ const PICTURE_REACH: i32 = 176;
 const ALL: i32 = 256;
 const SEED: u64 = 11;
 
-/// The models, in the order of `shapes` in the baker's floor.rs.
-pub(crate) mod kind {
+/// The models, in the order of `named_shapes` in the baker's floor.rs. That uses these names,
+/// and a test there compares the order.
+pub mod kind {
     pub const STONE: u8 = 0;
     pub const MOSSY_STONE: u8 = 1;
     pub const BOULDER: u8 = 2;
@@ -292,7 +293,7 @@ const HUCKLEBERRY_COVERS: [(u8, i32); 3] = [
 ];
 
 /// Which of 64 turns points the x axis of a model towards the sun: that is where branches
-/// of salal reach in the baker's shrubs.rs. From `TO_SUN` in the renderer's shared.wgsl.
+/// of salal reach in the baker's shrubs.rs. A test compares it with the renderer's `TO_SUN`.
 const TO_SUN: i32 = 57;
 
 /// Places on the sides of the three kinds of outcrops where a half fern can hold on: where,
@@ -319,13 +320,17 @@ pub const LEDGES: [[([f32; 3], i32); 4]; 3] = [
     ],
 ];
 
+/// Low plants are at most this tall for the renderer, in metres, or they would be drawn further
+/// away than they are planted. The baker makes sure of that.
+pub const LOW_TALLEST: f32 = 0.25;
+
 /// How much ground a carpet of low plants covers, like `Plant::covers`.
 #[cfg(test)]
 const CARPET: i32 = 200;
 
 /// How thick the trunks are that the two sizes of `kind::MOUND` and `kind::LEANING` are made
-/// for: half of that, in centimetres. Must match `shapes` in the baker's floor.rs.
-const MOUND_TRUNKS: [i32; 2] = [40, 100];
+/// for: half of that, in centimetres. The baker makes them for this.
+pub const MOUND_TRUNKS: [i32; 2] = [40, 100];
 /// Trunks thinner than this have nothing around them.
 const THIN_TRUNK: i32 = 20;
 
@@ -354,6 +359,12 @@ const LIMBS: i32 = 230;
 #[cfg(test)]
 const LOG_LITRES: [i32; 2] = [1700, 26_300];
 const LOG_RADIUS: [i32; 2] = [4, 10];
+/// Length of the models of both, and how thick they are at both ends, in metres. The baker
+/// makes them from this.
+pub const LOG_METRES: [(f32, [f32; 2]); 2] = [(13.0, [0.55, 0.25]), (34.0, [1.3, 0.65])];
+/// How high a log's top is at each stage of decay, in halves of its width. A test in the baker
+/// compares this with the models.
+pub const LOG_TOPS: [f32; 5] = [1.95, 1.84, 1.56, 1.0, 0.58];
 /// Half of the thickness in metres up to which litter can hide a log. A guess.
 const THIN_LOG: f32 = 0.18;
 /// Half of their length in metres.
@@ -869,10 +880,7 @@ impl<'a> Planter<'a> {
     /// What litter collects on.
     fn obstacle(&self, thing: &Tree) -> Option<Obstacle> {
         let size = (f32::from(thing.size) + 128.0) / 255.0;
-        // How high a log's top is at each stage of decay, in halves of its width. Must match
-        // `Log` in the baker's floor.rs.
-        const TOPS: [f32; 5] = [1.95, 1.84, 1.56, 1.0, 0.58];
-        let decay = |first: u8| TOPS[usize::from(thing.model - first).min(4)] / 2.0;
+        let decay = |first: u8| LOG_TOPS[usize::from(thing.model - first).min(4)] / 2.0;
         // Half of its length and width, and how high it is compared to its width.
         let [half, radius, height] = match thing.model {
             kind::LOGS..kind::LARGE_LOGS => [
@@ -1563,18 +1571,12 @@ impl<'a> Planter<'a> {
         if site.patch.wetness == OPEN_WATER || random.below(ALL) >= high {
             return;
         }
-        // How high its top is at each stage of decay, in halves of its width. Must match
-        // `Log` in the baker's floor.rs.
-        const TOPS: [f32; 3] = [1.56, 1.0, 0.58];
         let larger = (size + 128) as f32 / 255.0;
         // Length and width at both ends, in metres, and how many of 100 places have one.
-        let (long, wide, likely) = if is_large {
-            (34.0, [1.3, 0.65], 34)
-        } else {
-            (13.0, [0.55, 0.25], 12)
-        };
+        let (long, wide) = LOG_METRES[usize::from(is_large)];
+        let likely = if is_large { 34 } else { 12 };
         // The models of large logs end with the fourth stage.
-        let top = TOPS[usize::from(decay.min(if is_large { 3 } else { 4 }) - 2)];
+        let top = LOG_TOPS[usize::from(decay.min(if is_large { 3 } else { 4 }))];
         let [x, z] = self.turns[turn as usize];
         let level = 1.0 / (1.0 + slope * slope).sqrt();
         for place in 0..3 {
@@ -2111,11 +2113,9 @@ mod tests {
 
     #[test]
     fn low_things_are_gone_where_their_planting_may_end() {
-        // `TALLEST` in the baker's ground_plants.rs.
-        const TALLEST: f32 = 0.25;
         // Must match `shares` in the renderer's tree_data.wgsl. The largest one is a third
         // larger than its model.
-        let gone = (render::LOW_ENDS + 50.0 * TALLEST * 1.2) / (1.0 - render::FADE);
+        let gone = (render::LOW_ENDS + 50.0 * LOW_TALLEST * 1.2) / (1.0 - render::FADE);
         assert!(gone < LOW_REACH as f32 - MOVED, "{gone}");
     }
 
@@ -2582,5 +2582,15 @@ mod tests {
             let angle = number as f32 / 64.0 * std::f32::consts::TAU;
             assert!((x - angle.cos()).abs() < 1e-4 && (z + angle.sin()).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn plants_in_the_sun_face_it() {
+        let [x, _, z] = render::TO_SUN;
+        // Which way the x axis points after a turn: see `turned` in tree_data.wgsl.
+        let (sin, cos) = (TO_SUN as f32 / 64.0 * std::f32::consts::TAU).sin_cos();
+        let aside = (cos * x - sin * z) / x.hypot(z);
+        // Half of one of the 64 steps, in radians.
+        assert!(aside.acos() < std::f32::consts::PI / 64.0, "{aside}");
     }
 }

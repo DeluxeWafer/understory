@@ -194,6 +194,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 **What the parity test found:** 960 x 600 hides one person more or less, probably because trees change to pictures sooner. Run the test after every change to trees, plants, shadows or settings.
 
 **Small, without a decision**
+- Salal grows towards a sun that is 41° high (`SUN` in the baker's `shrubs.rs`), but the renderer's is 32° high. The direction is the same. Changing it means baking `floor.trees` again.
 - Tops of small trees that sway sideways still smear a little with smooth edges.
 - The ground is still matt, while leaves, wood and stones reflect the sky.
 - Low plants on slopes float a little, and queencup beadlily and deer fern look stiff: see `GROUND_PLANTS.md`.

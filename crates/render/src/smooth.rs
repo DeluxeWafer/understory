@@ -428,4 +428,11 @@ mod tests {
             assert!((3..=5).contains(&count), "{count}");
         }
     }
+
+    #[test]
+    fn both_shaders_store_movement_the_same_way() {
+        for shader in [include_str!("trees.wgsl"), include_str!("smooth.wgsl")] {
+            assert_eq!(crate::tests::constant(shader, "MOST_RISEN"), MOST_RISEN);
+        }
+    }
 }

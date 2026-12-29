@@ -11,7 +11,7 @@ mod survey;
 pub use erosion::Erosion;
 pub use ground_maps::{
     Bedrock, Beds, Climate, FLAT_SUNLIGHT, Geology, GroundMaps, HotSpring, OPEN_WATER,
-    ORDINARY_COLD, PATCH, Patch, Rock, Sun, Unit,
+    ORDINARY_COLD, PATCH, Patch, Rock, SOAKED, Sun, Unit,
 };
 pub use height_map::{HeightMap, SPACING};
 pub use noise::{Hills, Noise, STEPS_PER_METRE};

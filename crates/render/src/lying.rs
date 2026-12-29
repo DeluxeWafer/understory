@@ -191,4 +191,10 @@ mod tests {
         assert!(found[0] > 0.0 && found[0] < 1.0);
         assert_eq!(direction(EVEN).1.round(), 1.0);
     }
+
+    #[test]
+    fn the_shader_reads_leans_as_they_are_stored() {
+        let line = format!("(facing.rb - 0.5) * {:?} * CARD_FACING;", 2.0 * MOST_LEAN);
+        assert!(include_str!("branches.wgsl").contains(&line), "{line}");
+    }
 }

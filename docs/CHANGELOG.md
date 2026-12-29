@@ -2100,3 +2100,17 @@ Tests: none new. Every file, link and name in both documents was looked up in th
 Known issues: `DESIGN.md` still describes the plan as if it were built, such as the "extract" step. The guide lists the differences. Many values that must match still have no test.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-29: Tests for values that must match (feat/matching-tests)
+What changed:
+- The baker's list of shapes for the forest floor carries the game's own name for each, and a test compares the order. Another one compares every recipe with the lab's file of that name.
+- A test compares which models share branches, their order, the species and the name of the file.
+- 13 tests in the renderer compare constants with the shaders: trees, branches, canopy, blanket, ground, pictures and the smoothing of edges. Others compare the baker with the shaders and with `sim`, and the direction in which plants face the sun.
+- Some numbers have only one place now, so they can't differ: the size of logs, the trunks that mounds are made for, the tallest low plant and the wettest ground.
+- `ARCHITECTURE.md` lists what is still without a test.
+Why: if one side of such a pair changes, nothing gives an error. The game would only plant the wrong thing, or draw it wrongly.
+Measured: no timing, because all values are the same as before. The baker makes `floor.trees` exactly as before, byte for byte, and the hashes of the world are the same.
+Tests: 21 new ones. Each of those that compare two sides was seen to fail with a wrong value: 28 values were broken for a moment, and all were noticed. 521 pass.
+Known issues: formulas that exist twice, the order of fields in structs, and the labs still have no test. No test can tell whether a baked file is older than the code. Found on the way: the baker's salal grows towards a sun that is 41° high, while the renderer's is 32° high. The direction is the same. Not changed, because it would change the plants.
+Concepts: single source of truth, mutation testing
+Unsafe / new dependencies: none

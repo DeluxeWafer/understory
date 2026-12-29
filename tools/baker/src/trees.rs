@@ -38,8 +38,8 @@ pub enum Material {
 /// How steeply the two cards of a simple branch lean, to the left and right.
 const CROSSED: f32 = 0.35;
 
-/// Metres of trunk that one image of bark covers.
-const BARK_SIZE: f32 = 1.6;
+/// Metres of trunk that one image of bark covers. Must match branches.wgsl.
+pub(crate) const BARK_SIZE: f32 = 1.6;
 
 /// A whole species, as the game reads it. `images` are in the order of `Material`,
 /// and `barks` in that of `kind.barks`.

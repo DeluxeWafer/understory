@@ -462,7 +462,7 @@ mod tests {
     use ecs::WorldPosition;
 
     use super::*;
-    use crate::trees::Foot;
+    use crate::{tests::constant, trees::Foot};
 
     fn tree(at: [f32; 2], model: u8) -> Tree {
         Tree {
@@ -567,5 +567,13 @@ mod tests {
     fn a_result_is_done_after_whole_steps() {
         assert_eq!(SIDE % ROWS, 0);
         assert_eq!(ROWS % 8, 0);
+    }
+
+    #[test]
+    fn the_shader_has_the_same_numbers() {
+        let shader = include_str!("canopy.wgsl");
+        assert_eq!(constant(shader, "CELL"), CELL);
+        assert_eq!(constant(shader, "TALLEST"), TALLEST);
+        assert_eq!(constant(shader, "CROWN_BASE"), CROWN_BASE);
     }
 }

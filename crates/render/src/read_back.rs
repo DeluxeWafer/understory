@@ -252,3 +252,16 @@ fn extent(size: [u32; 2]) -> wgpu::Extent3d {
         depth_or_array_layers: 1,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::constant;
+
+    #[test]
+    fn the_shader_has_the_same_numbers() {
+        let shader = include_str!("read_back.wgsl");
+        assert_eq!(constant(shader, "NEAR"), crate::scene::NEAR);
+        assert_eq!(constant(shader, "SKY"), SKY);
+    }
+}

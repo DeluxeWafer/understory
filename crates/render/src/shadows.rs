@@ -12,8 +12,8 @@ pub const MAX_MAPS: usize = 4;
 /// Must match `Shadows` in shadows.wgsl.
 pub(crate) const SHADOWS_BYTES: usize = 48 + MAX_MAPS * 16 + 32 + 80 + 32;
 
-/// Must match `TO_SUN` in shared.wgsl.
-pub(crate) const TO_SUN: [f32; 3] = [0.6396, 0.5330, 0.5543];
+/// Towards the sun, 1 long. Must match `TO_SUN` in shared.wgsl.
+pub const TO_SUN: [f32; 3] = [0.6396, 0.5330, 0.5543];
 
 /// Metres from the lowest to the highest depth on a map. What is further towards the sun
 /// than half of this throws no shadow.

@@ -1,13 +1,13 @@
 //! The low plants of an old forest in the western Cascades, one model for each species, or
 //! two for those that cover the most ground. What they look like comes from measurements and
-//! descriptions: see docs/GROUND_PLANTS.md. The order of `shapes` must match `kind` in the
-//! game's floor.rs.
+//! descriptions: see docs/GROUND_PLANTS.md. Each has the name that `kind` in the game's floor.rs
+//! gives it.
 //!
 //! From eye height one sees the outline of leaves, how they are arranged, and how high they
 //! are held. So every leaf that is larger than about 3 cm is a card of its own, at its real
 //! size, and smaller ones share a card with their neighbours.
 
-use game::Random;
+use game::{LOW_TALLEST, Random, floor_kind as kind};
 use std::f32::consts::TAU;
 
 use render::{TreeMesh, TreeShape, TreeVertex};
@@ -20,33 +20,33 @@ use crate::{
 };
 
 /// Things on the ground are drawn as far as their height says, and low plants are only
-/// planted up to 48 m away. So the tallest of them have to say that they are this tall.
-const TALLEST: f32 = 0.25;
-
-/// In the order of the game's `kind`.
-pub fn shapes() -> Vec<TreeShape> {
+/// planted up to 48 m away. So the tallest of them have to say that they are only as tall as
+/// `LOW_TALLEST`.
+///
+/// In the order of the game's `kind`, and each with its number there.
+pub fn shapes() -> Vec<(u8, TreeShape)> {
     let mut shapes = vec![
-        herb(100, &TWINFLOWER),
-        herb(101, &TWINFLOWER),
-        herb(102, &BUNCHBERRY),
-        herb(103, &BUNCHBERRY),
-        herb(104, &VANILLA_LEAF),
-        herb(105, &VANILLA_LEAF),
-        oxalis(106),
-        herb(107, &GOLDTHREAD),
-        herb(108, &INSIDE_OUT),
-        deer_fern(109),
-        herb(110, &FOAMFLOWER),
-        trillium(111),
-        princes_pine(112),
-        beadlily(113),
-        herb(114, &VIOLET),
-        solomons_seal(115),
-        blackberry(116),
-        beargrass(117),
+        (kind::TWINFLOWER, herb(100, &TWINFLOWER)),
+        (kind::TWINFLOWER + 1, herb(101, &TWINFLOWER)),
+        (kind::BUNCHBERRY, herb(102, &BUNCHBERRY)),
+        (kind::BUNCHBERRY + 1, herb(103, &BUNCHBERRY)),
+        (kind::VANILLA_LEAF, herb(104, &VANILLA_LEAF)),
+        (kind::VANILLA_LEAF + 1, herb(105, &VANILLA_LEAF)),
+        (kind::MORE_OXALIS, oxalis(106)),
+        (kind::GOLDTHREAD, herb(107, &GOLDTHREAD)),
+        (kind::INSIDE_OUT, herb(108, &INSIDE_OUT)),
+        (kind::DEER_FERN, deer_fern(109)),
+        (kind::FOAMFLOWER, herb(110, &FOAMFLOWER)),
+        (kind::TRILLIUM, trillium(111)),
+        (kind::PRINCES_PINE, princes_pine(112)),
+        (kind::BEADLILY, beadlily(113)),
+        (kind::VIOLET, herb(114, &VIOLET)),
+        (kind::SOLOMONS_SEAL, solomons_seal(115)),
+        (kind::BLACKBERRY, blackberry(116)),
+        (kind::BEARGRASS, beargrass(117)),
     ];
-    for shape in &mut shapes {
-        shape.height = shape.height.min(TALLEST);
+    for (_, shape) in &mut shapes {
+        shape.height = shape.height.min(LOW_TALLEST);
     }
     shapes
 }
@@ -1553,7 +1553,7 @@ mod tests {
         ];
         let shapes = shapes();
         assert_eq!(shapes.len(), heights.len());
-        for (shape, (name, low, high)) in shapes.iter().zip(heights) {
+        for ((_, shape), (name, low, high)) in shapes.iter().zip(heights) {
             let tall = top(shape);
             assert!((low..=high).contains(&tall), "{name}: {tall}");
         }
@@ -1563,8 +1563,8 @@ mod tests {
     #[test]
     fn plants_are_cheap() {
         let mut shapes = shapes();
-        shapes.push(oxalis(64));
-        for (number, shape) in shapes.iter().enumerate() {
+        shapes.push((kind::OXALIS, oxalis(64)));
+        for (number, shape) in &shapes {
             let [near, far] = [0, 1].map(|mesh| shape.meshes[mesh].indices.len() / 3);
             assert!(near <= 900 && far <= 140, "{number}: {near} {far}");
         }

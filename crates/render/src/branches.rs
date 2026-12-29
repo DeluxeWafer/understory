@@ -1211,7 +1211,8 @@ fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::branch_file::{DIRECTIONS, Tuft, Twig, TwigPlace, tests::file};
+    use crate::branch_file::{DIRECTIONS, MOST_REACHES, Tuft, Twig, TwigPlace, tests::file};
+    use crate::tests::constant;
 
     fn data(trees: u32) -> BranchData {
         let tree = BranchedTrees::read(&file()).unwrap();
@@ -1528,5 +1529,41 @@ mod tests {
         assert_eq!(sprays.ball(), [1.0, 0.0, -0.5, 1.25f32.sqrt()]);
         kind.wood.push([0.0, 0.0, 0.0, 0.1, 4.0, 0.0, 0.0, 0.0]);
         assert_eq!(kind.ball(), [2.0, 0.0, 0.0, 2.0]);
+    }
+
+    #[test]
+    fn the_shaders_have_the_same_numbers() {
+        let [data, choose, draw] = [
+            include_str!("branch_data.wgsl"),
+            include_str!("choose_branches.wgsl"),
+            include_str!("branches.wgsl"),
+        ];
+        assert_eq!(constant(data, "STAGES"), STAGES as f32);
+        assert_eq!(constant(choose, "RINGS"), RINGS as f32);
+        assert_eq!(constant(choose, "MOST_CALLS"), MOST_CALLS as f32);
+        assert_eq!(constant(choose, "MOST_TUFTS"), MOST_TREES as f32);
+        assert_eq!(constant(draw, "GROUP_CORNERS"), GROUP_CORNERS as f32);
+        assert_eq!(constant(draw, "WOOD_SIDES"), WOOD_SIDES as f32);
+        // Rings are counted twice.
+        for name in ["rings", "sums"] {
+            let array = format!("var<workgroup> {name}: array<u32, {}>;", RINGS * 2);
+            assert!(choose.contains(&array), "{array}");
+        }
+    }
+
+    #[test]
+    fn the_shaders_have_as_many_directions_and_trees() {
+        let choose = include_str!("choose_branches.wgsl");
+        assert!(choose.contains(&format!("directions: array<vec4f, {DIRECTIONS}>;")));
+        assert!(choose.contains(&format!("i < {DIRECTIONS}; i++")));
+        // Four numbers fit into a row.
+        for (name, row, count) in [
+            ("lacks", "vec4f", DIRECTIONS.div_ceil(4)),
+            ("reach", "vec4f", MOST_REACHES.div_ceil(2)),
+            ("places", "vec4u", MOST_SHARING),
+        ] {
+            let array = format!("    {name}: array<{row}, {count}>,");
+            assert!(include_str!("branch_data.wgsl").contains(&array), "{array}");
+        }
     }
 }

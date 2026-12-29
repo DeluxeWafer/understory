@@ -47,7 +47,7 @@ pub struct Patch {
 /// The wetness of streams and rivers. Nothing else gets this value.
 pub const OPEN_WATER: u8 = 255;
 /// The wettest that ground without open water gets.
-const SOAKED: i32 = 240;
+pub const SOAKED: i32 = 240;
 pub const FLAT_SUNLIGHT: u8 = 128;
 /// What an ordinary slope gets for [`Patch::cold`].
 pub const ORDINARY_COLD: u8 = 64;

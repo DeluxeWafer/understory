@@ -520,7 +520,7 @@ impl Lists {
 }
 
 /// How far the top of a tree leans over at most, as a part of its height. Must
-/// match `lean` in trees.wgsl.
+/// match `lean` in tree_data.wgsl.
 const LEAN: f32 = 0.045;
 
 /// A ball around every 64 trees: its middle and its radius.
@@ -771,5 +771,11 @@ mod tests {
         let end = |list: &Lists| list.first as usize + list.room as usize * LEVELS;
         assert!(lists.iter().all(|list| end(list) <= 5 * LEVELS));
         assert_eq!(end(&lists[MAX_MODELS - 1]), 5 * LEVELS);
+    }
+
+    #[test]
+    fn trunks_lean_as_far_in_the_shader() {
+        let line = format!("vec3f(pull.x, 0.0, pull.y) * tall * {LEAN:?} * up * up;");
+        assert!(include_str!("tree_data.wgsl").contains(&line), "{line}");
     }
 }

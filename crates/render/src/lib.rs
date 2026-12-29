@@ -46,7 +46,7 @@ pub use lying::{EVEN, direction, picture as lying};
 pub use mist::Mist;
 pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};
-pub use shadows::{Edges, MAX_MAPS, Shadows, Shapes, Turns};
+pub use shadows::{Edges, MAX_MAPS, Shadows, Shapes, TO_SUN, Turns};
 pub use terrain::{Ground, GroundPlants, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{
@@ -62,8 +62,24 @@ mod tests {
     use super::*;
     use wgpu::naga::{front::wgsl, valid};
 
-    /// Compilers and other tests don't read shaders. A mistake in one would only
-    /// show when the game starts.
+    /// The number that a shader has for a constant, so that tests can compare it with ours.
+    /// It has to be alone on a line, as in `const BLOCK = 64u;`.
+    pub(crate) fn constant(shader: &str, name: &str) -> f32 {
+        let start = format!("const {name} = ");
+        let find = |line: &str| Some(line.strip_prefix(&start)?.strip_suffix(';')?.to_owned());
+        let value = shader.lines().find_map(find);
+        let value = value.unwrap_or_else(|| panic!("no constant {name}"));
+        let number = value.trim_end_matches('u').parse();
+        number.unwrap_or_else(|_| panic!("{name} is {value}"))
+    }
+
+    #[test]
+    fn constants_are_found_in_shaders() {
+        let shader = "// const A = 1.0;\nconst AB = 2u;\nconst A = 1e6;\n";
+        assert_eq!(constant(shader, "A"), 1e6);
+        assert_eq!(constant(shader, "AB"), 2.0);
+    }
+
     /// Maps of shadows are drawn with the first group only. The game would stop at its start
     /// if the ground's shader looked at anything else for them.
     #[test]
@@ -94,6 +110,8 @@ mod tests {
         assert_eq!(groups("fragment"), Some(3));
     }
 
+    /// Compilers and other tests don't read shaders. A mistake in one would only
+    /// show when the game starts.
     #[test]
     fn shaders_are_correct() {
         let shared = include_str!("shared.wgsl");

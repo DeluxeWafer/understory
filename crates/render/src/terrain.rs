@@ -1129,9 +1129,12 @@ mod tests {
 
     #[test]
     fn levels_meet_where_the_finer_one_has_fully_changed() {
-        // Must match terrain.wgsl.
         const MORPH_START: i32 = 81;
         const MORPH_END: i32 = 94;
+        let shader = |name| crate::tests::constant(include_str!("terrain.wgsl"), name);
+        assert_eq!(shader("MORPH_START"), MORPH_START as f32);
+        assert_eq!(shader("MORPH_END"), MORPH_END as f32);
+        assert_eq!(shader("BLOCK_CORNERS"), f32::from(BLOCK_CORNERS));
         for index in 0..SIDE as i32 {
             for level in 0..LEVELS {
                 let square = 1 << level;

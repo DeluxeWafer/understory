@@ -1329,4 +1329,23 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn the_shaders_have_the_same_numbers() {
+        let [choose, data, draw] = [
+            include_str!("choose_trees.wgsl"),
+            include_str!("tree_data.wgsl"),
+            include_str!("trees.wgsl"),
+        ];
+        for (shader, name, expected) in [
+            (choose, "LEVELS", LEVELS as f32),
+            (choose, "BLOCK", BLOCK as f32),
+            (data, "LOW_ENDS", LOW_ENDS),
+            (data, "WIND_CYCLE", Wind::CYCLE),
+            (draw, "REPEATS", REPEATS),
+            (draw, "LONGEST_BRANCH", LONGEST_BRANCH),
+        ] {
+            assert_eq!(crate::tests::constant(shader, name), expected, "{name}");
+        }
+    }
 }

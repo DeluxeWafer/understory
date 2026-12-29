@@ -1,8 +1,9 @@
 //! Makes what lies and grows on the forest floor: stones, outcrops, fallen logs in
 //! five stages of decay, ferns and shrubs. Sizes come from measurements: see
-//! docs/GROUND.md. The order of `shapes` must match `kind` in the game's floor.rs.
+//! docs/GROUND.md. Each has the name that `kind` in the game's floor.rs gives it: a test
+//! compares their order.
 
-use game::Random;
+use game::{LOG_METRES, MOUND_TRUNKS, Random, floor_kind as kind};
 use std::f32::consts::{PI, TAU};
 
 use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
@@ -36,6 +37,11 @@ pub fn bake() -> Species {
 const PICTURE_SIZE: f32 = 1.3;
 
 fn shapes() -> Vec<TreeShape> {
+    named_shapes().into_iter().map(|(_, shape)| shape).collect()
+}
+
+/// All of them, each with its number in the game. They have to be in that order.
+fn named_shapes() -> Vec<(u8, TreeShape)> {
     let slab = Stone {
         // The middle sizes of andesite blocks below cliffs, a to b to c: Verdian and
         // others 2021. The longest side is 1 here.
@@ -50,94 +56,139 @@ fn shapes() -> Vec<TreeShape> {
         ..Stone::ANDESITE
     };
     let mut shapes = vec![
-        one_stone(&slab, 11, 0.32),
-        one_stone(&mossy(worn), 12, 0.36),
-        one_stone(
-            &Stone {
-                half: [0.5, 0.2, 0.34],
-                ..slab
-            },
-            13,
-            1.25,
+        (kind::STONE, one_stone(&slab, 11, 0.32)),
+        (kind::MOSSY_STONE, one_stone(&mossy(worn), 12, 0.36)),
+        (
+            kind::BOULDER,
+            one_stone(
+                &Stone {
+                    half: [0.5, 0.2, 0.34],
+                    ..slab
+                },
+                13,
+                1.25,
+            ),
         ),
-        one_stone(
-            &mossy(Stone {
-                sharp: 11.0,
-                ..worn
-            }),
-            14,
-            1.4,
+        (
+            kind::MOSSY_BOULDER,
+            one_stone(
+                &mossy(Stone {
+                    sharp: 11.0,
+                    ..worn
+                }),
+                14,
+                1.4,
+            ),
         ),
-        one_stone(&Stone::BASALT, 15, 1.1),
+        (kind::BASALT, one_stone(&Stone::BASALT, 15, 1.1)),
         // Rounded by a river.
-        many_stones(
-            &Stone {
-                sharp: 4.0,
-                chips: 3,
-                moss: 0.1,
-                ..worn
-            },
-            16,
-            26,
-            0.95,
-            0.26,
+        (
+            kind::COBBLES,
+            many_stones(
+                &Stone {
+                    sharp: 4.0,
+                    chips: 3,
+                    moss: 0.1,
+                    ..worn
+                },
+                16,
+                26,
+                0.95,
+                0.26,
+            ),
         ),
-        many_stones(&Stone { moss: 0.25, ..slab }, 17, 34, 1.35, 0.34),
-        outcrop(21, [5.0, 2.2, 2.4], [1.5, 0.55, 1.1]),
-        outcrop(22, [2.8, 4.2, 2.6], [1.3, 0.8, 1.2]),
-        outcrop(23, [9.0, 1.7, 2.6], [1.9, 0.42, 1.3]),
+        (
+            kind::RUBBLE,
+            many_stones(&Stone { moss: 0.25, ..slab }, 17, 34, 1.35, 0.34),
+        ),
+        (
+            kind::OUTCROPS,
+            outcrop(21, [5.0, 2.2, 2.4], [1.5, 0.55, 1.1]),
+        ),
+        (
+            kind::OUTCROPS + 1,
+            outcrop(22, [2.8, 4.2, 2.6], [1.3, 0.8, 1.2]),
+        ),
+        (
+            kind::OUTCROPS + 2,
+            outcrop(23, [9.0, 1.7, 2.6], [1.9, 0.42, 1.3]),
+        ),
     ];
     for decay in 1..=5 {
         let log = Log {
             decay,
-            long: 13.0,
-            wide: [0.55, 0.25],
+            long: LOG_METRES[0].0,
+            wide: LOG_METRES[0].1,
             roots: false,
         };
-        shapes.push(log.shape(30 + u64::from(decay)));
+        shapes.push((kind::LOGS + decay - 1, log.shape(30 + u64::from(decay))));
     }
     for decay in 2..=4 {
         let log = Log {
             decay,
             // As large as an old Douglas-fir. The game makes most of them smaller.
-            long: 34.0,
-            wide: [1.3, 0.65],
+            long: LOG_METRES[1].0,
+            wide: LOG_METRES[1].1,
             roots: decay == 2,
         };
-        shapes.push(log.shape(40 + u64::from(decay)));
+        shapes.push((
+            kind::LARGE_LOGS + decay - 2,
+            log.shape(40 + u64::from(decay)),
+        ));
     }
-    shapes.push(wooden(SEEDS[0], twigs));
+    let trunks = MOUND_TRUNKS.map(|centimetres| centimetres as f32 / 100.0);
+    shapes.push((kind::TWIGS, wooden(SEEDS[0], twigs)));
     shapes.extend([
-        ferns::fern(&ferns::AVERAGE, 60),
-        ferns::fern(&ferns::SMALL, 61),
-        shrubs::salal(&shrubs::USUAL, 62),
-        grape::oregon_grape(&grape::USUAL, 63),
-        ground_plants::oxalis(64),
-        rhododendron(65),
-        huckleberry::huckleberry(0, 66),
+        (kind::LARGE_FERN, ferns::fern(&ferns::AVERAGE, 60)),
+        (kind::SMALL_FERN, ferns::fern(&ferns::SMALL, 61)),
+        (kind::SALAL, shrubs::salal(&shrubs::USUAL, 62)),
+        (kind::OREGON_GRAPE, grape::oregon_grape(&grape::USUAL, 63)),
+        (kind::OXALIS, ground_plants::oxalis(64)),
+        (kind::RHODODENDRON, rhododendron(65)),
+        (kind::HUCKLEBERRY, huckleberry::huckleberry(0, 66)),
         // Around trunks this thick. The game makes them up to half larger or smaller.
-        mound(70, 0.4),
-        mound(71, 1.0),
-        leaning(72, 0.4),
-        leaning(73, 1.0),
-        carpet(80, &TRAILING),
-        carpet(81, &WHORLS),
-        carpet(82, &SPROUTS),
-        wooden(SEEDS[1], |wood, detailed| litter(wood, detailed, 0.3)),
-        wooden(SEEDS[2], |wood, detailed| litter(wood, detailed, 0.8)),
-        wooden(SEEDS[3], |wood, detailed| pile(wood, detailed, 0.26, 0.95)),
-        wooden(SEEDS[4], |wood, detailed| pile(wood, detailed, 0.40, 0.6)),
-        wooden(SEEDS[5], |wood, detailed| limb(wood, detailed, [5.0, 0.11])),
-        wooden(SEEDS[6], |wood, detailed| limb(wood, detailed, [9.0, 0.15])),
+        (kind::MOUND, mound(70, trunks[0])),
+        (kind::MOUND + 1, mound(71, trunks[1])),
+        (kind::LEANING, leaning(72, trunks[0])),
+        (kind::LEANING + 1, leaning(73, trunks[1])),
+        (kind::CARPETS, carpet(80, &TRAILING)),
+        (kind::CARPETS + 1, carpet(81, &WHORLS)),
+        (kind::CARPETS + 2, carpet(82, &SPROUTS)),
+        (
+            kind::LITTER,
+            wooden(SEEDS[1], |wood, detailed| litter(wood, detailed, 0.3)),
+        ),
+        (
+            kind::LITTER + 1,
+            wooden(SEEDS[2], |wood, detailed| litter(wood, detailed, 0.8)),
+        ),
+        (
+            kind::PILES,
+            wooden(SEEDS[3], |wood, detailed| pile(wood, detailed, 0.26, 0.95)),
+        ),
+        (
+            kind::PILES + 1,
+            wooden(SEEDS[4], |wood, detailed| pile(wood, detailed, 0.40, 0.6)),
+        ),
+        (
+            kind::LIMBS,
+            wooden(SEEDS[5], |wood, detailed| limb(wood, detailed, [5.0, 0.11])),
+        ),
+        (
+            kind::LIMBS + 1,
+            wooden(SEEDS[6], |wood, detailed| limb(wood, detailed, [9.0, 0.15])),
+        ),
     ]);
-    let forms = ferns::FORMS.iter().zip(90..);
-    shapes.extend(forms.map(|(recipe, seed)| ferns::fern(recipe, seed)));
-    let forms = shrubs::FORMS.iter().zip(100..);
-    shapes.extend(forms.map(|(recipe, seed)| shrubs::salal(recipe, seed)));
+    // A test compares the recipe of every form with the name that the game has for it.
+    let forms = (kind::FERNS..).zip(&ferns::FORMS).zip(90..);
+    shapes.extend(forms.map(|((kind, recipe), seed)| (kind, ferns::fern(recipe, seed))));
+    let forms = (kind::SALALS..).zip(&shrubs::FORMS).zip(100..);
+    shapes.extend(forms.map(|((kind, recipe), seed)| (kind, shrubs::salal(recipe, seed))));
     // Both are about as high as the average plant in the lab with this one.
-    let forms = sprays::FORMS.iter();
-    shapes.extend(forms.map(|recipe| sprays::red_huckleberry(recipe, 105)));
-    shapes.extend([1, 2].map(|form| huckleberry::huckleberry(form, 66)));
+    let forms = (kind::RED_HUCKLEBERRIES..).zip(&sprays::FORMS);
+    shapes.extend(forms.map(|(kind, recipe)| (kind, sprays::red_huckleberry(recipe, 105))));
+    let forms = [(kind::SUN_HUCKLEBERRY, 1), (kind::SHADE_HUCKLEBERRY, 2)];
+    shapes.extend(forms.map(|(kind, form)| (kind, huckleberry::huckleberry(form, 66))));
     shapes.extend(ground_plants::shapes());
     shapes
 }
@@ -512,6 +563,11 @@ fn outcrop(seed: u64, size: Vector, block: Vector) -> TreeShape {
 }
 
 /// A fallen trunk along x, with its foot at the left.
+/// How high the middle of a log is at each stage of decay, in halves of its width.
+const LOG_UP: [f32; 5] = [0.95, 0.85, 0.62, 0.22, -0.02];
+/// How high its top is above that. The game has the sum of both in `LOG_TOPS`.
+const LOG_FLAT: [f32; 5] = [1.0, 0.99, 0.94, 0.78, 0.6];
+
 struct Log {
     /// From 1, freshly fallen, to 5, a soft mound: the classes that foresters use.
     decay: u8,
@@ -534,7 +590,7 @@ impl Log {
     /// Its middle at a place along it, from 0 to 1.
     fn middle(&self, along: f32) -> Vector {
         // Branches hold a new one up. Later it lies on the ground, and sinks in.
-        let up = [0.95, 0.85, 0.62, 0.22, -0.02][usize::from(self.decay) - 1];
+        let up = LOG_UP[usize::from(self.decay) - 1];
         let bent = 0.12 * (along * 5.0).sin() * f32::from(self.decay >= 3);
         [(along - 0.5) * self.long, self.radius(along) * up, bent]
     }
@@ -543,7 +599,7 @@ impl Log {
         let decay = usize::from(self.decay) - 1;
         let mut random = Random(seed);
         // It loses its round shape once it can't carry itself.
-        let flat = [1.0, 0.99, 0.94, 0.78, 0.6][decay];
+        let flat = LOG_FLAT[decay];
         let spread = [1.0, 1.0, 1.03, 1.15, 1.35][decay];
         let rough = [0.04, 0.05, 0.1, 0.2, 0.4][decay];
         let moss = [0.0, 0.12, 0.5, 0.95, 1.1][decay];
@@ -1812,6 +1868,58 @@ mod tests {
         }
         let [below, above] = corners.map(|[wood, moss]| moss as f32 / (wood + moss) as f32);
         assert!(above > 0.5 && below < 0.1, "{above} above, {below} below");
+    }
+
+    /// The game plants number 19 and expects a large fern. Two shapes that swap places would
+    /// give no error, only the wrong plants.
+    #[test]
+    fn shapes_are_in_the_order_of_the_game() {
+        let kinds: Vec<_> = named_shapes().iter().map(|(kind, _)| *kind).collect();
+        let expected: Vec<_> = (0..kind::COUNT as u8).collect();
+        assert_eq!(kinds, expected);
+    }
+
+    /// Lists of recipes have no names, so this reads the lab's file for each.
+    #[test]
+    fn every_form_has_the_recipe_of_its_name() {
+        let ferns = |kind: u8| ferns::FORMS[usize::from(kind - kind::FERNS)].0;
+        let salals = |kind: u8| shrubs::FORMS[usize::from(kind - kind::SALALS)].0;
+        let red = |kind: u8| sprays::FORMS[usize::from(kind - kind::RED_HUCKLEBERRIES)].0;
+        let blue = |kind: u8| huckleberry::FORMS[usize::from(kind - kind::HUCKLEBERRIES) + 1].0;
+        let all = [
+            (ferns::AVERAGE.0, "sword_fern"),
+            (ferns::SMALL.0, "sword_fern_small"),
+            (ferns(kind::YOUNG_FERN), "sword_fern_young"),
+            (ferns(kind::OLD_FERN), "sword_fern_old"),
+            (ferns(kind::SUN_FERN), "sword_fern_sun"),
+            (ferns(kind::DOUBLE_FERN), "sword_fern_double"),
+            (ferns(kind::GIANT_FERN), "sword_fern_giant"),
+            (ferns(kind::HALF_FERN), "sword_fern_half"),
+            (ferns(kind::UNEVEN_FERN), "sword_fern_uneven"),
+            (shrubs::USUAL.0, "salal"),
+            (salals(kind::SALAL_THICKET), "salal_thicket"),
+            (salals(kind::SMALL_SALAL), "salal_small"),
+            (salals(kind::SUN_SALAL), "salal_sun"),
+            (salals(kind::SHADE_SALAL), "salal_shade"),
+            (red(kind::RED_HUCKLEBERRY), "red_huckleberry"),
+            (red(kind::YOUNG_RED_HUCKLEBERRY), "red_huckleberry_young"),
+            (huckleberry::FORMS[0].0, "huckleberry"),
+            (blue(kind::SUN_HUCKLEBERRY), "huckleberry_sun"),
+            (blue(kind::SHADE_HUCKLEBERRY), "huckleberry_shade"),
+        ];
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../plant_lab/recipes");
+        for (recipe, name) in all {
+            let file = std::fs::read_to_string(format!("{folder}/{name}.json")).unwrap();
+            assert!(recipe == file, "another recipe than {name}");
+        }
+    }
+
+    #[test]
+    fn the_game_knows_how_high_logs_are() {
+        for (stage, top) in game::LOG_TOPS.into_iter().enumerate() {
+            let expected = LOG_UP[stage] + LOG_FLAT[stage];
+            assert!((top - expected).abs() < 1e-4, "stage {stage}: {top}");
+        }
     }
 
     #[test]

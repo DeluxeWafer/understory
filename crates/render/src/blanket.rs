@@ -183,3 +183,22 @@ impl Blankets {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::constant;
+
+    #[test]
+    fn the_shaders_have_the_same_numbers() {
+        let shader = include_str!("blanket.wgsl");
+        let points = BLANKET_METRES as f32 / BLANKET_SIDE as f32;
+        assert_eq!(constant(shader, "POINTS"), points);
+        assert_eq!(constant(shader, "THICKEST"), BLANKET_THICKEST);
+        assert_eq!(constant(shader, "BLANKET_CORNERS"), (BLOCK + 1) as f32);
+        let ends = format!(", {ENDS:?});");
+        let mut lines = include_str!("terrain.wgsl").lines();
+        let line = lines.find(|line| line.starts_with("const BLANKET_ENDS = "));
+        assert!(line.unwrap().ends_with(&ends), "{line:?}");
+    }
+}

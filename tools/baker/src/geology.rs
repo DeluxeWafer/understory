@@ -416,4 +416,12 @@ mod tests {
         assert_eq!(steepness(&heights, 2).unwrap(), [62; 4]);
         assert!(steepness(&heights[2..], 2).is_none());
     }
+
+    #[test]
+    fn patches_are_those_of_the_game() {
+        assert_eq!(PATCH, i64::from(sim::PATCH) * 100);
+        let heights = include_bytes!("../../../assets/old_cascades.heights");
+        let survey = sim::Survey::read(heights).unwrap();
+        assert_eq!(SIDE as i32 * sim::PATCH, survey.metres());
+    }
 }

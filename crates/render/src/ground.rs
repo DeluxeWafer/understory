@@ -85,4 +85,20 @@ mod tests {
             assert!((here - there).abs() < 0.01, "{here} {there}");
         }
     }
+
+    /// The game plants larger things by the one, and the other colours the ground.
+    #[test]
+    fn low_plants_are_in_the_same_patches_in_the_shaders() {
+        let repeat = crate::tests::constant(include_str!("ground.wgsl"), "REPEAT");
+        assert_eq!(repeat, REPEAT);
+        for line in [
+            format!("(lush - 0.5) * {LUSH:?} + (growth - {USUAL_GROWTH:.3}) * {GROWTH:?};"),
+            format!(
+                "(patches + 0.03 - {LEAST_GREEN:?}) / {:.1}",
+                ALL_GREEN - LEAST_GREEN
+            ),
+        ] {
+            assert!(include_str!("terrain.wgsl").contains(&line), "{line}");
+        }
+    }
 }

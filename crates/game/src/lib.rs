@@ -31,10 +31,13 @@ mod undergrowth;
 mod world;
 
 /// For the baker, so that it wears down the same rock that the game shows.
-pub use floor::{LEDGES, WOOD_METRES};
+pub use floor::{
+    LEDGES, LOG_METRES, LOG_TOPS, LOW_TALLEST, MOUND_TRUNKS, WOOD_METRES, kind as floor_kind,
+};
 pub use ground::{bedrock, units};
 /// For the baker too.
 pub use random::Random;
+pub use trees::shared_models;
 
 use debug_ui::DebugUi;
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};

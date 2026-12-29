@@ -1,16 +1,13 @@
 //! How damp the air is, for the moss and lichen on trees: see docs/EPIPHYTES.md.
 
 use ecs::WorldPosition;
-use sim::{GroundMaps, OPEN_WATER, PATCH};
+use sim::{GroundMaps, OPEN_WATER, PATCH, SOAKED};
 
 /// What half of the map's trees have or less.
 pub const TYPICAL: f32 = 0.4;
 
 /// Beside a stream it is damp all summer, whatever the ground is like. A guess.
 const BESIDE_WATER: f32 = 0.85;
-
-/// The wettest ground without open water. Must match `SOAKED` in the ground maps.
-const SOAKED: f32 = 240.0;
 
 /// From 0 for the driest ridges to 1 at a stream, for a place in metres.
 pub fn at(ground: &GroundMaps, [x, z]: [f32; 2]) -> f32 {
@@ -25,7 +22,7 @@ pub fn at(ground: &GroundMaps, [x, z]: [f32; 2]) -> f32 {
     if here == OPEN_WATER {
         return 1.0;
     }
-    let damp = f32::from(here) / SOAKED;
+    let damp = f32::from(here) / SOAKED as f32;
     let near = (-1..=1).flat_map(|down| (-1..=1).map(move |aside| [aside, down]));
     let is_beside = near
         .into_iter()
