@@ -43,7 +43,7 @@ A log lies only where the ground is within 0.75 m of a straight line below it, t
 - **How steep loose rock can lie.** Crushed stone holds to about 45 degrees, natural gravel with sand 25 to 30 [8]. No scree slopes are built yet.
 - **On our map** very rocky ground is rare: about 5% of andesite and 8% of basalt. Outcrops are something one finds now and then.
 
-**Moss on stones** follows the wetness of the place (2026-12-26): 3 of 100 stones on the driest ground, 85 on the wettest, and 60 in streams, where floods scour some of them. Before, about half of all stones had it everywhere. The rule is Ales's: large moss is rare, except where it is very wet. The numbers are a guess. For comparison, within about 50 m of streams in the H.J. Andrews Forest, mosses and liverworts cover 32% of valley floors and 45% of slopes, on all surfaces together [12].
+**Moss on stones** follows the wetness of the place (2026-12-26): 3 of 100 stones on the driest ground, 85 on the wettest, and 60 in streams, where floods scour some of them. Before, about half of all stones had it everywhere. The rule is Ales's: large moss is rare, except where it is very wet. It stays (Ales, 2026-12-29). The numbers are a guess. For comparison, within about 50 m of streams in the H.J. Andrews Forest, mosses and liverworts cover 32% of valley floors and 45% of slopes, on all surfaces together [12].
 
 ## Plants
 
@@ -136,6 +136,19 @@ Since 2026-12-26, the ground close to the camera is drawn with two pictures: nee
 
 The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
 
+### Planned: ground that follows the ground maps
+
+Ales, 2026-12-29: **the ground of `feat/rock-kinds` looks better than the one in `main`,** without its moss, and its bare rock isn't right yet. It comes together with finer debris on the ground, not before. The code is `forest_floor` in `terrain.wgsl` on that branch.
+
+**How it works.** The graphics card gets the ground maps as a small picture with one pixel for every 16 m: how wet it is, how much is bare rock, and how deep the soil is. It was 944 x 944 pixels and 3.6 MB.
+
+- **Dry ground** has light, fresh needles, and gaps between them where the soil is thin.
+- **Wet ground** is darker and its needles are older. Water collects in small hollows, and soaked ones have black muck: rotten leaves and wood.
+- **Bare rock** covers as much of a patch as the map says. In `main`, only steepness decides. The branch draws straight cracks (joints) that keep their direction everywhere, as in cooled lava. **Only a placeholder:** all kinds of rock have one colour, it doesn't match the loose stones, and cliffs stretch the pattern.
+- **Moss: leave it out.** The branch also has moss on the rock of the ground.
+
+**To solve then:** `main` has other things in the same place, which stay: a map of plants for the colour of far ground, the blanket of litter, and the close pictures of needles and soil. Those only make a place brighter or darker than the average, so they may fit over the new colours. **Cost:** on 2026-12-25, terrain took 0.51 to 0.65 of 1.0 ms with it and 0.48 to 0.57 without, on the reference PC with forest, floor and soft shadows. That was before the pictures and the blanket, so it has to be measured again.
+
 ## A blanket of litter (prototype)
 
 Ales wants a nearly solid layer of dead twigs and branches over the whole forest: 3 cm at least, and up to 45 cm where it mounds up over branches and logs. That is more than the surveys above have, and his description wins. It is off by default: a checkbox in the menu under "Foliage and debris", or the option `--litter`.
@@ -176,6 +189,54 @@ Memo from Ales, 2026-12-27. Not built yet. **One layer adds dirt to everything t
 
 **Until then:** plants from the plant lab get no mound of their own.
 
+## Stone, a project of its own
+
+Ales, 2026-12-25: plain rocks that make no sense are a pet peeve. A rock has to look like it belongs where it lies. Its place, colour, moss and lichen, and the soil and plants around it should follow from what happened there.
+
+**Decided on 2026-12-29:** the stones in `main` are good enough as placeholders, and so is their rule for moss (see "Rock and rubble"). When proper formations are built, **the set of shapes grows slightly.** Until then, `feat/rock-kinds` isn't merged. It stays as a source: it has six kinds of rock from the geological map, their pictures, and a file of recipes.
+
+**Room for models:** the floor uses 72 of 84. The branch has 44 models of rock where `main` has 9, which would make 107. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` and measure what that costs. More than 128 is impossible.
+
+**Seen in the area by Ales:** rocks come in a wide range of sizes, and most have some soil and dead leaves piled up on the uphill side.
+
+| What decides | What the game knows | What it should change |
+| --- | --- | --- |
+| Kind of rock | Yes, nine kinds, six of them solid | Shape, colour, how it breaks |
+| Wetness | Yes | Dark, wet stone; moss |
+| Standing water | Only streams, and wet ground in general. Not how much of the ground has puddles | Lines of dirt and algae, bare stone below them |
+| Place: height, sun, shade | Yes | Which lichen, how much moss, cracks from frost higher up |
+| Erosion | Speed of streams and steepness. Not how fast a slope creeps | Round or sharp edges, how deep a rock sits, what has slid against it |
+| Kind of soil | Only its depth, and the rock under it | Colour of dirt on the rock, and how much piles up |
+
+**Order, as Ales wants it (2026-12-25):**
+
+1. **Kinds of rock,** with shapes from the geological map, for loose rocks and outcrops.
+2. **Ales's numbers and pictures** instead of the guesses below.
+3. **The bare ground in the same colours** as the rocks on it. Best after 2, so that it follows the final pictures.
+4. **Where rocks come from:** below cliffs, from slides, glaciers and streams, each with its own sizes and spread, in groups and not evenly.
+5. **Moss and lichen by side:** moss on top and in the shade, crusts of lichen on dry faces in the sun.
+
+Soil on the uphill side may become part of "a bit of dirt on everything", above. Plants around rocks come after it.
+
+**Which kind lies where,** as the branch does it: outcrops and what broke off them are the rock of the map. On landslides, till and gravel, stones are of the first solid rock further up the slope. Half of those that ice or water carried are a mix from further away, mostly andesite (a guess).
+
+**How each kind breaks and looks.** Only the proportions of loose andesite and basalt come from a source [6]. **Everything else is a guess, for Ales to correct.** Loose stones are length : width : thickness. Blocks of outcrops are in centimetres. Sharpness goes from 40 (just broken) to 4 (rolled in a river), and the second number is for old, weathered blocks.
+
+| Kind | Loose stones | Blocks | Sharp | Look |
+| --- | --- | --- | --- | --- |
+| Andesite | 100 : 60 : 26 | 150 x 110 x 55 | 26, 13 | Grey and fine-grained, small pits where crystals weathered out |
+| Basalt | 100 : 64 : 36 | 90 x 85 x 95 | 30, 16 | Darker, with round holes from gas in some places |
+| Lava rubble | 100 : 82 : 66 | 110 x 100 x 80 | 10, 6 | Broken crust between two flows: red and brown from rust, full of holes |
+| Mudflow rock | 100 : 80 : 62 | 260 x 220 x 170 | 9, 5 | Stones of several lavas and all sizes in hard, sandy mud |
+| Welded tuff | 100 : 72 : 42 | 170 x 140 x 130 | 17, 9 | Pale, with dark, flat lenses that were pumice. Their direction should follow the tilt on the map |
+| Intrusion | 100 : 80 : 64 | 190 x 160 x 140 | 14, 6 | Pale, with crystals large enough to see |
+
+All of them get rust, cracks and crusts of pale lichen in different amounts.
+
+**For editing them,** the branch has `assets/rocks.txt` with these numbers, `baker rocks <folder>` to write its pictures as files, and `assets/rock_images` for edited ones. In the game, one can show all kinds side by side and read the file again without closing it. Worth taking over with step 1. One picture is 1.3 m wide. Its left and right edges have to fit together, and so do top and bottom (a tiling picture). In photos, even out light and shadow first, because the game adds its own.
+
+**What would help:** Ales's photos of rocks in the area, with the place if possible.
+
 ## Next, without a decision
 
 - A finer picture of moss on stones: its strands are too large up close.
@@ -184,7 +245,7 @@ Memo from Ales, 2026-12-27. Not built yet. **One layer adds dirt to everything t
 
 ## Decisions for Ales
 
-1. **Does the new ground stay?** It is always on now, and costs 0.41 of 1.0 ms without shadows.
+1. **Does the new ground stay?** Answered: until finer debris is built. Then it gets the look of `feat/rock-kinds`: see "Planned: ground that follows the ground maps".
 2. **More or less moss?** Answered: moss only on stone and large wood. The ground has low plants now.
 3. **Is the undergrowth as dense as you want it?** Answered: 27% on average.
 4. **Do logs and boulders block the player?** If they do, they need shapes for physics, and trails need gaps in them. Then they are part of the world and not only decoration.

@@ -14,7 +14,7 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
 - **Reference PC:** foliage is within its budget at the full 1920 x 1080 with Better, 3.74 of 4.0 ms at worst in ten views. CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
-- **Everything is in `main`,** except `feat/rock-kinds` with `feat/moss-ground` inside it, which another session works on, and `feat/tidy-render`, which waits for Ales to merge it. That one only rearranges the renderer's code: see [ARCHITECTURE.md](ARCHITECTURE.md#inside-render).
+- **Everything is in `main`,** except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later, and `feat/tidy-render`, which waits for Ales to merge it. That one only rearranges the renderer's code, and adds notes from `feat/rock-kinds`: see [ARCHITECTURE.md](ARCHITECTURE.md#inside-render).
 
 ## For a new session
 
@@ -34,7 +34,7 @@ Start from `main`, with a new branch.
 **Baking.** What to bake after which change is in [ARCHITECTURE.md](ARCHITECTURE.md#from-a-lab-to-the-game).
 - **Use the right lab file for Douglas-firs:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. Copy the right one into an empty folder and run `baker branches <that folder> douglas_firs`. The result must be about 27.8 MB, not 26.9. Both lab files are only on Ales's PC.
 - **The two `_twigs.branches` files are in the repository,** and every new version stays in its history for good. Commit one only when a species is finished, and ask Ales first.
-- **Merging `feat/rock-kinds`:** it still has the old limit of 64 models and the old layout of `look`. Take the shaders and `tree_bytes` from `main`, and bake `floor.trees` again. With `feat/tidy-render` merged, `Ground` is in `heights.rs`, `View` in `view.rs`, `MAX_MODELS` and `tree_bytes` in `forest.rs`, and `SceneRenderer::draw` is split into steps.
+- **Taking something from `feat/rock-kinds`:** copy single parts by hand, don't merge it. It still has the old limit of 64 models and the old layout of `look`. In the renderer of today, `Ground` is in `heights.rs`, `View` in `view.rs`, `MAX_MODELS` and `tree_bytes` in `forest.rs`. Bake `floor.trees` again afterwards.
 
 **What is normal:** the parity test fails 15 of 126 comparisons: nine of "No shadows", and six where one person is hidden or not. More than that is new. See [PARITY.md](PARITY.md).
 
@@ -61,12 +61,12 @@ These hold up the most work:
 | Do the six lab conifers go once their needles and branch angles are used for the real models? The lab fir goes too | Yes | Cleaning up |
 
 **Forest floor** (background in `GROUND.md`)
-- Does the new ground stay? It is always on, and costs 0.29 to 0.38 of 1.0 ms without shadows. Suggested: yes.
 - Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
 - **The blanket of litter:** does it look right, and should it be on by default? See "A blanket of litter" in `GROUND.md`.
 - Do logs and boulders block the player? Large ones do, and wet ones are slippery (Ales, 2026-12-27). Small ones: suggested no. They need shapes for physics, and trails need gaps.
 - Today's plants, or evolved ones? Suggested: today's.
+- Pictures of the floor: all plants of `main` stay. May the six pictures of rock from `feat/rock-kinds` wait for the formations? Suggested: yes, because the stones of `main` use only one, and more would cost memory for nothing.
 
 **Light and settings**
 - How bright, how contrasty, how green? The sliders are in the menu under "Lighting". Claude chose their values from pictures.
@@ -83,6 +83,7 @@ These hold up the most work:
 - The premise and the dates of the scout waves: to be discussed once the technical work is done down to shrubs. The story document has 11 open questions, many rows marked "Suggested", and an empty table of the eight waves. Its first two questions affect the most: what sets the viable vault apart, and what varies about the vaults between games?
 
 **Already decided, and still in force**
+- **`feat/rock-kinds` isn't merged as a whole** (Ales, 2026-12-29). The stones and their rule for moss stay as in `main`, and so do the benchmarks and the menu. The look of its bare ground is preferred, without moss, and comes with finer debris. Its notes are in [GROUND.md](GROUND.md#stone-a-project-of-its-own).
 - **Quality chooses the shadows:** "Real sun" for Best, "Fast" for Better, "Slow" for Potato (Ales, 2026-12-28). Best may be over the foliage budget of the reference PC (4.57 of 4.0 ms among young firs), because it is meant for faster ones. The budget stays.
 - **Shadows** are always on while testing, unless a test needs them off, such as measuring what they cost.
 - **All strengths of light and shade are 1,** and all shadow maps have 1024 pixels (Ales, 2026-12-28). So are the sky's light and its reflections.
@@ -216,7 +217,8 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 
 ## Someday
 
-- **Finer debris on the ground,** after the undergrowth plants (Ales, 2026-12-28).
+- **Finer debris on the ground,** after the undergrowth plants (Ales, 2026-12-28). The bare ground changes with it: needles, soil and muck that follow the ground maps, as on `feat/rock-kinds` but without moss. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
+- **Proper rock formations,** with slightly more shapes of rock than now (Ales, 2026-12-29), and bare rock done properly. See [GROUND.md](GROUND.md#stone-a-project-of-its-own).
 - **More species:** the list is in `TREES.md`, and the suggested order in `SPECIES.md`. Bigleaf maple is the largest gap.
 - **More shrubs,** and water that can be seen.
 - **Shapes from Van Pelt's guide:** the table is in `TREES.md`.

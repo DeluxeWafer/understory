@@ -70,6 +70,7 @@ Terms are added the first time they come up in a change.
 - **Indirect drawing:** draw calls that read from GPU memory how much to draw. The GPU can then decide that by itself, without waiting for the CPU.
 - **Multi-draw:** one command from the CPU that starts many draw calls, whose numbers lie next to each other in GPU memory. The CPU's work no longer grows with their number.
 - **Instance:** one of many copies of the same mesh, all drawn with a single command. Each copy gets a few numbers of its own, such as its place.
+- **Joint (in rock):** a crack along which nothing has slid. Lava gets them as it cools and shrinks, in sets that run parallel for a long way. They decide what shape its blocks have.
 - **Irradiance:** all the light that arrives at a surface, from every direction it faces. A wall gets it from half of the sky, and level ground from all of it.
 - **k-medoids:** picking a few members of a group so that every other one is close to one of them. Used to choose which branches of a tree are shared.
 - **Landscape evolution model:** a simulation of how land changes over thousands of years, by repeating small steps of uplift, rivers cutting, soil creeping and landslides.
@@ -82,6 +83,7 @@ Terms are added the first time they come up in a change.
 - **Litterfall:** everything dead that plants drop, such as needles, twigs and bark. It becomes the brown cover of the forest floor.
 - **Lock file (`Cargo.lock`):** the record of the exact version of every dependency, so all machines build the same thing.
 - **Logical and physical pixels:** physical pixels are the real dots on the screen. Logical pixels are multiplied by the display scaling setting, so at 125% a 100-pixel-wide button covers 125 real dots.
+- **Lookup texture:** a picture that is not there to be seen, but holds numbers for the shader, such as how wet the ground is at every place. The graphics card blends between its pixels for free.
 - **Lookup table:** answers worked out beforehand, where a program reads the two nearest and blends them. Faster than a formula, and the same on every computer if they are whole numbers.
 - **Manning's equation:** the usual way to estimate how fast a stream runs, from its depth, how steep its bed is and how rough the bed is.
 - **Mip level:** a smaller, averaged copy of an image, stored with it. Each level is half as wide as the one before. Far away things use the smaller ones, so that small details don't flicker or turn jagged.
@@ -145,6 +147,7 @@ Terms are added the first time they come up in a change.
 - **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.
 - **Tile:** a 256 x 256 m square of the world. A position is a tile plus an offset inside it.
 - **Tile-based rendering:** how most phone GPUs draw: they split the picture into small squares and finish each in fast memory on the chip, which saves power. Work from several render passes can overlap, so times per pass are unreliable.
+- **Tiling picture:** one whose left edge continues at its right edge, and its top at its bottom. Many copies next to each other then look like one large surface.
 - **Timestamp query:** a request for the GPU to note its clock at a certain point in its work. Two of them around a render pass give the time it took.
 - **Topographic wetness index:** a guess at how wet ground is, from its shape alone: wet where a lot of water arrives and the slope is too gentle to carry it off.
 - **Tracy:** a separate program that connects to the running game and shows where each frame's time went.

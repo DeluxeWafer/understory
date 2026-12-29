@@ -2175,3 +2175,10 @@ Measured: RX 6600 XT, `--quality-benchmark`, average of 20 views in ms, old prog
 Tests: 532, before 528. None was removed or weakened; one that covered three modules is now three tests. New: `module_circles.rs` fails if modules use each other in a circle, and it does fail with the old code.
 Concepts: module, visibility, refactoring
 Unsafe / new dependencies: none
+
+## 2026-12-29: Notes from the rock branch (feat/tidy-render)
+What changed: Only documents. What only the documents and recipes of `feat/rock-kinds` knew is now in `GROUND.md`: how its bare ground follows the ground maps, how six kinds of rock break and look, where loose stones come from, and Ales's order for the stone project. `STATUS.md` has Ales's decisions of today: that branch isn't merged as a whole, the stones and their moss stay as in `main`, the look of its bare ground comes later with finer debris and without moss, and the set of rock shapes grows slightly with proper formations.
+Why: The branch has old code in 17 files that `main` has changed too, and most of it isn't wanted now. Its knowledge is.
+Measured: Nothing to measure; no code changed.
+Concepts: joint (in rock), lookup texture, tiling picture
+Unsafe / new dependencies: none
