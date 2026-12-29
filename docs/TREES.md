@@ -26,7 +26,7 @@ Names from the 2018 species list of Opal Creek, the wilderness next to our map. 
 ## Steps
 
 1. Stress test with crude trees, in four ways of drawing leaves. Done, except on the laptop.
-2. Generator, with Douglas-fir. Done: eight trees from a 5 m sapling to a 74 m giant that lost its top, and a dead one. Try them with "Trees" in the debug panels.
+2. Generator, with Douglas-fir. Done: eight trees from a 5 m sapling to a 74 m giant that lost its top, and a dead one. Try them with F1, "Foliage and debris", "Look at one species".
 3. Detail levels and far-away pictures from real trees. Done: levels fade into each other, and pictures exist from three heights.
 4. More species: western hemlock, Pacific silver fir and redcedar; then noble fir, mountain hemlock, red alder and vine maple. Done, to be judged by Ales. The rest will follow.
 5. Placement from the ground maps. Done for the big trees: see `crates/game/src/forest.rs`.
@@ -44,11 +44,11 @@ The baker draws the pictures of bark and leaves itself, in `tools/baker/src/tree
 
 A changed `old_bark` counts for every species except living Douglas-firs, which have six barks of their own: see [Bark of Douglas-fir](#bark-of-douglas-fir).
 
-Colours can also be tuned while the game runs, with "Leaf colours" in the debug panels. "Save all species" writes them to `assets/leaf_colors.txt`. A colour there is what the average leaf gets, before light and haze, and before every tree's own slight tint.
+Colours can also be tuned while the game runs, with F1, "Foliage and debris", "Leaf colours". "Save all species" writes them to `assets/leaf_colors.txt`. A colour there is what the average leaf gets, before light and haze, and before every tree's own slight tint.
 
 **Twigs to play with:** open `tools/twig_lab/index.html` in a browser, and pick one of seven conifers at the top. It grows a twig year by year with real needles, moss and lichen, and shows the same twig as cards. "Pictures of the whole twig" saves a `twig.tga` for the steps above. "Pictures of the blocks" saves four flat cards that any twig can be put together from: a plain piece, a tip, and both with one half sparse. They are photographed from above from a straight piece of the same twig, so its sliders change them too. Add `#check` to the address to run its tests. Shapes and sizes come from general knowledge of the species, not from measurements.
 
-**The whole tree to play with:** press "Whole tree" in the same page. It grows a tree from the twig and shows it as small cards, groups, whole branches or one picture. Pick two stages with "Side by side" or "Blink" and a distance, then use "Match the stages" to make their size and light equal. "Recipe" holds the twig and the tree. "Save this tree for the game" makes a file for `assets/experiments`, which "Trees", then "Douglas-firs from the tree lab" plants. Add `#treecheck` to the address to run its tests.
+**The whole tree to play with:** press "Whole tree" in the same page. It grows a tree from the twig and shows it as small cards, groups, whole branches or one picture. Pick two stages with "Side by side" or "Blink" and a distance, then use "Match the stages" to make their size and light equal. "Recipe" holds the twig and the tree. "Save this tree for the game" makes a file for `assets/experiments`, which "Look at one species" in the menu plants. Add `#treecheck` to the address to run its tests.
 
 
 ## Bark of Douglas-fir
@@ -147,7 +147,7 @@ Sizes to aim for: ten old stands in the Oregon Coast Range had 47 to 126 trees p
 
 ### The forest's own trees with shared branches
 
-`cargo run --release -p baker branches assets/experiments` makes `douglas_fir_5m.branches` and `douglas_fir_18m.branches` from the models of the forest, and "Trees", then "Shared" plants them. "Now" plants the same trees in the same places as they are in the forest. The code is `tools/baker/src/shared_branches.rs`.
+These were the first two, of 5 and 18 m. The baker no longer makes their files, but [all sizes together](#the-whole-set-of-living-douglas-firs). The code is `tools/baker/src/shared_branches.rs`.
 
 - **Cutting:** the baker grows the tree as always, but keeps every living branch apart. Trunk and dead wood stay one mesh.
 - **Choosing:** 16 branches stand in for all 80 or 175. The baker picks those that differ least from the others in length, steepness, and size and number of twigs. Each place gets the one that fits best, made larger or smaller.
@@ -165,7 +165,7 @@ Outlines, from below, level and above, from eight sides each. "Same place" is ho
 
 ### Twigs from the lab on the forest's trees
 
-The same command also makes `douglas_fir_5m_twigs.branches` and `douglas_fir_18m_twigs.branches`, if `lab_twigs.branches` is in the same folder. That is a tree from the twig lab: load `tools/twig_lab/recipes/douglas_fir_twigs.json` there, save the tree for the game, and give the file that name. The recipe is Ales's. "Trees", then "Lab twigs" plants them.
+This needs `lab_twigs.branches` in the same folder. That is a tree from the twig lab: load `tools/twig_lab/recipes/douglas_fir_twigs.json` there, save the tree for the game, and give the file that name. The recipe is Ales's.
 
 - **Limbs stay:** trunk, places, lengths and the steep ^ are those of the forest's tree. Where a limb has a twig card, a whole branch from the lab lies now, as long as that card. The lab has them from 0.2 to 1.5 m, so needles hardly change their size.
 - **Wood:** as thick as twigs of that length get in the recipe, and never thicker than the limb. Limbs grow as measured on real trees: see `GROWTH.md`.
@@ -220,7 +220,7 @@ Agreed with Ales on 2026-12-27, before the next species. In this order:
 5. **Steam Deck: pictures made, not built.** Ales wants good shade on the Deck more than the newest effects. Without the largest size of every tree picture, the views at Deck settings look nearly the same, and the graphics card holds 434 MB in the first view instead of 564. Only long branches right in front of the camera get blurry, most of all where step 8 shows them as pictures. Ales judges the look.
 6. **RAM:** the game unpacks the pictures of a file and compresses them again. Pictures with all their sizes in the file could go almost straight to the GPU, for a file about a third larger.
 7. **Only if needed:** load only species that grow near the player.
-8. **Less detail in dense stands: built** (`feat/branch-light`), asked for by Ales on 2026-12-27. Where trees stand as crowded as they get, 7 on 100 m², close-up detail ends 2 m from the camera, and beyond that every branch is a picture. At half of that, the limit has moved nearly as far. Below, detail quickly comes back, and up to 0.7 trees on 100 m² all of it is there. Branches longer than 4 m keep detail a bit further, as they do elsewhere. The curve is in `crates/game/src/crowded.rs`, the 2 m are `CROWDED_METRES` in `trees.rs`, and "Trees" has a slider for them. Trees below the canopy don't follow this rule. **It rarely saves time:** pictures of whole branches are large and mostly empty, so the GPU works on many pixels for nothing. Among the densest young firs foliage stays the same, because the costly detail there is closer than 2 m. Six metres from 5 m firs it is up to 0.09 ms faster, but at 18 m firs up to 0.8 ms slower. **Ideas:** cut the cards of whole branches to the outline of what they show, as those of groups are, and draw the nearest first. The order matters: when far branches came first by accident, foliage took 0.17 ms more.
+8. **Less detail in dense stands: built** (`feat/branch-light`), asked for by Ales on 2026-12-27. Where trees stand as crowded as they get, 7 on 100 m², close-up detail ends 2 m from the camera, and beyond that every branch is a picture. At half of that, the limit has moved nearly as far. Below, detail quickly comes back, and up to 0.7 trees on 100 m² all of it is there. Branches longer than 4 m keep detail a bit further, as they do elsewhere. The curve is in `crates/game/src/crowded.rs`, the 2 m are `CROWDED_METRES` in `trees.rs`, and the video settings have a slider for them. Trees below the canopy don't follow this rule. **It rarely saves time:** pictures of whole branches are large and mostly empty, so the GPU works on many pixels for nothing. Among the densest young firs foliage stays the same, because the costly detail there is closer than 2 m. Six metres from 5 m firs it is up to 0.09 ms faster, but at 18 m firs up to 0.8 ms slower. **Ideas:** cut the cards of whole branches to the outline of what they show, as those of groups are, and draw the nearest first. The order matters: when far branches came first by accident, foliage took 0.17 ms more.
 
 ### The next species with lab twigs
 
@@ -237,7 +237,7 @@ Western hemlock was the second species, on 2026-12-28 (`feat/hemlock-twigs`). Ho
 
 ### The whole set of living Douglas-firs
 
-This is the newest version, and replaces the four files above. `cargo run --release -p baker branches assets/experiments` now writes two files: `douglas_firs_twigs.branches` with twigs from the lab, and `douglas_firs.branches` with the forest's own twigs, to compare. "Trees" has a list with "All sizes" or one of them, and the buttons "Lab twigs", "Own twigs" and "Old firs".
+This is the newest version. `cargo run --release -p baker branches assets/experiments` writes `douglas_firs_twigs.branches`, with twigs from the lab. A version with the forest's own twigs, and buttons in the game to compare them, were there until 2026-12-29.
 
 **In the real forest:** if `assets/experiments/douglas_firs_twigs.branches` exists, the living Douglas-firs of the forest have these branches, below the canopy too. Trunks, places and all other species stay. Without the file, the forest has the old firs, and the log says so. How that works:
 
@@ -295,7 +295,7 @@ So Potato is the setting for the Deck. Shadows of the 18 m stand are over budget
 The firs with twigs from the lab carry hanging lichen, leafy lichen and moss on limbs that are old and bare enough. `EPIPHYTES.md` has the measurements and the guesses.
 
 - **One model for all places.** Every tuft has the least dampness that it needs. The game gives each tree the dampness of its place, and the graphics card leaves out what doesn't grow there.
-- **Slider "Moss and lichen"** in "Trees": 0 is dry, 1 is very wet. The default is 0.4, a typical place on our map.
+- **Slider "moss and lichen on trees"** in the menu under "Foliage and debris": 0 is dry, 1 is very wet. The default is 0.4, a typical place on our map.
 - **Up to 60 m away**, and only while a tuft is at least 7 pixels large. Tufts throw no shadows, and pictures of far trees don't have them.
 
 ### What needles cost

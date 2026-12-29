@@ -1738,26 +1738,23 @@ impl Floor {
 }
 
 /// Shows stones, logs and plants on the ground, or not.
-pub fn panel(context: &egui::Context, floor: &mut Floor) {
-    egui::Window::new("Forest floor")
-        .default_pos([760.0, 30.0])
-        .default_width(200.0)
-        .default_open(false)
-        .resizable(false)
-        .show(context, |ui| {
-            let changed = (ui.checkbox(&mut floor.is_shown, "Stones, logs and plants")).changed();
-            if changed {
-                // Perhaps the file is there now.
-                floor.error = None;
-            }
-            ui.checkbox(&mut floor.has_litter, "Blanket of litter (prototype)");
-            ui.label("Wind down here, compared to the trees");
-            ui.add(egui::Slider::new(&mut floor.wind, 0.0..=1.0));
-            if let Some(error) = &floor.error {
-                ui.label(format!("Can't read their file: {error}. Run this once:"));
-                ui.monospace(COMMAND);
-            }
-        });
+pub fn controls(ui: &mut egui::Ui, floor: &mut Floor) {
+    let changed = (ui.checkbox(&mut floor.is_shown, "Stones, logs and plants")).changed();
+    if changed {
+        // Perhaps the file is there now.
+        floor.error = None;
+    }
+    ui.checkbox(&mut floor.has_litter, "Blanket of litter (prototype)");
+    if let Some(error) = &floor.error {
+        ui.label(format!("Can't read their file: {error}. Run this once:"));
+        ui.monospace(COMMAND);
+    }
+}
+
+/// How windy it is down there.
+pub fn wind_control(ui: &mut egui::Ui, floor: &mut Floor) {
+    let slider = egui::Slider::new(&mut floor.wind, 0.0..=1.0);
+    ui.add(slider.text("part of it at the ground"));
 }
 
 fn load(pool: &Pool) -> Result<ForestData, String> {

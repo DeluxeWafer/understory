@@ -46,6 +46,7 @@ pub const STAND: Stand = Stand {
     spacing: 7,
 };
 /// 2,005,056 trees, about 160 per hectare: 11.3 of the world's 15 km.
+#[cfg(test)]
 pub const LARGE_STAND: Stand = Stand {
     across: 1416,
     spacing: 8,

@@ -14,6 +14,7 @@ mod leaf_colors;
 mod litter;
 mod low_plants;
 mod low_trees;
+mod menu;
 mod mist;
 mod package;
 mod panels;
@@ -48,7 +49,7 @@ use sim::Simulation;
 use benchmark::Kind;
 use fly_camera::FlyCamera;
 use ground::Layers;
-use tree_panel::{Choice, PlantedTrees};
+use tree_panel::PlantedTrees;
 use trees::Layout;
 use world::{PLACES, World};
 
@@ -64,14 +65,16 @@ struct Game {
     simulation: Simulation,
     profiler: Profiler,
     debug_ui: DebugUi,
-    /// Changed by the debug panel.
+    /// Which part of the menu is open.
+    tab: menu::Tab,
+    /// Changed by the menu.
     background: [u8; 3],
     camera: FlyCamera,
-    /// Changed by the debug panel.
+    /// Changed by the menu.
     resolution: Resolution,
-    /// Changed by the debug panel.
+    /// Changed by the menu.
     grid_lines: bool,
-    /// Whether edges are smoothed. Changed by the debug panel.
+    /// Whether edges are smoothed. Changed by the menu.
     smooth: bool,
     overlay: MapOverlay,
     ground_pictures: ground_pictures::Making,
@@ -87,7 +90,7 @@ struct Game {
 /// A ground map shown as colours on the ground.
 #[derive(Default)]
 struct MapOverlay {
-    /// Changed by the debug panel.
+    /// Changed by the menu.
     shown: Option<Layers>,
     /// What `colors` were made for.
     made: Option<Layers>,
@@ -164,7 +167,7 @@ impl App for Game {
             shadows: self.shadows.for_renderer(),
             mist: self.mist.for_renderer(),
             exposure: self.exposure.for_renderer(),
-            skip_hidden: self.trees.skip_hidden,
+            skip_hidden: true,
         };
         if let Some(renderer) = &mut self.scene {
             renderer.draw(frame, &scene, &mut self.profiler);
@@ -175,43 +178,38 @@ impl App for Game {
             let unit = ground::unit_name(&land.patches, &position);
             (land.patches.at(&position), unit)
         });
-        let mut jump_to = None;
-        let mut plant = None;
+        let mut wanted = menu::Wanted::default();
         let mut estimate_deck = self.profiler.estimate_deck;
+        let mut settings = menu::Settings {
+            trees: &mut self.trees,
+            floor: &mut self.floor,
+            shadows: &mut self.shadows,
+            mist: &mut self.mist,
+            exposure: &mut self.exposure,
+            background: &mut self.background,
+            resolution: &mut self.resolution,
+            smooth: &mut self.smooth,
+            estimate_deck: &mut estimate_deck,
+            camera: &mut self.camera,
+            overlay: &mut self.overlay.shown,
+            grid_lines: &mut self.grid_lines,
+            clock: self.simulation.clock(),
+            below: patch,
+            sites: land.map(|land| &land.sites),
+        };
         self.debug_ui.draw(frame, &mut self.profiler, |context| {
-            panels::background(context, &mut self.background);
-            panels::camera(
-                context,
-                self.simulation.clock(),
-                &mut self.camera,
-                &mut self.resolution,
-                &mut self.grid_lines,
-                &mut self.smooth,
-            );
-            panels::ground(context, patch, &mut self.overlay.shown);
-            if let Some(land) = land {
-                panels::sites(context, &land.sites, &mut jump_to);
-                plant = tree_panel::trees_panel(context, &mut self.trees);
-                floor::panel(context, &mut self.floor);
-                shadows::panel(context, &mut self.shadows);
-                let height = self.camera.position().metres()[1] as f32;
-                let has_shadows = self.shadows.for_renderer().is_some();
-                mist::panel(context, &mut self.mist, height, has_shadows);
-                exposure::panel(context, &mut self.exposure);
-                tree_panel::leaves_panel(context, &mut self.trees);
-            }
-            panels::budget(context, &mut estimate_deck, &mut self.resolution);
+            menu::show(context, &mut self.tab, &mut settings, &mut wanted);
         });
         self.profiler.estimate_deck = estimate_deck;
         if land.is_some() && self.trees.is_new() {
             // The world begins with its forest.
-            plant = Some(Choice::Grown(Layout::World));
+            wanted.plant = Some(Layout::World);
         }
-        if let (Some(choice), Some(land)) = (plant, land) {
+        if let (Some(layout), Some(land)) = (wanted.plant, land) {
             let here = (self.camera.position(), self.camera.view().yaw);
-            self.trees.plant(choice, land, here);
+            self.trees.plant(layout, land, here);
         }
-        if let Some(place) = jump_to {
+        if let Some(place) = wanted.jump_to {
             self.camera.jump_to(&place);
         }
         self.profiler.end_drawing(frame);
@@ -354,6 +352,7 @@ pub fn run() -> Result<(), Error> {
             simulation: Simulation::default(),
             profiler: Profiler::new(Tier::Reference),
             debug_ui: DebugUi::default(),
+            tab: menu::Tab::default(),
             background: BACKGROUND,
             camera: FlyCamera::new(&PLACES[0]),
             resolution: panels::USUAL_RESOLUTION,

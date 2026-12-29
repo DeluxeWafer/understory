@@ -2,7 +2,7 @@
 
 What lies and grows on the ground: what the sources say, what the game does with it, and what is a guess. Written on 2026-12-25. Everything here is a test on `feat/forest-floor` until Ales has judged it.
 
-To see it: `cargo run --release -p baker floor assets/experiments`, start the game, open "Forest floor" in the debug panels, and turn on "Stones, logs and plants". The new look of the bare ground is always on.
+To see it: `cargo run --release -p baker floor assets/experiments`, start the game, press F1, choose "Foliage and debris", and turn on "Stones, logs and plants". The new look of the bare ground is always on.
 
 Numbers in brackets like [1] are the sources at the end. Rules are in `crates/game/src/floor.rs`, shapes in `tools/baker/src/floor.rs`, pictures in `tools/baker/src/floor_images.rs`, and the bare ground in `crates/render/src/ground.wgsl`.
 
@@ -138,7 +138,7 @@ The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothin
 
 ## A blanket of litter (prototype)
 
-Ales wants a nearly solid layer of dead twigs and branches over the whole forest: 3 cm at least, and up to 45 cm where it mounds up over branches and logs. That is more than the surveys above have, and his description wins. It is off by default: a checkbox in the panel "Forest floor", or the option `--litter`.
+Ales wants a nearly solid layer of dead twigs and branches over the whole forest: 3 cm at least, and up to 45 cm where it mounds up over branches and logs. That is more than the surveys above have, and his description wins. It is off by default: a checkbox in the menu under "Foliage and debris", or the option `--litter`.
 
 **A surface, not a heap.** Twig models are flat cards with holes, and the GPU draws every layer of them. The blanket is a mesh a little above the soil, with a picture of dead twigs on it, so most pixels are drawn once and the soil below isn't drawn at all. It covers 35 m around the camera. Beyond, the ground has its colour.
 

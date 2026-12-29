@@ -1,6 +1,6 @@
 # The undergrowth map
 
-How well shrubs and herbs grow in every patch of 16 m, compared to the average. The code is `crates/game/src/undergrowth.rs`. To see it, open the panel "Ground" and choose "Shrubs" or "Herbs and ferns".
+How well shrubs and herbs grow in every patch of 16 m, compared to the average. The code is `crates/game/src/undergrowth.rs`. To see it, press F1, choose "World", "Maps of the ground", and then "Shrubs" or "Herbs and ferns".
 
 ## Three scales
 

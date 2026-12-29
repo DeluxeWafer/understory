@@ -151,71 +151,46 @@ impl ShadowTest {
     }
 }
 
-/// Tells the panel apart from others.
-const PANEL: &str = "shadows panel";
-
 /// Chooses how shadows are drawn.
-pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
-    egui::Window::new("Shadows")
-        .id(egui::Id::unique(PANEL))
-        .default_pos([760.0, 90.0])
-        .default_width(230.0)
-        .default_open(false)
-        .resizable(false)
-        .show(context, |ui| {
-            ui.label("\"Quality\" in \"Trees\" chooses these. Others are for tests.");
+pub fn controls(ui: &mut egui::Ui, test: &mut ShadowTest) {
+    egui::ComboBox::from_label("Shadows")
+        .selected_text(WAYS[test.chosen].0)
+        .show_ui(ui, |ui| {
             for (number, (name, about, _)) in WAYS.iter().enumerate() {
-                let button = ui.radio_value(&mut test.chosen, number, *name);
+                let button = ui.selectable_value(&mut test.chosen, number, *name);
                 if button.on_hover_text(*about).changed() {
                     test.changed = None;
                 }
             }
-            ui.label(WAYS[test.chosen].1);
-            let Some(now) = test.for_renderer() else {
-                return;
-            };
-            let mut new = now;
-            ui.separator();
-            let mut every_twig = new.forest.every_twig > 0;
-            if ui.checkbox(&mut every_twig, "Every twig nearby").changed() {
-                for shapes in [&mut new.floor, &mut new.undergrowth, &mut new.forest] {
-                    shapes.every_twig = usize::from(every_twig);
-                }
-            }
-            ui.horizontal(|ui| {
-                ui.label("Per frame");
-                ui.radio_value(&mut new.turns, Turns::All, "all maps");
-                ui.radio_value(&mut new.turns, Turns::NearestAndOne, "two");
-                ui.radio_value(&mut new.turns, Turns::One, "one");
-            });
-            ui.horizontal(|ui| {
-                ui.label("Pixels");
-                for size in [768, 1024, 2048, 4096] {
-                    ui.radio_value(&mut new.size, size, size.to_string());
-                }
-            });
-            if matches!(new.edges, Edges::RealSun | Edges::Blended) {
-                let slider = egui::Slider::new(&mut new.sun_size, 0.5..=6.0);
-                ui.add(slider.text("size of the sun"));
-            }
-            let slider = egui::Slider::new(&mut new.strength, 0.8..=1.0);
-            ui.add(slider.text("strength of sun shadows"));
-            let slider = egui::Slider::new(&mut new.skylight, 0.5..=3.0);
-            ui.add(slider.text("light of the sky"));
-            let slider = egui::Slider::new(&mut new.reflection, 0.0..=3.0);
-            ui.add(slider.text("reflections of the sky"));
-            let slider = egui::Slider::new(&mut new.canopy, 0.0..=1.0);
-            ui.add(slider.text("shade of crowns"));
-            let slider = egui::Slider::new(&mut new.below_things, 0.0..=1.0);
-            ui.add(slider.text("shade below plants"));
-            let slider = egui::Slider::new(&mut new.leaf_light, 0.0..=3.0);
-            ui.add(slider.text("green light from leaves"));
-            let slider = egui::Slider::new(&mut new.leaf_glow, 0.0..=3.0);
-            ui.add(slider.text("sun through leaves"));
-            if new != now {
-                test.changed = Some(new);
-            }
         });
+    ui.label(WAYS[test.chosen].1);
+    ui.label("\"Quality\" in the video settings brings its own.");
+}
+
+/// Changes how much light comes from where.
+pub fn fine_tuning(ui: &mut egui::Ui, test: &mut ShadowTest) {
+    let Some(now) = test.for_renderer() else {
+        ui.label("Only with shadows.");
+        return;
+    };
+    let mut new = now;
+    for (part, range, name) in [
+        (&mut new.strength, 0.8..=1.0, "strength of sun shadows"),
+        (&mut new.skylight, 0.5..=3.0, "light of the sky"),
+        (&mut new.reflection, 0.0..=3.0, "reflections of the sky"),
+        (&mut new.canopy, 0.0..=1.0, "shade of crowns"),
+        (&mut new.below_things, 0.0..=1.0, "shade below plants"),
+        (&mut new.leaf_light, 0.0..=3.0, "green light from leaves"),
+        (&mut new.leaf_glow, 0.0..=3.0, "sun through leaves"),
+    ] {
+        ui.add(egui::Slider::new(part, range).text(name));
+    }
+    if new != now {
+        test.changed = Some(new);
+    }
+    if test.changed.is_some() && ui.button("As it was").clicked() {
+        test.changed = None;
+    }
 }
 
 #[cfg(test)]
@@ -247,23 +222,14 @@ mod tests {
             };
             for _ in 0..3 {
                 let output = context.run_ui(egui::RawInput::default(), |ui| {
-                    let id = egui::Id::unique(PANEL).with("collapsing");
-                    egui::collapsing_header::CollapsingState::load_with_default_open(
-                        ui.ctx(),
-                        id,
-                        true,
-                    )
-                    .store(ui.ctx());
-                    panel(ui.ctx(), &mut test);
+                    controls(ui, &mut test);
+                    let before = ui.min_rect().height();
+                    fine_tuning(ui, &mut test);
+                    // There was really something to see.
+                    assert!(ui.min_rect().height() > before);
                 });
                 output.drop_without_applying_deltas();
             }
-            let panel = context.memory(|memory| memory.area_rect(egui::Id::unique(PANEL)));
-            // It was really open.
-            assert!(
-                panel.is_some_and(|panel| panel.height() > 100.0),
-                "{panel:?}"
-            );
             assert_eq!((test.chosen, test.changed), (chosen, None));
         }
     }

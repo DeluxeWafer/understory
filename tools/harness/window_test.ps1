@@ -7,8 +7,8 @@ Drives the real game window and checks that it survives. Windows only.
 Takes about a minute and a half. On each backend it checks that the window opens inside
 the usable screen area, shows the frame graph in the top-left corner with sky
 and ground behind it, flies after a click, gives the mouse back on Escape
-without closing, opens and closes the debug panel with F1, changes the colour
-and the scene's resolution and jumps to the far corner from the panel, has a
+without closing, opens and closes the menu with F1, changes a colour and the
+scene's resolution and jumps to another place from the menu, has a
 minimum size, survives resizing, minimising and maximising, idles while
 minimised, exits cleanly and reports plausible GPU timings. Messages go only to
 the window it starts, but don't use the mouse meanwhile: the game holds it for a
@@ -202,46 +202,61 @@ try {
             Send-Click
             Send-F1; Start-Sleep -Milliseconds 500
             $pixels = [GameWindow]::PanelPixels($window)
-            Assert-That "F1 opens the debug panel" ($pixels -gt 100) "$pixels pixels changed"
+            Assert-That "F1 opens the menu" ($pixels -gt 100) "$pixels pixels changed"
             # Change a value with the keyboard: posted mouse messages don't work,
             # because Windows reports that the real mouse is somewhere else.
-            $before = ([GameWindow]::Colours($window) -split " ")[0]
-            Send-Key 0x09 0x0F 1       # Tab: the arrow that unfolds "Background"
+            # Tab: the arrow that folds the menu away, its title bar, the first tab,
+            # "Foliage and debris", "Lighting"
+            Send-Key 0x09 0x0F 5
             Send-Key 0x20 0x39         # Space
+            # Tab: "World", "Used to the light", three sliders with their numbers,
+            # "As it was", "Shadows", the mist, "Light of sky, shade and leaves",
+            # "Colour of the horizon"
+            Send-Key 0x09 0x0F 13
+            Send-Key 0x20 0x39
             Start-Sleep -Milliseconds 300
-            Send-Key 0x09 0x0F 3       # Tab: title bar, red slider, its number
+            $before = ([GameWindow]::Colours($window) -split " ")[0]
+            Send-Key 0x09 0x0F 2       # Tab: red slider, its number
             Send-Key 0x26 0x148 10     # Up
             Start-Sleep -Milliseconds 200
             $after = ([GameWindow]::Colours($window) -split " ")[0]
-            Assert-That "the panel changes the background" ($after -ne $before) "it stayed $before"
+            Assert-That "the menu changes the colour of the horizon" ($after -ne $before) "it stayed $before"
             Send-Key 0x28 0x150 10     # Down, back to where it was
+            # Tab: green and blue with their numbers, "Reset", then from the start
+            # again to the last tab, "World"
+            Send-Key 0x09 0x0F 11
+            Send-Key 0x20 0x39; Start-Sleep -Milliseconds 300
             $before = [GameWindow]::Ground($window)
-            # Tab: green and blue with their numbers, Reset, the title bar of
-            # "Camera" (twice), speed, its number, "Jump to far corner"
-            Send-Key 0x09 0x0F 10
+            # Tab: speed, its number, "Walk", "Vault site 1", "Bagby Hot Springs"
+            Send-Key 0x09 0x0F 5
             Send-Key 0x20 0x39; Start-Sleep -Milliseconds 200
-            Assert-That "the panel jumps to another place" ([GameWindow]::Ground($window) -ne $before) "the view stayed the same"
-            # The checks further down need the view from the start: the far corner
-            # has a hillside where they look for the sky.
+            Assert-That "the menu jumps to another place" ([GameWindow]::Ground($window) -ne $before) "the view stayed the same"
+            # The checks further down need the view from the start: elsewhere there
+            # may be a hillside where they look for the sky.
             $far = [GameWindow]::Ground($window)
-            Send-Key 0x09 0x0F 1       # Tab: "Back to start"
+            Send-Key 0x25 0x14B 1      # Left: "Vault site 1", where the game starts
             Send-Key 0x20 0x39; Start-Sleep -Milliseconds 200
-            Assert-That "the panel jumps back" ([GameWindow]::Ground($window) -ne $far) "the view stayed the same"
-            Send-Key 0x09 0x0F 3       # Tab: the resolutions
+            Assert-That "the menu jumps back" ([GameWindow]::Ground($window) -ne $far) "the view stayed the same"
+            # Tab: two more places, three parts that are folded away, then from the
+            # start again to "Video settings"
+            Send-Key 0x09 0x0F 8
+            Send-Key 0x20 0x39; Start-Sleep -Milliseconds 200
+            # Tab: the other tabs, three qualities, "Window size", 82%
+            Send-Key 0x09 0x0F 8
             Send-Key 0x20 0x39
             $upscaled = 0
             for ($i = 0; $i -lt 15 -and !$upscaled; $i++) { # The log has a reading every second.
                 Start-Sleep -Milliseconds 200
                 $upscaled = @(Get-Content $log | Where-Object { $_ -match "GPU POST: " }).Count
             }
-            Assert-That "the panel changes the resolution" ($upscaled -gt 0) "nothing was upscaled"
+            Assert-That "the menu changes the resolution" ($upscaled -gt 0) "nothing was upscaled"
             Send-F1; Start-Sleep -Milliseconds 300
             Send-Key 0xC0 0x29; Start-Sleep -Milliseconds 300
             $pixels = [GameWindow]::PanelPixels($window)
-            Assert-That "backtick opens the debug panel" ($pixels -gt 100) "$pixels pixels changed"
+            Assert-That "backtick opens the menu" ($pixels -gt 100) "$pixels pixels changed"
             Send-F1; Start-Sleep -Milliseconds 300
             $pixels = [GameWindow]::PanelPixels($window)
-            Assert-That "F1 closes the debug panel" ($pixels -eq 0) "$pixels pixels are a panel's"
+            Assert-That "F1 closes the menu" ($pixels -eq 0) "$pixels pixels are a panel's"
 
             foreach ($i in 1..60) {
                 [void][GameWindow]::MoveWindow($window, 50, 50, 300 + $i * 17, 200 + ($i * 37) % 700, $true)

@@ -173,3 +173,4 @@ Terms are added the first time they come up in a change.
 - **Render scale:** drawing the scene with fewer pixels than the window has, and stretching it. 85% of the width and height are 72% of the pixels. Smooth edges hide most of the difference, because they collect detail from several frames.
 - **Single source of truth:** keeping a number in only one place, from which everything else takes it. Then there is no second copy that could be forgotten. Where two copies are needed, as in Rust and in a shader, a test has to compare them.
 - **Mutation testing:** breaking the code on purpose to see whether a test notices. A test that stays green then proves nothing.
+- **Focus order:** the order in which Tab moves from one control to the next. In an immediate-mode menu it is the order in which the code draws them.

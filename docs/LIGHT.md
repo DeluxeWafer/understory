@@ -4,7 +4,7 @@ First how light becomes a picture, then the light of the sun, the sky and leaves
 
 ## From light to a picture
 
-The code is `exposure.rs` and `upscale.wgsl` in `crates/render`. The panel "Exposure" has a switch and three sliders.
+The code is `exposure.rs` and `upscale.wgsl` in `crates/render`. The tab "Lighting" in the menu has a switch and three sliders for it.
 
 In the sun there is about ten times as much light as in the shade of a dense forest, and eyes hardly notice, because they get used to it. A screen can't show such a range. So the world is drawn with real amounts of light, in 16 bits per colour, and the last step makes a picture of it:
 
@@ -29,7 +29,7 @@ One formula says which colour the sky has in every direction: deep blue above, p
 
 So a trunk in the shade is bluish and brighter above and on the side of a gap, and what faces down gets a little brown light from the ground.
 
-**The sun's shadows take away all of its light.** Until 2026-12-28 they left 5%, for light from everything around that the sun shines on. Now light from leaves does that. It is the slider "strength of sun shadows" in the panel "Shadows", and "light of the sky" is beside it.
+**The sun's shadows take away all of its light.** Until 2026-12-28 they left 5%, for light from everything around that the sun shines on. Now light from leaves does that. It is the slider "strength of sun shadows" in the menu under "Lighting", "Light of sky, shade and leaves", and "light of the sky" is beside it.
 
 **How bright, and which colours** (since `feat/daylight`; before, they were chosen by eye):
 
@@ -55,7 +55,7 @@ So the sun had the right colour already. What was off is the sky: too bright and
 - **Sun through leaves** (`through_leaf`, `through_needles`): who sees the side of a leaf that the sun doesn't shine on, sees the light that came through it: about as much as a leaf reflects, and more yellow. Needles glow around the sun instead, because each lies another way. Both are guesses.
 - **Sun on inner leaves:** how deep a leaf is inside its plant used to dim the sun as well as the sky. Now it dims only the sky, up to 10 m away. From 60 m on it dims both, because no shadow map shows single twigs there.
 
-The panel "Shadows" has a slider for each of the first two.
+The same part of the menu has a slider for each of the first two.
 
 ## The shade below plants
 
@@ -82,7 +82,7 @@ A matt surface takes in light and gives it back in its own colour. Nearly everyt
 | Moss (green, and without holes) | As above | 0.65, and 40% of the strength |
 | Trees, both needles and wood, near and far | All ways at once: 5% of the light that they get from the sky | 0.5 |
 
-What is reflected is the blurred light of the sky, dimmed by the crowns. That suits rough surfaces, and it can't add grain, because nothing in it is random. The slider "reflections of the sky" in the panel "Shadows" goes from 0 for matt to 3, where 1 is what the formula says.
+What is reflected is the blurred light of the sky, dimmed by the crowns. That suits rough surfaces, and it can't add grain, because nothing in it is random. The slider "reflections of the sky" there goes from 0 for matt to 3, where 1 is what the formula says.
 
 **What hides the sky from a reflection** (since 2026-12-28, for everything on the ground). It isn't enough to know how much sky a place sees: what counts is the direction that it mirrors. Before, a leaf seen at a slant mirrored a bright horizon even where trees or its neighbours stood there, which put a grey veil over all undergrowth.
 - **Crowns** (`crowns_towards`): light from low down has a longer way through them, so between trees hardly any of the horizon is left, and more from straight above. Together that is as much as before. The green light of leaves is there instead.
@@ -107,7 +107,7 @@ What is reflected is the blurred light of the sky, dimmed by the crowns. That su
 
 ## Haze and mist
 
-The code is `mist.rs` and `mist.wgsl` in `crates/render`, and the panel "Mist" turns it on.
+The code is `mist.rs` and `mist.wgsl` in `crates/render`, and "Mist and light shafts" in the menu under "Lighting" turns it on.
 
 ### What a shaft of light is
 

@@ -2114,3 +2114,18 @@ Tests: 21 new ones. Each of those that compare two sides was seen to fail with a
 Known issues: formulas that exist twice, the order of fields in structs, and the labs still have no test. No test can tell whether a baked file is older than the code. Found on the way: the baker's salal grows towards a sun that is 41° high, while the renderer's is 32° high. The direction is the same. Not changed, because it would change the plants.
 Concepts: single source of truth, mutation testing
 Unsafe / new dependencies: none
+
+## 2026-12-29: One menu instead of eleven panels (feat/one-menu)
+What changed: F1 or backtick opens one window, "Settings", with four tabs. `menu.rs` is new and puts them together.
+- **Video settings:** quality, detail in dense stands, resolution, smooth edges, Steam Deck estimate.
+- **Foliage and debris:** stones, logs and plants, litter, moss and lichen, wind. Folded away: leaf colours, and looking at one species or a tree from the twig lab.
+- **Lighting:** exposure, shadows, mist. Folded away: light of the sky, shade and leaves, and the colour of the horizon.
+- **World:** clock, position, speed, walking, places. Folded away: maps of the ground, vault sites, keys.
+Gone, because they were for experiments that are decided: crude trees and the four ways to draw their leaves, stands of 200,000 and 2,000,000 Douglas-firs, the grove, "Lab twigs", "Own twigs" and "Old firs", the switches for near twigs and hidden trees (both always on, as they were), the shadow panel's twigs, maps per frame and pixels, and the jump to the far corner. The benchmarks still use the stands they need. `baker branches` no longer writes the files with the forest's own twigs, and stops with a message if the lab's file is missing.
+Also: files that nothing uses any more were deleted, 9.4 GB, and the names of merged branches. The list is in `understory-handoff\kept`.
+Why: Ales asked for fewer tabs, with only the settings that still do something.
+Measured: no stage is drawn differently, and all settings start as before. The hash of the forest is the same (0x4636932B7988D259), and the world is planted as fast: 24.6 s, before 23.7. With the menu open, CPU render prep is over its 1.0 ms at the start view (1.05 to 1.27, window of 1092 x 614); not compared with the old panels, and the menu costs nothing while closed.
+Tests: every tab fits on a small screen, looking at one changes nothing, and mouse and keys choose tabs. They replace the test of the size of the panel "Trees". `window_test.ps1` uses the new menu, and its checks of it pass on Vulkan. DirectX 12 wasn't run.
+Known issues: `window_test.ps1` fails six or six or seven checks per run that failed before this change as well, because it expects the first version's flat sky.
+Concepts: focus order
+Unsafe / new dependencies: none

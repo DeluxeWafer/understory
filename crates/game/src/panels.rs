@@ -1,4 +1,4 @@
-//! Debug panels that have no file of their own.
+//! Parts of the menu that have no file of their own.
 
 use debug_ui::egui;
 use profiler::DECK_FACTOR;
@@ -27,166 +27,113 @@ const RESOLUTIONS: [(Resolution, &str); 4] = [
     (Resolution::Fixed(960, 600), "960 x 600 (Steam Deck)"),
 ];
 
-/// A small window with sliders for the background colour.
-pub fn background(context: &egui::Context, color: &mut [u8; 3]) {
-    egui::Window::new("Background")
-        // To the right of the frame graph.
-        .default_pos([450.0, 10.0])
-        // Without this, egui first assumes a much wider window and moves it
-        // left to make that fit.
-        .default_width(200.0)
-        // Just the title bar, to leave room for the camera panel.
-        .default_open(false)
-        .resizable(false)
-        .show(context, |ui| {
-            color_sliders(ui, color);
-            if ui.button("Reset").clicked() {
-                *color = BACKGROUND;
-            }
-        });
+/// The colour of the horizon, that distant hills fade to.
+pub fn background(ui: &mut egui::Ui, color: &mut [u8; 3]) {
+    color_sliders(ui, color);
+    if ui.button("Reset").clicked() {
+        *color = BACKGROUND;
+    }
 }
 
-/// Where the camera is and how fast it goes, and what the scene is drawn at.
-pub fn camera(
-    context: &egui::Context,
-    clock: Clock,
-    camera: &mut FlyCamera,
-    resolution: &mut Resolution,
-    grid_lines: &mut bool,
-    smooth: &mut bool,
-) {
-    egui::Window::new("Camera")
-        // Below the title bar of the background colours.
-        .default_pos([450.0, 60.0])
-        .default_width(300.0)
-        .resizable(false)
-        .show(context, |ui| {
-            let [x, y, z] = camera.position().metres();
-            let [tile_x, tile_z] = camera.position().tile();
-            let [local_x, _, local_z] = camera.position().local();
-            let (day, hour, minute) = clock.time();
-            ui.monospace(format!("Day {day}, {hour:02}:{minute:02}"));
-            // Fixed widths, so that the text doesn't jump around.
-            ui.monospace(format!("x {x:9.2} m = tile {tile_x:2} + {local_x:6.2} m"));
-            ui.monospace(format!("z {z:9.2} m = tile {tile_z:2} + {local_z:6.2} m"));
-            ui.monospace(format!("y {y:9.2} m (height)"));
-            ui.add(
-                egui::Slider::new(&mut camera.speed, WALKING_SPEED..=TOP_SPEED)
-                    .logarithmic(true)
-                    .suffix(" m/s")
-                    .text("Speed"),
-            );
-            ui.horizontal(|ui| {
-                let mut walks = camera.walks();
-                ui.checkbox(&mut walks, "Walk");
-                camera.set_walking(walks);
-                ui.add_enabled_ui(walks, |ui| {
-                    for (posture, name) in Posture::ALL {
-                        ui.radio_value(&mut camera.posture, posture, name);
-                    }
-                });
-            });
-            ui.horizontal(|ui| {
-                if ui.button("Jump to far corner").clicked() {
-                    camera.jump_to_far_corner();
-                }
-                if ui.button("Back to start").clicked() {
-                    camera.jump_to(&PLACES[0]);
-                }
-            });
-            ui.separator();
-            ui.label("Draw the scene at");
-            for (choice, name) in RESOLUTIONS {
-                ui.radio_value(resolution, choice, name);
+/// How many pixels are drawn, and whether edges are smooth.
+pub fn picture(ui: &mut egui::Ui, resolution: &mut Resolution, smooth: &mut bool) {
+    ui.label("Draw the scene at");
+    for (choice, name) in RESOLUTIONS {
+        ui.radio_value(resolution, choice, name);
+    }
+    ui.checkbox(smooth, "Smooth edges (antialiasing)");
+}
+
+/// Where the camera is and how fast it goes. Returns where to jump, if anywhere.
+pub fn camera(ui: &mut egui::Ui, clock: Clock, camera: &mut FlyCamera) -> Option<Place> {
+    let [x, y, z] = camera.position().metres();
+    let (day, hour, minute) = clock.time();
+    // Fixed widths, so that the text doesn't jump around.
+    ui.monospace(format!("Day {day}, {hour:02}:{minute:02}"));
+    ui.monospace(format!("x {x:8.1}  z {z:8.1}  height {y:7.1} m"));
+    ui.add(
+        egui::Slider::new(&mut camera.speed, WALKING_SPEED..=TOP_SPEED)
+            .logarithmic(true)
+            .suffix(" m/s")
+            .text("Speed"),
+    );
+    ui.horizontal(|ui| {
+        let mut walks = camera.walks();
+        ui.checkbox(&mut walks, "Walk");
+        camera.set_walking(walks);
+        ui.add_enabled_ui(walks, |ui| {
+            for (posture, name) in Posture::ALL {
+                ui.radio_value(&mut camera.posture, posture, name);
             }
-            ui.checkbox(grid_lines, "Grid lines every 1 m and 100 m");
-            ui.checkbox(smooth, "Smooth edges (antialiasing)");
-            ui.separator();
-            ui.label("Go to");
-            ui.horizontal_wrapped(|ui| {
-                for place in &PLACES {
-                    if ui.button(place.name).clicked() {
-                        camera.jump_to(place);
-                    }
-                }
-            });
-            ui.separator();
-            ui.label("Click the scene to move, Escape to stop.");
-            ui.label("WASD: move. Mouse or arrow keys: look.");
-            ui.label("Mouse wheel or - and =: speed.");
-            ui.label("F: walk or fly. C: crouch, lie down, stand up.");
         });
+    });
+    ui.label("Go to");
+    let mut jump_to = None;
+    ui.horizontal_wrapped(|ui| {
+        for place in &PLACES {
+            if ui.button(place.name).clicked() {
+                jump_to = Some(*place);
+            }
+        }
+    });
+    jump_to
+}
+
+pub fn keys(ui: &mut egui::Ui) {
+    ui.label("Click the scene to move, Escape to stop.");
+    ui.label("WASD: move. Mouse or arrow keys: look.");
+    ui.label("Mouse wheel or - and =: speed.");
+    ui.label("F: walk or fly. C: crouch, lie down, stand up.");
 }
 
 /// Shows the ground maps, and what the ground below the camera is like.
-pub fn ground(context: &egui::Context, below: Option<(Patch, &str)>, shown: &mut Option<Layers>) {
-    egui::Window::new("Ground")
-        // Below the frame graph.
-        .default_pos([10.0, 200.0])
-        .default_size([330.0, 30.0])
-        .default_open(false)
-        .resizable(false)
-        .show(context, |ui| {
-            let Some((below, unit)) = below else {
-                ui.label("The world is still being made.");
-                return;
-            };
-            ui.label("Below the camera");
-            ui.label(unit);
-            for line in ground::describe(&below) {
-                ui.monospace(line);
-            }
-            ui.separator();
-            ui.label("Colour the ground by");
-            ui.radio_value(shown, None, "Nothing");
-            for (layer, name) in LAYERS {
-                ui.radio_value(shown, Some(layer), name);
-            }
-        });
+pub fn ground(ui: &mut egui::Ui, below: Option<(Patch, &str)>, shown: &mut Option<Layers>) {
+    let Some((below, unit)) = below else {
+        ui.label("The world is still being made.");
+        return;
+    };
+    ui.label("Below the camera");
+    ui.label(unit);
+    for line in ground::describe(&below) {
+        ui.monospace(line);
+    }
+    ui.label("Colour the ground by");
+    ui.radio_value(shown, None, "Nothing");
+    for (layer, name) in LAYERS {
+        ui.radio_value(shown, Some(layer), name);
+    }
 }
 
 /// The places a vault or its power station could stand, with a button to fly
 /// to each one.
-pub fn sites(context: &egui::Context, sites: &Sites, jump_to: &mut Option<Place>) {
-    egui::Window::new("Vault sites")
-        // Lower down, so that it and the ground maps can both be open.
-        .default_pos([10.0, 492.0])
-        .default_size([470.0, 30.0])
-        .default_open(false)
-        .resizable(false)
-        .show(context, |ui| {
-            ui.label("Found in the ground maps, best first. Not decided yet.");
-            ui.monospace(format!("          {}", sites::Site::HEADINGS));
-            for site in sites.places() {
-                ui.horizontal(|ui| {
-                    if ui.button(site.place.name).clicked() {
-                        *jump_to = Some(site.place);
-                    }
-                    ui.monospace(site.numbers());
-                });
+pub fn sites(ui: &mut egui::Ui, sites: &Sites, jump_to: &mut Option<Place>) {
+    ui.label("Found in the ground maps, best first. Not decided yet.");
+    ui.horizontal_wrapped(|ui| {
+        for site in sites.places() {
+            let button = ui.button(site.place.name).on_hover_ui(|ui| {
+                ui.monospace(sites::Site::HEADINGS);
+                ui.monospace(site.numbers());
+            });
+            if button.clicked() {
+                *jump_to = Some(site.place);
             }
-        });
+        }
+    });
 }
 
 /// Switches the table of timings between this PC and an estimate.
-pub fn budget(context: &egui::Context, estimate: &mut bool, resolution: &mut Resolution) {
-    egui::Window::new("Budgets")
-        // To the right of the background colours.
-        .default_pos([660.0, 10.0])
-        .default_size([180.0, 30.0])
-        .default_open(false)
-        .resizable(false)
-        .show(context, |ui| {
-            let changed = ui.checkbox(estimate, "Estimate a Steam Deck").changed();
-            if changed && *estimate {
-                *resolution = Resolution::Fixed(960, 600);
-            }
-            ui.label(format!(
-                "Shows this PC's GPU times x {DECK_FACTOR}, against the Deck's budgets. \
-                 A rough guess that no real Deck has confirmed. Only meant for the \
-                 reference PC at 960 x 600."
-            ));
-        });
+pub fn deck(ui: &mut egui::Ui, estimate: &mut bool, resolution: &mut Resolution) {
+    let changed = ui.checkbox(estimate, "Estimate a Steam Deck in the table of timings");
+    if changed.changed() && *estimate {
+        *resolution = Resolution::Fixed(960, 600);
+    }
+    if *estimate {
+        ui.label(format!(
+            "Shows this PC's GPU times x {DECK_FACTOR}, against the Deck's budgets. \
+             A rough guess that no real Deck has confirmed. Only meant for the \
+             reference PC at 960 x 600."
+        ));
+    }
 }
 
 /// One slider per channel. Returns where each one is, for the tests.

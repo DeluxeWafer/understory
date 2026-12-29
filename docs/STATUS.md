@@ -42,6 +42,7 @@ Start from `main`, with a new branch.
 
 **Building:**
 - The game can't be rebuilt in `target` while it is open. Set `CARGO_TARGET_DIR` to another folder to build next to a running game.
+- `tools/harness/window_test.ps1` fails six or seven checks per run on `main` too: it expects the flat green sky of the first version, and a game that has nothing to do when minimised. Its checks of the menu pass. It has to be brought up to date.
 - In WSL, run the crates `render`, `game`, `sim` and `baker`.
 - If a large push ends with "the remote end hung up" or 401 although `gh auth status` is fine, this worked: `git -c http.postBuffer=209715200 push origin main`.
 
@@ -66,7 +67,7 @@ These hold up the most work:
 - Today's plants, or evolved ones? Suggested: today's.
 
 **Light and settings**
-- How bright, how contrasty, how green? The sliders are in the panels "Exposure" and "Shadows". Claude chose their values from pictures.
+- How bright, how contrasty, how green? The sliders are in the menu under "Lighting". Claude chose their values from pictures.
 - Are the pictures on plants and trees (textures) meant to get sharper, too, now that the game draws at 100% of the window?
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
 
@@ -75,7 +76,7 @@ These hold up the most work:
 - May the denser forest and the giants (steps 5 and 6 of [Build next](#build-next)) come before the leaf pictures? They don't depend on them.
 
 **Story and world**
-- Which vault sites and which power station are the real ones? `cargo run --release -p game -- --sites` prints the list, and the "Vault sites" panel flies to each. The letters changed several times, so older notes about them are void.
+- Which vault sites and which power station are the real ones? `cargo run --release -p game -- --sites` prints the list, and "Vault sites" in the menu under "World" flies to each. The letters changed several times, so older notes about them are void.
 - Are the 33 added species confirmed? The [story document](https://claude.ai/artifact/AdKFPMVDBX4XggxumoJfzo) marks them "Decided", but older notes say they wait for a yes or no.
 - The premise and the dates of the scout waves: to be discussed once the technical work is done down to shrubs. The story document has 11 open questions, many rows marked "Suggested", and an empty table of the eight waves. Its first two questions affect the most: what sets the viable vault apart, and what varies about the vaults between games?
 
@@ -89,17 +90,19 @@ These hold up the most work:
 
 ## Test
 
+- [ ] **The new menu:** press F1 or backtick. Is every setting where you look for it, and is anything missing that you used?
+
 **Trees**
-- [ ] **One species stood out as wrong** when Ales flew over the forest on 2026-12-27, and it isn't known which. Stand next to one and look at "Trees" in the debug panels, or ask Claude for pictures of all eight.
+- [ ] **One species stood out as wrong** when Ales flew over the forest on 2026-12-27, and it isn't known which. Stand next to one and compare it with F1, "Foliage and debris", "Look at one species", or ask Claude for pictures of all eight.
 - [ ] **Fuller cards of the western hemlocks:** look at hemlocks 5 to 30 m away. Are they full enough, and do needles still look like needles? "Potato" shows the cards closest. The Douglas-firs could get the same: see `thicker` in `SHARED` in `shared_branches.rs`.
-- [ ] **Douglas-firs with lab twigs:** walk up to firs of all sizes. "Quality" in "Trees" switches between Best, Better and Potato. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
-- [ ] **Dense stands:** walk through young firs. Do branches change too visibly 2 m away? The slider "m of detail in the densest stands" in "Trees" moves it. In sunlight, long branches look blurry there.
+- [ ] **Douglas-firs with lab twigs:** walk up to firs of all sizes. "Quality" in the video settings switches between Best, Better and Potato.
+- [ ] **Dense stands:** walk through young firs. Do branches change too visibly 2 m away? The slider "detail in the densest stands" in the video settings moves it. In sunlight, long branches look blurry there.
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
 - [ ] **Bumps on trunks:** look up along a thick trunk with the sky behind it. Is it uneven enough? `BUMP_TILT` and `BUMP_LONG` in `tools/baker/src/trees.rs`, and `LUMPS` for the small interruptions.
 - [ ] **Bellies and dirt:** on a steep slope, look at a fir of 15 to 25 m from the side. Is the belly at the right height, and large enough? Does the russet climb high enough? `BELLY` in `tree_data.wgsl`, `DIRT_HIGH` and `DIRT` in `trees.wgsl`. Firs with buttresses have none, as Ales has seen on real ones.
 - [ ] **Bark of Douglas-fir:** does the pale lichen repeat too visibly, every 8 m?
 - [ ] **Overlapping branches at the trunk:** are they good enough up close?
-- [ ] **Six draft conifers in the game:** "Trees", in the list beside "from the tree lab". Facts are in `SPECIES.md`.
+- [ ] **Six draft conifers in the game:** F1, "Foliage and debris", "Look at one species", the list beside "From the twig lab". Facts are in `SPECIES.md`.
 - [ ] **Newest shapes.** Each has a number to turn. The [levers page](https://claude.ai/artifact/XwgWVHLsekgPdPWsHra1wo) has sliders for many others.
 
 | What | Where |
@@ -114,7 +117,7 @@ These hold up the most work:
 
 Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED` change the world and its [hash](ARCHITECTURE.md#hashes-of-the-world).
 
-**Forest floor.** Turn on "Stones, logs and plants" in the panel "Forest floor". F walks or flies, C crouches, lies down and stands up. Numbers are places in the world.
+**Forest floor.** Turn on "Stones, logs and plants" in the menu under "Foliage and debris". F walks or flies, C crouches, lies down and stands up. Numbers are places in the world.
 - [ ] **Everything together:** 15 low plants, dead wood as in measured forests, fallen limbs, and moss on stones only where it is wet. Is it enough, or too much?
 - [ ] **Walking and low plants:** do heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
 - [ ] **Sword ferns:** are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
@@ -124,15 +127,15 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] **Red huckleberry:** 14270, 6719 for one on the ground, 14304, 11202 for one on a log. Do the sheets sag and tilt enough (second recipe: "Sheets sag" 21, "Sheets tilt differently" 16)? Is the green right in shade? Are there too many or too few?
 - [ ] **Thinleaf huckleberry:** 6997, 8315 for the usual form, 7006, 8487 for full sun, 7005, 8393 for deep shade. Are there too many of one form? Is the green too blue in shade? In the lab, the numbers of "Full sun" and "Full shade" are Claude's.
 - [ ] **Shine of salal and sword ferns:** at 829, 2214, look down at both in patches of sun. Are 0.5 for salal and 0.41 for ferns right, and does it matter that the shine ends about 13 m away?
-- [ ] **Reflections that things hide:** walk through salal and ferns. Is the grey veil gone, and is there still enough sheen on leaves that see the sky? Does the sheen change visibly about 14 to 19 m away? Slider: "reflections of the sky" in "Shadows".
-- [ ] **Wind at the forest floor:** is a fifth of the trees' wind calm enough? The slider is in the panel; `WIND_BELOW` in `crates/game/src/floor.rs` is where it starts.
+- [ ] **Reflections that things hide:** walk through salal and ferns. Is the grey veil gone, and is there still enough sheen on leaves that see the sky? Does the sheen change visibly about 14 to 19 m away? Slider: "reflections of the sky" under "Lighting", "Light of sky, shade and leaves".
+- [ ] **Wind at the forest floor:** is a fifth of the trees' wind calm enough? The slider is under "Foliage and debris"; `WIND_BELOW` in `crates/game/src/floor.rs` is where it starts.
 - [ ] **Crooked sticks:** crouch beside a pile of branches and look at it from the side. Are they bent enough, or too much? `BEND` in `tools/baker/src/floor.rs`.
 - [ ] **Blanket of litter:** `cargo run --release -p game -- --litter`. Do mounds look natural, and does it look like twigs and not like a printed carpet? Watch for a visible edge about 30 m away.
 
 **Light**
-- [ ] **The new light:** walk from an open slope into dense forest and back. Does the picture get brighter evenly, without a jump? Look below salal, ferns and young firs: is it dark enough? Look towards the sun through ferns and branches: do they glow, but not too much? Does the shade below plants show an edge about 17 m away? The switch in the panel "Exposure" shows light as it is.
-- [ ] **Smooth edges:** the checkbox in the panel "Camera". Walk and turn: does anything smear, flicker or show dots?
-- [ ] **Light shafts:** the checkbox in the panel "Mist", with shadows on. Look towards the sun. Try 1000 m of visibility.
+- [ ] **The new light:** walk from an open slope into dense forest and back. Does the picture get brighter evenly, without a jump? Look below salal, ferns and young firs: is it dark enough? Look towards the sun through ferns and branches: do they glow, but not too much? Does the shade below plants show an edge about 17 m away? The switch "Used to the light" under "Lighting" shows light as it is.
+- [ ] **Smooth edges:** the checkbox in the video settings. Walk and turn: does anything smear, flicker or show dots?
+- [ ] **Light shafts:** the checkbox under "Lighting", with shadows on. Look towards the sun. Try 1000 m of visibility.
 
 **In the labs** (open the page in a browser and pick a species at the top; changes stay in that browser until you save a file)
 - [ ] **Plants,** `tools/plant_lab/index.html`: go through the 20 new ones, whose recipes are Claude's first versions. Change what is wrong and send the text from "Recipe". What the lab can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
@@ -142,7 +145,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] Colours of the other seven species. Douglas-fir is set: 77 104 58 near the branch and 81 131 112 at the tips.
 - [ ] Edited pictures. Steps are in `TREES.md`, "Pictures and colours of leaves". They go in `assets/tree_images/<species>/`, which doesn't exist until the first one is saved. Exported copies are in `assets/experiments/tree_images`, which git ignores.
 - Then `cargo run --release -p baker trees assets`, and commit the `.trees` files with them, because the pictures end up there.
-- "Save all species" in the "Leaf colours" panel overwrites `assets/leaf_colors.txt`, also from an old game that is still open.
+- "Save all species" under "Leaf colours" overwrites `assets/leaf_colors.txt`, also from an old game that is still open.
 
 ### What the laptop says about a Steam Deck
 
@@ -178,8 +181,8 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 - **Outlines of moss:** still smooth. Next: a ragged strip along mossy limbs that turns to the camera, and then small tufts on logs and stones, near the camera only.
 - **Rain** should darken all dead wood, once there is weather.
 - **More old trees.** This changes the world.
-- **More litter under old trees:** more fallen branches and shed bark under the whole crown, and mounds in the test stands of "Trees", which only the real forest has.
-- **Moss and lichen that hang** from old dead branches: moss is very dark in shade, and mats of different thickness make steps. The slider "Moss and lichen" in "Trees" shows wetter places.
+- **More litter under old trees:** more fallen branches and shed bark under the whole crown, and mounds in the test stands in the benchmarks, which only the real forest has.
+- **Moss and lichen that hang** from old dead branches: moss is very dark in shade, and mats of different thickness make steps. The slider "Moss and lichen" in the menu shows wetter places.
 
 **Over budget**
 - **The Deck:** see [above](#what-the-laptop-says-about-a-steam-deck).

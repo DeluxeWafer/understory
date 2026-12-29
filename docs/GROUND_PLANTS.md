@@ -4,7 +4,7 @@ The herbs, small ferns and creeping stems of an old forest in the western Cascad
 
 Models and pictures are in `tools/baker/src/ground_plants.rs`. Where each plant grows is in `crates/game/src/low_plants.rs`. How much of the ground has low plants at all is decided in `floor.rs`, see [GROUND.md](GROUND.md).
 
-To see them: `cargo run --release -p baker floor assets/experiments`, start the game, open "Forest floor" in the debug panels, and turn on "Stones, logs and plants".
+To see them: `cargo run --release -p baker floor assets/experiments`, start the game, press F1, choose "Foliage and debris", and turn on "Stones, logs and plants".
 
 ## What they look like
 

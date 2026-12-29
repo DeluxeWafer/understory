@@ -73,7 +73,7 @@ In `tools/twig_lab/recipes/`, and in the list "Species" at the top of the lab. E
 
 The twig of western hemlock is Ales's own recipe since 2026-12-27; its tree is still a draft. These are young trees of at most 12 m. The forest doesn't use them yet: it has its own models from `tools/baker/src/species.rs`. Lengths, widths and rows of needles, and the angles of branches, follow the table. Colours, side shoots, growth in a year and trunk thickness are judgement, and are for Ales to turn.
 
-To see one in the game: press "Save this tree for the game" in the lab, put the file into `assets/experiments` under the name below, then "Trees" in the debug panels, and pick it in the list next to "from the tree lab".
+To see one in the game: press "Save this tree for the game" in the lab, put the file into `assets/experiments` under the name below, then press F1, choose "Foliage and debris", "Look at one species", and pick it in the list next to "From the twig lab".
 
 | Recipe | File for the game | Height | Cost in a stand: 6 m away, 2 m away, right beside a tree |
 | --- | --- | --- | --- |

@@ -3,7 +3,7 @@
 //! It isn't part of the simulated world, so it moves once per frame instead of
 //! on the fixed tick.
 
-use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use ecs::WorldPosition;
 use platform::{
@@ -134,8 +134,9 @@ impl FlyCamera {
     }
 
     /// To the corner furthest from the origin, looking back across the world.
-    pub fn jump_to_far_corner(&mut self) {
-        self.jump([WORLD_METRES; 2], FRAC_PI_4);
+    #[cfg(test)]
+    fn jump_to_far_corner(&mut self) {
+        self.jump([WORLD_METRES; 2], std::f32::consts::FRAC_PI_4);
     }
 
     /// To a place, looking where it says.

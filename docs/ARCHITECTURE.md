@@ -55,7 +55,7 @@ Everything here runs on the background threads while the window already responds
 | Trees below the canopy | `low_trees.rs`, `forest::undergrowth` | 640 m | 64 m |
 | Stones, logs and plants | `floor.rs`: `grow` near, `grow_far` further away | 88 m for `grow` | 8 m |
 
-The game starts without the forest floor. It is the checkbox "Stones, logs and plants" in the panel "Forest floor".
+The game starts without the forest floor. It is the checkbox "Stones, logs and plants" in the menu, under "Foliage and debris".
 
 The renderer sends finished data to the GPU in parts of at most 1 MB (`Part` in `forest_data.rs`), so a new forest appears a few frames after it is ready. Forests with the same models share them (`Shapes`).
 
@@ -86,7 +86,7 @@ All of it is in `SceneRenderer::draw` in `crates/render/src/scene.rs`. There are
 | 12 | Smooth edges, if they are on: blend with the picture before | `smooth.rs` | Post-processing |
 | 13 | Stretch the scene over the window | `stretch`, `upscale.wgsl` | Post-processing |
 
-The game then draws the profiler's table and the panels on top, at the window's own size.
+The game then draws the profiler's table and the menu on top, at the window's own size.
 
 - Step 8 only happens with `Scene::skip_hidden`. Without it, step 6 chooses everything.
 - Depths are reversed: 1 is close and 0 is infinitely far. See `NEAR` in `scene.rs`.
@@ -202,7 +202,7 @@ They depend on each other in this order: heights → ground maps → undergrowth
 | `douglas_firs_twigs.branches` | Yes, 28 MB | Firs have their older, simpler models |
 | `western_hemlocks_twigs.branches` | Yes, 21 MB | The same for hemlocks |
 | `floor.trees` | **No.** Bake it: see below | Nothing on the forest floor |
-| All others | No | Only choices in the panel "Trees" are missing |
+| All others | No | Only trees from the twig lab, in the menu under "Foliage and debris", are missing |
 
 **`.trees`** (`tree_file.rs`) begins with `TREES 04`, or `TREES 05` if its large pictures are leaves and not bark, as in `floor.trees`. Then:
 
@@ -259,8 +259,8 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | A kind of shadow | `WAYS` in the game's `shadows.rs`, `shadows.rs` in `render` |
 | Moss and lichen on trees | `epiphytes.rs` in the baker, `damp.rs`, `EPIPHYTES.md` |
 | What bare ground looks like | `ground.wgsl`, and `ground_pictures.rs` in the game |
-| A slider or checkbox | `panels.rs`, `tree_panel.rs`, or `panel` in the file of the feature |
-| A key | `fly_camera.rs`, and `lib.rs` in `debug_ui` for the panels |
+| A slider or checkbox | `controls` in the file of the feature, `tree_panel.rs` or `panels.rs`. `menu.rs` decides on which tab it is. `window_test.ps1` counts Tab presses, so it may need new numbers |
+| A key | `fly_camera.rs`, and `lib.rs` in `debug_ui` for opening the menu |
 | A view or setting of a benchmark | `benchmark.rs`. New numbers can't be compared with old logs |
 | What the parity test compares | `parity.rs`, `compare.rs`, `PARITY.md` |
 

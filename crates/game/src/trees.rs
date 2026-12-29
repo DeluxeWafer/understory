@@ -90,13 +90,10 @@ pub enum Layout {
     Firs(Stand),
     /// Every shape of one of the `SPECIES`, side by side in front of the camera.
     Row(usize),
-    /// Many young Douglas-firs around the camera.
-    Grove,
     /// One of the [`LAB_TREES`] again and again. They share their branches.
     Branches(usize),
-    /// The same with one of the [`MODELS`], or with all of them as in an old forest.
-    Shared(Option<usize>),
-    /// The same, with twigs from the lab on those branches.
+    /// The same with one of the [`MODELS`], or with all of them as in an old forest. Their
+    /// twigs are from the lab.
     LabTwigs(Option<usize>),
     /// The same trees in the same places, but with the meshes they have in the forest.
     Unshared(Option<usize>),
@@ -104,7 +101,6 @@ pub enum Layout {
 
 /// A model of the forest that `baker branches` has cut into shared branches.
 pub struct Model {
-    pub name: &'static str,
     /// Its number in the first of the [`SPECIES`].
     number: u8,
     /// How many metres of room it takes in a stand. The larger ones fill up what is left
@@ -114,20 +110,20 @@ pub struct Model {
 
 /// All of them, in the order of `shared_branches::MODELS` in the baker.
 pub const MODELS: [Model; 10] = {
-    const fn model(name: &'static str, number: u8, room: f32) -> Model {
-        Model { name, number, room }
+    const fn model(number: u8, room: f32) -> Model {
+        Model { number, room }
     }
     [
-        model("5 m", 0, 4.0),
-        model("18 m", 1, 4.0),
-        model("33 m", 2, 4.5),
-        model("46 m", 3, 5.5),
-        model("53 m", 4, 8.0),
-        model("64 m", 5, 10.5),
-        model("74 m", 6, 12.0),
-        model("50 m, folded", 8, 7.0),
-        model("45 m, folded", 9, 7.0),
-        model("62 m, folded", 10, 10.0),
+        model(0, 4.0),   // 5 m
+        model(1, 4.0),   // 18 m
+        model(2, 4.5),   // 33 m
+        model(3, 5.5),   // 46 m
+        model(4, 8.0),   // 53 m
+        model(5, 10.5),  // 64 m
+        model(6, 12.0),  // 74 m
+        model(8, 7.0),   // 50 m, folded
+        model(9, 7.0),   // 45 m, folded
+        model(10, 10.0), // 62 m, folded
     ]
 };
 
@@ -173,9 +169,7 @@ pub fn twig_files() -> [&'static str; BRANCHED.len()] {
     BRANCHED.map(|branched| branched.file)
 }
 
-/// The [`MODELS`] with their own twigs: see `read_experiment`.
-pub const SHARED_FILE: &str = "douglas_firs.branches";
-/// The same, with twigs from the lab.
+/// The [`MODELS`] with twigs from the lab: see `read_experiment`.
 pub const LAB_TWIGS_FILE: &str = "douglas_firs_twigs.branches";
 
 /// Whole trees from `tools/twig_lab`, the same way, and the names of their files.
@@ -304,12 +298,9 @@ impl Grown {
         let start = Instant::now();
         let numbers = match layout {
             Layout::World => (0..SPECIES.len()).collect(),
-            Layout::Firs(_)
-            | Layout::Grove
-            | Layout::Branches(_)
-            | Layout::Shared(_)
-            | Layout::LabTwigs(_)
-            | Layout::Unshared(_) => vec![DOUGLAS_FIR],
+            Layout::Firs(_) | Layout::Branches(_) | Layout::LabTwigs(_) | Layout::Unshared(_) => {
+                vec![DOUGLAS_FIR]
+            }
             Layout::Row(species) => vec![species],
         };
         let mut branched = None;
@@ -337,9 +328,8 @@ impl Grown {
                 let trees = stand_of(map, around, number, |model| MODELS[model].number);
                 (load(read(&numbers), pool), trees)
             }
-            Layout::Branches(_) | Layout::Shared(_) | Layout::LabTwigs(_) => {
+            Layout::Branches(_) | Layout::LabTwigs(_) => {
                 let (file, only) = match layout {
-                    Layout::Shared(model) => (SHARED_FILE.to_owned(), model),
                     Layout::LabTwigs(model) => (LAB_TWIGS_FILE.to_owned(), model),
                     Layout::Branches(number) => (lab_file(number), None),
                     _ => unreachable!("only these share branches"),
@@ -367,7 +357,6 @@ impl Grown {
                     }
                 }
             }
-            Layout::Grove => (load(read(&numbers), pool), grove(map, around)),
         };
         let materials = Materials {
             images: &models.images,
@@ -1083,8 +1072,7 @@ mod tests {
             let wanted = STAND_TREES * share(model) / all;
             assert!(
                 wanted > 0 && same.count() * 4 >= wanted * 3,
-                "{}",
-                model.name
+                "model {number}"
             );
         }
         let far = |a: &Tree, b: &Tree| (a.at[0] - b.at[0]).hypot(a.at[1] - b.at[1]);
