@@ -16,6 +16,8 @@ Updated on 2026-12-28. Read it after `CLAUDE.md`. **This is the one list of what
 - **Merged into `main` on 2026-12-26:** `feat/tonight`, with everything that was finished. Not in it: `feat/rock-kinds` with `feat/moss-ground` inside it (another session).
 - **Merged into `main` on 2026-12-28:** `feat/daylight`, with everything of the plant lab below it.
 - **Merged into `main` on 2026-12-28, too:** `feat/shadow-parity`: the quality chooses the shadows, and "Slow" and "Fast" look like "Real sun". And `feat/skip-hidden-trees` below it: the GPU leaves out trees and branches that are behind others. Foliage is within its budget at the full 1920 x 1080 in all ten places measured.
+- **Merged into `main` on 2026-12-28, too:** `feat/hemlock-twigs`: western hemlocks with Ales's twig, and one test program for the laptop.
+- **The game as one program:** `tools/harness/package_benchmark.ps1 game` makes it, for PCs without the source code (`feat/game-package`, not merged).
 - **Merged into `main` on 2026-12-27, too:** `feat/lab-firs-in-forest`. The living Douglas-firs of the forest have twigs from the lab.
 
 ## For a new session

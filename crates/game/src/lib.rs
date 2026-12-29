@@ -266,20 +266,30 @@ fn print_sites() -> Result<(), Error> {
     Ok(())
 }
 
-/// Runs the game, or the benchmark if that was asked for.
-/// Makes one program of a benchmark and its files, which starts it when it is opened:
-/// `--pack <benchmark's option> <new program>`.
+/// For `--pack`: the game itself instead of a benchmark.
+const GAME_OPTION: &str = "--game";
+
+/// What a program needs that starts with this option: see `Kind::files`.
+fn files_for(option: &str) -> Option<Vec<String>> {
+    match option {
+        // The benchmark that shows what the game shows.
+        GAME_OPTION => Some(Kind::Quality.files()),
+        suite::OPTION => Some(suite::files()),
+        _ => Kind::from_option(option).map(Kind::files),
+    }
+}
+
+/// Makes one program of the game or a benchmark and its files, which starts it when it is
+/// opened: `--pack <option> <new program>`.
 fn pack() -> Result<(), Error> {
     let mut arguments = std::env::args().skip(2);
     let (Some(option), Some(to)) = (arguments.next(), arguments.next()) else {
-        return Err("--pack needs the option of a benchmark and a name for the new program".into());
+        return Err(
+            "--pack needs --game or the option of a benchmark, and a name for the new program"
+                .into(),
+        );
     };
-    let files = if option == suite::OPTION {
-        suite::files()
-    } else {
-        let kind = Kind::from_option(&option).ok_or("there is no such benchmark")?;
-        kind.files()
-    };
+    let files = files_for(&option).ok_or("there is no such benchmark")?;
     let files: Vec<_> = (files.into_iter())
         .map(|name| {
             let path = trees::experiment(&name);
@@ -290,6 +300,7 @@ fn pack() -> Result<(), Error> {
     Ok(())
 }
 
+/// Runs the game, or the benchmark if that was asked for.
 pub fn run() -> Result<(), Error> {
     // Our own messages at `info`, everyone else's at `warn`. Set the RUST_LOG
     // environment variable to see more.
@@ -315,7 +326,8 @@ pub fn run() -> Result<(), Error> {
             }
         }
     }
-    if let Some(package) = package::own() {
+    let package = package::own().filter(|package| package.option != GAME_OPTION);
+    if let Some(package) = package {
         if package.option == suite::OPTION {
             return benchmark::run_and_wait(suite::run);
         }
@@ -361,6 +373,17 @@ pub fn run() -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_packed_game_carries_all_the_files_it_reads() {
+        let files = files_for(GAME_OPTION).unwrap();
+        for file in std::iter::once(floor::FILE).chain(trees::twig_files()) {
+            assert!(files.iter().any(|own| own == file), "{file}");
+        }
+        // It must not start a benchmark.
+        assert_eq!(Kind::from_option(GAME_OPTION), None);
+        assert_eq!(files_for("--something"), None);
+    }
 
     #[test]
     fn crate_is_wired_into_the_workspace() {

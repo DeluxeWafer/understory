@@ -5,7 +5,8 @@ program that holds its data files and starts by itself with a double-click:
     powershell -ExecutionPolicy Bypass -File tools/harness/package_benchmark.ps1 branch
 
 Without a name it makes "all": one program that runs every benchmark in a row, about half
-an hour, and leaves one log. The others are ground, tree, shadow, branch and quality. They go to
+an hour, and leaves one log. The others are ground, tree, shadow, branch and quality,
+and "game" makes the game itself. They go to
 ../understory-builds, outside the repository, each also as a smaller zip to send. The
 ones but for ground need files from the baker, which are not in the repository.
 Commit first: the log names the commit, and with uncommitted changes that would
@@ -13,7 +14,7 @@ point to the wrong code. To try things out anyway, add -AllowUncommitted. The
 first build takes about a minute.
 #>
 param(
-    [ValidateSet("all", "ground", "tree", "shadow", "branch", "quality")]
+    [ValidateSet("all", "ground", "tree", "shadow", "branch", "quality", "game")]
     [string[]]$Benchmarks = @("all"),
     [string]$Output = "$PSScriptRoot/../../../understory-builds",
     [switch]$AllowUncommitted
@@ -58,10 +59,15 @@ $Output = (Resolve-Path $Output).Path
 foreach ($benchmark in $Benchmarks) {
     $option = switch ($benchmark) {
         "all" { "--laptop-test" }
+        "game" { "--game" }
         "ground" { "--benchmark" }
         default { "--$benchmark-benchmark" }
     }
-    $name = if ($benchmark -eq "all") { "laptop-test" } else { "$benchmark-benchmark" }
+    $name = switch ($benchmark) {
+        "all" { "laptop-test" }
+        "game" { "game" }
+        default { "$benchmark-benchmark" }
+    }
     $package = "$Output\understory-$name-$version"
     # The program attaches the files and the option to a copy of itself: see package.rs.
     & $exe --pack $option "$package.exe"

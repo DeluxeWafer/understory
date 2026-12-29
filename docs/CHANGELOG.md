@@ -2071,3 +2071,12 @@ Tests: outlines of every level of the hemlocks, two species in one library, mate
 Known issues: no third species fits into the library yet (see `TREES.md`). Silver firs still have their old branches, which stand out more now.
 Concepts: process, texture array
 Unsafe / new dependencies: none
+
+## 2026-12-28: The game as one program (feat/game-package)
+What changed: `package_benchmark.ps1 game` makes a single program of the game that carries the files for the trees and the forest floor. It needs nothing else installed. Trees from the lab that aren't part of the forest are not in it: the panel "Trees" says which file is missing.
+Why: Ales wants the current build by itself.
+Measured: nothing new, because the game runs the same code.
+Tests: a new one checks that a packed game has all the files it reads. 499 pass.
+Known issues: a text window opens beside the game. "Save all species" in the panel "Leaf colours" only works on a PC with the source code.
+Concepts: none new
+Unsafe / new dependencies: none
