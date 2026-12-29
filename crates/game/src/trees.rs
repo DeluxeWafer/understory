@@ -56,6 +56,7 @@ pub const SPECIES: [(&str, &[u8]); 8] = [
     ),
 ];
 const DOUGLAS_FIR: usize = 0;
+const WESTERN_HEMLOCK: usize = 1;
 
 /// Trees up to this far away keep every twig, whatever their size.
 pub const NEAR_METRES: [f32; 2] = [30.0; 2];
@@ -129,6 +130,42 @@ pub const MODELS: [Model; 10] = {
         model("62 m, folded", 10, 10.0),
     ]
 };
+
+/// A species of the forest whose trees share branches with twigs from the lab.
+struct Branched {
+    /// Which of the [`SPECIES`].
+    species: usize,
+    /// Its models in the file, by their number in the species. Must match `SHARED` in the
+    /// baker's shared_branches.rs.
+    models: &'static [u8],
+    file: &'static str,
+}
+
+const BRANCHED: [Branched; 2] = [
+    Branched {
+        species: DOUGLAS_FIR,
+        models: &{
+            let mut numbers = [0; MODELS.len()];
+            let mut at = 0;
+            while at < MODELS.len() {
+                numbers[at] = MODELS[at].number;
+                at += 1;
+            }
+            numbers
+        },
+        file: LAB_TWIGS_FILE,
+    },
+    Branched {
+        species: WESTERN_HEMLOCK,
+        models: &[0, 1, 2, 3, 4],
+        file: "western_hemlocks_twigs.branches",
+    },
+];
+
+/// Every file with twigs from the lab that the forest wants: see `read_experiment`.
+pub fn twig_files() -> [&'static str; BRANCHED.len()] {
+    BRANCHED.map(|branched| branched.file)
+}
 
 /// The [`MODELS`] with their own twigs: see `read_experiment`.
 pub const SHARED_FILE: &str = "douglas_firs.branches";
@@ -276,20 +313,13 @@ impl Grown {
             Layout::World => {
                 let trees = natural::grow(map, ground, pool);
                 log::info!("the forest's hash is {:#X}", natural::hash(&trees));
-                match read_firs() {
-                    Ok(shared) => {
-                        // The Douglas-firs come first, so these are their numbers.
-                        have_branches =
-                            Some(MODELS.iter().map(|model| model.number.into()).collect());
-                        let models = load_with_branches(read(&numbers), &shared, pool);
-                        branched = Some(shared);
-                        (models, trees)
-                    }
-                    Err(error) => {
-                        log::warn!("firs without twigs from the lab: {LAB_TWIGS_FILE}: {error}");
-                        (load(read(&numbers), pool), trees)
-                    }
+                let shared = read_branched(pool);
+                let (models, all) = load_with_branches(read(&numbers), shared, pool);
+                if let Some((shared, numbers)) = all {
+                    have_branches = Some(numbers);
+                    branched = Some(shared);
                 }
+                (models, trees)
             }
             Layout::Firs(stand) => (load(read(&numbers), pool), forest(map, around, stand)),
             Layout::Row(_) => {
@@ -461,6 +491,29 @@ struct Models {
     barks: Vec<Vec<[u8; 4]>>,
     bark_size: [usize; 2],
     small_cards: usize,
+    /// For every species.
+    firsts: Vec<First>,
+}
+
+/// Where the parts of a species begin among those of all.
+#[derive(Clone, Copy, Default)]
+struct First {
+    model: usize,
+    image: u8,
+    bark: u8,
+}
+
+impl First {
+    /// From the materials of the species to those of all.
+    fn renumber(self, mesh: &mut TreeMesh) {
+        for vertex in &mut mesh.vertices {
+            vertex.material += if vertex.material >= GROWN_BARK {
+                self.bark
+            } else {
+                self.image
+            };
+        }
+    }
 }
 
 fn read(species: &[usize]) -> Vec<Species> {
@@ -474,14 +527,30 @@ fn read_branches(file: &str) -> Result<BranchedTrees, String> {
     Ok(BranchedTrees::read(&file)?)
 }
 
-/// Those of the [`MODELS`]: an older file might have others.
-fn read_firs() -> Result<BranchedTrees, String> {
-    let shared = read_branches(LAB_TWIGS_FILE)?;
-    if shared.trees.len() == MODELS.len() && has_models(&shared) {
-        Ok(shared)
-    } else {
-        Err("it has other models".to_owned())
-    }
+/// All of [`BRANCHED`] whose files are there. An older file might have other models.
+fn read_branched(pool: &Pool) -> Vec<(&'static Branched, BranchedTrees)> {
+    let read = |branched: &Branched| {
+        let shared = read_branches(branched.file)?;
+        if shared.trees.len() == branched.models.len() && has_models(&shared) {
+            Ok(shared)
+        } else {
+            Err("it has other models".to_owned())
+        }
+    };
+    // At the same time, because each takes a while.
+    let mut all: Vec<_> = BRANCHED.iter().map(|branched| (branched, None)).collect();
+    pool.for_each_chunk(&mut all, 1, |_, one| one[0].1 = Some(read(one[0].0)));
+    let there = all.into_iter().filter_map(|(branched, shared)| {
+        let (file, name) = (branched.file, SPECIES[branched.species].0);
+        match shared? {
+            Ok(shared) => Some((branched, shared)),
+            Err(error) => {
+                log::warn!("{name} without twigs from the lab: {file}: {error}");
+                None
+            }
+        }
+    });
+    there.collect()
 }
 
 fn has_small_cards(shared: &BranchedTrees) -> bool {
@@ -539,6 +608,7 @@ fn branch_models(shared: &BranchedTrees, firs: Vec<Species>) -> Models {
             barks: firs.barks,
             bark_size: firs.bark_size,
             small_cards,
+            firsts: vec![First::default()],
         };
     }
     // A young trunk's, which is the first shape.
@@ -563,6 +633,7 @@ fn branch_models(shared: &BranchedTrees, firs: Vec<Species>) -> Models {
         bark_size: firs.bark_size,
         // Groups have images of their own.
         small_cards: shared.small.len(),
+        firsts: vec![First::default()],
     }
 }
 
@@ -605,21 +676,49 @@ fn trunk(pieces: &[[[f32; 4]; 2]], (material, color, moment): (u8, [u8; 3], f32)
     mesh
 }
 
-/// Like [`load`], but the branches of the [`MODELS`] are the `shared` ones. Everything else
-/// about them stays, such as their numbers and trunks.
-fn load_with_branches(mut species: Vec<Species>, shared: &BranchedTrees, pool: &Pool) -> Models {
+/// Like [`load`], but the branches of some models are the `shared` ones. Everything else
+/// about them stays, such as their numbers and trunks. Returns all of those together too, and
+/// the number of each among all models.
+fn load_with_branches(
+    mut species: Vec<Species>,
+    shared: Vec<(&Branched, BranchedTrees)>,
+    pool: &Pool,
+) -> (Models, Option<(BranchedTrees, Vec<usize>)>) {
     // Those get pictures from the file, so nothing needs to draw any.
-    for model in &MODELS {
-        species[DOUGLAS_FIR].shapes[usize::from(model.number)].meshes = Default::default();
+    for (branched, _) in &shared {
+        for model in branched.models {
+            species[branched.species].shapes[usize::from(*model)].meshes = Default::default();
+        }
     }
     let mut models = load(species, pool);
-    for (tree, model) in shared.trees.iter().zip(&MODELS) {
-        // The Douglas-firs come first, so their materials keep their numbers too.
-        let mesh = tree.model.clone().expect("it is a model of the forest");
-        models.models[usize::from(model.number)] = bare_model(tree, mesh);
+    let mut together: Option<(BranchedTrees, Vec<usize>)> = None;
+    for (branched, mut shared) in shared {
+        let first = models.firsts[branched.species];
+        for tree in &mut shared.trees {
+            let mesh = tree.model.as_mut().expect("it is a model of the forest");
+            first.renumber(mesh);
+        }
+        shared.looks.bark += usize::from(first.image);
+        let numbers = (branched.models.iter()).map(|model| first.model + usize::from(*model));
+        let numbers: Vec<usize> = numbers.collect();
+        for (tree, number) in shared.trees.iter().zip(&numbers) {
+            let mesh = tree.model.clone().expect("it is a model of the forest");
+            models.models[*number] = bare_model(tree, mesh);
+        }
+        together = Some(match together {
+            None => (shared, numbers),
+            Some((all, mut all_numbers)) => {
+                all_numbers.extend(numbers);
+                // All files come from the same baker, so they fit.
+                let all = all.with(shared).expect("the files with twigs don't fit");
+                (all, all_numbers)
+            }
+        });
     }
-    models.small_cards = add_small_cards(&mut models.images, models.image_side, shared);
-    models
+    if let Some((shared, _)) = &together {
+        models.small_cards = add_small_cards(&mut models.images, models.image_side, shared);
+    }
+    (models, together)
 }
 
 /// Combines species, and draws their pictures.
@@ -631,19 +730,23 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
     let mut bark_size = [0; 2];
     let mut leaf_averages = Vec::new();
     let mut model_species = Vec::new();
+    let mut firsts = Vec::new();
     for (number, mut species) in species.into_iter().enumerate() {
         leaf_averages.push(leaf_color(&species.images));
         model_species.extend(species.shapes.iter().map(|_| number));
         // Its images come after those of the species before.
-        let [first, first_bark] = [images.len(), barks.len()].map(|count| count as u8);
-        for shape in &mut species.shapes {
-            for vertex in shape.meshes.iter_mut().flat_map(|mesh| &mut mesh.vertices) {
-                vertex.material += if vertex.material >= GROWN_BARK {
-                    first_bark
-                } else {
-                    first
-                };
-            }
+        let first = First {
+            model: shapes.len(),
+            image: images.len() as u8,
+            bark: barks.len() as u8,
+        };
+        firsts.push(first);
+        for mesh in species
+            .shapes
+            .iter_mut()
+            .flat_map(|shape| &mut shape.meshes)
+        {
+            first.renumber(mesh);
         }
         images.append(&mut species.images);
         assert!(image_side == 0 || image_side == species.image_side);
@@ -681,6 +784,7 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
         barks,
         bark_size,
         small_cards: 0,
+        firsts,
     }
 }
 
@@ -897,6 +1001,39 @@ mod tests {
             let file = format!("{folder}/{name}_tree.json");
             assert!(std::path::Path::new(&file).is_file(), "{file}");
         }
+    }
+
+    #[test]
+    fn trees_with_shared_branches_keep_the_materials_of_their_species() {
+        let pool = jobs::background();
+        let numbers: Vec<usize> = (0..SPECIES.len()).collect();
+        let own = read(&numbers);
+        let shared = read_branched(pool);
+        // The file with hemlocks may be missing, but not the one with firs.
+        assert_eq!(shared[0].0.species, DOUGLAS_FIR);
+        let species: Vec<_> = shared
+            .iter()
+            .flat_map(|(branched, _)| branched.models.iter().map(|_| branched.species))
+            .collect();
+        let (models, together) = load_with_branches(read(&numbers), shared, pool);
+        let (all, numbers) = together.unwrap();
+        assert_eq!(all.trees.len(), numbers.len());
+        assert_eq!(numbers.len(), species.len());
+        for (tree, (number, species)) in all.trees.iter().zip(numbers.iter().zip(species)) {
+            assert_eq!(models.species[*number], species);
+            let first = usize::from(models.firsts[species].image);
+            let images = first..first + own[species].images.len();
+            for vertex in &models.models[*number].meshes[0].vertices {
+                let material = usize::from(vertex.material);
+                assert!(vertex.material >= GROWN_BARK || images.contains(&material));
+            }
+            // And its limbs have the young bark of the species.
+            let kind = all.kinds[tree.places[0].kind].species;
+            let looks = std::iter::once(&all.looks).chain(&all.other_looks);
+            let bark = looks.map(|looks| looks.bark).nth(kind).unwrap();
+            assert!(models.images[bark] == own[species].images[render::YOUNG_BARK]);
+        }
+        assert_eq!(models.small_cards, all.small.len());
     }
 
     #[test]

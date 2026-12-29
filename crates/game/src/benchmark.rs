@@ -10,6 +10,9 @@
 //!
 //! `--branch-benchmark` compares models of the forest with shared branches to the same
 //! ones as they are in the forest, close to a tree. It also needs files.
+//!
+//! `--quality-benchmark` measures the forest as the game draws it: every quality with its own
+//! shadows. It needs the same files. All five in a row are `--laptop-test`: see suite.rs.
 
 use std::{
     f32::consts::{FRAC_PI_2, FRAC_PI_4},
@@ -65,14 +68,16 @@ pub enum Kind {
     Trees,
     Shadows,
     Branches,
+    Quality,
 }
 
 impl Kind {
-    const OPTIONS: [(&str, Self); 4] = [
+    pub const OPTIONS: [(&str, Self); 5] = [
         ("--benchmark", Self::Ground),
         ("--tree-benchmark", Self::Trees),
         ("--shadow-benchmark", Self::Shadows),
         ("--branch-benchmark", Self::Branches),
+        ("--quality-benchmark", Self::Quality),
     ];
 
     /// The benchmark that an option of the program starts.
@@ -81,12 +86,22 @@ impl Kind {
         options.find_map(|(own, kind)| (own == option).then_some(kind))
     }
 
+    /// The option that starts it.
+    pub fn option(self) -> &'static str {
+        let mut options = Self::OPTIONS.into_iter();
+        let own = options.find(|(_, kind)| *kind == self);
+        own.map_or("", |(option, _)| option)
+    }
+
     /// What it needs that isn't part of the game yet: see `trees::read_experiment`.
     pub fn files(self) -> Vec<String> {
         match self {
             Self::Ground => Vec::new(),
-            Self::Shadows => vec![floor::FILE.to_owned(), trees::LAB_TWIGS_FILE.to_owned()],
-            Self::Trees | Self::Branches => vec![trees::LAB_TWIGS_FILE.to_owned()],
+            Self::Shadows | Self::Quality => (std::iter::once(floor::FILE)
+                .chain(trees::twig_files()))
+            .map(str::to_owned)
+            .collect(),
+            Self::Trees | Self::Branches => trees::twig_files().map(str::to_owned).into(),
         }
     }
 
@@ -94,11 +109,11 @@ impl Kind {
     fn times(self) -> [Duration; 2] {
         match self {
             // Slow PCs draw few frames in a moment, and take longer to get up to speed.
-            Kind::Branches | Kind::Shadows if package::own().is_some() => {
+            Kind::Branches | Kind::Shadows | Kind::Quality if package::own().is_some() => {
                 [WARM_UP, Duration::from_secs(4)]
             }
             // Many views, to run again after every change.
-            Kind::Branches | Kind::Shadows => {
+            Kind::Branches | Kind::Shadows | Kind::Quality => {
                 [Duration::from_millis(1000), Duration::from_millis(1500)]
             }
             _ => [WARM_UP, MEASURE],
@@ -136,6 +151,12 @@ enum Way {
     WithMist {
         shadows: usize,
         is_dense: bool,
+    },
+    /// The real forest as in the game: a quality with its own shadows, and whether the floor
+    /// is there too.
+    Game {
+        quality: Quality,
+        has_floor: bool,
     },
     /// One of the `STANDS` with soft shadows, and which of the `WAYS`.
     Model(usize, usize),
@@ -178,6 +199,7 @@ fn steps(kind: Kind) -> Vec<Step> {
         Kind::Trees => trees.collect(),
         Kind::Shadows => shadow_steps(),
         Kind::Branches => branch_steps(),
+        Kind::Quality => quality_steps(),
     }
 }
 
@@ -304,20 +326,61 @@ fn shadow_steps() -> Vec<Step> {
     steps.collect()
 }
 
+/// Views of the quality benchmark: those of the shadow benchmark in the real forest, and a
+/// young western hemlock 3.5 m ahead. After each name comes its number in `Benchmark::views`.
+const QUALITY_VIEWS: [(&str, usize); 4] = [
+    (SHADOW_VIEW_NAMES[0], 0),
+    (SHADOW_VIEW_NAMES[1], 1),
+    (SHADOW_VIEW_NAMES[2], 2),
+    ("Young hemlock", SHADOW_VIEW_NAMES.len()),
+];
+/// Like one of the `SHADOW_VIEWS`.
+const HEMLOCK_VIEW: ([f32; 2], [f32; 2]) = ([6937.625, 6632.6875], [0.0, 0.05]);
+
+fn quality_steps() -> Vec<Step> {
+    let game = |quality, has_floor| Way::Game { quality, has_floor };
+    // The last one is as many pixels as a Steam Deck has without upscaling.
+    let ways = [
+        (game(Quality::Potato, true), "potato", None),
+        (
+            game(Quality::Potato, false),
+            "potato, nothing on the floor",
+            None,
+        ),
+        (game(Quality::Better, true), "better", None),
+        (game(Quality::Best, true), "best", None),
+        (game(Quality::Potato, true), "potato", Some([1280, 800])),
+    ];
+    let steps = QUALITY_VIEWS.iter().flat_map(|(name, view)| {
+        ways.map(|(way, way_name, size)| Step {
+            name,
+            view: *view,
+            size,
+            trees: Some((way, way_name)),
+        })
+    });
+    steps.collect()
+}
+
 /// The cameras of the shadow benchmark, and where the dense stand is.
 fn shadow_views(map: &HeightMap) -> (Vec<Camera>, WorldPosition) {
-    let eye = |place: WorldPosition| place.at_height(map.height_at(&place) + EYE_HEIGHT);
     let mut cameras: Vec<Camera> = (SHADOW_VIEWS.iter())
-        .map(|([x, z], [yaw, pitch])| Camera {
-            position: eye(WorldPosition::from_metres(0, 0.0, 0).translated([*x, 0.0, *z])),
-            yaw: *yaw,
-            pitch: *pitch,
-            vertical_fov: VERTICAL_FOV,
-        })
+        .map(|view| forest_view(map, *view))
         .collect();
     let (camera, stand) = trunk_view(map, DENSE, 6.0);
     cameras.push(camera);
     (cameras, stand)
+}
+
+/// At eye level, where one of the `SHADOW_VIEWS` says.
+fn forest_view(map: &HeightMap, ([x, z], [yaw, pitch]): ([f32; 2], [f32; 2])) -> Camera {
+    let place = WorldPosition::from_metres(0, 0.0, 0).translated([x, 0.0, z]);
+    Camera {
+        position: place.at_height(map.height_at(&place) + EYE_HEIGHT),
+        yaw,
+        pitch,
+        vertical_fov: VERTICAL_FOV,
+    }
 }
 
 /// The trees to look at in the branch benchmark. Of trees of all sizes, saplings: only
@@ -498,11 +561,11 @@ struct Benchmark {
     views: Vec<Camera>,
     /// Planted once the world has been made, for the tree benchmark.
     trees: Option<(StandIns, Grown, Grown)>,
-    /// The forest and the dense stand, for the shadow benchmark.
+    /// The forest and the dense stand, for the shadow and quality benchmarks.
     forests: Option<[Grown; 2]>,
     /// For the branch benchmark, every one of the `PLANTED` for every model.
     models: Vec<[Grown; PLANTED.len()]>,
-    /// Only for the shadow benchmark.
+    /// Only for the shadow and quality benchmarks.
     floor: Floor,
     ground_pictures: ground_pictures::Making,
     schedule: Schedule,
@@ -527,6 +590,10 @@ fn has_floor(way: &Way) -> bool {
                 is_dense: false,
                 ..
             }
+            | Way::Game {
+                has_floor: true,
+                ..
+            }
     )
 }
 
@@ -534,7 +601,7 @@ impl Benchmark {
     fn new(kind: Kind, report: Report) -> Self {
         let steps = steps(kind);
         let mut floor = Floor::from_options();
-        floor.is_shown = kind == Kind::Shadows;
+        floor.is_shown = matches!(kind, Kind::Shadows | Kind::Quality);
         Self {
             profiler: Profiler::new(Tier::Reference),
             scene: None,
@@ -623,6 +690,7 @@ impl App for Benchmark {
                 };
                 self.forests = Some([grown(Layout::World, 1), grown(Layout::LabTwigs(DENSE), 2)]);
                 self.views = views;
+                self.views.push(forest_view(&land.map, HEMLOCK_VIEW));
             } else if matches!(self.steps[0].trees, Some((Way::Model(..), _))) {
                 let (_, stand) = trunk_view(&land.map, Some(0), 1.0);
                 for one_of in [Some(0), None] {
@@ -742,7 +810,11 @@ impl App for Benchmark {
                     let is_dense =
                         matches!(way, Way::Dense(_) | Way::WithMist { is_dense: true, .. });
                     let trees = if is_dense { dense } else { world };
-                    return Some((Some(trees), trees.for_renderer(false)));
+                    let mut forest = trees.for_renderer(false);
+                    if let Way::Game { quality, .. } = way {
+                        forest.branch_change = forest.branch_change.map(|own| quality.change(own));
+                    }
+                    return Some((Some(trees), forest));
                 }
                 let (crude, firs, world) = self.trees.as_ref()?;
                 Some(match way {
@@ -791,6 +863,7 @@ impl App for Benchmark {
                     shadows: number, ..
                 } => shadows::WAYS[number].2,
                 Way::Model(..) => shadows::WAYS[SOFT_SHADOWS].2,
+                Way::Game { quality, .. } => shadows::WAYS[shadows::of_quality(quality)].2,
                 _ => None,
             }),
             forest: grown.as_ref().map(|(_, forest)| *forest),
@@ -847,12 +920,17 @@ pub fn is_named_for_it(program: &Path) -> Option<Kind> {
     })
 }
 
+/// What `run` prints before the name of the log, and if someone has cancelled it.
+/// suite.rs reads both.
+pub const LOG_SAVED: &str = "Log saved: ";
+pub const CANCELLED: &str = "Cancelled before the end.";
+
 /// Runs the benchmark and leaves its messages up. The text window of a program
 /// started with a double-click disappears as soon as the program ends.
-pub fn run_and_wait(kind: Kind) -> Result<(), Error> {
+pub fn run_and_wait(run: impl FnOnce() -> Result<(), Error>) -> Result<(), Error> {
     println!("Close other programs. A laptop may run on battery, with more than half left.");
     println!("Leave the computer alone until the picture closes. Escape cancels.");
-    let result = run(kind);
+    let result = run();
     match &result {
         Ok(()) => println!("Please send that file back. It has no names of people in it."),
         Err(error) => {
@@ -873,6 +951,7 @@ pub fn run(kind: Kind) -> Result<(), Error> {
         Kind::Trees => Report::new("tree-benchmark", "understory tree benchmark"),
         Kind::Shadows => Report::new("shadow-benchmark", "understory shadow benchmark"),
         Kind::Branches => Report::new("branch-benchmark", "understory branch benchmark"),
+        Kind::Quality => Report::new("quality-benchmark", "understory quality benchmark"),
     }?;
     if let Some(name) = (kind.files().iter()).find(|name| !trees::has_experiment(name)) {
         return Err(format!("the file {name} is missing").into());
@@ -891,10 +970,13 @@ pub fn run(kind: Kind) -> Result<(), Error> {
         Kind::Ground => "two",
         Kind::Trees => "five",
         Kind::Shadows => "five",
+        Kind::Quality => "three",
         Kind::Branches if package::own().is_some() => "six",
         Kind::Branches => "two",
     };
     println!("Benchmark running. It takes about {minutes} minutes.");
+    // Already now, so that suite.rs finds it after a crash too.
+    println!("{LOG_SAVED}{}", report.path().display());
 
     // A panic is how Rust stops after a mistake in the code. The first message
     // is the interesting one.
@@ -937,11 +1019,11 @@ pub fn run(kind: Kind) -> Result<(), Error> {
         .save()
         .map_err(|error| format!("can't write the log: {error}"))?;
     // Only on screen: the folder can contain the user's name.
-    println!("Log saved: {}", benchmark.report.path().display());
+    println!("{LOG_SAVED}{}", benchmark.report.path().display());
     match benchmark.report.outcome {
         Outcome::Failed(error) => Err(error.into()),
         Outcome::Cancelled => {
-            println!("Cancelled before the end.");
+            println!("{CANCELLED}");
             Ok(())
         }
         _ => Ok(()),
@@ -1070,6 +1152,28 @@ mod tests {
             let above = view.position.local()[1] - map.height_at(&view.position);
             assert!((above - EYE_HEIGHT).abs() < 0.01, "{above}");
         }
+    }
+
+    #[test]
+    fn every_quality_is_measured_in_every_view_with_its_shadows() {
+        let steps = steps(Kind::Quality);
+        assert_eq!(steps.len(), QUALITY_VIEWS.len() * 5);
+        for quality in [Quality::Best, Quality::Better, Quality::Potato] {
+            let way = Way::Game {
+                quality,
+                has_floor: true,
+            };
+            assert!(has_floor(&way));
+            for (_, view) in QUALITY_VIEWS {
+                let is_it = |step: &&Step| {
+                    step.view == view && step.trees.is_some_and(|(own, _)| own == way)
+                };
+                assert!(steps.iter().any(|step| is_it(&step)));
+            }
+        }
+        // The hemlock's view comes after those of the shadow benchmark.
+        let map = world::make(jobs::background());
+        assert_eq!(QUALITY_VIEWS[3].1, shadow_views(&map).0.len());
     }
 
     #[test]

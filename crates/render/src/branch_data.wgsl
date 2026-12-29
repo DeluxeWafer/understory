@@ -14,10 +14,6 @@ struct BranchSettings {
     // How solid and how bright groups are, and whole branches.
     groups: vec2f,
     whole: vec2f,
-    // Its colour.
-    wood: vec3f,
-    // How much more small cards go from dark to light.
-    uneven: f32,
     // Small cards change to groups between these distances from the camera.
     small: vec2f,
     // How many models of trees there are, and at most how many trees of each have branches.
@@ -31,14 +27,12 @@ struct BranchSettings {
     whole_first: u32,
     // How many pictures of groups are next to each other on one image.
     across: u32,
-    // How far small cards reach to the left and right, for two of them each.
-    reach: array<vec4f, 3>,
     // 1 for a model of the forest, whose light and bark follow the rules of its mesh, and
     // 0 for a tree from the lab.
     is_model: u32,
     // Where the outlines of the pictures of groups begin.
     outline_row: u32,
-    // The first picture of small cards among the materials.
+    // The first picture of small cards among the materials. Every kind adds its own.
     small_first: u32,
     // How many pictures of groups there are. The outlines of sprays are after theirs.
     group_pictures: u32,
@@ -82,6 +76,15 @@ struct Kind {
     cards: u32,
     // The number of its first place for a twig, and how many it has.
     twigs: vec2u,
+    // The number of its bark among the materials, and of its first picture of small cards.
+    bark: u32,
+    small: u32,
+    // The colour of its wood.
+    wood: vec3f,
+    // How much more small cards go from dark to light.
+    uneven: f32,
+    // How far small cards reach to the left and right, for two of them each.
+    reach: array<vec4f, 3>,
     // Square metres that whole branches don't show, from 49 directions.
     lacks: array<vec4f, 13>,
 }

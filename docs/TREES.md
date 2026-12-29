@@ -224,14 +224,16 @@ Agreed with Ales on 2026-12-27, before the next species. In this order:
 
 ### The next species with lab twigs
 
-Written on 2026-12-27, after the Douglas-firs. Western hemlock is first: Ales's twig is the lab's "Original". Its whole tree there is still a draft, but the forest only takes the twigs. Trunks, places and lengths of limbs come from `species.rs`.
+Western hemlock was the second species, on 2026-12-28 (`feat/hemlock-twigs`). How to add another one:
 
-1. **Make the library of twigs:** in the lab, choose the species, "Original", "Whole tree", "Save this tree for the game". An older `western_hemlock.branches` in `assets/experiments` has the old draft twig, so it has to be replaced.
-2. **Baker:** `["branches", folder]` in `main.rs` only knows the first species, `MODELS` and one lab file. `share` itself takes any conifer with limbs. Hemlock has no barks of its own (`barks: &[]`), which the firs have, so look at what the near trunks need. The tests in `shared_branches.rs` use `SPECIES[0]`: let them run for hemlock too.
-3. **Game:** `load_with_branches` relies on the Douglas-firs being the first species, for the numbers of models and of materials. Another species needs its numbers moved, as `load` does.
-4. **Renderer:** it takes one `BranchedTrees`. With 128 kinds, the firs fill all 256 layers of the pictures of branches, the most that some GPUs allow. With 64, two species would fit into one texture. Beyond that, species need textures and draw calls of their own.
-5. **Memory:** see the part above. Its steps 1 to 3 come before hemlock.
-6. **Measure and look:** the benchmark's view "Low forest" has hanging branches of hemlock and silver fir close by. The forest's hash must not change.
+1. **Make the library of twigs:** in the lab, choose the species, "Original", "Whole tree", "Save this tree for the game". The file goes to `assets/experiments`. Its last part is the recipe, so it is easy to check which one it was made from.
+2. **Baker:** add the species to `SHARED` in `shared_branches.rs`: its models, and the names of both files. `baker branches assets/experiments western_hemlocks` bakes only one species, in about 20 seconds. The tests there run for every species in the list, but outlines need a test of their own, as for hemlock.
+3. **Game:** add it to `BRANCHED` in `trees.rs`. Everything else follows from that list: which models lose their old branches, the numbers of their materials, and which files benchmarks need. A species whose file is missing keeps its old branches, and the log says so.
+4. **Renderer:** all species are one library, joined while loading (`BranchedTrees::with`). A kind of branch knows the colour and bark of its wood and its pictures of needles (`Kind` in `branch_data.wgsl`). All species change from one level of detail to the next at the same distances.
+
+**A third species doesn't fit yet.** Two times 64 kinds have 256 pictures of whole branches, the most that some GPUs can have on top of each other. And 15 models share branches, of 16 at most (`MOST_SHARING`). Ways out, not decided: put four pictures of branches on each layer, as groups already have 64, and raise `MOST_SHARING`.
+
+**The CPU pays for every kind:** each has a few draw calls, which wgpu checks one by one. The hemlocks brought 185 more, and 0.02 to 0.04 ms.
 
 ### The whole set of living Douglas-firs
 

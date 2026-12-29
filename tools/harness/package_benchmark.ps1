@@ -4,16 +4,17 @@ program that holds its data files and starts by itself with a double-click:
 
     powershell -ExecutionPolicy Bypass -File tools/harness/package_benchmark.ps1 branch
 
-Without a name it makes all four: ground, tree, shadow and branch. They go to
+Without a name it makes "all": one program that runs every benchmark in a row, about half
+an hour, and leaves one log. The others are ground, tree, shadow, branch and quality. They go to
 ../understory-builds, outside the repository, each also as a smaller zip to send. The
-ones for shadow and branch need files from the baker, which are not in the repository.
+ones but for ground need files from the baker, which are not in the repository.
 Commit first: the log names the commit, and with uncommitted changes that would
 point to the wrong code. To try things out anyway, add -AllowUncommitted. The
 first build takes about a minute.
 #>
 param(
-    [ValidateSet("ground", "tree", "shadow", "branch")]
-    [string[]]$Benchmarks = @("ground", "tree", "shadow", "branch"),
+    [ValidateSet("all", "ground", "tree", "shadow", "branch", "quality")]
+    [string[]]$Benchmarks = @("all"),
     [string]$Output = "$PSScriptRoot/../../../understory-builds",
     [switch]$AllowUncommitted
 )
@@ -55,8 +56,13 @@ if ($contents -match ("(?i)users[\\/]" + [regex]::Escape($env:USERNAME))) {
 [void](New-Item -ItemType Directory -Force $Output)
 $Output = (Resolve-Path $Output).Path
 foreach ($benchmark in $Benchmarks) {
-    $option = if ($benchmark -eq "ground") { "--benchmark" } else { "--$benchmark-benchmark" }
-    $package = "$Output\understory-$benchmark-benchmark-$version"
+    $option = switch ($benchmark) {
+        "all" { "--laptop-test" }
+        "ground" { "--benchmark" }
+        default { "--$benchmark-benchmark" }
+    }
+    $name = if ($benchmark -eq "all") { "laptop-test" } else { "$benchmark-benchmark" }
+    $package = "$Output\understory-$name-$version"
     # The program attaches the files and the option to a copy of itself: see package.rs.
     & $exe --pack $option "$package.exe"
     if ($LASTEXITCODE) { throw "packing the $benchmark benchmark failed" }

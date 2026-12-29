@@ -24,6 +24,7 @@ mod report;
 mod shadows;
 mod sites;
 mod stand_ins;
+mod suite;
 mod tree_panel;
 mod trees;
 mod undergrowth;
@@ -273,8 +274,13 @@ fn pack() -> Result<(), Error> {
     let (Some(option), Some(to)) = (arguments.next(), arguments.next()) else {
         return Err("--pack needs the option of a benchmark and a name for the new program".into());
     };
-    let kind = Kind::from_option(&option).ok_or("there is no such benchmark")?;
-    let files: Vec<_> = (kind.files().into_iter())
+    let files = if option == suite::OPTION {
+        suite::files()
+    } else {
+        let kind = Kind::from_option(&option).ok_or("there is no such benchmark")?;
+        kind.files()
+    };
+    let files: Vec<_> = (files.into_iter())
         .map(|name| {
             let path = trees::experiment(&name);
             (name, path)
@@ -299,21 +305,26 @@ pub fn run() -> Result<(), Error> {
             "--sites" => return print_sites(),
             "--pack" => return pack(),
             "--parity-test" => return parity::run(),
+            suite::OPTION => return suite::run(),
             _ => {
                 return Err("the options are --benchmark, --tree-benchmark, \
-                            --shadow-benchmark, --branch-benchmark, --parity-test, \
+                            --shadow-benchmark, --branch-benchmark, --quality-benchmark, \
+                            --laptop-test, --parity-test, \
                             --sites and --pack, and --litter alone or after a test"
                     .into());
             }
         }
     }
     if let Some(package) = package::own() {
-        let kind = Kind::from_option(&package.option);
-        return benchmark::run_and_wait(kind.ok_or("the program was packed wrongly")?);
+        if package.option == suite::OPTION {
+            return benchmark::run_and_wait(suite::run);
+        }
+        let kind = Kind::from_option(&package.option).ok_or("the program was packed wrongly")?;
+        return benchmark::run_and_wait(|| benchmark::run(kind));
     }
     let program = std::env::current_exe().ok();
     if let Some(kind) = program.and_then(|program| benchmark::is_named_for_it(&program)) {
-        return benchmark::run_and_wait(kind);
+        return benchmark::run_and_wait(|| benchmark::run(kind));
     }
     platform::run(
         WindowSettings {

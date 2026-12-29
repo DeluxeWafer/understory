@@ -194,7 +194,8 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     let corner = corner_of(vertex);
     let picture = u32(start.w) % 4;
     let plane = floor(start.w / 4.0);
-    let both = settings.reach[u32(plane)];
+    let kind = branch.place.kind;
+    let both = kinds[kind].reach[u32(plane)];
     let reach = select(both.xy, both.zw, picture % 2 == 1);
     let aside = mix(-reach.x, reach.y, corner.x);
     let x = aside / (2.0 * max(reach.x, reach.y));
@@ -210,11 +211,11 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     let uv = vec2f(0.5 + select(x, -x, across.w < 0.0), up.w + corner.y * abs(across.w));
     var result = branch_corner(branch, on_branch, on_tree(branch.place, on_branch), normal,
         // How bright it is, is how long this direction is.
-        vec3f(length(up.xyz)), uv, f32(settings.small_first + picture), groups_share(branch));
+        vec3f(length(up.xyz)), uv, f32(settings.small_first + kinds[kind].small + picture), groups_share(branch));
     result.color = with_leaves(result, branch, 0.55, on_branch.x);
     result.side = vec3f(f32(picture % 2));
     // Pieces of a twig that follow each other agree where they meet.
-    result.uneven = settings.uneven * mix(dice(start.xyz + plane), dice(end.xyz + plane), corner.y);
+    result.uneven = kinds[kind].uneven * mix(dice(start.xyz + plane), dice(end.xyz + plane), corner.y);
     return result;
 }
 
@@ -380,10 +381,8 @@ fn whole_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     return result;
 }
 
-// Metres of wood that one image of bark covers, and its number. Must match the baker's
-// trees.rs.
+// Metres of wood that one image of bark covers. Must match the baker's trees.rs.
 const BARK_SIZE = 1.6;
-const YOUNG_BARK = 1.0;
 
 @vertex
 fn wood_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -> BranchCorner {
@@ -401,10 +400,10 @@ fn wood_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) ->
     let radius = rows[row + select(0u, 1u, is_end)].w * branch.twig.size;
     let on_branch = select(start, end, is_end) + normal * min(radius, branch.twig.thick);
     return branch_corner(branch, on_branch, on_tree(branch.place, on_branch),
-        turn_on_branch(branch.place, normal), settings.wood,
+        turn_on_branch(branch.place, normal), kinds[branch.place.kind].wood,
         // There and back again, so that there is no seam.
         vec2f(abs(f32(corner % WOOD_SIDES) / f32(WOOD_SIDES) - 0.5), on_branch.x / BARK_SIZE),
-        YOUNG_BARK, groups_share(branch));
+        f32(kinds[branch.place.kind].bark), groups_share(branch));
 }
 
 fn is_other_level(corner: BranchCorner) -> bool {

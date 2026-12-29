@@ -22,6 +22,8 @@ pub(crate) const MOST_REACHES: usize = 6;
 
 /// At most this many trees share their branches. Must match `models` in branch_data.wgsl.
 pub const MOST_SHARING: usize = 16;
+/// Every GPU can have so many pictures on top of each other.
+const MOST_LAYERS: usize = 256;
 
 /// The first bytes, with a version at the end: from the lab, and from the baker.
 const FROM_LAB: &[u8; 8] = b"BRANCH03";
@@ -45,6 +47,8 @@ pub struct BranchedTrees {
     /// What `Kind::twigs` places on branches.
     pub twigs: Vec<Twig>,
     pub looks: Looks,
+    /// The same for every species that was added: see [`Self::with`]. Files have only one.
+    pub other_looks: Vec<Looks>,
     /// Towards the camera, for every number in `Kind::lacks`.
     pub directions: Vec<[f32; 3]>,
     /// The twigs on small cards. Not used for models of the forest.
@@ -222,11 +226,20 @@ pub struct Looks {
     pub withered: [f32; 3],
     /// How far small cards reach to the left and right, for both pictures of each plane.
     pub reach: Vec<[f32; 2]>,
+    /// Which of the materials the bark of wood is. Files don't have it: [`YOUNG_BARK`].
+    pub bark: usize,
+    /// The first of [`BranchedTrees::small`] for this species. Files don't have it: 0.
+    pub first_small: usize,
 }
+
+/// The number of young bark among the materials of a species, as in the baker's trees.rs.
+pub const YOUNG_BARK: usize = 1;
 
 /// Numbers as the shaders read them: see branches.wgsl.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Kind {
+    /// 0 for the species with [`BranchedTrees::looks`], and then those of `other_looks`.
+    pub species: usize,
     /// Where the branch ends, and how long it is.
     pub tip: [f32; 4],
     /// Square metres that whole branches don't show, from every direction.
@@ -296,6 +309,7 @@ type ReadImage<'a> = fn(&mut Rest<'a>, [usize; 2]) -> Result<Image, &'static str
 impl BranchedTrees {
     /// Pictures lose a little by being compressed.
     pub fn write(&self) -> Vec<u8> {
+        assert!(self.other_looks.is_empty(), "a file has only one species");
         let mut bytes = FROM_BAKER.to_vec();
         let (looks, change) = (&self.looks, &self.change);
         let sides = [
@@ -457,6 +471,91 @@ impl BranchedTrees {
         self
     }
 
+    /// Adds the trees of another species. Their numbers follow those of the trees here, and
+    /// they change from one level of detail to the next as those do.
+    pub fn with(mut self, mut other: Self) -> Result<Self, &'static str> {
+        let sides = |one: &Self| {
+            [
+                one.small_side,
+                one.group_side,
+                one.spray_side,
+                one.branch_side,
+            ]
+        };
+        if sides(&self) != sides(&other) || self.directions != other.directions {
+            return Err("the pictures of the species have different sizes");
+        }
+        let has_lying = |one: &Self| one.group_facing.len() == one.groups.len();
+        if !has_lying(&self) || !has_lying(&other) || !other.other_looks.is_empty() {
+            return Err("a species comes from an older file");
+        }
+        let [kinds, twigs] = [self.kinds.len(), self.twigs.len()];
+        let [groups, branches] = [self.groups.len(), self.branches.len()].map(|count| count as f32);
+        let species = self.other_looks.len() + 1;
+        // Only the first sprays have a second picture that says how things lie, so those of
+        // both species come first. The rest are tufts, which are often the same for both.
+        let [own, more] = [self.spray_facing.len(), other.spray_facing.len()];
+        let mut tufts = self.sprays.split_off(own);
+        let new_tufts = other.sprays.split_off(more);
+        let mut tuft_numbers = Vec::new();
+        for picture in new_tufts {
+            let same = tufts.iter().position(|tuft| *tuft == picture);
+            tuft_numbers.push(own + more + same.unwrap_or(tufts.len()));
+            if same.is_none() {
+                tufts.push(picture);
+            }
+        }
+        for tuft in self.trees.iter_mut().flat_map(|tree| &mut tree.tufts) {
+            if tuft.picture >= own {
+                tuft.picture += more;
+            }
+        }
+        for tuft in other.trees.iter_mut().flat_map(|tree| &mut tree.tufts) {
+            tuft.picture = if tuft.picture < more {
+                own + tuft.picture
+            } else {
+                tuft_numbers[tuft.picture - more]
+            };
+        }
+        for kind in &mut other.kinds {
+            kind.species = species;
+            kind.groups.iter_mut().for_each(|card| card[3] += groups);
+            kind.sprays
+                .iter_mut()
+                .for_each(|card| card[3] += own as f32);
+            kind.cards.iter_mut().for_each(|card| card[3] += branches);
+            kind.twigs.iter_mut().for_each(|place| place.twig += twigs);
+        }
+        for twig in &mut other.twigs {
+            twig.groups.iter_mut().for_each(|card| card[3] += groups);
+        }
+        for place in other.trees.iter_mut().flat_map(|tree| &mut tree.places) {
+            place.kind += kinds;
+        }
+        other.looks.first_small = self.small.len();
+        self.other_looks.push(other.looks);
+        self.trees.extend(other.trees);
+        self.kinds.extend(other.kinds);
+        self.twigs.extend(other.twigs);
+        for (own, more) in [
+            (&mut self.small, other.small),
+            (&mut self.groups, other.groups),
+            (&mut self.group_facing, other.group_facing),
+            (&mut self.sprays, other.sprays),
+            (&mut self.spray_facing, other.spray_facing),
+            (&mut self.branches, other.branches),
+            (&mut self.facing, other.facing),
+        ] {
+            own.extend(more);
+        }
+        self.sprays.extend(tufts);
+        if self.branches.len().max(self.sprays.len()) > MOST_LAYERS {
+            return Err("the species have too many pictures together");
+        }
+        self.check()?;
+        Ok(self)
+    }
+
     fn from_baker<'a>(
         rest: &mut Rest<'a>,
         version: u32,
@@ -491,12 +590,15 @@ impl BranchedTrees {
             wood: rest.floats()?,
             withered: rest.floats()?,
             reach: rest.rows(planes)?,
+            bark: YOUNG_BARK,
+            first_small: 0,
         };
         let directions = rest.rows(DIRECTIONS)?;
         let kinds = (0..kinds)
             .map(|_| {
                 let [small, groups, sprays, wood, twigs, cards] = rest.numbers()?;
                 Ok(Kind {
+                    species: 0,
                     tip: rest.floats()?,
                     lacks: rest.floats::<DIRECTIONS>()?.to_vec(),
                     small: rest.rows(small)?,
@@ -573,6 +675,7 @@ impl BranchedTrees {
             kinds,
             twigs,
             looks,
+            other_looks: Vec::new(),
             directions,
             small,
             small_side,
@@ -669,7 +772,10 @@ impl BranchedTrees {
                 wood: wood.map(|part| part.powf(2.2)),
                 withered: [1.0; 3],
                 reach,
+                bark: YOUNG_BARK,
+                first_small: 0,
             },
+            other_looks: Vec::new(),
             directions,
             small,
             small_side,
@@ -970,6 +1076,86 @@ pub(crate) mod tests {
         }
         assert_eq!(read, wanted);
         read
+    }
+
+    #[test]
+    fn two_species_together_keep_their_own_parts() {
+        let picture = |red: u8| vec![[red, 0, 0, 255]; 64];
+        let species = |twig: u8, tufts: &[u8]| {
+            let mut one = BranchedTrees::read(&file()).unwrap();
+            one.sprays = [&[twig], tufts].concat().into_iter().map(picture).collect();
+            one.spray_facing = vec![vec![[twig; 4]; 16]];
+            one.kinds[0].sprays = vec![[0.0; 16]];
+            one.kinds[0].twigs = vec![TwigPlace {
+                twig: 0,
+                at: [0.5; 4],
+                along: [1.0, 0.0, 0.0, 1.0],
+                side: [0.0, 0.0, 1.0, 0.01],
+            }];
+            one.twigs = vec![Twig {
+                groups: vec![[1.0; 16]],
+                ..Twig::default()
+            }];
+            let tufts = (1..=tufts.len()).map(|picture| Tuft {
+                picture,
+                ..Tuft::default()
+            });
+            one.trees[0].tufts = tufts.collect();
+            one.looks.uneven = f32::from(twig);
+            one
+        };
+        let [firs, hemlocks] = [species(1, &[50, 60]), species(2, &[60, 70])];
+        let both = firs.clone().with(hemlocks.clone()).unwrap();
+        let reds: Vec<u8> = both.sprays.iter().map(|picture| picture[0][0]).collect();
+        // Twigs first, and what both have only once.
+        assert_eq!(reds, [1, 2, 50, 60, 70]);
+        assert_eq!(both.spray_facing.len(), 2);
+        // Every part still leads to the same pictures as before.
+        for (number, one) in [&firs, &hemlocks].into_iter().enumerate() {
+            let kind = &both.kinds[both.trees[number].places[1].kind];
+            assert_eq!((kind.species, kind.twigs[0].twig), (number, number));
+            let old = &one.kinds[0];
+            let same = |new: f32, all: &[Image], old: f32, own: &[Image]| {
+                assert_eq!(all[new as usize], own[old as usize]);
+            };
+            same(
+                kind.sprays[0][3],
+                &both.sprays,
+                old.sprays[0][3],
+                &one.sprays,
+            );
+            same(
+                kind.groups[0][3],
+                &both.groups,
+                old.groups[0][3],
+                &one.groups,
+            );
+            same(
+                kind.cards[0][3],
+                &both.branches,
+                old.cards[0][3],
+                &one.branches,
+            );
+            assert_eq!(kind.cards[0][3] as usize, number * one.branches.len() + 1);
+            assert_eq!(kind.small, old.small);
+            let twig = &both.twigs[number].groups[0];
+            assert_eq!(twig[3] as usize, number * one.groups.len() + 1);
+            let tufts = both.trees[number].tufts.iter().zip(&one.trees[0].tufts);
+            for (new, old) in tufts {
+                assert_eq!(both.sprays[new.picture], one.sprays[old.picture]);
+            }
+        }
+        assert_eq!(both.other_looks[0].uneven, 2.0);
+        assert_eq!(both.other_looks[0].first_small, firs.small.len());
+        assert_eq!(both.small.len(), 8);
+        // Not without room for all pictures, or with those of another size.
+        let mut many = hemlocks.clone();
+        many.branches = vec![many.branches[0].clone(); MOST_LAYERS];
+        many.facing = vec![many.facing[0].clone(); MOST_LAYERS];
+        assert!(firs.clone().with(many).is_err());
+        let mut large = hemlocks;
+        large.branch_side *= 2;
+        assert!(firs.with(large).is_err());
     }
 
     #[test]

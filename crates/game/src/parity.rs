@@ -760,7 +760,7 @@ fn save(test: &Test, name: &Path, date: &str, outcome: &str) -> Result<PathBuf, 
 
 /// Runs the whole test. An error if a setting fails, or if it couldn't be finished.
 pub fn run() -> Result<(), Error> {
-    for file in [floor::FILE, trees::LAB_TWIGS_FILE] {
+    for file in std::iter::once(floor::FILE).chain(trees::twig_files()) {
         if !trees::has_experiment(file) {
             return Err(format!("the file {file} is missing").into());
         }

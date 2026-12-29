@@ -57,9 +57,9 @@ const ACROSS: usize = 8;
 /// Must match branches.wgsl.
 const WOOD_SIDES: u32 = 6;
 /// Must match `BranchSettings` in branch_data.wgsl.
-pub(crate) const SETTINGS_BYTES: usize = 208 + MOST_SHARING * 16;
+pub(crate) const SETTINGS_BYTES: usize = 144 + MOST_SHARING * 16;
 /// Must match `Kind` there.
-pub(crate) const KIND_BYTES: usize = 272;
+pub(crate) const KIND_BYTES: usize = 336;
 
 /// How many of `BranchData::buffers` are the same for all forests with the same branches.
 /// Those come first.
@@ -275,15 +275,27 @@ impl BranchData {
 
         let mut twig_first = 0;
         let mut kind_bytes = Vec::new();
+        let species: Vec<_> = std::iter::once(&shared.looks)
+            .chain(&shared.other_looks)
+            .collect();
         for (kind, part) in kinds.iter().zip(&parts) {
             let cards = [part.whole.start * CARD_ROWS as u32, kind.cards.len() as u32];
-            let twigs = [twig_first, kind.twigs.len() as u32, 0, 0];
+            let twigs = [twig_first, kind.twigs.len() as u32];
             twig_first += kind.twigs.len() as u32;
             let floats = (kind.tip.iter().copied())
                 .chain(kind.ball())
                 .map(f32::to_bits);
-            let lacks = kind.lacks.iter().copied().map(f32::to_bits);
-            let all = (floats.chain([0; 2]).chain(cards).chain(twigs)).chain(lacks);
+            // Twigs don't have any of their own: shaders ask the branch.
+            let looks = species[kind.species];
+            let numbers = [looks.bark, looks.first_small].map(|number| number as u32);
+            let [red, green, blue] = looks.wood;
+            let mut own = [0.0; 16];
+            own[..4].copy_from_slice(&[red, green, blue, looks.uneven]);
+            let reach = looks.reach.as_flattened();
+            own[4..4 + reach.len()].copy_from_slice(reach);
+            let lacks = own.into_iter().chain(kind.lacks.iter().copied());
+            let all = (floats.chain([0; 2]).chain(cards).chain(twigs)).chain(numbers);
+            let all = all.chain(lacks.map(f32::to_bits));
             let all = all.chain(std::iter::repeat(0)).take(KIND_BYTES / 4);
             kind_bytes.extend(all.flat_map(u32::to_le_bytes));
         }
@@ -297,23 +309,18 @@ impl BranchData {
                 .collect::<Vec<_>>()
         });
         let looks = &shared.looks;
-        let [red, green, blue] = looks.wood;
         let across = across(shared.groups.len());
         // Shaders read whole numbers from the same bytes.
         let whole_number = f32::from_bits;
         let mut settings = [0.0; SETTINGS_BYTES / 4];
         let is_model = shared.trees.iter().any(|tree| tree.model.is_some());
-        settings[4..12].copy_from_slice(&[
+        settings[4..8].copy_from_slice(&[
             looks.groups[0],
             looks.groups[1],
             looks.branches[0],
             looks.branches[1],
-            red,
-            green,
-            blue,
-            looks.uneven,
         ]);
-        settings[14..20].copy_from_slice(&[
+        settings[10..16].copy_from_slice(&[
             whole_number(shared.trees.len() as u32),
             whole_number(MOST_TREES),
             whole_number((cards.len() * CARD_ROWS) as u32),
@@ -322,21 +329,21 @@ impl BranchData {
             0.0,
             whole_number(across as u32),
         ]);
-        settings[32] = whole_number(u32::from(is_model));
+        settings[16] = whole_number(u32::from(is_model));
         let outline_row = cards.len() * CARD_ROWS + wood.len() * 2;
-        settings[33] = whole_number(outline_row as u32);
-        settings[34] = whole_number(small_first as u32);
-        settings[35] = whole_number(shared.groups.len() as u32);
+        settings[17] = whole_number(outline_row as u32);
+        settings[18] = whole_number(small_first as u32);
+        settings[19] = whole_number(shared.groups.len() as u32);
         let twig_row = outline_row + outlines.len() * GROUP_CORNERS as usize / 2;
-        settings[38] = whole_number(twig_row as u32);
-        settings[39] = whole_number(first_twig as u32);
-        settings[40..43].copy_from_slice(&looks.withered);
+        settings[22] = whole_number(twig_row as u32);
+        settings[23] = whole_number(first_twig as u32);
+        settings[24..27].copy_from_slice(&looks.withered);
         let tuft_row = twig_row + kinds.iter().map(|kind| kind.twigs.len()).sum::<usize>() * 4;
-        settings[44] = whole_number(tuft_row as u32);
+        settings[28] = whole_number(tuft_row as u32);
         let all_tufts = || shared.trees.iter().flat_map(|tree| &tree.tufts);
-        settings[45] = whole_number((tuft_row + all_tufts().count() * 4) as u32);
+        settings[29] = whole_number((tuft_row + all_tufts().count() * 4) as u32);
         let mut first_place = 0;
-        let of_models = settings[52..].as_chunks_mut::<4>().0;
+        let of_models = settings[36..].as_chunks_mut::<4>().0;
         for ((tree, model), number) in shared.trees.iter().zip(of_models).zip(models) {
             let count = tree.places.len() as u32;
             *model = [first_place, count, 0, *number as u32].map(whole_number);
@@ -347,9 +354,6 @@ impl BranchData {
             trees.map(|(_, own)| own.damper).fold(0.0, f32::max)
         });
         let dampest = dampest.collect();
-        for (number, reach) in settings[20..].iter_mut().zip(looks.reach.as_flattened()) {
-            *number = *reach;
-        }
         let floats = |numbers: &[f32]| numbers.iter().copied().flat_map(f32::to_le_bytes).collect();
         let mut rows: Vec<u8> = floats(cards.as_flattened());
         rows.extend(floats(wood.as_flattened()));
@@ -433,7 +437,7 @@ impl BranchData {
     pub fn of_others(&self, trees: &[u32]) -> Self {
         let dampest = vec![0.0; self.dampest.len()];
         let mut data = Self::of(self.shapes.clone(), trees, dampest);
-        data.settings[45] = 0.0;
+        data.settings[29] = 0.0;
         data
     }
 
@@ -575,30 +579,30 @@ impl BranchData {
         lists: &Lists,
     ) -> [u8; SETTINGS_BYTES] {
         let mut settings = self.settings;
-        settings[18] = f32::from_bits(first_in(&lists.whole));
-        settings[46] = f32::from_bits(lists.pool);
-        settings[47] = f32::from_bits(first_in(&lists.unsorted));
+        settings[14] = f32::from_bits(first_in(&lists.whole));
+        settings[30] = f32::from_bits(lists.pool);
+        settings[31] = f32::from_bits(first_in(&lists.unsorted));
         if lists.pool > 0 {
             // As many trees as a dispatch can have on every GPU.
-            settings[15] = f32::from_bits(65_535 / self.trees.len().max(1) as u32);
+            settings[11] = f32::from_bits(65_535 / self.trees.len().max(1) as u32);
         }
-        let models = settings[52..].as_chunks_mut::<4>().0;
+        let models = settings[36..].as_chunks_mut::<4>().0;
         for (settings, list) in models.iter_mut().zip(&lists.tufts) {
             settings[2] = f32::from_bits(first_in(list));
         }
         let [least, most] = change.groups;
         settings[0] = pixels_per_metre * pixels_per_metre / change.pixels.max(1.0);
         settings[1..4].copy_from_slice(&[least, most.max(least), change.fade.max(1e-3)]);
-        settings[12..14].copy_from_slice(&change.small);
+        settings[8..10].copy_from_slice(&change.small);
         // Without sprays, groups stay.
         let sprays = if self.shapes.has_sprays {
             change.sprays
         } else {
             [1e9, 2e9]
         };
-        settings[36..38].copy_from_slice(&sprays);
-        settings[43] = damp;
-        settings[48] = change.crowded;
+        settings[20..22].copy_from_slice(&sprays);
+        settings[27] = damp;
+        settings[32] = change.crowded;
         let mut bytes = [0; SETTINGS_BYTES];
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(settings) {
             *place = number.to_le_bytes();
@@ -1269,7 +1273,7 @@ mod tests {
         }
         let data = BranchData::new(&tree, &[0], &[1], &[], 5, jobs::background());
         let settings = data.settings.map(f32::to_bits);
-        let start = settings[33] as usize * 16 + 2 * GROUP_CORNERS as usize * 8;
+        let start = settings[17] as usize * 16 + 2 * GROUP_CORNERS as usize * 8;
         let corners = data.shapes.rows[start..][..4 * 8].as_chunks().0;
         let corners: Vec<_> = corners
             .iter()
@@ -1278,7 +1282,7 @@ mod tests {
         let (x, y): (Vec<_>, Vec<_>) = corners.chunks(2).map(|at| (at[0], at[1])).unzip();
         assert_eq!(x.iter().copied().fold(0.0, f32::max), 0.5);
         assert_eq!(y.iter().copied().fold(0.0, f32::max), 1.0);
-        assert_eq!(settings[34], 5);
+        assert_eq!(settings[18], 5);
     }
 
     #[test]
@@ -1342,17 +1346,17 @@ mod tests {
             whole_numbers(&data.settings(data.change(), 1.0, 0.5, lists))
         };
         let places = settings(&lists);
-        assert_eq!(places[46], 0);
-        assert_eq!(places[18], 4120);
-        assert_eq!(places[52..60], [0, 2, 5150, 2, 2, 1, 5153, 1]);
+        assert_eq!(places[30], 0);
+        assert_eq!(places[14], 4120);
+        assert_eq!(places[36..44], [0, 2, 5150, 2, 2, 1, 5153, 1]);
         let places = settings(&data.lists(true));
-        assert_eq!([places[18], places[46]], [POOL; 2]);
+        assert_eq!([places[14], places[30]], [POOL; 2]);
         let whole = 2 * 3 + 100_000;
         assert_eq!(
-            [places[54], places[58]],
+            [places[38], places[42]],
             [whole, whole + 3].map(|at| POOL + at)
         );
-        assert_eq!(places[47], POOL + whole + 3 + MOST_TREES);
+        assert_eq!(places[31], POOL + whole + 3 + MOST_TREES);
         let last = whole_numbers(&data.shapes.places[2 * 64 + 48..]);
         assert_eq!(last, [1, 0.5f32.to_bits(), 0.25f32.to_bits(), 0]);
     }
@@ -1392,9 +1396,9 @@ mod tests {
         assert_eq!(lists.tufts[0].start, lists.whole.end);
         // How each tree stands comes last, in a whole row.
         let settings = data.settings.map(f32::to_bits);
-        assert_eq!(settings[45], settings[44] + 5 * 4);
-        assert_eq!(data.shapes.rows.len(), (settings[45] as usize + 1) * 16);
-        let last = whole_numbers(&data.shapes.rows[settings[45] as usize * 16..]);
+        assert_eq!(settings[29], settings[28] + 5 * 4);
+        assert_eq!(data.shapes.rows.len(), (settings[29] as usize + 1) * 16);
+        let last = whole_numbers(&data.shapes.rows[settings[29] as usize * 16..]);
         let damper = last
             .iter()
             .map(|own| f32::from(*own as u16 as i16) / 32767.0);
@@ -1453,10 +1457,10 @@ mod tests {
             [0, 6, 0, 12, 0, wood * 2, 6, 0, wood, 0, CARDS as u32 * 6, 0]
         );
         let settings = data.settings.map(f32::to_bits);
-        assert_eq!(settings[35] as usize, count);
-        assert_eq!([settings[17], settings[39]], [2, 1]);
+        assert_eq!(settings[19] as usize, count);
+        assert_eq!([settings[13], settings[23]], [2, 1]);
         // Their places are the last rows but one.
-        let start = settings[38] as usize * 16;
+        let start = settings[22] as usize * 16;
         let rows = data.shapes.rows[start..data.shapes.rows.len() - 16]
             .as_chunks()
             .0;
@@ -1469,7 +1473,7 @@ mod tests {
         // Trees without sprays keep their groups.
         let far = |data: &BranchData| {
             let bytes = data.settings(data.change(), 1.0, 0.5, &data.lists(true));
-            f32::from_le_bytes(bytes.as_chunks().0[36])
+            f32::from_le_bytes(bytes.as_chunks().0[20])
         };
         assert_eq!(far(&data), data.shapes.change.sprays[0]);
         assert!(far(&super::tests::data(1)) > 1e6);
@@ -1494,7 +1498,7 @@ mod tests {
         };
         assert_eq!(scale(500.0), 2000.0);
         let bytes = data.settings(data.change(), 1000.0, 0.5, &data.lists(true));
-        assert_eq!(bytes.as_chunks().0[48], data.change().crowded.to_le_bytes());
+        assert_eq!(bytes.as_chunks().0[32], data.change().crowded.to_le_bytes());
         // The distance is the root of this.
         assert_eq!(scale(125.0), 8000.0);
     }

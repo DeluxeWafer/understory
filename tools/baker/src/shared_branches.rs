@@ -9,8 +9,8 @@ use std::{collections::BTreeSet, f32::consts::TAU};
 
 use render::{
     BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, GROWN_BARK, Kind, Looks, Materials,
-    Pictures, Place, ROWS, SIDES, Seen, TreeMesh, TreeVertex, Twig, TwigPlace, direction, draw,
-    fill_holes, lying, pictures,
+    Pictures, Place, ROWS, SIDES, Seen, TreeMesh, TreeVertex, Twig, TwigPlace, YOUNG_BARK,
+    direction, draw, fill_holes, lying, pictures,
 };
 
 use crate::{
@@ -22,16 +22,36 @@ use crate::{
     },
 };
 
-/// The models that are cut, by their number in the species: every living Douglas-fir, from
-/// a sapling to a giant. The last three have a folded top. Must match `MODELS` in the
-/// game's trees.rs.
-pub const MODELS: [usize; 10] = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10];
+/// A species whose trees share branches.
+pub struct Shared {
+    /// Its number among all species.
+    pub species: usize,
+    /// The models that are cut, by their number in the species. Must match `BRANCHED` in the
+    /// game's trees.rs.
+    pub models: &'static [usize],
+    /// The name of the file with all of them.
+    pub file: &'static str,
+    /// The name of a file with a tree from the twig lab, whose branches can be the twigs of
+    /// the models.
+    pub lab: &'static str,
+}
 
-/// The name of the file with all of them.
-pub const FILE: &str = "douglas_firs";
-
-/// A tree from the twig lab whose branches can be the twigs of a model.
-pub const LAB_TWIGS: &str = "lab_twigs";
+/// Every living tree of these species, from saplings to giants. The last three Douglas-firs
+/// have a folded top.
+pub const SHARED: [Shared; 2] = [
+    Shared {
+        species: 0,
+        models: &[0, 1, 2, 3, 4, 5, 6, 8, 9, 10],
+        file: "douglas_firs",
+        lab: "lab_twigs",
+    },
+    Shared {
+        species: 1,
+        models: &[0, 1, 2, 3, 4],
+        file: "western_hemlocks",
+        lab: "western_hemlock",
+    },
+];
 
 /// How the branches are chosen that all models share.
 #[derive(Clone, Copy, Debug)]
@@ -192,7 +212,10 @@ pub fn share(
             wood,
             withered: BROWN.map(|part| part / 255.0),
             reach: lab.map_or(vec![[0.5; 2]], |lab| lab.looks.reach.clone()),
+            bark: YOUNG_BARK,
+            first_small: 0,
         },
+        other_looks: Vec::new(),
         directions,
         small: lab.map_or(vec![vec![[0; 4]; 64]; 4], |lab| lab.small.clone()),
         small_side: lab.map_or(8, |lab| lab.small_side),
@@ -783,6 +806,9 @@ pub fn describe(
     println!("{}", lines.join("\n"));
 }
 
+/// No branch is made this many times as large or small for a place.
+const MOST_RESIZED: f32 = 2.0;
+
 /// How much it matters which way a branch is bent.
 const BENDS: f32 = 4.0;
 
@@ -879,7 +905,7 @@ fn choose(trees: &[Vec<Cut>], choice: Choice, most: usize) -> (Vec<usize>, Vec<u
             cuts.iter().map(weight).collect::<Vec<_>>()
         })
         .collect();
-    let costs: Vec<Vec<f32>> = at_once(&cuts, |other| {
+    let mut costs: Vec<Vec<f32>> = at_once(&cuts, |other| {
         (cuts.iter().zip(&weights))
             .map(|(wanted, weight)| difference(wanted, other, choice.has_limits) * weight)
             .collect()
@@ -891,17 +917,46 @@ fn choose(trees: &[Vec<Cut>], choice: Choice, most: usize) -> (Vec<usize>, Vec<u
         chosen.push(best_with(&chosen, &costs));
     }
     // Earlier ones were chosen without knowing the later ones.
-    for number in 0..most {
-        chosen.remove(number);
-        chosen.insert(number, best_with(&chosen, &costs));
+    choose_again(&mut chosen, &costs);
+    let mut which = best_of(&chosen, &costs);
+    // A short bare branch hardly matters, so there may be none of about its size.
+    let fits = |place: usize, other: usize| {
+        let [a, b] = [place, other].map(|cut| {
+            let [start, end] = cuts[cut].ends;
+            length(add(end, start, -1.0))
+        });
+        a.max(b) < a.min(b) * MOST_RESIZED
+    };
+    if (which.iter().enumerate()).any(|(place, kind)| !fits(place, chosen[*kind])) {
+        for (other, costs) in costs.iter_mut().enumerate() {
+            for (place, cost) in costs.iter_mut().enumerate() {
+                if !fits(place, other) {
+                    *cost += 1000.0;
+                }
+            }
+        }
+        choose_again(&mut chosen, &costs);
+        which = best_of(&chosen, &costs);
     }
-    let which = (0..cuts.len()).map(|place| {
+    (chosen, which)
+}
+
+/// Replaces each of these branches with the one that helps the others most.
+fn choose_again(chosen: &mut Vec<usize>, costs: &[Vec<f32>]) {
+    for number in 0..chosen.len() {
+        chosen.remove(number);
+        chosen.insert(number, best_with(chosen, costs));
+    }
+}
+
+/// Which of the chosen branches does best in every place.
+fn best_of(chosen: &[usize], costs: &[Vec<f32>]) -> Vec<usize> {
+    let best = |place: usize| {
         let cost = |number: &usize| costs[chosen[*number]][place];
         let best = (0..chosen.len()).min_by(|a, b| cost(a).total_cmp(&cost(b)));
         best.unwrap_or(0)
-    });
-    let which = which.collect();
-    (chosen, which)
+    };
+    (0..costs.len()).map(best).collect()
 }
 
 /// The branch that helps most together with those. `costs` has a list for every branch, of
@@ -947,6 +1002,7 @@ fn local(cut: &Cut) -> Kind {
         [a, b, c, ends[0].1, d, e, f, ends[1].1]
     });
     Kind {
+        species: 0,
         tip: {
             let long = length(add(cut.ends[1], cut.ends[0], -1.0));
             [long, 0.0, 0.0, long]
@@ -1679,18 +1735,23 @@ mod tests {
         trees::shape,
     };
 
-    fn trees() -> Vec<&'static Tree> {
-        let trees = MODELS.iter().map(|number| &SPECIES[0].trees[*number]);
-        trees.collect()
+    fn kind(species: &Shared) -> &'static species::Kind {
+        &SPECIES[species.species]
+    }
+
+    fn trees(species: &Shared) -> Vec<&'static Tree> {
+        let trees = species.models.iter();
+        trees.map(|number| &kind(species).trees[*number]).collect()
     }
 
     /// All models with their own twigs. Several tests look at them.
-    fn all() -> &'static BranchedTrees {
-        static ALL: std::sync::OnceLock<BranchedTrees> = std::sync::OnceLock::new();
-        ALL.get_or_init(|| {
-            let kind = &SPECIES[0];
+    fn all(number: usize) -> &'static BranchedTrees {
+        static ALL: [std::sync::OnceLock<BranchedTrees>; SHARED.len()] =
+            [const { std::sync::OnceLock::new() }; SHARED.len()];
+        ALL[number].get_or_init(|| {
+            let (kind, models) = (kind(&SHARED[number]), SHARED[number].models);
             let images = images(kind, FOLDER).unwrap();
-            share(kind, &MODELS, &images, &bark::blank(kind.barks), None, FEW)
+            share(kind, models, &images, &bark::blank(kind.barks), None, FEW)
         })
     }
 
@@ -1699,10 +1760,10 @@ mod tests {
     }
 
     /// For every tree its cut branches, each with the one that takes its place.
-    fn chosen(choice: Choice) -> Vec<Vec<(Cut, Cut)>> {
-        let cuts = trees()
+    fn chosen(species: &Shared, choice: Choice) -> Vec<Vec<(Cut, Cut)>> {
+        let cuts = trees(species)
             .into_iter()
-            .map(|tree| cut_apart(&SPECIES[0], tree).1);
+            .map(|tree| cut_apart(kind(species), tree).1);
         let cuts: Vec<_> = cuts.collect();
         let (chosen, which) = choose(&cuts, choice, usize::MAX);
         assert_eq!(chosen.len(), choice.kinds);
@@ -1714,10 +1775,19 @@ mod tests {
             .collect()
     }
 
+    /// The same for every species and both choices, each with its tree.
+    fn all_chosen() -> Vec<(&'static Tree, Vec<(Cut, Cut)>)> {
+        let of = |species: &Shared| {
+            let both = [MANY, FEW].map(|choice| chosen(species, choice));
+            let trees = trees(species).into_iter().cycle();
+            trees.zip(both.into_iter().flatten()).collect::<Vec<_>>()
+        };
+        SHARED.iter().flat_map(of).collect()
+    }
+
     #[test]
     fn shared_branches_are_about_as_thick_as_their_own() {
-        let both = [MANY, FEW].map(chosen).into_iter().flatten();
-        for (tree, cuts) in trees().into_iter().cycle().zip(both) {
+        for (tree, cuts) in all_chosen() {
             let mut wrong: Vec<f32> = (cuts.iter())
                 .map(|(cut, shared)| {
                     let thick = shared.wood[0].1 * long(cut) / long(shared);
@@ -1738,8 +1808,19 @@ mod tests {
     }
 
     #[test]
-    fn every_level_has_the_outline_of_the_model() {
-        let (kind, shared) = (&SPECIES[0], all());
+    fn every_level_of_a_fir_has_the_outline_of_the_model() {
+        levels_have_the_outline_of_the_model(0);
+    }
+
+    #[test]
+    fn every_level_of_a_hemlock_has_the_outline_of_the_model() {
+        levels_have_the_outline_of_the_model(1);
+    }
+
+    fn levels_have_the_outline_of_the_model(species: usize) {
+        let shared = all(species);
+        let species = &SHARED[species];
+        let (kind, trees) = (kind(species), trees(species));
         let images = images(kind, FOLDER).unwrap();
         let barks = bark::blank(kind.barks);
         let materials = Materials {
@@ -1749,10 +1830,10 @@ mod tests {
             bark_size: bark::SIZE,
             small_cards: 0,
         };
-        let bare = seen_as_groups(shared, &trees(), [&images, &barks], false);
-        let numbers: Vec<usize> = (0..MODELS.len()).collect();
+        let bare = seen_as_groups(shared, &trees, [&images, &barks], false);
+        let numbers: Vec<usize> = (0..trees.len()).collect();
         let lines = at_once(&numbers, |number| {
-            let (tree, one) = (trees()[*number], &shared.trees[*number]);
+            let (tree, one) = (trees[*number], &shared.trees[*number]);
             let near = shape(kind, tree).meshes;
             let model = pictures(&near[0], &materials, one.height, one.radius);
             let whole = whole_pictures(shared, *number, tree);
@@ -1799,8 +1880,7 @@ mod tests {
 
     #[test]
     fn every_place_has_a_branch_of_about_its_size() {
-        let both = [MANY, FEW].map(chosen).into_iter().flatten();
-        for (tree, cuts) in trees().into_iter().cycle().zip(both) {
+        for (tree, cuts) in all_chosen() {
             for (cut, shared) in &cuts {
                 assert_eq!(shared.leafy, cut.leafy);
                 let size = long(cut) / long(shared);
@@ -1811,9 +1891,13 @@ mod tests {
 
     #[test]
     fn few_kinds_go_to_branches_in_reach() {
+        SHARED.iter().for_each(few_kinds_of);
+    }
+
+    fn few_kinds_of(species: &Shared) {
         // How different the branches in reach are from their own, on average.
         let away = |choice: Choice| {
-            let all: Vec<_> = chosen(choice).into_iter().flatten().collect();
+            let all: Vec<_> = chosen(species, choice).into_iter().flatten().collect();
             let near: Vec<_> = all.iter().filter(|(cut, _)| is_in_reach(cut)).collect();
             let sum: f32 = (near.iter())
                 .map(|(cut, shared)| difference(cut, shared, false))
@@ -1831,8 +1915,10 @@ mod tests {
 
     #[test]
     fn cutting_a_tree_apart_loses_nothing() {
-        let kind = &SPECIES[0];
-        for tree in trees() {
+        for (kind, tree) in SHARED
+            .iter()
+            .flat_map(|species| trees(species).into_iter().map(|tree| (kind(species), tree)))
+        {
             let (rest, cuts) = cut_apart(kind, tree);
             let whole = &shape(kind, tree).meshes[0];
             let cards: usize = cuts.iter().map(|cut| cut.cards.len()).sum();
@@ -1849,7 +1935,7 @@ mod tests {
 
     #[test]
     fn branches_of_a_folded_top_turn_over_with_it() {
-        let tree = trees()[7];
+        let tree = trees(&SHARED[0])[7];
         assert!(tree.folded.is_some());
         let (_, cuts) = cut_apart(&SPECIES[0], tree);
         let mut count = 0;
@@ -1890,7 +1976,7 @@ mod tests {
 
     #[test]
     fn whole_branches_lack_most_from_where_they_are_thin() {
-        let shared = all();
+        let shared = all(0);
         // The largest one of the sapling.
         let kinds = shared.trees[0]
             .places

@@ -2050,3 +2050,24 @@ Tests: none new. All 492 pass.
 Known issues: in a window larger than 1920 x 1080 there are more pixels than the budgets are for. With "Real sun" shadows, foliage among young firs is slightly over: 4.03.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-28: Western hemlocks with Ales's twig, and one test program for the laptop (feat/hemlock-twigs)
+What changed:
+- All living western hemlocks of the forest have the twigs that Ales made in the lab, as the Douglas-firs do. Trunks, places and lengths of limbs stay, and so does the forest's hash. Their shared branches are in a file of their own (`western_hemlocks_twigs.branches`, 21 MB), and the game joins both species into one library while it loads. Without that file, hemlocks look as before, and the log says so.
+- The baker takes a list of species, and can bake only one. It never puts a branch in a place for which it is twice too large or small. The file of the Douglas-firs comes out the same as before, byte for byte.
+- `--quality-benchmark` measures the forest as players see it: each quality with its own shadows, in four views, and "Potato" also without anything on the floor and at 1280 x 800.
+- `--laptop-test` runs all five benchmarks in a row and leaves one log. `package_benchmark.ps1` makes one program of it, unless it gets the name of a single benchmark.
+Why: Ales wants the species right first, and a full set of tests for the laptop.
+Measured: RX 6600 XT, 1920 x 1080, averages in ms, before and after.
+- Beside a young hemlock, "Fast" shadows: foliage 2.41 and 3.09 of 4.0, shadows 1.49 and 1.48 of 2.5, culling 0.40 and 0.46 of 0.5. Below a tall one: foliage 2.48 and 2.72, shadows 1.78 and 1.66.
+- Low forest and young firs, "Fast": foliage 2.63 and 2.61, 3.48 and 3.42. Shadows 1.63 and 1.60, 1.72 and 1.68.
+- **CPU render prep is at its limit, and over it in some views:** 0.95 to 0.97 before, 0.97 to 1.00 now, of 1.0. The highest average with shadows is 1.01, with "Real sun", and 1.02 with mist. wgpu checks 185 more draw calls.
+- Graphics memory: 1315 MB before and 1317 MB after, for the whole program.
+- **Best is further over the foliage budget than noted before:** 4.57 of 4.0 among young firs, and 4.44 beside a hemlock. The 4.03 from the entry about shadows were "Real sun" with the branches of Better.
+- Better with "Fast": 3.47 at most in the four views of the new benchmark. Potato with "Slow": 2.57 at most.
+- Parity test: 17 of 126 fail, before 15. See `PARITY.md`.
+- Laptop and Steam Deck: not measured yet.
+Tests: outlines of every level of the hemlocks, two species in one library, materials of each species, and what the new benchmarks contain. 498 pass.
+Known issues: no third species fits into the library yet (see `TREES.md`). Silver firs still have their old branches, which stand out more now.
+Concepts: process, texture array
+Unsafe / new dependencies: none

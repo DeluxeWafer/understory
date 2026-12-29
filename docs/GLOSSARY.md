@@ -52,6 +52,7 @@ Terms are added the first time they come up in a change.
 - **Formation:** a body of rock that formed together and can be recognised across the land, with a name of its own, such as the Rhododendron Formation.
 - **Frame capture:** a recording of everything sent to the GPU for one frame, which RenderDoc can replay step by step.
 - **Fresnel effect:** surfaces reflect more light the more slanted one looks at them. A lake is clear at your feet and a mirror far away.
+- **Process:** a running program with memory of its own. If one crashes, others go on. The laptop test starts every benchmark as a process of its own for that reason.
 - **Specular highlight:** the bright spot where a smooth surface mirrors the sun or a lamp towards you. The smoother the surface, the smaller and brighter the spot.
 - **Occlusion:** something stands in the way of light. A reflection is occluded when something stands in the direction that the surface mirrors, even if there is plenty of sky elsewhere.
 - **Occlusion culling:** skipping things that are behind others, before the GPU spends time on them. See culling and depth pyramid.
@@ -134,6 +135,7 @@ Terms are added the first time they come up in a change.
 - **Surface:** the part of a window the GPU can draw to. It has to be reconfigured whenever the window changes size.
 - **Temporal antialiasing (TAA):** antialiasing that spreads the work over many frames. The camera moves by less than a pixel each time, and the pictures are blended.
 - **Texel:** one pixel of a picture that is laid over a surface, to tell it from a pixel on the screen.
+- **Texture array:** many pictures of the same size on top of each other, which a shader picks from by number. Every GPU allows 256 of them, and some no more.
 - **Texture array:** many images of the same size and format in one GPU object. A shader picks one by number, so trees with different bark can be drawn in one go.
 - **Texture atlas:** one image with many small ones next to each other, so that things with different pictures can be drawn together.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.

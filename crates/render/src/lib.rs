@@ -30,7 +30,7 @@ mod trees;
 pub use blanket::{BLANKET_METRES, BLANKET_SIDE, BLANKET_THICKEST, Blanket};
 pub use branch_file::{
     ANYWHERE, BranchChange, BranchedTree, BranchedTrees, DIRECTIONS, Kind, Looks, MOST_SHARING,
-    Place, Standing, Tuft, Twig, TwigPlace,
+    Place, Standing, Tuft, Twig, TwigPlace, YOUNG_BARK,
 };
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
