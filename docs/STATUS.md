@@ -14,7 +14,7 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
 - **Reference PC:** foliage is within its budget at the full 1920 x 1080 with Better, 3.74 of 4.0 ms at worst in ten views. CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
-- **Everything is in `main`,** except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later, and `feat/tidy-render`, which waits for Ales to merge it. That one only rearranges the renderer's code, and adds notes from `feat/rock-kinds`: see [ARCHITECTURE.md](ARCHITECTURE.md#inside-render).
+- **Everything is in `main`,** except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
 
 ## For a new session
 
@@ -36,7 +36,7 @@ Start from `main`, with a new branch.
 - **The two `_twigs.branches` files are in the repository,** and every new version stays in its history for good. Commit one only when a species is finished, and ask Ales first.
 - **Taking something from `feat/rock-kinds`:** copy single parts by hand, don't merge it. It still has the old limit of 64 models and the old layout of `look`. In the renderer of today, `Ground` is in `heights.rs`, `View` in `view.rs`, `MAX_MODELS` and `tree_bytes` in `forest.rs`. Bake `floor.trees` again afterwards.
 
-**What is normal:** the parity test fails 15 of 126 comparisons: nine of "No shadows", and six where one person is hidden or not. More than that is new. See [PARITY.md](PARITY.md).
+**What is normal:** the parity test fails 15 to 17 of 126 comparisons: nine of "No shadows", six where one person is hidden or not, and up to two that are right at their limit (light in blocks, at 960 x 600 beside a stream and with the weak PC among the lab firs). Anything else is new. See [PARITY.md](PARITY.md).
 
 **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `kit\pictures` takes pictures from fixed places and compares them, with a `README.md`.
 
@@ -83,7 +83,7 @@ These hold up the most work:
 - The premise and the dates of the scout waves: to be discussed once the technical work is done down to shrubs. The story document has 11 open questions, many rows marked "Suggested", and an empty table of the eight waves. Its first two questions affect the most: what sets the viable vault apart, and what varies about the vaults between games?
 
 **Already decided, and still in force**
-- **`feat/rock-kinds` isn't merged as a whole** (Ales, 2026-12-29). The stones and their rule for moss stay as in `main`, and so do the benchmarks and the menu. The look of its bare ground is preferred, without moss, and comes with finer debris. Its notes are in [GROUND.md](GROUND.md#stone-a-project-of-its-own).
+- **`feat/rock-kinds` isn't merged as a whole** (Ales, 2026-12-29). The stones and their rule for moss stay as in `main`, and so do the benchmarks and the menu. The look of its bare ground is preferred, without moss and needles, and comes with finer debris. Its notes are in [GROUND.md](GROUND.md#stone-a-project-of-its-own).
 - **Quality chooses the shadows:** "Real sun" for Best, "Fast" for Better, "Slow" for Potato (Ales, 2026-12-28). Best may be over the foliage budget of the reference PC (4.57 of 4.0 ms among young firs), because it is meant for faster ones. The budget stays.
 - **Shadows** are always on while testing, unless a test needs them off, such as measuring what they cost.
 - **All strengths of light and shade are 1,** and all shadow maps have 1024 pixels (Ales, 2026-12-28). So are the sky's light and its reflections.
@@ -122,6 +122,7 @@ These hold up the most work:
 Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED` change the world and its [hash](ARCHITECTURE.md#hashes-of-the-world).
 
 **Forest floor.** Turn on "Stones, logs and plants" in the menu under "Foliage and debris". F walks or flies, C crouches, lies down and stands up. Numbers are places in the world.
+- [ ] **Soil without needles:** walk a bit, crouch and look down. Is its colour right, or too light? `SOIL` in `crates/render/src/ground.wgsl`.
 - [ ] **Everything together:** 15 low plants, dead wood as in measured forests, fallen limbs, and moss on stones only where it is wet. Is it enough, or too much?
 - [ ] **Walking and low plants:** do heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
 - [ ] **Sword ferns:** are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
@@ -191,7 +192,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 **Over budget**
 - **The Deck:** see [above](#what-the-laptop-says-about-a-steam-deck).
 - **Start-up:** 28 s of 20 on the reference PC. See [AUDIT.md](AUDIT.md#4-loading).
-- **Parity test:** one comparison is right at its limit, so 15 or 16 of 126 fail. See the end of [PARITY.md](PARITY.md).
+- **Parity test:** two comparisons are right at their limit, so 15 to 17 of 126 fail. See the end of [PARITY.md](PARITY.md).
 - **Walking:** one frame every 8 m takes 2.3 ms longer, when the forest floor is planted anew. Finding 7 in [AUDIT.md](AUDIT.md).
 - **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Measured on 2026-12-26, before hidden trees were left out. Slightly over is accepted for foliage there.
 - **Best** right beside an 18 m fir (4.53 of 4.0 ms). Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
@@ -217,7 +218,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 
 ## Someday
 
-- **Finer debris on the ground,** after the undergrowth plants (Ales, 2026-12-28). The bare ground changes with it: needles, soil and muck that follow the ground maps, as on `feat/rock-kinds` but without moss. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
+- **Finer debris on the ground,** after the undergrowth plants (Ales, 2026-12-28). The bare ground changes with it: soil and muck that follow the ground maps, as on `feat/rock-kinds` but without moss and needles. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
 - **Proper rock formations,** with slightly more shapes of rock than now (Ales, 2026-12-29), and bare rock done properly. See [GROUND.md](GROUND.md#stone-a-project-of-its-own).
 - **More species:** the list is in `TREES.md`, and the suggested order in `SPECIES.md`. Bigleaf maple is the largest gap.
 - **More shrubs,** and water that can be seen.

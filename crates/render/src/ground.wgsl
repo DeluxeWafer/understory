@@ -1,13 +1,11 @@
-// What the ground looks like: needles, soil and rock. For the terrain, and for things that are
+// What the ground looks like: soil, dead twigs and rock. For the terrain, and for things that are
 // made of the same. shared.wgsl goes before this file.
 
 // Linear light, not sRGB.
 // Dry ones are nearly white, and wet ones dark.
 const TWIGS = vec3f(0.42, 0.40, 0.37);
-const SOIL = vec3f(0.150, 0.110, 0.075);
-// Fallen needles, twigs and scales of bark: old and new ones.
-const OLD_LITTER = vec3f(0.060, 0.040, 0.026);
-const NEW_LITTER = vec3f(0.225, 0.140, 0.074);
+// As bright as the needles that lay here before. All light was judged with those.
+const SOIL = vec3f(0.105, 0.077, 0.0525);
 // Dead twigs, bark and branches: rotten and wet, or still dry.
 const OLD_WOOD = vec3f(0.058, 0.045, 0.034);
 const NEW_WOOD = vec3f(0.200, 0.148, 0.103);
@@ -91,7 +89,7 @@ fn on_floor(position: vec3f) -> vec2f {
     return vec2f(steps) * view.spacing + view.camera_past + position.xz;
 }
 
-// Pictures for close up, made by the game: needles, soil and dead twigs. They only say how a
+// Pictures for close up, made by the game: soil and dead twigs. They only say how a
 // place differs from the colours above. So the ground looks the same far away, where they
 // aren't looked up any more. Each has a root of its brightness and its height, and then how
 // steeply it rises along x and z.
@@ -113,9 +111,8 @@ const BLUR_FASTER = 1.5;
 // Pixels this large, in metres, begin to lose the pictures, and have lost them.
 const PICTURES_END = vec2f(0.010, 0.028);
 
-const LITTER_PICTURE = 0;
-const SOIL_PICTURE = 1;
-const WOOD_PICTURE = 2;
+const SOIL_PICTURE = 0;
+const WOOD_PICTURE = 1;
 
 // Where to look at a picture. So that nobody sees it repeat, it is moved by another distance
 // in every one of many winding patches. Where two of them meet, both are looked up.
@@ -170,10 +167,10 @@ fn detail(picture: i32, look: Look, seen: f32) -> Detail {
     return result;
 }
 
-// Needles and soil. All plants are things of their own. `place` is in metres, and `right` and
-// `down` are how far the next pixels are from there: bumps that are too small for them are left out before they
-// flicker. `fallen` is how much more has fallen here than elsewhere, from 0 to 1. `wood` is how
-// much dead twigs hide the needles, from 0 to 1.
+// Soil. All plants are things of their own. `place` is in metres, and `right` and `down` are
+// how far the next pixels are from there: bumps that are too small for them are left out before
+// they flicker. `fallen` is how much more has fallen here than elsewhere, from 0 to 1. `wood` is
+// how much dead twigs hide the soil, from 0 to 1.
 fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: f32,
     wood: f32) -> Floor {
     let sides = vec2f(length(right), length(down));
@@ -187,10 +184,9 @@ fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: 
         small = mix(small, bumps(place, 4.0), seen_small);
     }
     let light = 0.85 + 0.32 * small.x;
-    // It is litter where the ground isn't too steep for it.
-    var lying = smoothstep(0.6, 0.85, normal.y + 0.25 * fallen);
+    // Dead twigs only stay where the ground isn't too steep for them.
+    let hidden = wood * smoothstep(0.6, 0.85, normal.y + 0.25 * fallen);
     let age = saturate(small.x * 0.3 + 0.195 + 0.12 * fallen);
-    var litter = mix(OLD_LITTER, NEW_LITTER, age);
     var twigs_and_bark = mix(OLD_WOOD, NEW_WOOD, saturate(age + 0.3 * middle.x - 0.1));
     var soil = SOIL;
     var slope = vec2f(0.0);
@@ -208,27 +204,18 @@ fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: 
         look.share = saturate(fract(patch_at) * 4.0 - 3.0);
         look.right = right * blur;
         look.down = down * blur;
-        if lying > 0.0 {
-            if wood < 1.0 {
-                let needles = detail(LITTER_PICTURE, look, seen);
-                litter *= needles.color;
-                slope = needles.slope;
-            }
-            if wood > 0.0 {
-                let dead = detail(WOOD_PICTURE, look, seen);
-                twigs_and_bark *= dead.color;
-                slope = mix(slope, dead.slope, wood);
-            }
-        }
-        if lying < 1.0 {
+        if hidden < 1.0 {
             let crumbs = detail(SOIL_PICTURE, look, seen);
             soil *= crumbs.color;
-            // Needles stay in the hollows of the soil.
-            lying = mix(lying, on_top(lying, crumbs.height, 0.5), seen);
-            slope = mix(crumbs.slope, slope, lying);
+            slope = crumbs.slope;
+        }
+        if hidden > 0.0 {
+            let dead = detail(WOOD_PICTURE, look, seen);
+            twigs_and_bark *= dead.color;
+            slope = mix(slope, dead.slope, hidden);
         }
     }
-    let ground = mix(soil, mix(litter, twigs_and_bark, wood), lying);
+    let ground = mix(soil, twigs_and_bark, hidden);
     // Twigs of 12 to 25 cm lie on everything.
     var twigs = vec2f(0.0);
     // The picture of dead twigs has its own.

@@ -101,22 +101,19 @@ A low plant is one of 15 species, each where it grows in real forests: see [GROU
 
 ## The bare ground
 
-Since 2026-12-26, the ground close to the camera is drawn with two pictures: needles and soil. Until 2026-12-27 there was a third with small leaves, on green patches. **Ales wants the ground itself to be plain dirt**, so all green comes from plants and moss that are things of their own. The game makes them when it starts, in `crates/game/src/ground_pictures.rs`.
+**The ground is plain soil, without needles** (Ales, 2026-12-29). Close to the camera it is drawn with a picture of crumbs of soil, and the blanket of litter with one of dead twigs. All green comes from plants and moss that are things of their own. The game makes the pictures when it starts, in `crates/game/src/ground_pictures.rs`. Until that day there was a third picture, of needles. Fallen needles aren't planned either.
 
 **How they are made.** Thousands of simple shapes fall on a square of 1.6 m, one after the other. Each comes to rest like a stiff rod: it touches what is below it on both sides of its middle, so it can bridge a hollow. The result is a map of heights. How much sky every place sees, and which way it faces, follow from that. The square goes on at its other side, so copies show no line.
 
 | | In the pictures | From |
 | --- | --- | --- |
-| Douglas-fir needles | 15 to 30 mm long, 1 to 1.5 mm wide | [13] |
-| Hemlock needles | 8 to 15 mm long, 1.4 to 2 mm wide | Ales's description, width a guess |
-| Layers of needles | Three years, about 1.1 times the ground each, more in some patches | A guess: humus shows in a few places |
 | Press of a winter | Hollows lose 45% of their depth | A guess |
-| Twigs, scales of cones, flakes of bark | 160, 80 and 200 on a square metre, before others fall on them | A guess |
+| Twigs, scales of cones, flakes of bark | 50, 25 and 60 on a square metre | A guess |
 | Crumbs of soil | 1.6 to 13 mm, many small and few large ones | A guess |
 
-**The colours further away have not changed.** A picture only says how much brighter or darker than the average a place is, for red, green and blue. So hills look the same, and nobody has to match two sets of colours.
+**The colours further away are not in the picture.** It only says how much brighter or darker than the average a place is, for red, green and blue. So hills look the same, and nobody has to match two sets of colours.
 
-**Which one is where.** Needles where the ground isn't too steep for them, and else soil. Where both meet, the higher one is on top, so needles stay between crumbs of soil. The pictures are moved by another distance in every one of many winding patches, so nobody sees them repeat.
+**Where it is.** Soil is everywhere except on very steep ground, which is rock. The picture is moved by another distance in every one of many winding patches, so nobody sees it repeat.
 
 **How fine they have to be.** At 1920 x 1080, a pixel covers about 1 mm of the ground for each metre of distance. Someone standing is 1.7 m from the ground at their feet, so they see 1.7 mm at best.
 
@@ -127,14 +124,12 @@ Since 2026-12-26, the ground close to the camera is drawn with two pictures: nee
 | 5 m | 5 mm | 15 mm |
 | 10 m | 10 mm | 59 mm |
 
-- 2048 x 2048 pixels on 1.6 m are 0.78 mm each. That shows needles, and is only looked at in full when crouching, on slopes, or on a screen with more than 1080 lines. The next smaller size, 1.6 mm, is what a standing player sees at their feet.
+- 2048 x 2048 pixels on 1.6 m are 0.78 mm each. That shows single crumbs, and is only looked at in full when crouching, on slopes, or on a screen with more than 1080 lines. The next smaller size, 1.6 mm, is what a standing player sees at their feet.
 - From 2 mm on, pictures get blurred faster than pixels grow: 8 times for pixels that are 4 times as large (`BLUR_FROM` and `BLUR_FASTER`). They fade out between 10 and 28 mm (`PICTURES_END`), which is 8 to 14 m away on flat ground. Then only the wide colours are left.
 - Reading up to 4 times where a pixel is long (anisotropic filtering) is right for flat ground up to 7 m away. Without it, ground would be blurry from 3 m on.
 - **Memory, calculated:** a picture has one byte per pixel for colour and height, and half a byte for slopes. With all smaller sizes, that is 8 MB for each, **16 MB** for both. The finest size alone is 12 of those. The Steam Deck could leave it out: its pixels cover 3 mm at one's feet, so nobody would see it. GPUs that can't read compressed pictures leave it out already, and need about 21 MB.
 
 **Why the game makes them and not the baker.** The finished pictures have 16 MB, and compressed blocks hardly get smaller in a file. That is more than the limit of 10 MB. Making them took 5.4 s on two background threads when there were three, while the world is being made anyway. The ground is ready 0.7 s later for it, and the forest 0.5 to 1.0 s. Until then, the ground has only its wide colours. They are the same on every computer, although nothing depends on that.
-
-The layer of needles and humus is 14 to 21 mm thick in the survey [1], so nothing needs to be modelled for it.
 
 ### Planned: ground that follows the ground maps
 
@@ -142,12 +137,11 @@ Ales, 2026-12-29: **the ground of `feat/rock-kinds` looks better than the one in
 
 **How it works.** The graphics card gets the ground maps as a small picture with one pixel for every 16 m: how wet it is, how much is bare rock, and how deep the soil is. It was 944 x 944 pixels and 3.6 MB.
 
-- **Dry ground** has light, fresh needles, and gaps between them where the soil is thin.
-- **Wet ground** is darker and its needles are older. Water collects in small hollows, and soaked ones have black muck: rotten leaves and wood.
+- **Dry ground** is lighter, and **wet ground** darker. Water collects in small hollows, and soaked ones have black muck: rotten leaves and wood.
 - **Bare rock** covers as much of a patch as the map says. In `main`, only steepness decides. The branch draws straight cracks (joints) that keep their direction everywhere, as in cooled lava. **Only a placeholder:** all kinds of rock have one colour, it doesn't match the loose stones, and cliffs stretch the pattern.
-- **Moss: leave it out.** The branch also has moss on the rock of the ground.
+- **Moss and needles: leave them out** (Ales, 2026-12-29). The branch has moss on the rock of the ground, and needles on nearly all of the soil.
 
-**To solve then:** `main` has other things in the same place, which stay: a map of plants for the colour of far ground, the blanket of litter, and the close pictures of needles and soil. Those only make a place brighter or darker than the average, so they may fit over the new colours. **Cost:** on 2026-12-25, terrain took 0.51 to 0.65 of 1.0 ms with it and 0.48 to 0.57 without, on the reference PC with forest, floor and soft shadows. That was before the pictures and the blanket, so it has to be measured again.
+**To solve then:** `main` has other things in the same place, which stay: a map of plants for the colour of far ground, the blanket of litter, and the close picture of soil. That only makes a place brighter or darker than the average, so it may fit over the new colours. **Cost:** on 2026-12-25, terrain took 0.51 to 0.65 of 1.0 ms with it and 0.48 to 0.57 without, on the reference PC with forest, floor and soft shadows. That was before the pictures and the blanket, so it has to be measured again.
 
 ## A blanket of litter (prototype)
 

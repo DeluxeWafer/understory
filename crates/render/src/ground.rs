@@ -1,4 +1,4 @@
-//! Where low plants grow. The ground itself is only soil and needles: whoever plants
+//! Where low plants grow. The ground itself is only soil: whoever plants
 //! something asks here.
 
 /// Must match `REPEAT` in ground.wgsl.

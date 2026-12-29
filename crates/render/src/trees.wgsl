@@ -164,8 +164,8 @@ fn above(tree: Tree, part: vec3f, out: f32) -> f32 {
 
 // Up to where dirt gets into the cracks of bark, in metres. A guess, by eye.
 const DIRT_HIGH = 0.9;
-// Like the needles on the ground.
-const DIRT = NEW_LITTER * 0.8;
+// Russet, as Ales has seen it.
+const DIRT = vec3f(0.180, 0.112, 0.0592);
 
 // The colour of bark with the dust and dirt that packs into it near the ground: first only
 // in the cracks, and further down on the plates too. `bark` is the square root of its colour.

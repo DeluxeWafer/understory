@@ -1,4 +1,4 @@
-//! Pictures of the forest floor from above: needles, soil and dead twigs.
+//! Pictures of the forest floor from above: soil and dead twigs.
 //!
 //! They are made like the real thing. Thousands of simple shapes fall on a square, one after
 //! the other, and each comes to rest on what lies there already. The result is a map of
@@ -6,7 +6,7 @@
 //! make litter look like layers instead of a pattern. The square goes on at its other side,
 //! so it repeats without a seam.
 //!
-//! This runs when the game starts, because the finished pictures would take 24 MB on the
+//! This runs when the game starts, because the finished pictures would take 16 MB on the
 //! disk. It uses only maths that gives the same result on every computer: a square root is
 //! exact, a sine is not.
 
@@ -16,7 +16,7 @@ use render::{GROUND_PICTURE, GroundImage, GroundPictures};
 use crate::random::Random;
 
 /// Pixels along each side. With 1.6 m that is 0.78 mm for each. A pixel at 1080p covers 1.7
-/// mm of the ground at the feet of someone 1.7 m tall, and needles are 1 to 1.5 mm wide.
+/// mm of the ground at the feet of someone 1.7 m tall, and most crumbs of soil are 1.6 mm wide or more.
 const SIDE: usize = 2048;
 /// Millimetres.
 const WIDTH: f32 = GROUND_PICTURE * 1000.0;
@@ -25,8 +25,6 @@ type Color = [f32; 3];
 
 /// Linear light. Only how they differ matters: the shader sets the average.
 const HUMUS: Color = [0.030, 0.020, 0.013];
-const FRESH_NEEDLE: Color = [0.340, 0.190, 0.098];
-const OLD_NEEDLE: Color = [0.105, 0.074, 0.050];
 const BARE_TWIG: Color = [0.170, 0.130, 0.095];
 const SCALE: Color = [0.190, 0.105, 0.058];
 const BARK: Color = [0.130, 0.080, 0.052];
@@ -37,64 +35,18 @@ const GREY_WOOD: Color = [0.300, 0.265, 0.220];
 const BROWN_WOOD: Color = [0.165, 0.110, 0.072];
 const ROTTEN_WOOD: Color = [0.075, 0.050, 0.036];
 
-/// How many years of needles lie on top. Older ones have become humus. A guess.
-const YEARS: usize = 3;
-/// How often the needles of one year would cover the ground, with those of Douglas-fir and
-/// those of western hemlock. A guess: litter has no gaps, but shows what is below.
-const COVERS: [f32; 2] = [0.85, 0.25];
 /// What is left of the hollows after a winter of rain and snow. A guess.
 const PRESSED: f32 = 0.55;
 
-/// Light that reaches even the deepest gap, from one needle to the next.
+/// Light that reaches even the deepest gap, from one crumb to the next.
 const LEAST_SKY: f32 = 0.12;
-/// How many pixels away something can hide the sky: for needles, and for twigs that lie in
+/// How many pixels away something can hide the sky: for crumbs, and for twigs that lie in
 /// heaps of a few centimetres.
-const NEEDLES_HIDE: [i32; 5] = [1, 2, 4, 8, 14];
+const CRUMBS_HIDE: [i32; 5] = [1, 2, 4, 8, 14];
 const TWIGS_HIDE: [i32; 5] = [1, 3, 8, 20, 44];
 /// Over a step higher than this, in millimetres, one thing ends and another begins below.
 /// That is no slope that light falls on.
 const STEP: f32 = 1.5;
-
-/// Where water and wind leave more needles than elsewhere: random numbers on a grid, and
-/// smooth between them.
-struct Drifts([f32; Self::ACROSS * Self::ACROSS]);
-
-impl Drifts {
-    /// One for every 16 cm.
-    const ACROSS: usize = 10;
-
-    fn new(random: &mut Random) -> Self {
-        Self(std::array::from_fn(|_| random.between(0.0, 1.0)))
-    }
-
-    fn at(&self, place: [f32; 2]) -> f32 {
-        let grid = place.map(|at| (at / WIDTH).rem_euclid(1.0) * Self::ACROSS as f32);
-        let first = grid.map(|at| at as usize % Self::ACROSS);
-        let [x, z] = grid.map(|at| {
-            let part = at.fract();
-            part * part * (3.0 - 2.0 * part)
-        });
-        let number = |right: usize, down: usize| {
-            let [x, z] = [first[0] + right, first[1] + down].map(|at| at % Self::ACROSS);
-            self.0[z * Self::ACROSS + x]
-        };
-        let [upper, lower] = [0, 1].map(|down| {
-            let [left, right] = [number(0, down), number(1, down)];
-            left + (right - left) * x
-        });
-        upper + (lower - upper) * z
-    }
-
-    /// Of two random places, the one with more needles.
-    fn place(&self, random: &mut Random) -> [f32; 2] {
-        let [one, two] = [0; 2].map(|_| anywhere(random));
-        if self.at(one) > self.at(two) {
-            one
-        } else {
-            two
-        }
-    }
-}
 
 /// The heights in millimetres, and the colours, of a square.
 struct Square {
@@ -237,12 +189,12 @@ impl Square {
         }
     }
 
-    /// A needle, or anything else long and thin that is a little bent.
-    fn needle(&mut self, random: &mut Random, at: [f32; 2], half: [f32; 2], colors: [Color; 2]) {
+    /// A thin twig, a little bent.
+    fn thin_twig(&mut self, random: &mut Random, at: [f32; 2], half: [f32; 2], colors: [Color; 2]) {
         let bend = random.between(-0.09, 0.09) * half[0];
         let wide = half[1] + bend.abs();
         let light = random.between(0.45, 1.55);
-        // The lower side of a needle is paler, and half of them show it.
+        // The lower side is paler, and half of them show it.
         let is_upper = random.below(2) == 0;
         let color = scaled(mixed(colors[0], colors[1], random.between(0.0, 1.0)), light);
         let fall = Fall {
@@ -269,35 +221,13 @@ impl Square {
         });
     }
 
-    /// One year of needles.
-    fn year(&mut self, random: &mut Random, age: f32, covers: f32) {
-        let fresh = mixed(FRESH_NEEDLE, OLD_NEEDLE, age);
-        let colors = [fresh, mixed(fresh, OLD_NEEDLE, 0.6)];
-        let [fir, hemlock] = COVERS.map(|share| share * covers);
-        // Douglas-fir: 15 to 30 mm long and 1 to 1.5 mm wide.
-        let firs = number(fir, 22.5 * 1.25);
-        let hemlocks = number(hemlock, 11.0 * 1.7);
-        let drifts = Drifts::new(random);
-        for index in 0..firs + hemlocks {
-            // Both kinds fall at the same time.
-            let is_fir = index * hemlocks % (firs + hemlocks) >= hemlocks;
-            let half = if is_fir {
-                [random.between(7.5, 15.0), random.between(0.5, 0.75)]
-            } else {
-                [random.between(4.0, 7.5), random.between(0.7, 1.0)]
-            };
-            let at = drifts.place(random);
-            self.needle(random, at, half, colors);
-        }
-    }
-
     /// Thin twigs, scales of cones and flakes of bark.
     fn crumbs_of_trees(&mut self, random: &mut Random, share: f32) {
         // How many there are of each on the square. All of them are guesses.
         for _ in 0..(420.0 * share) as usize {
             let half = [random.between(9.0, 38.0), random.between(0.6, 1.5)];
             let at = anywhere(random);
-            self.needle(random, at, half, [BARE_TWIG, scaled(BARE_TWIG, 0.6)]);
+            self.thin_twig(random, at, half, [BARE_TWIG, scaled(BARE_TWIG, 0.6)]);
         }
         for _ in 0..(200.0 * share) as usize {
             // Round at one end, and a stalk at the other.
@@ -345,20 +275,7 @@ impl Square {
         }
     }
 
-    fn litter(random: &mut Random, side: usize) -> Self {
-        let mut square = Self::new(side);
-        for year in 0..YEARS {
-            square.press();
-            let age = 1.0 - year as f32 / (YEARS - 1) as f32;
-            // Twigs fall all year.
-            square.year(random, age, 0.8);
-            square.crumbs_of_trees(random, 1.0 / YEARS as f32);
-            square.year(random, age, 0.2);
-        }
-        square
-    }
-
-    /// Crumbs of soil, few large and many small ones, with some stones and needles.
+    /// Crumbs of soil, few large and many small ones, with some stones.
     fn soil(random: &mut Random, side: usize) -> Self {
         /// Half of the width of the smallest and of the largest crumb.
         const SIZES: [f32; 2] = [0.8, 6.5];
@@ -388,7 +305,6 @@ impl Square {
                 (square < 1.0).then(|| (size * 0.8 * (1.0 - square).sqrt(), color))
             });
         }
-        square.year(random, 0.5, 0.18);
         square.crumbs_of_trees(random, 0.3);
         square
     }
@@ -449,13 +365,12 @@ impl Square {
         self.stick(at, along, half, bend, color);
     }
 
-    /// A solid layer of dead twigs, bark and broken branches, with needles between them.
+    /// A solid layer of dead twigs, bark and broken branches.
     fn dead_wood(random: &mut Random, side: usize) -> Self {
         /// How many layers fall one after the other. All numbers here are guesses.
         const LAYERS: usize = 4;
         let mut square = Self::new(side);
-        square.year(random, 1.0, 0.8);
-        for layer in 0..LAYERS {
+        for _ in 0..LAYERS {
             // The oldest have been pressed together.
             square.press();
             for _ in 0..70 {
@@ -465,10 +380,10 @@ impl Square {
                 let color = Self::wood(random);
                 square.stick(at, along, half, bend, color);
             }
-            for _ in 0..650 {
+            for _ in 0..1000 {
                 square.branched(random);
             }
-            for _ in 0..1500 {
+            for _ in 0..4500 {
                 let half = [random.between(12.0, 60.0), random.between(0.9, 3.0)];
                 let bend = random.between(-0.1, 0.1) * half[0];
                 let (at, along) = (anywhere(random), direction(random));
@@ -476,8 +391,6 @@ impl Square {
                 square.stick(at, along, half, bend, color);
             }
             square.crumbs_of_trees(random, 1.2);
-            // Needles fall through between them, and few stay on top.
-            square.year(random, 0.7, if layer + 1 < LAYERS { 0.35 } else { 0.08 });
         }
         square
     }
@@ -539,11 +452,11 @@ impl Square {
 /// Makes the pictures in the order in which ground.wgsl wants them. Always the same,
 /// whatever the number of threads.
 fn images(side: usize, pool: &Pool) -> Vec<GroundImage> {
-    let kinds = [Square::litter, Square::soil, Square::dead_wood];
-    let hide = [NEEDLES_HIDE, NEEDLES_HIDE, TWIGS_HIDE];
+    let kinds = [Square::soil, Square::dead_wood];
+    let hide = [CRUMBS_HIDE, TWIGS_HIDE];
     let mut images: Vec<Option<GroundImage>> = kinds.iter().map(|_| None).collect();
     pool.for_each_chunk(&mut images, 1, |number, image| {
-        let mut random = Random(number as u64 + 1);
+        let mut random = Random(number as u64 + 2);
         image[0] = Some(kinds[number](&mut random, side).image(hide[number]));
     });
     images.into_iter().flatten().collect()
@@ -598,13 +511,13 @@ mod tests {
     fn the_same_pictures_come_out_whatever_the_threads() {
         let [one, two] = [1, 3].map(|threads| images(SMALL, &Pool::new("test", threads)));
         assert!(one == two);
-        assert_eq!(one.len(), 3);
-        assert!(one[0] != one[1] && one[1] != one[2]);
+        assert_eq!(one.len(), 2);
+        assert!(one[0] != one[1]);
     }
 
     #[test]
-    fn needles_hide_nearly_all_of_the_humus() {
-        let square = Square::litter(&mut Random(1), SMALL);
+    fn crumbs_hide_nearly_all_of_the_humus() {
+        let square = Square::soil(&mut Random(2), SMALL);
         let bare = square.colors.iter().filter(|color| **color == HUMUS);
         let share = bare.count() as f32 / square.colors.len() as f32;
         assert!(share < 0.1, "{share}");
@@ -641,8 +554,8 @@ mod tests {
                 square.heights[index] = step * 4.0;
             }
         }
-        assert_eq!(square.sky(10, 9, NEEDLES_HIDE), 1.0);
-        assert!(square.sky(21, 9, NEEDLES_HIDE) < 0.8);
-        assert!(square.sky(21, 9, NEEDLES_HIDE) < square.sky(30, 9, NEEDLES_HIDE));
+        assert_eq!(square.sky(10, 9, CRUMBS_HIDE), 1.0);
+        assert!(square.sky(21, 9, CRUMBS_HIDE) < 0.8);
+        assert!(square.sky(21, 9, CRUMBS_HIDE) < square.sky(30, 9, CRUMBS_HIDE));
     }
 }

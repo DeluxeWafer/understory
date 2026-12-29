@@ -2182,3 +2182,11 @@ Why: The branch has old code in 17 files that `main` has changed too, and most o
 Measured: Nothing to measure; no code changed.
 Concepts: joint (in rock), lookup texture, tiling picture
 Unsafe / new dependencies: none
+
+## 2026-12-29: No needles on the ground (feat/no-needles)
+What changed: The ground is plain soil now. The needles are gone from its colour, from its close-up pictures and from the blanket of dead twigs, and also from the plans for the bare ground. More twigs fill the gaps that they leave in the picture of dead twigs. The soil is as bright on average as the needles were, 30% darker than it was on steep ground, so light and shade in the forest stay as judged. The russet dirt on trunks keeps its colour.
+Why: Ales wants no needles on the ground at all.
+Measured: RX 6600 XT, `--quality-benchmark`, average of 20 views in ms, before and after. Terrain 0.625 and 0.622 of 1.0. Foliage 2.48 and 2.49 of 4.0. GPU total 4.90 and 4.90. CPU render prep 0.72 and 0.72 of 1.0. Over budget as before: terrain in one view with Best, 1.003 of 1.0 (1.008 before), and foliage among young firs with Best, 4.60 of 4.0 (4.57 before). GPU memory: 8 MB less. The forest has the same hash (0x4636932B7988D259). Parity test: 16 of 126 fail, 15 before; the new one is right at its limit, 10.0 of 10, and was 10.0 before too. Not measured: the laptop, DirectX 12.
+Tests: 532. The test that needles hide the humus now checks the same for crumbs of soil, because there are no needles any more.
+Concepts: none
+Unsafe / new dependencies: none

@@ -100,8 +100,8 @@ pub struct GroundPictures {
 }
 
 impl GroundPictures {
-    /// `images` are needles, soil and dead twigs, with `side` pixels along each side: a power
-    /// of two. Takes a while, so do it on another thread.
+    /// `images` are soil and dead twigs, with `side` pixels along each side: a power of two.
+    /// Takes a while, so do it on another thread.
     pub fn new(images: &[GroundImage], side: usize, pool: &Pool) -> Self {
         assert_eq!(images.len(), KINDS, "one picture for every kind of ground");
         let make = |blocks: Blocks, lights, choose: fn(&GroundImage) -> &[[u8; 4]]| {
@@ -144,7 +144,7 @@ impl GroundPictures {
 }
 
 /// How many kinds of ground have a picture: as many as ground.wgsl looks up.
-const KINDS: usize = 3;
+const KINDS: usize = 2;
 
 /// The pictures on the GPU.
 pub(crate) struct GroundTextures {
