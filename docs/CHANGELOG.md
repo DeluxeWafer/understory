@@ -1984,3 +1984,11 @@ Tests: 98 views of the five older plants are exactly the same as before, compare
 Known issues: every recipe of a new plant is Claude's, made from the measurements in the notes. Numbers of stems, colours and unevenness are guesses. No plant has flowers. Vine maple doesn't take root where it touches the ground. Blackberry shows the first 90 cm of its stems. Mushrooms are not in, because no species has been chosen. Recipes of older plants get extra lines for the new sliders when copied, which the baker ignores.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-28: The game draws at 82% of the window (feat/daylight)
+What changed: The game starts at 82% of the window's width and height instead of 85%, and stretches that to the window as before. That is 7% fewer pixels. It is for the whole scene. Benchmarks still measure all of 1920 x 1080, because the budgets are written for that.
+Why: Ales asked for it, to bring the young firs under the budget for foliage.
+Measured: RX 6600 XT, soft shadows, one run, in ms, at 85% (1632 x 918) and 82% (1574 x 885). Foliage, budget 4.0: young firs 3.98 and 3.85, low forest 3.23 and 3.11, salal in the sun 3.63 and 3.53, salal thicket 3.08 and 2.99. Whole GPU: 0.15 to 0.20 less. CPU render prep 0.95 to 0.97 of 1.0, no change. **At the full 1920 x 1080, foliage is still over its budget** among young firs (4.80) and at salal in the sun (4.15), measured before this change. Not measured: the laptop.
+Known issues: Nobody has compared the sharpness of 82% and 85% yet.
+Concepts: none new
+Unsafe / new dependencies: none

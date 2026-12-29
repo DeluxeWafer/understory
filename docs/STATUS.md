@@ -66,7 +66,7 @@ These hold up the most work:
 **Light and settings**
 - **How bright, how contrasty, how green?** (`feat/daylight`) The sliders are in the panels "Exposure" and "Shadows". Claude chose all their values from pictures.
 - **All strengths of light and shade are at 1, and all shadow maps have 1024 pixels** (Ales, 2026-12-28).
-- **Foliage at 1920 x 1080 is over its budget only among young firs now** (4.71 of 4.0 ms; 3.26 to 3.93 in the other three places). At 85% size it is 3.91 there. The game starts at 85% of the window with smooth edges; benchmarks still measure all of 1920 x 1080. **CPU render prep is close to its limit:** 0.96 to 0.98 of 1.0 ms. The first two rows below are done. What each way to save foliage brought before that, on average over those four places, in ms:
+- **Foliage at 1920 x 1080 is over its budget only among young firs now** (4.71 of 4.0 ms; 3.26 to 3.93 in the other three places). At 85% size it is 3.91 there. The game starts at 82% of the window with smooth edges since 2026-12-28 (foliage among young firs with all shrubs: 3.85, and 4.80 at the full size); benchmarks still measure all of 1920 x 1080. **CPU render prep is close to its limit:** 0.96 to 0.98 of 1.0 ms. The first two rows below are done. What each way to save foliage brought before that, on average over those four places, in ms:
 
   | What | Foliage | What one sees |
   | --- | --- | --- |
@@ -108,7 +108,7 @@ These hold up the most work:
 ## Test
 
 **In the game**
-- [x] **Far plants** (`feat/daylight`): Ales, 2026-12-28: 85% size looks good, blobs match, and ferns 20 to 35 m away look good enough for now.
+- [x] **Far plants** (`feat/daylight`): Ales, 2026-12-28: 85% size looks good (82% since then, at the request of Ales), blobs match, and ferns 20 to 35 m away look good enough for now.
 - [ ] **The new light** (`feat/daylight`): walk from an open slope into dense forest and back. Does the picture get brighter evenly, without a jump? Look below salal, ferns and young firs: is it dark enough? Look towards the sun through ferns and branches: do they glow, but not too much? Does the shade below plants show an edge about 17 m away? The switch in the panel "Exposure" shows light as it is.
 - [ ] **Smooth edges:** the checkbox in the panel "Camera". Leaves in the wind should be sharp now. Walk and turn: does anything smear, flicker or show dots?
 - [ ] **Light shafts:** turn on shadows, then the checkbox in the panel "Mist", and look towards the sun. Try 1000 m of visibility.
