@@ -6,11 +6,10 @@
 use crate::{
     impostor::{ALL_SIDES, HEIGHT, Pictures, ROWS, SIDES, WIDTH},
     lying,
+    mesh::TreeMesh,
+    pixels::Image,
     tree_file::{Rest, image_bytes, mesh_bytes},
-    trees::TreeMesh,
 };
-
-pub type Image = Vec<[u8; 4]>;
 
 /// From how many directions it was measured what a simple branch lacks. Must match
 /// branches.wgsl and choose_branches.wgsl.

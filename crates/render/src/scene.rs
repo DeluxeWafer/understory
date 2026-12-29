@@ -9,30 +9,19 @@ use crate::{
     camera::Camera,
     clear::clear,
     exposure::{self, Exposure, TONE_BYTES, light_around},
-    forest_data::{Detail, Seen},
+    forest_data::{Detail, Forest, Seen},
     furthest::{self, Furthest, FurthestMaker, Hidden, Turn},
     ground_pictures::{GroundPictures, GroundTextures},
+    heights::Ground,
     mist::{Mist, MistImage, MistRenderer},
-    shadows::{MAX_MAPS, ShadowMaps, Shadows},
+    shadows::{ShadowMaps, Shadows},
     sky::{SkyLight, SkyRenderer, from_all_sides, sky_on_ground},
     smooth::{self, History, Smoother},
-    terrain::{Ground, Look, Overlay, Terrain, View},
-    trees::{self, Forest, Trees},
+    target::{DEPTH_FORMAT, Target},
+    terrain::{Overlay, Terrain},
+    trees::{self, Trees},
+    view::{Look, MAX_MAPS, View},
 };
-
-/// The distance in metres that gets a depth of 1. Anything closer to the camera
-/// than this can't be drawn.
-///
-/// A depth buffer stores a depth for every pixel, so that near things cover far
-/// ones. Ours stores `NEAR / distance`: 1 up close, falling towards 0 at an
-/// infinite distance. This is called reversed depth, because the usual order is
-/// 0 up close and 1 far away. An f32 has its finest steps near 0, and dividing
-/// by the distance squeezes far things together. Putting far at 0 makes the two
-/// cancel out, so that depth is about equally precise, relative to the
-/// distance, from 10 cm to beyond 15 km.
-pub(crate) const NEAR: f32 = 0.1;
-
-pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 /// For ground and trees when the mist brings the haze: see `lit` in shared.wgsl.
 const NO_HAZE: LinearColor = LinearColor {
@@ -51,6 +40,17 @@ pub enum Resolution {
     Part(u32),
     /// This width and height, then stretched to fill the window.
     Fixed(u32, u32),
+}
+
+impl Resolution {
+    /// The width and height of the scene in a window of this size.
+    fn pixels(self, window: [u32; 2]) -> [u32; 2] {
+        match self {
+            Self::Window => window,
+            Self::Part(part) => window.map(|side| (side * part / 100).max(1)),
+            Self::Fixed(width, height) => [width, height],
+        }
+    }
 }
 
 /// Everything there is to draw.
@@ -105,16 +105,6 @@ pub struct Scene<'a> {
 /// of a screen: see exposure.rs.
 const LIGHT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// The images a pass draws to.
-pub(crate) struct Target<'a> {
-    pub color: &'a wgpu::TextureView,
-    pub depth: &'a wgpu::TextureView,
-    /// What to look at while drawing: see shadows.wgsl.
-    pub shadows: &'a wgpu::BindGroup,
-    /// The pictures in ground.wgsl.
-    pub ground: &'a wgpu::BindGroup,
-}
-
 /// Images that are replaced when the resolution changes.
 struct Images {
     resolution: Resolution,
@@ -128,9 +118,42 @@ struct Images {
     mist: Option<MistImage>,
 }
 
+impl Images {
+    /// Whether the scene can be drawn to them with this size.
+    fn fit(&self, scene: &Scene, size: [u32; 2]) -> bool {
+        self.resolution == scene.resolution
+            && self.size == size
+            && self.history.is_some() == scene.smooth
+            && self.mist.is_some() == scene.mist.is_some()
+    }
+}
+
 struct SceneImage {
     view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
+}
+
+/// What all steps of drawing a frame need to know, besides the scene.
+#[derive(Clone, Copy)]
+struct Now {
+    /// How many pixels the scene has.
+    size: [u32; 2],
+    /// The width of the finished picture divided by its height.
+    aspect: f32,
+    look: Look,
+    /// See [`SkyLight::parts`].
+    sky_light: [[f32; 3]; 5],
+}
+
+impl Now {
+    /// How the camera sees things, at most this detailed.
+    fn seen(self, view: &View, shapes: Detail) -> Seen<'_> {
+        Seen {
+            view,
+            height: self.size[1],
+            shapes,
+        }
+    }
 }
 
 pub struct SceneRenderer {
@@ -224,268 +247,332 @@ impl SceneRenderer {
         self.terrain.is_loaded()
     }
 
-    /// How far away everything is on the picture drawn last. See `NEAR`.
+    /// How far away everything is on the picture drawn last. See [`crate::target::NEAR`].
     pub(crate) fn depths(&self) -> Option<&wgpu::TextureView> {
         self.images.as_ref().map(|images| &images.depth)
     }
 
+    /// Draws everything, in the order that docs/ARCHITECTURE.md lists.
     pub fn draw(&mut self, frame: &mut Frame, scene: &Scene, profiler: &mut Profiler) {
-        let resolution = scene.resolution;
-        let size = match resolution {
-            Resolution::Window => [frame.width, frame.height],
-            Resolution::Part(part) => {
-                [frame.width, frame.height].map(|side| (side * part / 100).max(1))
-            }
-            Resolution::Fixed(width, height) => [width, height],
-        };
-        let up_to_date = |images: &Images| {
-            images.resolution == resolution
-                && images.size == size
-                && images.history.is_some() == scene.smooth
-                && images.mist.is_some() == scene.mist.is_some()
-        };
+        let size = scene.resolution.pixels([frame.width, frame.height]);
+        let up_to_date = |images: &Images| images.fit(scene, size);
         if !self.images.as_ref().is_some_and(up_to_date) {
             self.images = Some(self.create_images(frame, size, scene));
         }
-        let Some(images) = &mut self.images else {
-            return;
-        };
-
         // The window's shape, not the image's: 960 x 600 is narrower than most
         // windows, and gets stretched back.
         let aspect = scene
             .aspect
             .unwrap_or(frame.width as f32 / frame.height as f32);
-        let ground = (scene.ground.as_ref())
-            .filter(|ground| self.terrain.load(frame.queue, ground))
-            .map(|ground| View::new(&scene.camera, aspect, ground))
-            .map(|view| {
-                if images.history.is_some() {
-                    let (offset, moment) = self.smoother.next(size);
-                    view.moved(offset, moment)
-                } else {
-                    view
-                }
-            });
+        let view = self.view(frame.queue, scene, aspect, size);
         (self.ground).load(frame.device, frame.queue, scene.ground_pictures);
-        let sky_light = self.sky_light.parts(scene.background);
-        let look = Look {
-            haze: if scene.mist.is_some() {
-                NO_HAZE
-            } else {
-                scene.background
+        let now = Now {
+            size,
+            aspect,
+            sky_light: self.sky_light.parts(scene.background),
+            look: Look {
+                haze: if scene.mist.is_some() {
+                    NO_HAZE
+                } else {
+                    scene.background
+                },
+                background: scene.background,
+                lines: scene.grid_lines,
             },
-            background: scene.background,
-            lines: scene.grid_lines,
         };
-        if ground.is_some() {
-            (self.terrain.blanket).show(frame.queue, scene.blanket);
-            let plants = scene.ground.as_ref().and_then(|ground| ground.plants);
-            (self.terrain).show_colors(frame.device, frame.queue, scene.overlay, plants);
-            let (device, queue, views) = (frame.device, frame.queue, self.terrain.view_buffers());
-            let is_smooth = scene.smooth;
-            (self.floor).plant(device, queue, views, scene.floor.as_ref(), None, is_smooth);
-            (self.trees).plant(device, queue, views, scene.forest.as_ref(), None, is_smooth);
-            let (below, others) = (scene.undergrowth.as_ref(), Some(&self.trees));
-            (self.undergrowth).plant(device, queue, views, below, others, is_smooth);
+        if let Some(view) = &view {
+            self.send(frame, scene);
+            self.draw_shadows(frame, scene, view, now, profiler);
         }
-        // What is closest to the camera comes first, because it hides parts of the others.
+        self.draw_world(frame, scene, view.as_ref(), now, profiler);
+        self.finish(frame, scene, now, profiler);
+    }
+
+    /// What the camera sees, once the ground is on the GPU.
+    fn view(
+        &mut self,
+        queue: &wgpu::Queue,
+        scene: &Scene,
+        aspect: f32,
+        size: [u32; 2],
+    ) -> Option<View> {
+        let ground = scene.ground.as_ref()?;
+        if !self.terrain.load(queue, ground) {
+            return None;
+        }
+        let view = View::new(&scene.camera, aspect, ground);
+        if !scene.smooth {
+            return Some(view);
+        }
+        let (offset, moment) = self.smoother.next(size);
+        Some(view.moved(offset, moment))
+    }
+
+    /// Sends what is new to the GPU: litter, colours of the ground, and forests.
+    fn send(&mut self, frame: &Frame, scene: &Scene) {
+        let (device, queue) = (frame.device, frame.queue);
+        (self.terrain.blanket).show(queue, scene.blanket);
+        let plants = scene.ground.as_ref().and_then(|ground| ground.plants);
+        (self.terrain).show_colors(device, queue, scene.overlay, plants);
+        let views = self.terrain.view_buffers();
+        let is_smooth = scene.smooth;
+        (self.floor).plant(device, queue, views, scene.floor.as_ref(), None, is_smooth);
+        (self.trees).plant(device, queue, views, scene.forest.as_ref(), None, is_smooth);
+        let (below, others) = (scene.undergrowth.as_ref(), Some(&self.trees));
+        (self.undergrowth).plant(device, queue, views, below, others, is_smooth);
+    }
+
+    /// Everything that says how much light gets where: the crowns of the whole forest, what is
+    /// right above, and the maps of shadows.
+    fn draw_shadows(
+        &mut self,
+        frame: &mut Frame,
+        scene: &Scene,
+        view: &View,
+        now: Now,
+        profiler: &mut Profiler,
+    ) {
+        let _zone = profiler::zone!("shadows");
+        if scene.shadows.is_some_and(|shadows| shadows.canopy > 0.0) {
+            let forest = scene.forest.as_ref();
+            self.shadows.canopy.update(
+                frame.device,
+                frame.queue,
+                &mut frame.encoder,
+                forest.and_then(|forest| Some((forest.data.canopy.as_ref()?, forest.version))),
+                self.terrain.for_canopy(),
+                view,
+                &scene.camera,
+                profiler,
+            );
+        }
+        self.draw_from_above(frame, scene, view, now, profiler);
+        self.draw_maps(frame, scene, view, now, profiler);
+    }
+
+    /// What lies and grows on the ground, seen from straight above. Only when it has changed
+    /// or the camera has moved on.
+    fn draw_from_above(
+        &mut self,
+        frame: &mut Frame,
+        scene: &Scene,
+        view: &View,
+        now: Now,
+        profiler: &mut Profiler,
+    ) {
+        let low = [
+            (&self.floor, &scene.floor),
+            (&self.undergrowth, &scene.undergrowth),
+        ];
+        let things = low.map(|(trees, forest)| {
+            (forest.as_ref()).map(|forest| (forest.version, trees.is_ready()))
+        });
+        let Some(above) = self.shadows.overhead.start(&scene.camera, view, things) else {
+            return;
+        };
+        let eye = 1 + MAX_MAPS;
+        (self.terrain).show_view(frame.queue, eye, &above, now.look);
+        let shapes = Detail::Simple;
+        let camera = now.seen(view, shapes);
+        let encoder = &mut frame.encoder;
+        for (trees, forest) in low {
+            if let Some(forest) = forest {
+                trees.choose(encoder, frame.queue, eye, &above, camera, forest, profiler);
+            }
+        }
+        let mut pass = begin_map(encoder, &self.shadows.overhead.map, profiler);
+        for (trees, forest) in low {
+            if let Some(forest) = forest {
+                trees.draw_depths(&mut pass, eye, shapes, forest);
+            }
+        }
+    }
+
+    /// The maps of shadows whose turn it is.
+    fn draw_maps(
+        &mut self,
+        frame: &mut Frame,
+        scene: &Scene,
+        view: &View,
+        now: Now,
+        profiler: &mut Profiler,
+    ) {
         let forests = [
             (&self.floor, &scene.floor),
             (&self.undergrowth, &scene.undergrowth),
             (&self.trees, &scene.forest),
         ];
-        if let Some(view) = &ground {
-            let _zone = profiler::zone!("shadows");
-            if scene.shadows.is_some_and(|shadows| shadows.canopy > 0.0) {
-                let forest = scene.forest.as_ref();
-                self.shadows.canopy.update(
-                    frame.device,
-                    frame.queue,
-                    &mut frame.encoder,
-                    forest.and_then(|forest| Some((forest.data.canopy.as_ref()?, forest.version))),
-                    self.terrain.for_canopy(),
-                    view,
-                    &scene.camera,
-                    profiler,
-                );
-            }
-            let low = &forests[..2];
-            let things = [0, 1].map(|number| {
-                let (trees, forest) = low[number];
-                (forest.as_ref()).map(|forest| (forest.version, trees.is_ready()))
+        let maps = self.shadows.start(
+            frame.device,
+            frame.queue,
+            scene.shadows.as_ref(),
+            &scene.camera,
+            now.aspect,
+            view,
+            now.sky_light,
+        );
+        for (number, map) in maps.iter().enumerate() {
+            let Some(map) = map else { continue };
+            let eye = number + 1;
+            let shapes = scene.shadows.map_or([Detail::Simple; 3], |all| {
+                [all.floor, all.undergrowth, all.forest].map(|shapes| shapes.detail(number))
             });
-            if let Some(above) = self.shadows.overhead.start(&scene.camera, view, things) {
-                let eye = 1 + MAX_MAPS;
-                (self.terrain).show_view(frame.queue, eye, &above, look);
-                let shapes = Detail::Simple;
-                let camera = Seen {
-                    view,
-                    height: size[1],
-                    shapes,
-                };
-                let encoder = &mut frame.encoder;
-                for (trees, forest) in low {
-                    if let Some(forest) = forest {
-                        trees.choose(encoder, frame.queue, eye, &above, camera, forest, profiler);
-                    }
-                }
-                let mut pass = begin_map(encoder, &self.shadows.overhead.map, profiler);
-                for (trees, forest) in low {
-                    if let Some(forest) = forest {
-                        trees.draw_depths(&mut pass, eye, shapes, forest);
-                    }
+            // What is on the ground is too low for shadows that far away.
+            let first = usize::from(shapes[0] == Detail::Pictures);
+            let forests = || forests.iter().zip(shapes).skip(first);
+            let encoder = &mut frame.encoder;
+            for ((trees, forest), shapes) in forests() {
+                let camera = now.seen(view, shapes);
+                if let Some(forest) = forest {
+                    trees.choose(encoder, frame.queue, eye, map, camera, forest, profiler);
                 }
             }
-            let maps = self.shadows.start(
-                frame.device,
-                frame.queue,
-                scene.shadows.as_ref(),
-                &scene.camera,
-                aspect,
-                view,
-                sky_light,
-            );
-            for (number, map) in maps.iter().enumerate() {
-                let Some(map) = map else { continue };
-                let eye = number + 1;
-                let shapes = scene.shadows.map_or([Detail::Simple; 3], |all| {
-                    [all.floor, all.undergrowth, all.forest].map(|shapes| shapes.detail(number))
-                });
-                // What is on the ground is too low for shadows that far away.
-                let first = usize::from(shapes[0] == Detail::Pictures);
-                let forests = || forests.iter().zip(shapes).skip(first);
-                let encoder = &mut frame.encoder;
-                for ((trees, forest), shapes) in forests() {
-                    let camera = Seen {
-                        view,
-                        height: size[1],
-                        shapes,
-                    };
-                    if let Some(forest) = forest {
-                        trees.choose(encoder, frame.queue, eye, map, camera, forest, profiler);
-                    }
-                }
-                let mut pass = begin_map(encoder, self.shadows.map(number), profiler);
-                (self.terrain).draw_depths(&mut pass, frame.queue, eye, map, look);
-                for ((trees, forest), shapes) in forests() {
-                    if let Some(forest) = forest {
-                        trees.draw_depths(&mut pass, eye, shapes, forest);
-                    }
+            let mut pass = begin_map(encoder, self.shadows.map(number), profiler);
+            (self.terrain).draw_depths(&mut pass, frame.queue, eye, map, now.look);
+            for ((trees, forest), shapes) in forests() {
+                if let Some(forest) = forest {
+                    trees.draw_depths(&mut pass, eye, shapes, forest);
                 }
             }
         }
+    }
 
+    /// The ground, forests, sky and mist. Only one colour as long as there is no ground.
+    fn draw_world(
+        &mut self,
+        frame: &mut Frame,
+        scene: &Scene,
+        view: Option<&View>,
+        now: Now,
+        profiler: &mut Profiler,
+    ) {
+        let Some(images) = &self.images else { return };
         let target = Target {
             shadows: self.shadows.bind_group(),
             ground: self.ground.bind_group(),
             color: &images.scene.view,
             depth: &images.depth,
         };
-        if ground.is_none() {
-            clear(&mut frame.encoder, &target, scene.background, profiler);
-        }
-        if let Some(view) = &ground {
-            (self.terrain).draw(
-                &mut frame.encoder,
-                frame.queue,
-                &target,
-                view,
-                look,
-                profiler,
-            );
-            let camera = Seen {
-                view,
-                height: size[1],
-                shapes: Detail::EveryTwig,
-            };
-            let forests = forests.map(|(trees, forest)| Some((trees, forest.as_ref()?)));
-            let encoder = &mut frame.encoder;
-            for (trees, forest) in forests.iter().flatten() {
-                trees.prepare(frame.queue, 0, view, camera, forest);
-                trees.reset(encoder);
-            }
-            let first = if scene.skip_hidden {
-                Turn::Near
-            } else {
-                Turn::All
-            };
-            let mut pass = furthest::start(encoder, profiler);
-            for (number, forest) in forests.iter().enumerate() {
-                // What lies on the ground hides far more than there is to hide of it.
-                let turn = if number == 0 { Turn::All } else { first };
-                if let Some((trees, forest)) = forest {
-                    trees.find(&mut pass, 0, turn, forest);
-                }
-            }
-            drop(pass);
-            if let Some((floor, forest)) = &forests[0] {
-                floor.draw(encoder, &target, forest, profiler);
-            }
-            let draw = |encoder: &mut _, profiler: &mut _| {
-                let all = || forests[1..].iter().flatten();
-                if all().any(|(trees, forest)| trees.needs_two_passes(forest)) {
-                    for (trees, forest) in all() {
-                        trees.draw(encoder, &target, forest, profiler);
-                    }
-                    return;
-                }
-                let mut pass = trees::start(encoder, &target, true, profiler);
-                for (trees, forest) in all() {
-                    trees.draw_in(&mut pass, forest);
-                }
-            };
-            draw(encoder, profiler);
-            if scene.skip_hidden {
-                let (furthest, hidden) = &images.furthest;
-                for (trees, _) in forests[1..].iter().flatten() {
-                    trees.reset(encoder);
-                }
-                let mut pass = furthest::start(encoder, profiler);
-                self.furthest.make(&mut pass, furthest);
-                for (forest, hidden) in forests[1..].iter().zip(hidden) {
-                    if let Some((trees, forest)) = forest {
-                        trees.find(&mut pass, 0, Turn::Rest(hidden), forest);
-                    }
-                }
-                drop(pass);
-                draw(encoder, profiler);
-            }
-            let camera = (&scene.camera, aspect);
-            let encoder = &mut frame.encoder;
-            (self.sky).draw(
-                frame.queue,
+        let queue = frame.queue;
+        let encoder = &mut frame.encoder;
+        let Some(view) = view else {
+            clear(encoder, &target, scene.background, profiler);
+            return;
+        };
+        (self.terrain).draw(encoder, queue, &target, view, now.look, profiler);
+        self.draw_forests(encoder, queue, &target, scene, view, now, profiler);
+        let camera = (&scene.camera, now.aspect);
+        (self.sky).draw(queue, encoder, &target, scene.background, camera, profiler);
+        if let Some((mist, image)) = scene.mist.as_ref().zip(images.mist.as_ref()) {
+            let haze = (mist, scene.background, from_all_sides(&now.sky_light));
+            let shadows = target.shadows;
+            (self.mist).draw(
+                queue,
                 encoder,
-                &target,
-                scene.background,
+                image,
+                target.color,
+                shadows,
+                haze,
                 camera,
                 profiler,
             );
-            if let Some((mist, image)) = scene.mist.as_ref().zip(images.mist.as_ref()) {
-                let haze = (mist, scene.background, from_all_sides(&sky_light));
-                let shadows = target.shadows;
-                (self.mist).draw(
-                    frame.queue,
-                    &mut frame.encoder,
-                    image,
-                    target.color,
-                    shadows,
-                    haze,
-                    camera,
-                    profiler,
-                );
+        }
+    }
+
+    /// Everything on the ground first, then what is near in the forests, and at last the rest
+    /// of those that isn't hidden.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "all of them are different things"
+    )]
+    fn draw_forests(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        queue: &wgpu::Queue,
+        target: &Target,
+        scene: &Scene,
+        view: &View,
+        now: Now,
+        profiler: &mut Profiler,
+    ) {
+        let Some(images) = &self.images else { return };
+        // What is closest to the camera comes first, because it hides parts of the others.
+        let forests = [
+            (&self.floor, &scene.floor),
+            (&self.undergrowth, &scene.undergrowth),
+            (&self.trees, &scene.forest),
+        ]
+        .map(|(trees, forest)| Some((trees, forest.as_ref()?)));
+        let camera = now.seen(view, Detail::EveryTwig);
+        for (trees, forest) in forests.iter().flatten() {
+            trees.prepare(queue, 0, view, camera, forest);
+            trees.reset(encoder);
+        }
+        let first = if scene.skip_hidden {
+            Turn::Near
+        } else {
+            Turn::All
+        };
+        let mut pass = furthest::start(encoder, profiler);
+        for (number, forest) in forests.iter().enumerate() {
+            // What lies on the ground hides far more than there is to hide of it.
+            let turn = if number == 0 { Turn::All } else { first };
+            if let Some((trees, forest)) = forest {
+                trees.find(&mut pass, 0, turn, forest);
             }
         }
+        drop(pass);
+        if let Some((floor, forest)) = &forests[0] {
+            floor.draw(encoder, target, forest, profiler);
+        }
+        let draw = |encoder: &mut _, profiler: &mut _| {
+            let all = || forests[1..].iter().flatten();
+            if all().any(|(trees, forest)| trees.needs_two_passes(forest)) {
+                for (trees, forest) in all() {
+                    trees.draw(encoder, target, forest, profiler);
+                }
+                return;
+            }
+            let mut pass = trees::start(encoder, target, true, profiler);
+            for (trees, forest) in all() {
+                trees.draw_in(&mut pass, forest);
+            }
+        };
+        draw(encoder, profiler);
+        if scene.skip_hidden {
+            let (furthest, hidden) = &images.furthest;
+            for (trees, _) in forests[1..].iter().flatten() {
+                trees.reset(encoder);
+            }
+            let mut pass = furthest::start(encoder, profiler);
+            self.furthest.make(&mut pass, furthest);
+            for (forest, hidden) in forests[1..].iter().zip(hidden) {
+                if let Some((trees, forest)) = forest {
+                    trees.find(&mut pass, 0, Turn::Rest(hidden), forest);
+                }
+            }
+            drop(pass);
+            draw(encoder, profiler);
+        }
+    }
+
+    /// Chooses the brightness of the picture, smooths its edges, and stretches it over the
+    /// window.
+    fn finish(&mut self, frame: &mut Frame, scene: &Scene, now: Now, profiler: &mut Profiler) {
         let canopy = (scene.forest.as_ref()).and_then(|forest| forest.data.canopy.as_ref());
         let light = (scene.ground.as_ref()).map_or(1.0, |ground| {
-            light_around(&scene.camera, ground, canopy, sky_on_ground(&sky_light))
+            let sky = sky_on_ground(&now.sky_light);
+            light_around(&scene.camera, ground, canopy, sky)
         });
         let tone = exposure::numbers(scene.exposure, light);
         (frame.queue).write_buffer(&self.tone, 0, &exposure::bytes(tone));
+        let Some(images) = &mut self.images else {
+            return;
+        };
         if let Some((history, bind_groups)) = &mut images.history {
             let bright = exposure::brightness(tone);
             let which =
-                (self.smoother).draw(frame, history, &scene.camera, aspect, bright, profiler);
+                (self.smoother).draw(frame, history, &scene.camera, now.aspect, bright, profiler);
             stretch(frame, &self.sharpen, &bind_groups[which], profiler);
         } else {
             stretch(frame, &self.upscale, &images.scene.bind_group, profiler);
@@ -631,30 +718,4 @@ fn begin_map<'a>(
         occlusion_query_set: None,
         multiview_mask: None,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// What the shaders write.
-    fn depth(distance: f32) -> f32 {
-        NEAR / distance
-    }
-
-    #[test]
-    fn nearer_things_have_a_larger_depth() {
-        assert_eq!(depth(NEAR), 1.0);
-        assert!(depth(1.0) > depth(2.0));
-        assert!(depth(1e7) > 0.0, "still in front of the cleared background");
-    }
-
-    #[test]
-    fn depth_tells_things_a_centimetre_apart_at_15_km() {
-        assert!(depth(15_000.0) > depth(15_000.01));
-        // The usual way around, 0 up close and 1 far away, can't tell things
-        // ten metres apart.
-        let usual = |distance: f32| 1.0 - NEAR / distance;
-        assert_eq!(usual(15_000.0), usual(15_010.0));
-    }
 }

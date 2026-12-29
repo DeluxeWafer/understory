@@ -9,8 +9,8 @@ use profiler::{Profiler, Stage};
 use crate::{
     LinearColor,
     camera::Camera,
-    scene::{DEPTH_FORMAT, Target},
-    shadows::TO_SUN,
+    sun::TO_SUN,
+    target::{DEPTH_FORMAT, Target},
 };
 
 type Color = [f32; 3];

@@ -5,7 +5,7 @@
 //! It is only drawn again when the camera has moved on or the plants were replaced. In
 //! between it costs nothing but looking at it.
 
-use crate::{camera::Camera, scene::DEPTH_FORMAT, terrain::View};
+use crate::{camera::Camera, target::DEPTH_FORMAT, view::View};
 
 /// Pixels along each side: one for every 4 cm.
 const SIZE: u32 = 1024;

@@ -3,8 +3,8 @@
 //! this it would be one even green.
 
 use crate::{
-    impostor::{GROUND, GROWN_BARK, Materials},
-    trees::TreeMesh,
+    materials::{GROUND, GROWN_BARK, Materials},
+    mesh::TreeMesh,
 };
 
 /// How many boxes there are along the height of a tree.
@@ -219,7 +219,7 @@ fn sample(layer: &[f32], [wide, deep]: [usize; 2], [x, z]: [f32; 2]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trees::TreeVertex;
+    use crate::mesh::TreeVertex;
 
     /// Flat squares from -1 to 1, at these heights.
     fn floors(heights: &[f32]) -> TreeMesh {

@@ -5,10 +5,7 @@
 //! Three numbers are enough, so the smallest compressed format will do: needles lie with
 //! their upper side up, so how far they lean along the twig and to its side says it all.
 
-use crate::{
-    branch_file::Image,
-    impostor::{Seen, average, fill_holes},
-};
+use crate::pixels::{Image, Seen, average, fill_holes};
 
 /// How far something can lean, in metres aside for each metre up. Must match branches.wgsl.
 const MOST_LEAN: f32 = 2.0;

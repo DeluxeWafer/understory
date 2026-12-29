@@ -177,3 +177,6 @@ Terms are added the first time they come up in a change.
 - **Single source of truth:** keeping a number in only one place, from which everything else takes it. Then there is no second copy that could be forgotten. Where two copies are needed, as in Rust and in a shader, a test has to compare them.
 - **Mutation testing:** breaking the code on purpose to see whether a test notices. A test that stays green then proves nothing.
 - **Focus order:** the order in which Tab moves from one control to the next. In an immediate-mode menu it is the order in which the code draws them.
+- **Module:** a named part of a crate, usually one file. Modules sort code and decide what is private. Unlike crates, they may use each other in a circle, so keeping them in layers is up to us.
+- **Visibility:** who may use an item. Without a word in front, only its own module and those inside it. `pub(crate)` is for the whole crate, and `pub` for whoever can reach the module. `pub use` passes an item on under another path, so it can move to another file without anybody outside noticing.
+- **Refactoring:** changing how code is arranged without changing what it does.

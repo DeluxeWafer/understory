@@ -14,17 +14,17 @@
 
 // Must match impostor.rs.
 const SIDES = 8.0;
-// Must match trees.rs.
+// Must match mesh.rs.
 const REPEATS = 64.0;
 const LONGEST_BRANCH = 32.0;
-// Materials from this number on are in `barks`. Must match impostor.rs.
+// Materials from this number on are in `barks`. Must match materials.rs.
 const GROWN_BARK = 128u;
 // Leaves on the ground say how they really lie. For their light, this much is added upwards, so
 // that one can't see that they are flat.
 const LEAF_UPWARDS = 0.4;
-// How steep a normal map can be. Must match impostor.rs.
+// How steep a normal map can be. Must match materials.rs.
 const STEEPEST_LEAF = 1.5;
-// This material is that of the ground. Must match impostor.rs.
+// This material is that of the ground. Must match materials.rs.
 const GROUND = 127u;
 const BARK_STEPS = 16.0;
 // See `lit` in shared.wgsl.
@@ -78,7 +78,7 @@ fn leaf_tint(tree: Tree, along: f32, up: f32) -> vec3f {
 }
 
 // Leaves are green and wood isn't, so the pictures needn't say which is which.
-// Must match `leaf_share` in trees.rs.
+// Must match `leaf_share` in forest.rs.
 fn leaf_share(color: vec3f) -> f32 {
     return saturate((color.g / max(color.r, 1e-4) - 1.1) * 5.0);
 }

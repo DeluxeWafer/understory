@@ -3,7 +3,7 @@
 //! It is a surface and not a heap of models, so nearly every pixel of it is drawn once. It
 //! is drawn before the terrain, which then costs nothing where the blanket hides it.
 
-use crate::terrain::View;
+use crate::view::View;
 
 /// How many metres of the world it covers along each side.
 pub const BLANKET_METRES: i32 = 96;

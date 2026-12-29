@@ -2,7 +2,7 @@
 
 use profiler::{Profiler, Stage};
 
-use crate::{camera::Camera, clear::LinearColor, scene::NEAR};
+use crate::{camera::Camera, clear::LinearColor, target::NEAR};
 
 /// What `gather` in mist.wgsl writes.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;

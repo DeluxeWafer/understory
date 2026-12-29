@@ -9,7 +9,7 @@ fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
     return vec4f(corner.x * 2.0 - 1.0, 1.0 - corner.y * 2.0, 0.0, 1.0);
 }
 
-// Must match `NEAR` in scene.rs, and `SKY` in read_back.rs.
+// Must match `NEAR` in target.rs, and `SKY` in read_back.rs.
 const NEAR = 0.1;
 const SKY = 1e6;
 

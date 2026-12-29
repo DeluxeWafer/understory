@@ -5,7 +5,7 @@
 use platform::Frame;
 use profiler::{Profiler, Stage};
 
-use crate::{camera::Camera, scene::NEAR};
+use crate::{camera::Camera, target::NEAR};
 
 /// Colours of many frames together need more steps than a screen has.
 pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -261,7 +261,7 @@ mod tests {
     use ecs::WorldPosition;
 
     use super::*;
-    use crate::trees::Wind;
+    use crate::forest::Wind;
 
     fn camera(place: [f32; 3], yaw: f32, pitch: f32) -> Camera {
         Camera {

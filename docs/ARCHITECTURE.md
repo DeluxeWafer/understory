@@ -42,6 +42,22 @@ The baker uses `game` so that both have the same rock and the same `Random`. `re
 
 **Three programs implement `App` and build a `Scene`:** `Game` in `crates/game/src/lib.rs`, `Benchmark` in `benchmark.rs` and `Test` in `parity.rs`. A new field in `Scene` needs a value in all three.
 
+### Inside `render`
+
+The modules of `crates/render/src` use each other from top to bottom only. The test in `crates/render/tests/module_circles.rs` fails if a circle appears, because the compiler would allow it. If two modules need the same thing, it belongs into one below both.
+
+| From top to bottom | Modules |
+| --- | --- |
+| The whole picture | `read_back` (for the parity test), `scene` |
+| What draws one kind of thing | `trees`, `branches` (trees with shared branches), `terrain`, `blanket`, `shadows`, `canopy`, `overhead`, `sky`, `mist`, `smooth`, `exposure`, `furthest`, `ground_pictures`, `clear` |
+| A forest as the GPU wants it | `forest_data` |
+| What a forest is made of, and its limits | `forest`: `Tree`, `TreeModel`, wind, colours of leaves, `MAX_MODELS`, `LEVELS` |
+| Files | `branch_file`, `tree_file` |
+| Pictures made on the CPU | `impostor`, `self_shade`, `lying`, `outline` |
+| Shared by many | `view` (what an eye sees, and how many eyes there are), `resources` (images and groups of buffers on the GPU), `target` (what passes draw to, `NEAR`), `heights`, `mesh`, `materials`, `pixels`, `compress`, `sun`, `camera`, `ground` |
+
+The rows are for finding things, and are only roughly the order: `forest_data` uses `branches` and `canopy`, and `shadows` uses `forest_data`.
+
 ## From start to forest
 
 Everything here runs on the background threads while the window already responds.
@@ -68,7 +84,7 @@ The renderer sends finished data to the GPU in parts of at most 1 MB (`Part` in 
 
 ### Drawing order
 
-All of it is in `SceneRenderer::draw` in `crates/render/src/scene.rs`. There are three forests, all drawn by the same `Trees` type, always in this order: **floor**, **undergrowth** (trees below the canopy), **trees** (the canopy). What is closest comes first, because it hides the others.
+`SceneRenderer::draw` in `crates/render/src/scene.rs` calls one function for each part: `send` (step 1), `draw_shadows` (2 to 4), `draw_world` (5 to 10, with `draw_forests` for 6 to 8) and `finish` (11 to 13). There are three forests, all drawn by the same `Trees` type, always in this order: **floor**, **undergrowth** (trees below the canopy), **trees** (the canopy). What is closest comes first, because it hides the others.
 
 | | Step | Code | Budget stage |
 | --- | --- | --- | --- |
@@ -89,7 +105,7 @@ All of it is in `SceneRenderer::draw` in `crates/render/src/scene.rs`. There are
 The game then draws the profiler's table and the menu on top, at the window's own size.
 
 - Step 8 only happens with `Scene::skip_hidden`. Without it, step 6 chooses everything.
-- Depths are reversed: 1 is close and 0 is infinitely far. See `NEAR` in `scene.rs`.
+- Depths are reversed: 1 is close and 0 is infinitely far. See `NEAR` in `target.rs`.
 - An "eye" is a point of view: 0 is the camera, 1 to 4 are shadow maps, and 5 is the view from above.
 
 ### How a tree gets on the screen
@@ -158,7 +174,7 @@ The baker takes some numbers straight from the game, so they can't differ: the s
 | --- | --- |
 | Where something was in the picture before | `before` in `smooth.wgsl` and in the tests of `smooth.rs` |
 | Random numbers and bumps of the ground | `luck` and `bumps` in `ground.wgsl` and `ground.rs` |
-| How green a colour is, and which bark comes next | `leaf_share` in `trees.wgsl` and `trees.rs`, `older` in `impostor.rs` |
+| How green a colour is, and which bark comes next | `leaf_share` in `trees.wgsl` and `forest.rs`, `older` in `impostor.rs` |
 | How damp a tree stands | `how_damp` in `branches.rs`, `choose_branches.wgsl` |
 | Where detail fades out | `shares` and `picture_share` in `tree_data.wgsl`, and in tests of the game's `floor.rs` |
 | Light and brown needles on branches | `branches.wgsl`, `open_sky`, `browned` and `leaf_corner` in the baker's `trees.rs` |
@@ -240,7 +256,7 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | --- | --- |
 | Anything on the floor: `floor.rs`, `floor_images.rs`, `ground_plants.rs`, a plant's file or recipe | `baker floor <folder>` |
 | `trees.rs`, `species.rs`, `bark.rs`, `tree_images.rs`, pictures in `assets/tree_images` | `baker trees assets`, **and then** `baker branches <folder>`, which cuts the same trees |
-| `shared_branches.rs`, `epiphytes.rs`, twigs from the lab, or in `render`: `impostor.rs`, `lying.rs`, `self_shade.rs` | `baker branches <folder>` |
+| `shared_branches.rs`, `epiphytes.rs`, twigs from the lab, or in `render`: `impostor.rs`, `lying.rs`, `self_shade.rs`, `pixels.rs` | `baker branches <folder>` |
 | `evolve.rs`, or the rock in the game's `ground.rs` | `baker evolve`: the full command is at the top of `evolve.rs`. This changes the world |
 | Only shaders, placement or settings | Nothing |
 
@@ -254,7 +270,7 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | Which plant grows where, and how many | `PLANTS` and `Planter` in the game's `floor.rs`, `low_plants.rs` for the lowest, `undergrowth.rs` for the map below both |
 | The shape of a tree | `tools/baker/src/trees.rs`, `species.rs` |
 | Lean, bend, wind, bellies and dirt of trees | `tree_data.wgsl`, `trees.wgsl` |
-| How far away detail begins | `Quality::change` in the game's `trees.rs`; `NEAR_PIXELS` and `MIDDLE_PIXELS` in the renderer's |
+| How far away detail begins | `Quality::change` in the game's `trees.rs`; `NEAR_PIXELS` and `MIDDLE_PIXELS` in the renderer's `forest.rs` |
 | Colour and light of leaves and ground | `lit` in `shadows.wgsl`, `LIGHT.md` |
 | A kind of shadow | `WAYS` in the game's `shadows.rs`, `shadows.rs` in `render` |
 | Moss and lichen on trees | `epiphytes.rs` in the baker, `damp.rs`, `EPIPHYTES.md` |

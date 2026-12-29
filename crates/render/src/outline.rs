@@ -2,8 +2,10 @@
 //! long as the others, and those of leaves are mostly empty. But every corner takes time
 //! too, so an outline has as few as pay for themselves.
 
-use crate::{branch_file::Image, branches::GROUP_CORNERS};
+use crate::pixels::Image;
 
+/// Every group has room for so many corners. Must match branches.wgsl.
+pub(crate) const GROUP_CORNERS: u32 = 8;
 /// Less solid pixels may be cut off, from 0 to 255.
 const LEAST_SOLID: u8 = 24;
 /// How much of the picture another corner has to cut off.

@@ -14,7 +14,7 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
 - **Reference PC:** foliage is within its budget at the full 1920 x 1080 with Better, 3.74 of 4.0 ms at worst in ten views. CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
-- **Everything is in `main`,** except `feat/rock-kinds` with `feat/moss-ground` inside it, which another session works on.
+- **Everything is in `main`,** except `feat/rock-kinds` with `feat/moss-ground` inside it, which another session works on, and `feat/tidy-render`, which waits for Ales to merge it. That one only rearranges the renderer's code: see [ARCHITECTURE.md](ARCHITECTURE.md#inside-render).
 
 ## For a new session
 
@@ -34,7 +34,7 @@ Start from `main`, with a new branch.
 **Baking.** What to bake after which change is in [ARCHITECTURE.md](ARCHITECTURE.md#from-a-lab-to-the-game).
 - **Use the right lab file for Douglas-firs:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. Copy the right one into an empty folder and run `baker branches <that folder> douglas_firs`. The result must be about 27.8 MB, not 26.9. Both lab files are only on Ales's PC.
 - **The two `_twigs.branches` files are in the repository,** and every new version stays in its history for good. Commit one only when a species is finished, and ask Ales first.
-- **Merging `feat/rock-kinds`:** it still has the old limit of 64 models and the old layout of `look`. Take the shaders and `tree_bytes` from `main`, and bake `floor.trees` again.
+- **Merging `feat/rock-kinds`:** it still has the old limit of 64 models and the old layout of `look`. Take the shaders and `tree_bytes` from `main`, and bake `floor.trees` again. With `feat/tidy-render` merged, `Ground` is in `heights.rs`, `View` in `view.rs`, `MAX_MODELS` and `tree_bytes` in `forest.rs`, and `SceneRenderer::draw` is split into steps.
 
 **What is normal:** the parity test fails 15 of 126 comparisons: nine of "No shadows", and six where one person is hidden or not. More than that is new. See [PARITY.md](PARITY.md).
 

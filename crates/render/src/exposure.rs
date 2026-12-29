@@ -9,9 +9,9 @@
 use crate::{
     camera::Camera,
     canopy::Canopy,
-    shadows::TO_SUN,
+    heights::Ground,
     sky::{LEAVES, SUNLIGHT},
-    terrain::Ground,
+    sun::TO_SUN,
 };
 
 /// What the shader calls `Tone`.

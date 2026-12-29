@@ -2,8 +2,10 @@
 //! away. Made on the CPU, long before drawing.
 
 use crate::{
+    materials::{ALMOST_NONE, BARK_STEPS, GROUND, GROWN_BARK, Materials},
+    mesh::{TreeMesh, TreeVertex},
+    pixels::{average, fill_holes},
     self_shade::Shade,
-    trees::{TreeMesh, TreeVertex},
 };
 
 /// From how many sides. Must match `SIDES` in trees.wgsl.
@@ -19,89 +21,6 @@ pub(crate) const WIDTH: usize = 128;
 pub(crate) const HEIGHT: usize = 256;
 /// Drawn this many times as large first, so that thin twigs get averaged.
 const FINER: usize = 2;
-
-/// What tree meshes are made of: pictures of bark, twigs and so on. They repeat
-/// endlessly in both directions.
-#[derive(Clone, Copy)]
-pub struct Materials<'a> {
-    /// The square root of the colour, and 255 where there is anything, or else
-    /// 0. At least two images.
-    pub images: &'a [Vec<[u8; 4]>],
-    /// All are squares with this many pixels along each side.
-    pub side: usize,
-    /// Bark that is too large for that: taller than wide, and without holes.
-    /// Corners with a `material` of [`GROWN_BARK`] or more use these.
-    ///
-    /// Things on the ground have no such bark, but can have large pictures of leaves here,
-    /// with holes. Then every second image says how the surface of the one before lies: see
-    /// [`slope_pixel`]. Only the near meshes may use them.
-    pub barks: &'a [Vec<[u8; 4]>],
-    /// How wide and tall those are.
-    pub bark_size: [usize; 2],
-    /// How many of the images, at the end, are for the small cards of shared branches, where
-    /// noise chooses the pixels from far away.
-    pub small_cards: usize,
-}
-
-impl Materials<'_> {
-    /// Whether `barks` are leaves with holes.
-    pub(crate) fn has_large_leaves(&self) -> bool {
-        have_holes(self.barks)
-    }
-}
-
-pub(crate) fn have_holes(images: &[Vec<[u8; 4]>]) -> bool {
-    images.iter().flatten().any(|pixel| pixel[3] < 255)
-}
-
-/// The steepest slope that [`slope_pixel`] can store. Must match trees.wgsl.
-const STEEPEST_LEAF: f32 = 1.5;
-
-/// A pixel of a normal map: how far a surface leans to the right and down the picture, for
-/// each metre that it faces up from it. Green and the last number keep most detail when they
-/// are compressed. Blue has how much the surface shines, from 0 to 1. It is the same
-/// for a whole leaf, so it takes nothing away from the others. Red is empty.
-pub fn slope_pixel(slope: [f32; 2], shine: f32) -> [u8; 4] {
-    let [right, down] =
-        slope.map(|part| (128.0 + (part / STEEPEST_LEAF).clamp(-1.0, 1.0) * 127.0).round() as u8);
-    [
-        0,
-        down,
-        (shine.clamp(0.0, 1.0) * 255.0).round() as u8,
-        right,
-    ]
-}
-
-/// What the pictures of shared branches are for.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Cards {
-    /// One twig.
-    Small,
-    /// Several of them, or a whole branch.
-    Large,
-}
-
-/// From which to which smaller version of a picture noise takes over from the solid
-/// parts, for small and large cards. In the order of [`Cards`]. Must
-/// match branches.wgsl.
-const CARD_NOISE: [[f32; 2]; 2] = [[2.5, 5.0], [0.3, 2.5]];
-
-/// Metres of trunk until bark in [`Materials::barks`] repeats.
-pub const BARK_TALL: f32 = 8.0;
-
-/// The number of the first bark in [`Materials::barks`]. Must match trees.wgsl.
-pub const GROWN_BARK: u8 = 128;
-
-/// A `material` that is no image: it looks like the ground at the same place. How much more
-/// litter lies there is in the first number of `uv`. Must match trees.wgsl.
-pub const GROUND: u8 = 127;
-
-/// Barks of one trunk follow each other, from young to old. The `moment` of its
-/// corners, times this, says how many barks after the first one it has there, and
-/// anything between two is a blend. Must match trees.wgsl.
-pub const BARK_STEPS: f32 = 16.0;
-/// Less than this much of a bark isn't there. Must match trees.wgsl.
-pub(crate) const ALMOST_NONE: f32 = 0.001;
 
 /// How much of the older of two barks there is `part` of the way to it, given
 /// how much brighter it is. Dark cracks come first and grey plates last. Must
@@ -289,58 +208,6 @@ fn bark_step(corners: [&TreeVertex; 3], weights: [f32; 3]) -> f32 {
     blend(corners, weights, |vertex| vertex.moment).clamp(low, high) * BARK_STEPS
 }
 
-/// A colour and a normal.
-pub type Seen = [[f32; 3]; 2];
-
-/// The average, and the sum of the weights.
-pub(crate) fn average(parts: impl Iterator<Item = (Seen, f32)>) -> (Seen, f32) {
-    let mut sum = [[0.0; 3]; 2];
-    let mut weights = 0.0;
-    for (seen, weight) in parts {
-        for (sum, part) in sum.as_flattened_mut().iter_mut().zip(seen.as_flattened()) {
-            *sum += part * weight;
-        }
-        weights += weight;
-    }
-    if weights > 0.0 {
-        sum = sum.map(|part| part.map(|part| part / weights));
-    }
-    (sum, weights)
-}
-
-/// Gives pixels where nothing is the average of what is around them. They are
-/// cut out, but smaller versions and smooth edges mix them in. Any other
-/// colour there makes trees change colour with distance.
-pub fn fill_holes(image: &[(Seen, f32)], width: usize) -> Vec<Seen> {
-    if width == 1 {
-        return image.iter().map(|(seen, _)| *seen).collect();
-    }
-    if !width.is_multiple_of(2) {
-        // It can't be halved any further.
-        let (all, _) = average(image.iter().copied());
-        let own = |(seen, cover): &(Seen, f32)| if *cover > 0.0 { *seen } else { all };
-        return image.iter().map(own).collect();
-    }
-    let half = width / 2;
-    let smaller: Vec<_> = (0..image.len() / 4)
-        .map(|index| {
-            let corner = index / half * 2 * width + index % half * 2;
-            let four = [corner, corner + 1, corner + width, corner + width + 1];
-            average(four.iter().map(|at| image[*at]))
-        })
-        .collect();
-    let smaller = fill_holes(&smaller, half);
-    (image.iter().enumerate())
-        .map(|(index, (seen, cover))| {
-            if *cover > 0.0 {
-                *seen
-            } else {
-                smaller[index / width / 2 * half + index % width / 2]
-            }
-        })
-        .collect()
-}
-
 /// Calls `pixel` for the middle of every pixel inside a triangle, with its
 /// index, its depth and how much each corner counts there. Places are in pixels.
 pub fn draw(
@@ -382,170 +249,9 @@ pub fn draw(
     }
 }
 
-/// Smaller and smaller averages of an image, starting with the image itself.
-///
-/// If `keep_cover`, the last byte says what is cut out: below 128 is a hole.
-/// Averages of thin needles are all below that, and trees would get bald far
-/// away. So it is raised until as much is covered as in the image itself.
-pub(crate) fn mip_levels(
-    image: &[[u8; 4]],
-    width: usize,
-    levels: u32,
-    keep_cover: bool,
-) -> Vec<Vec<[u8; 4]>> {
-    let covered = |image: &[[u8; 4]], scale: f32| {
-        let inside = image
-            .iter()
-            .filter(|pixel| f32::from(pixel[3]) * scale >= 127.5);
-        inside.count() as f32 / image.len() as f32
-    };
-    let wanted = covered(image, 1.0);
-    // The averages themselves, so that raising one level doesn't raise the next.
-    let mut plain = image.to_vec();
-    let mut result = vec![plain.clone()];
-    for level in 1..levels {
-        let wide = width >> (level - 1);
-        let half = wide / 2;
-        let rows = plain.len() / wide / 2;
-        plain = (0..half * rows)
-            .map(|index| {
-                let corner = index / half * 2 * wide + index % half * 2;
-                let four = [corner, corner + 1, corner + wide, corner + wide + 1];
-                std::array::from_fn(|part| {
-                    let sum: u32 = four.iter().map(|at| u32::from(plain[*at][part])).sum();
-                    ((sum + 2) / 4) as u8
-                })
-            })
-            .collect();
-        let mut raised = plain.clone();
-        if keep_cover {
-            // Halving the range 10 times is precise to 1/1000 of it.
-            let (mut low, mut high) = (1.0, 16.0);
-            for _ in 0..10 {
-                let middle = (low + high) / 2.0;
-                if covered(&plain, middle) < wanted {
-                    low = middle;
-                } else {
-                    high = middle;
-                }
-            }
-            for pixel in &mut raised {
-                pixel[3] = (f32::from(pixel[3]) * low).min(255.0) as u8;
-            }
-        }
-        result.push(raised);
-    }
-    result
-}
-
-/// The same for the cards of shared branches. Every version says how much of a pixel is
-/// covered, so that far away as many pixels can be drawn as needles cover: see
-/// `least_solid` in branches.wgsl.
-///
-/// Close up, the most solid pixels should be drawn, as many as in the image itself. So
-/// all are moved up or down until those are above a half. The more noise there is
-/// instead, the less that is.
-pub(crate) fn card_levels(
-    image: &[[u8; 4]],
-    width: usize,
-    levels: u32,
-    cards: Cards,
-) -> Vec<Vec<[u8; 4]>> {
-    let [from, to] = CARD_NOISE[cards as usize];
-    // Colours times how solid they are, or holes would mix into them.
-    let mut plain: Vec<[f32; 4]> = (image.iter())
-        .map(|pixel| {
-            let [red, green, blue, solid] = pixel.map(|part| f32::from(part) / 255.0);
-            [red * solid, green * solid, blue * solid, solid]
-        })
-        .collect();
-    let sum = |part: usize| plain.iter().map(|pixel| pixel[part]).sum::<f32>();
-    let all = [0, 1, 2, 3].map(sum);
-    let mean = [0, 1, 2].map(|part| all[part] / all[3].max(1e-3));
-    let wanted = if cards == Cards::Large {
-        // Their pictures are small, so needles are thinner than a pixel there.
-        all[3] / image.len() as f32
-    } else {
-        let solid = image.iter().filter(|pixel| pixel[3] >= 128);
-        solid.count() as f32 / image.len() as f32
-    };
-    let mut result = Vec::new();
-    for level in 0..levels {
-        if level > 0 {
-            let wide = width >> (level - 1);
-            let half = wide / 2;
-            plain = (0..plain.len() / 4)
-                .map(|index| {
-                    let corner = index / half * 2 * wide + index % half * 2;
-                    let four = [corner, corner + 1, corner + wide, corner + wide + 1];
-                    std::array::from_fn(|part| {
-                        four.iter().map(|at| plain[*at][part]).sum::<f32>() / 4.0
-                    })
-                })
-                .collect();
-        }
-        let mut solid: Vec<f32> = plain.iter().map(|pixel| pixel[3]).collect();
-        solid.sort_by(|a, b| b.total_cmp(a));
-        let last = ((wanted * solid.len() as f32).round() as usize).clamp(1, solid.len()) - 1;
-        let cut = solid[last].clamp(0.04, 0.9);
-        let noise = ((level as f32 - from) / (to - from)).clamp(0.0, 1.0);
-        let noise = noise * noise * (3.0 - 2.0 * noise);
-        let down = (1.0 - noise) * (cut - 0.5);
-        let pixels = plain.iter().map(|[red, green, blue, solid]| {
-            let color = if *solid > 1e-3 {
-                [red, green, blue].map(|part| part / solid)
-            } else {
-                mean
-            };
-            let [red, green, blue] = color.map(|part| (part * 255.0).round() as u8);
-            // What is empty stays empty.
-            let solid = if *solid > 0.0 { solid - down } else { 0.0 };
-            let solid = solid.clamp(0.0, 1.0);
-            [red, green, blue, (solid * 255.0).round() as u8]
-        });
-        result.push(pixels.collect());
-    }
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn small_versions_of_cards_cover_as_much() {
-        // Needles a pixel wide, with three times as much room between them.
-        const SIDE: usize = 128;
-        let needles: Vec<_> = (0..SIDE * SIDE)
-            .map(|at| {
-                [
-                    90,
-                    120,
-                    60,
-                    if (at % SIDE).is_multiple_of(4) {
-                        255
-                    } else {
-                        0
-                    },
-                ]
-            })
-            .collect();
-        for cards in [Cards::Small, Cards::Large] {
-            let levels = card_levels(&needles, SIDE, 8, cards);
-            assert_eq!(levels.len(), 8);
-            let solid = levels[0].iter().filter(|pixel| pixel[3] >= 128);
-            assert_eq!(solid.count(), SIDE * SIDE / 4);
-            for (level, image) in levels.iter().enumerate() {
-                assert_eq!(image.len(), (SIDE >> level).pow(2));
-                // Holes don't change the colour.
-                assert!(image.iter().all(|pixel| pixel[1] == 120));
-                // Where noise chooses the pixels, as many as needles cover.
-                if level as f32 >= CARD_NOISE[cards as usize][1] {
-                    assert!(image.iter().all(|pixel| pixel[3] == 64), "{level}");
-                }
-            }
-        }
-    }
 
     /// A wall from the trunk to x = 1, facing z.
     fn wall() -> TreeMesh {
@@ -668,25 +374,6 @@ mod tests {
     }
 
     #[test]
-    fn smaller_versions_stay_as_covered() {
-        // One pixel in five, without a pattern.
-        let image: Vec<[u8; 4]> = (0..64 * 64u32)
-            .map(|i| {
-                let covered = i.wrapping_mul(2_654_435_761).rotate_left(13) % 5 == 0;
-                [255, 0, 0, if covered { 255 } else { 0 }]
-            })
-            .collect();
-        let levels = mip_levels(&image, 64, 4, true);
-        assert_eq!(levels[3].len(), 8 * 8);
-        for level in &levels {
-            let covered = level.iter().filter(|pixel| pixel[3] >= 128).count();
-            let share = covered as f32 / level.len() as f32;
-            assert!((0.1..0.4).contains(&share), "{share}");
-            assert!(level.iter().all(|pixel| pixel[0] == 255));
-        }
-    }
-
-    #[test]
     fn the_shaders_have_the_same_numbers() {
         let trees = include_str!("trees.wgsl");
         for (name, expected) in [
@@ -694,19 +381,8 @@ mod tests {
             ("ROWS", ROWS as f32),
             ("LEVEL_ROW", LEVEL_ROW as f32),
             ("ROW_ANGLE", ROW_ANGLE),
-            ("STEEPEST_LEAF", STEEPEST_LEAF),
-            ("GROWN_BARK", f32::from(GROWN_BARK)),
-            ("GROUND", f32::from(GROUND)),
-            ("BARK_STEPS", BARK_STEPS),
         ] {
             assert_eq!(crate::tests::constant(trees, name), expected, "{name}");
-        }
-        assert!(trees.contains(&format!("if part < {ALMOST_NONE:?} {{")));
-        let branches = include_str!("branches.wgsl");
-        for (cards, name) in [(Cards::Small, "SMALL_NOISE"), (Cards::Large, "LARGE_NOISE")] {
-            let [from, to] = CARD_NOISE[cards as usize];
-            let line = format!("const {name} = vec2f({from:?}, {to:?});");
-            assert!(branches.contains(&line), "{line}");
         }
     }
 }

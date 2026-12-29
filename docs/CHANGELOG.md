@@ -2163,3 +2163,15 @@ Tests: which builds and backends skip the checks, and that all draw calls stay i
 Known issues: a wrong draw call in a release build can now crash the graphics driver. The parity test and the benchmark use release builds, so new shaders for culling should also run once with `WGPU_VALIDATION_INDIRECT_CALL=1`, or in a debug build.
 Concepts: undefined behaviour
 Unsafe / new dependencies: none
+
+## 2026-12-29: Modules of the renderer from top to bottom (feat/tidy-render)
+What changed: **nothing that you can see or measure.** The code inside `crates/render` is arranged differently.
+- Of 26 modules, 21 used each other in one circle. Now there are 35, and no circles.
+- Nine new small modules at the bottom hold what others share: `view` (what an eye sees), `target` (what passes draw to), `heights` (the ground's heights and normals), `mesh`, `materials`, `pixels`, `resources` (images and groups of buffers on the GPU), `forest` (trees, models, wind and limits) and `sun`. Their code was moved, not rewritten. Most of it came from `trees.rs` (1,351 lines, now 881), `terrain.rs` (1,335, now 814) and `impostor.rs` (712, now 388).
+- The two longest functions are split along their steps. `SceneRenderer::draw` went from 262 lines to 34 and calls one function for each part of a frame. `BranchData::new` went from 296 to 76. The longest functions now are `new` (166) and `make` (157) in `trees.rs` and `new` in `terrain.rs` (147). They stay: they are long lists of settings, not many steps.
+- `game`, `debug_ui` and the baker are unchanged: `render` offers the same names as before. In shaders, only comments that name a file changed.
+Why: Ales wanted dependencies from top to bottom inside `render` too, before silver fir changes `branches.rs`, `branch_file.rs` and `forest_data.rs`.
+Measured: RX 6600 XT, `--quality-benchmark`, average of 20 views in ms, old program and then two runs of the new one. Foliage 2.49, 2.48 and 2.48. Shadows 0.86, 0.86 and 0.86. Terrain 0.63, 0.62 and 0.63. Culling 0.37, 0.37 and 0.37. CPU render prep 0.73, 0.72 and 0.72 of 1.0. The forest has the same hash (0x4636932B7988D259). All 99 MB that `BranchData` makes for the GPU from the two files with shared branches are the same, byte for byte. The parity test fails the same 15 of 126 comparisons as before, with and without wgpu's checks of indirect draw calls. Not measured: the laptop, DirectX 12.
+Tests: 532, before 528. None was removed or weakened; one that covered three modules is now three tests. New: `module_circles.rs` fails if modules use each other in a circle, and it does fail with the old code.
+Concepts: module, visibility, refactoring
+Unsafe / new dependencies: none

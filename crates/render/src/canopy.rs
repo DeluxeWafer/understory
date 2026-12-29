@@ -10,9 +10,10 @@ use profiler::{Profiler, Stage};
 
 use crate::{
     camera::Camera,
-    shadows::TO_SUN,
-    terrain::{LEVELS, View},
-    trees::{MAX_MODELS, Tree},
+    forest::{MAX_MODELS, Tree},
+    heights::LEVELS,
+    sun::TO_SUN,
+    view::View,
 };
 
 /// Metres along each side of a square. Must match canopy.wgsl.
@@ -462,7 +463,7 @@ mod tests {
     use ecs::WorldPosition;
 
     use super::*;
-    use crate::{tests::constant, trees::Foot};
+    use crate::{forest::Foot, tests::constant};
 
     fn tree(at: [f32; 2], model: u8) -> Tree {
         Tree {

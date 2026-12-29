@@ -2,7 +2,7 @@
 
 use profiler::{Profiler, Stage};
 
-use crate::scene::Target;
+use crate::target::Target;
 
 /// A colour in linear light: 0.5 means half as much light as 1.0. Screens and
 /// paint programs use sRGB instead, where 0.5 *looks* half as bright, so these

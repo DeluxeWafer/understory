@@ -1,9 +1,9 @@
-// What choosing and drawing trees have in common. Must match trees.rs.
+// What choosing and drawing trees have in common. Must match forest.rs.
 
 struct Tree {
     // Metres from the corner of the world, and height.
     place: vec3f,
-    // Many small numbers: see `tree_bytes` in trees.rs, and the functions below.
+    // Many small numbers: see `tree_bytes` in forest.rs, and the functions below.
     look: u32,
 }
 
@@ -53,7 +53,7 @@ struct Forest {
     fade: f32,
     // In seconds. Starts again after WIND_CYCLE.
     time: f32,
-    // 0 for things on the ground: see `Forest` in trees.rs.
+    // 0 for things on the ground: see `Forest` in forest_data.rs.
     are_trees: f32,
     // What `time` was one frame ago.
     time_before: f32,
@@ -131,7 +131,7 @@ fn shares(tree: Tree) -> vec2f {
     return max(by_size, by_distance);
 }
 
-// Metres. Must match trees.rs.
+// Metres. Must match forest.rs.
 const LOW_ENDS = 25.0;
 // Pictures of plants on the ground take over after this many metres, and so many more for each
 // metre of their height: where a plant is about 50 pixels tall.
@@ -162,7 +162,7 @@ fn size(tree: Tree) -> f32 {
 const TURN = 6.2831853;
 
 // How a tree stands on a slope: metres down for each metre downhill, and how much its trunk
-// bulges out there, from 0 to 1. Must match `tree_bytes` in trees.rs.
+// bulges out there, from 0 to 1. Must match `tree_bytes` in forest.rs.
 fn foot(tree: Tree) -> vec2f {
     let bits = bitcast<u32>(tree.place.y);
     return forest.are_trees * vec2f(f32(bits & 31) * 0.04, f32((bits >> 5) & 7) / 7.0);
@@ -200,7 +200,7 @@ fn lean(pull: vec2f, height: f32, tall: f32) -> vec3f {
 }
 
 // How many metres something on the ground rises for each metre along its x axis. Must
-// match `tilt` in trees.rs.
+// match `tilt` in forest.rs.
 fn tilt(tree: Tree) -> f32 {
     return (1.0 - forest.are_trees) * f32(i32(tree.look << 7) >> 24) / 100.0;
 }
@@ -236,7 +236,7 @@ fn grown(tree: Tree, part: vec3f, tall: f32) -> vec3f {
     return part + vec3f(aside.x, 0.0, aside.y) + lean(pull, part.y, tall);
 }
 
-// Must match trees.rs. Everything that swings does so a whole number of times
+// Must match forest.rs. Everything that swings does so a whole number of times
 // in it, so that nothing jumps when the time starts again.
 const WIND_CYCLE = 600.0;
 

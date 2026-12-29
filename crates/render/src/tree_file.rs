@@ -3,8 +3,8 @@
 
 use crate::{
     compress::Blocks,
-    impostor::{ALMOST_NONE, BARK_STEPS, GROUND, GROWN_BARK, Materials},
-    trees::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
+    materials::{ALMOST_NONE, BARK_STEPS, GROUND, GROWN_BARK, Materials},
+    mesh::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex, VERTEX_BYTES, vertex_bytes},
 };
 
 /// The shapes of one species, and what they are made of.

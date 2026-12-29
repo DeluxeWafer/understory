@@ -1,7 +1,7 @@
 // How much of the sun reaches a place. The world has been drawn from the sun's side
 // into several square maps around the camera, each larger and coarser than the one
 // before. Every pixel of a map says how far the sun's light gets there.
-// shared.wgsl goes before this file. Must match shadows.rs.
+// shared.wgsl goes before this file. Must match shadows.rs, and `MAX_MAPS` in view.rs.
 
 struct Shadows {
     // Across and up on the maps, 1 long.

@@ -70,7 +70,7 @@ fn normal_at(position: vec2f) -> vec3f {
     let index = vec2f(view.camera_index) + (view.camera_past + position) / view.spacing;
     // Whole numbers are in the middles of the texture's pixels.
     let place = (index + 0.5) / vec2f(textureDimensions(normals));
-    // Must match `pack` in terrain.rs.
+    // Must match `pack` in heights.rs.
     let stored = textureSample(normals, smooth_sampler, place).xyz;
     return normalize(stored * 1023.0 - 512.0);
 }

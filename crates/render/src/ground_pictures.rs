@@ -4,8 +4,7 @@ use jobs::Pool;
 
 use crate::{
     compress::Blocks,
-    forest_data::Images,
-    trees::{send_image, texture},
+    resources::{Images, send_image, texture},
 };
 
 /// How many metres of ground a picture covers. The pattern of the ground repeats after 1024 m,

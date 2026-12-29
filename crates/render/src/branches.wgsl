@@ -219,7 +219,7 @@ fn small_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
     return result;
 }
 
-// Must match branches.rs.
+// Must match outline.rs.
 const GROUP_CORNERS = 8u;
 
 // How far from the camera the middle of a card is, and how far its corners are from there.
@@ -419,7 +419,7 @@ fn speckle(place: vec3f) -> f32 {
 }
 
 // Between which versions of a picture noise takes over. Must match `CARD_NOISE` in
-// impostor.rs.
+// pixels.rs.
 const SMALL_NOISE = vec2f(2.5, 5.0);
 const LARGE_NOISE = vec2f(0.3, 2.5);
 

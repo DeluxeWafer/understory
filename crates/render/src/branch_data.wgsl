@@ -118,7 +118,7 @@ struct Twig {
 
 // A branch that was chosen, and maybe one twig of it: its tree, its place, 0 or the number
 // of the twig's place and 1 more, and which part of it is drawn as twigs. A tree needs 22
-// bits: see MAX_TREES in trees.rs.
+// bits: see MAX_TREES in forest.rs.
 struct Entry {
     tree: u32,
     place: u32,

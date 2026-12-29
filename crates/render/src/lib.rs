@@ -8,24 +8,33 @@ mod canopy;
 mod clear;
 mod compress;
 mod exposure;
+mod forest;
 mod forest_data;
 mod furthest;
 mod ground;
 mod ground_pictures;
+mod heights;
 mod impostor;
 mod lying;
+mod materials;
+mod mesh;
 mod mist;
 mod outline;
 mod overhead;
+mod pixels;
 mod read_back;
+mod resources;
 mod scene;
 mod self_shade;
 mod shadows;
 mod sky;
 mod smooth;
+mod sun;
+mod target;
 mod terrain;
 mod tree_file;
 mod trees;
+mod view;
 
 pub use blanket::{BLANKET_METRES, BLANKET_SIDE, BLANKET_THICKEST, Blanket};
 pub use branch_file::{
@@ -35,24 +44,27 @@ pub use branch_file::{
 pub use camera::{Axes, Camera};
 pub use clear::LinearColor;
 pub use exposure::Exposure;
-pub use forest_data::ForestData;
+pub use forest::{
+    FADE, Foot, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, Tree, TreeModel, Wind, leaf_color,
+    tilt,
+};
+pub use forest_data::{Forest, ForestData};
 pub use ground::{low_plants, lushness};
 pub use ground_pictures::{GROUND_PICTURE, GroundImage, GroundPictures};
-pub use impostor::{
-    BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, Pictures, ROWS, SIDES, Seen, draw,
-    fill_holes, pictures, slope_pixel,
-};
+pub use heights::{Ground, GroundPlants, coarser_heights, normals};
+pub use impostor::{Pictures, ROWS, SIDES, draw, pictures};
 pub use lying::{EVEN, direction, picture as lying};
+pub use materials::{BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, slope_pixel};
+pub use mesh::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex};
 pub use mist::Mist;
+pub use pixels::{Seen, fill_holes};
 pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};
-pub use shadows::{Edges, MAX_MAPS, Shadows, Shapes, TO_SUN, Turns};
-pub use terrain::{Ground, GroundPlants, Overlay, coarser_heights, normals};
+pub use shadows::{Edges, Shadows, Shapes, Turns};
+pub use sun::TO_SUN;
+pub use terrain::Overlay;
 pub use tree_file::{Species, TreeShape};
-pub use trees::{
-    FADE, Foot, Forest, LONGEST_BRANCH, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, REPEATS, Tree,
-    TreeMesh, TreeModel, TreeVertex, Wind, leaf_color, tilt,
-};
+pub use view::MAX_MAPS;
 
 /// This crate's name, filled in by Cargo at compile time.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -184,9 +196,9 @@ mod tests {
             checked.unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
             // Both sides have to agree on how large this is.
             let sizes = [
-                ("Forest", trees::FOREST_BYTES),
+                ("Forest", forest::FOREST_BYTES),
                 ("Shadows", shadows::SHADOWS_BYTES),
-                ("View", terrain::VIEW_BYTES),
+                ("View", view::VIEW_BYTES),
                 ("Mist", mist::MIST_BYTES),
                 ("Sky", sky::SKY_BYTES),
                 ("BranchSettings", branches::SETTINGS_BYTES),

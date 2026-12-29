@@ -3,17 +3,17 @@
 //! pixel is lit, it looks up on a map whether something is closer to the sun.
 
 use crate::{
-    camera::Camera, canopy::CanopyLight, forest_data::Detail, overhead::Overhead,
-    scene::DEPTH_FORMAT, terrain::View,
+    camera::Camera,
+    canopy::CanopyLight,
+    forest_data::Detail,
+    overhead::Overhead,
+    sun::TO_SUN,
+    target::DEPTH_FORMAT,
+    view::{MAX_MAPS, View},
 };
 
-/// Must match `maps` in shadows.wgsl.
-pub const MAX_MAPS: usize = 4;
 /// Must match `Shadows` in shadows.wgsl.
 pub(crate) const SHADOWS_BYTES: usize = 48 + MAX_MAPS * 16 + 32 + 80 + 32;
-
-/// Towards the sun, 1 long. Must match `TO_SUN` in shared.wgsl.
-pub const TO_SUN: [f32; 3] = [0.6396, 0.5330, 0.5543];
 
 /// Metres from the lowest to the highest depth on a map. What is further towards the sun
 /// than half of this throws no shadow.
@@ -727,12 +727,5 @@ mod tests {
             SUN_WIDTH * 0.5 * 35.0 <= texel * 1.5
         });
         assert_eq!(is_coarse, [false, false, true, true]);
-    }
-
-    #[test]
-    fn the_sun_is_the_same_as_in_the_shader() {
-        let [x, y, z] = TO_SUN;
-        let line = format!("const TO_SUN = vec3f({x:.4}, {y:.4}, {z:.4});");
-        assert!(include_str!("shared.wgsl").contains(&line), "{line}");
     }
 }

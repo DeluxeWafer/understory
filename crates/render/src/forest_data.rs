@@ -6,18 +6,19 @@ use std::{ops::Range, sync::Arc};
 use jobs::Pool;
 
 use crate::{
-    branch_file::{BranchedTrees, Standing},
+    branch_file::{BranchChange, BranchedTrees, Standing},
     branches::{BranchData, SHARED_BUFFERS},
     canopy::{Canopy, covers},
-    compress::Blocks,
-    impostor::{
-        ALL_SIDES, Cards, GROUND, HEIGHT, Materials, Pictures, ROWS, WIDTH, card_levels, mip_levels,
+    forest::{
+        BLOCK, DRAW_BYTES, FADE, FOREST_BYTES, LEVELS, LeafColors, MAX_MODELS, MAX_TREES,
+        MIDDLE_PIXELS, NEAR_PIXELS, Tree, TreeModel, Wind, tree_bytes,
     },
-    terrain::View,
-    trees::{
-        BLOCK, DRAW_BYTES, FADE, FOREST_BYTES, Forest, LEVELS, LeafColors, MAX_MODELS, MAX_TREES,
-        MIDDLE_PIXELS, NEAR_PIXELS, Tree, TreeModel, tree_bytes, vertex_bytes,
-    },
+    impostor::{ALL_SIDES, HEIGHT, Pictures, ROWS, WIDTH},
+    materials::{GROUND, Materials},
+    mesh::vertex_bytes,
+    pixels::{Cards, mip_levels},
+    resources::Images,
+    view::View,
 };
 
 pub struct ForestData {
@@ -41,6 +42,41 @@ pub struct ForestData {
     pub(crate) canopy: Option<Canopy>,
 }
 
+/// All the trees, and how to draw them.
+#[derive(Clone, Copy)]
+pub struct Forest<'a> {
+    pub data: &'a ForestData,
+    /// Whether materials have holes. If not, leaves have to be meshes.
+    pub leaves_are_cards: bool,
+    /// Whether to draw only depths first, and then only the pixels in front.
+    pub depth_first: bool,
+    /// Trees at most this many metres away are drawn with every twig, and as either
+    /// mesh, even if they are too small in the picture for that. Those that share their
+    /// branches follow `branch_change` instead.
+    pub near_metres: [f32; 2],
+    /// For trees that share their branches: when those change. `None` for the way their
+    /// file says.
+    pub branch_change: Option<BranchChange>,
+    /// How damp the air is, from 0 for the driest places to 1 for the wettest. Tufts on
+    /// branches grow where it is damp enough for them: see [`crate::Tuft`]. Less than 0 for
+    /// none at all. Trees can stand in damper or drier places than this: see
+    /// [`ForestData::with_branches`].
+    pub tufts: f32,
+    pub wind: Wind,
+    /// If not, they are things on the ground: only their leaves move in the wind, and
+    /// [`Tree::pull`] comes from [`crate::tilt`].
+    pub are_trees: bool,
+    /// For every model of things on the ground, up to how many metres away pictures of it are
+    /// drawn. They have to stand upright: see [`Tree::pull`]. 0 or nothing for those that end
+    /// where their meshes do.
+    pub picture_metres: &'a [f32],
+    /// For every model. Leaves of models without any look like their pictures.
+    pub leaf_colors: &'a [LeafColors],
+    /// Another number for other data, which then gets sent to the GPU over the
+    /// next frames. Until it is there, no trees are drawn.
+    pub version: u32,
+}
+
 /// What models look like. By far the most bytes, so forests can share it.
 pub(crate) struct Shapes {
     vertices: Vec<u8>,
@@ -51,14 +87,6 @@ pub(crate) struct Shapes {
     barks: Images,
     /// See `are_solid`.
     solid: [u32; 4],
-}
-
-/// Images of the same size.
-pub(crate) struct Images {
-    pub size: [usize; 2],
-    pub blocks: Blocks,
-    /// Each with smaller and smaller versions of itself, compressed.
-    pub layers: Vec<Vec<Vec<u8>>>,
 }
 
 /// A piece that is small enough to be sent to the GPU in one frame.
@@ -75,36 +103,6 @@ pub(crate) enum Part {
 }
 
 const PART_BYTES: usize = 1 << 20;
-
-impl Images {
-    /// If `cut_out`, the last byte of a pixel says what is a hole. If not, it is
-    /// left out.
-    pub fn new(
-        images: &[&[[u8; 4]]],
-        size: [usize; 2],
-        levels: u32,
-        cut_out: bool,
-        cards: Option<Cards>,
-        pool: &Pool,
-    ) -> Self {
-        let blocks = if cut_out { Blocks::Bc3 } else { Blocks::Bc1 };
-        let mut layers = vec![Vec::new(); images.len()];
-        pool.for_each_chunk(&mut layers, 1, |number, layer| {
-            let levels = match cards {
-                Some(cards) => card_levels(images[number], size[0], levels, cards),
-                None => mip_levels(images[number], size[0], levels, cut_out),
-            };
-            layer[0] = (levels.iter().enumerate())
-                .map(|(level, image)| blocks.compress(image, size[0] >> level))
-                .collect();
-        });
-        Self {
-            size,
-            blocks,
-            layers,
-        }
-    }
-}
 
 impl ForestData {
     /// At most [`MAX_MODELS`] and [`MAX_TREES`]. Whole blocks of 64 trees are
@@ -577,8 +575,8 @@ fn blocks(trees: &[Tree], measures: &[[f32; 2]]) -> Vec<[[u8; 4]; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trees::Foot;
-    use crate::trees::{TreeMesh, TreeVertex};
+    use crate::forest::Foot;
+    use crate::mesh::{TreeMesh, TreeVertex};
 
     /// A model with one corner of each of these materials.
     fn made_of(materials: &[u8]) -> TreeModel {

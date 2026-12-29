@@ -261,7 +261,7 @@ mod tests {
     #[test]
     fn the_shader_has_the_same_numbers() {
         let shader = include_str!("read_back.wgsl");
-        assert_eq!(constant(shader, "NEAR"), crate::scene::NEAR);
+        assert_eq!(constant(shader, "NEAR"), crate::target::NEAR);
         assert_eq!(constant(shader, "SKY"), SKY);
     }
 }
