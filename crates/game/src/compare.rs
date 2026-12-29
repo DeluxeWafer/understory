@@ -28,6 +28,9 @@ pub mod limits {
     pub const LIGHT: f32 = 2.3;
     /// The same for 95 of 100 blocks. A guess: edges of shade may move a little.
     pub const BLOCK_LIGHT: f32 = 10.0;
+    /// The same where the shadows are drawn another way than in the reference. Ales chose it
+    /// after seeing them: patches of sun that move a little don't change the game.
+    pub const BLOCK_LIGHT_OF_SHADOWS: f32 = 15.0;
     /// The same unit, for red to green and yellow to blue (CIE a* and b*).
     pub const COLOR: f32 = 2.3;
     /// How much stronger or weaker the contrast between blocks may be, as a share. A guess.
@@ -252,6 +255,8 @@ pub struct Difference {
     /// See `limits` for all of these.
     pub light: f32,
     pub block_light: f32,
+    /// Whether shadows are drawn another way than in the reference: see `block_light_limit`.
+    pub has_other_shadows: bool,
     pub color: f32,
     pub contrast: f32,
     pub cover: [f32; DISTANCES.len()],
@@ -271,6 +276,15 @@ pub struct Difference {
 }
 
 impl Difference {
+    /// How much the light of blocks may differ.
+    pub fn block_light_limit(&self) -> f32 {
+        if self.has_other_shadows {
+            limits::BLOCK_LIGHT_OF_SHADOWS
+        } else {
+            limits::BLOCK_LIGHT
+        }
+    }
+
     pub fn new(reference: &Look, setting: &Look, figures: &[Figure]) -> Self {
         assert_eq!(reference.size, setting.size);
         let count = reference.colors.len();
@@ -344,7 +358,10 @@ impl Difference {
         let changed = (self.revealed.len() + self.newly_hidden.len()) as f32;
         [
             ("light", self.light.abs() / limits::LIGHT),
-            ("light of blocks", self.block_light / limits::BLOCK_LIGHT),
+            (
+                "light of blocks",
+                self.block_light / self.block_light_limit(),
+            ),
             ("colour", self.color / limits::COLOR),
             ("contrast", self.contrast.abs() / limits::CONTRAST),
             ("cover", most(self.cover) / limits::COVER),
@@ -370,8 +387,9 @@ impl Difference {
 }
 
 /// For every block: how much more is covered up to the distance where that changed most, and
-/// how much lighter it is. Both as a part of the limit for blocks.
-pub fn maps(reference: &Look, setting: &Look) -> Vec<[f32; 2]> {
+/// how much lighter it is. Both as a part of the limit for blocks, which is `light_limit` for
+/// light.
+pub fn maps(reference: &Look, setting: &Look, light_limit: f32) -> Vec<[f32; 2]> {
     let block = |at: usize| {
         let [a, b] = [reference, setting].map(|look| (look.cover(at), lab(look.color(at))[0]));
         let covers = a.0.iter().zip(b.0).map(|(a, b)| b - a);
@@ -379,10 +397,7 @@ pub fn maps(reference: &Look, setting: &Look) -> Vec<[f32; 2]> {
             0.0f32,
             |most, new| if new.abs() > most.abs() { new } else { most },
         );
-        [
-            cover / limits::BLOCK_COVER,
-            (b.1 - a.1) / limits::BLOCK_LIGHT,
-        ]
+        [cover / limits::BLOCK_COVER, (b.1 - a.1) / light_limit]
     };
     (0..reference.colors.len()).map(block).collect()
 }
@@ -554,13 +569,35 @@ mod tests {
     }
 
     #[test]
+    fn only_other_shadows_may_move_more_light() {
+        let with = |block_light, has_other_shadows| {
+            let difference = Difference {
+                block_light,
+                has_other_shadows,
+                ..Difference::default()
+            };
+            difference.failures(1.0)
+        };
+        assert!(with(9.9, false).is_empty() && with(14.9, true).is_empty());
+        assert_eq!(with(10.1, false), ["light of blocks"]);
+        assert_eq!(with(15.1, true), ["light of blocks"]);
+        // Everything else has the same limit with any shadows.
+        let lighter = Difference {
+            light: limits::LIGHT * 1.1,
+            has_other_shadows: true,
+            ..Difference::default()
+        };
+        assert_eq!(lighter.failures(1.0), ["light"]);
+    }
+
+    #[test]
     fn maps_show_where_something_changed() {
         let a = look(|_, _| (GREY, 200.0));
         let b = look(|x, y| {
             let is_there = x < BLOCK && y < BLOCK;
             (GREY, if is_there { 5.0 } else { 200.0 })
         });
-        let maps = maps(&a, &b);
+        let maps = maps(&a, &b, limits::BLOCK_LIGHT);
         assert_eq!(maps.len(), 20 * 12);
         assert_eq!(maps[0], [1.0 / limits::BLOCK_COVER, 0.0]);
         assert!(maps[1..].iter().all(|both| *both == [0.0; 2]));

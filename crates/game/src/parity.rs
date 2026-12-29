@@ -422,10 +422,14 @@ impl Test {
         let Some(look) = self.look.take() else { return };
         let small = std::mem::take(&mut self.small);
         if let Some((reference, reference_small)) = &self.reference {
+            let (name, setting) = &self.settings[self.setting];
             let result = Compared {
                 view: self.view,
-                name: self.settings[self.setting].0.clone(),
-                difference: Difference::new(reference, &look, &self.figures),
+                name: name.clone(),
+                difference: Difference {
+                    has_other_shadows: setting.shadows != REFERENCE.shadows,
+                    ..Difference::new(reference, &look, &self.figures)
+                },
             };
             let how_bad = result.difference.worst();
             let known = self
@@ -433,7 +437,7 @@ impl Test {
                 .iter()
                 .position(|(_, name, _)| *name == result.name);
             if result.fails() && known.is_none_or(|at| self.worst[at].0 < how_bad) {
-                let maps = compare::maps(reference, &look);
+                let maps = compare::maps(reference, &look, result.difference.block_light_limit());
                 let marked: Vec<_> = (result.difference.revealed.iter())
                     .chain(&result.difference.newly_hidden)
                     .map(|number| self.figures[*number].frame)
@@ -630,6 +634,7 @@ Every setting against the reference: Best, real sun shadows, smooth edges, 1920 
 up half of a limit. How to read this is in docs/PARITY.md. An * marks what is over its limit.
 
 light    lightness of the whole picture (0 to 100), blocks: 95 of 100 blocks differ by less
+         (up to 15 with other shadows than the reference)
 colour   the same for red to green and yellow to blue
 contr.   contrast between light and dark blocks, in %
 cover    % of the picture covered by things closer than 10, 25, 50 and 100 m, blocks: as above
@@ -667,7 +672,11 @@ fn write_row(text: &mut String, result: &Compared) -> std::fmt::Result {
     };
     write!(text, "  {:<22}", result.name)?;
     text.push_str(&cell(difference.light, LIGHT, 1.0));
-    text.push_str(&cell(difference.block_light, BLOCK_LIGHT, 1.0));
+    text.push_str(&cell(
+        difference.block_light,
+        difference.block_light_limit(),
+        1.0,
+    ));
     text.push_str(&cell(difference.color, COLOR, 1.0));
     text.push_str(&cell(difference.contrast, CONTRAST, 100.0));
     for value in difference.cover {

@@ -15,12 +15,12 @@ Updated on 2026-12-28. Read it after `CLAUDE.md`. **This is the one list of what
 - **Merged into `main` on 2026-12-27:** `feat/slope-trunks`, with `feat/plant-cover`, `feat/crooked-sticks` and `feat/rough-trunks` below it.
 - **Merged into `main` on 2026-12-26:** `feat/tonight`, with everything that was finished. Not in it: `feat/rock-kinds` with `feat/moss-ground` inside it (another session).
 - **Merged into `main` on 2026-12-28:** `feat/daylight`, with everything of the plant lab below it.
-- **Waiting to be merged:** `feat/skip-hidden-trees`. The GPU leaves out trees and branches that are behind others. Foliage is within its budget at the full 1920 x 1080 in all ten places measured.
+- **Merged into `main` on 2026-12-28, too:** `feat/shadow-parity`: the quality chooses the shadows, and "Slow" and "Fast" look like "Real sun". And `feat/skip-hidden-trees` below it: the GPU leaves out trees and branches that are behind others. Foliage is within its budget at the full 1920 x 1080 in all ten places measured.
 - **Merged into `main` on 2026-12-27, too:** `feat/lab-firs-in-forest`. The living Douglas-firs of the forest have twigs from the lab.
 
 ## For a new session
 
-**Start here: `main`,** or `feat/skip-hidden-trees` until that is merged. `feat/daylight` was merged into it on 2026-12-28, with `feat/plant-lab`, `feat/shared-branch-lists`, `feat/branch-light` and `feat/litter-blanket` inside. So it has the new light, the shrubs from the plant lab, and 20 more species in the lab. Make a new branch for the next change.
+**Start here: `main`.** `feat/daylight` was merged into it on 2026-12-28, with `feat/plant-lab`, `feat/shared-branch-lists`, `feat/branch-light` and `feat/litter-blanket` inside. So it has the new light, the shrubs from the plant lab, and 20 more species in the lab. Make a new branch for the next change.
 
 **First question for Ales:** the picture size, which has room to go up since hidden trees are left out. The game draws the scene at 82% of the window and stretches it, and the window stays as large as before. Ales wanted to come back to this. Are the pictures on plants and trees (textures) meant, too?
 
@@ -43,8 +43,8 @@ Ales has judged and likes: sword ferns with their normal maps, walking and crouc
 - **Only one of those files is in the repository:** `douglas_firs_twigs.branches`. Each new version adds about 28 MB to the history for good, so commit it only when a species is finished, and ask Ales first.
 - **To bake it, use the right lab file:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. That happened once on 2026-12-27. Copy the right one into an empty folder and run `baker branches <that folder>`. The result must be about 27.8 MB, not 26.9. Both lab files come from the button in the lab's "Whole tree" and are only on Ales's PC.
 - **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `kit\pictures` takes pictures from fixed places and compares them, with a `README.md`. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
-- **Foliage at the full 1920 x 1080, with hidden trees left out** (`feat/skip-hidden-trees`; RX 6600 XT, soft shadows, budget 4.0 ms): 3.45 among young firs, 3.66 to 3.74 at salal in the sun, which is the worst of ten views. Before: 4.8 and up to 5.4. **CPU render prep is still close to its limit,** 0.95 to 0.98 of 1.0. Report misses, and never change the budget.
-- **The parity test** fails 17 of 126 comparisons (`feat/shadow-parity`): nine of "No shadows", four of the weak PC, and one each of "Better", "Potato", "usual PC" and 960 x 600. "Slow" and "Fast" pass everywhere. More than that is new.
+- **Foliage at the full 1920 x 1080, with hidden trees left out** (in `main`; RX 6600 XT, soft shadows, budget 4.0 ms): 3.45 among young firs, 3.66 to 3.74 at salal in the sun, which is the worst of ten views. Before: 4.8 and up to 5.4. **CPU render prep is still close to its limit,** 0.95 to 0.98 of 1.0. Report misses, and never change the budget.
+- **The parity test** fails 15 of 126 comparisons: nine of "No shadows", and six where one person is hidden or not ("Better", "Potato", "usual PC", 960 x 600, and twice the weak PC). More than that is new. Settings with other shadows may differ by 15 steps per block, all others by 10 (Ales, 2026-12-28).
 - **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
 ## Decide
@@ -86,7 +86,7 @@ These hold up the most work:
 - **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
 - **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. The strength is 1 now; it was 2.4 before the new light. The ground is still matt.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
-- The parity test finds 17 of 126 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" pass since they have the twigs of near trees: see [PARITY.md](PARITY.md).
+- The parity test finds 15 of 126 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" pass since they have the twigs of near trees: see [PARITY.md](PARITY.md).
 
 **Trees**
 - Which shapes from Van Pelt's guide come first? Suggested in `TREES.md`: a real age for every tree, then tufts of branches on bare trunks, then vigour, then an ancient redcedar.
@@ -119,7 +119,7 @@ These hold up the most work:
 - [ ] **Douglas-firs with lab twigs in the forest** (in `main`): walk up to firs of all sizes. "Quality" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
 - [ ] **Dense stands** (`feat/branch-light`): walk through young firs. Do branches change too visibly 2 m away? The slider "m of detail in the densest stands" in "Trees" moves it. In sunlight, long branches look blurry there.
 - [ ] **Blanket of litter** (`feat/litter-blanket`): `cargo run --release -p game -- --litter`, then turn on "Stones, logs and plants" in the panel "Forest floor". Do mounds look natural, and does it look like twigs and not like a printed carpet? Watch for a visible edge about 30 m away.
-- [ ] **Shadows** (`feat/shadow-parity`): switch "Quality" at the top of "Trees" between Best, Better and Potato in one place. Patches of sun should stay where they are. Then walk and turn with Better and Potato, and look for grain at the edges of shadows. "Shade of crowns" in "Shadows" sets how much a dense forest dims the light.
+- [x] **Shadows** of Best, Better and Potato: approved by Ales on 2026-12-28.
 - [ ] **Sword ferns** (`feat/plant-lab`): turn on "Stones, logs and plants" in the panel "Forest floor" and walk. Are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
 - [x] **Far trees** (`feat/plant-lab`): Ales flew over them on 2026-12-27: "very close to seamless". One species still needs work, mostly on its foliage, which is Ales's part. How strong the shade is: `STRENGTH` in `crates/render/src/self_shade.rs`, then bake `douglas_firs_twigs.branches` again.
 - [ ] **Walking and low plants** (`feat/plant-lab`): F walks or flies, C crouches, lies down and stands up. Do the heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?

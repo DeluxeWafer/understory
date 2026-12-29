@@ -27,7 +27,7 @@ Run it after every change to trees, plants, shadows, resolutions or settings.
 | Column | What it is | Limit | Where the limit is from |
 | --- | --- | --- | --- |
 | light | How much lighter the picture is on average, from 0 for black to 100 for white (CIE L*) | 2.3 | About the smallest difference people notice, see below |
-| light, blocks | 95 of 100 blocks of 16 x 16 pixels differ by less than this | 10 | Guess. Edges of shade may move a little, but whole patches may not |
+| light, blocks | 95 of 100 blocks of 16 x 16 pixels differ by less than this | 10, or 15 with other shadows than the reference | 10 is a guess: edges of shade may move a little, but whole patches may not. Ales chose 15 on 2026-12-28, after looking at the shadows |
 | colour | The same as light, for red to green and yellow to blue (a* and b*) | 2.3 | As for light |
 | contr. | Contrast between light and dark blocks | 20% | Guess |
 | cover | How much more of the picture is covered by something closer than 10, 25, 50 and 100 m | 5% | Guess |
@@ -72,3 +72,5 @@ RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
 **With 1024 pixels and all strengths at 1** (the same day): 32 of 108 fail. The two new ones are "Slow" shadows. Shade is darker, so sun patches in other places count more: up to 29 steps.
 
 **With twigs in "Slow" and "Fast" shadows** (`feat/shadow-parity`, the same day): 17 of 126 fail. Both pass all nine views; the worst blocks differ by 9.2 steps with "Slow" and 7.6 with "Fast", of 10. The sentence above, that their sun patches lie as they did, missed the reason: the simpler meshes of young trees let the sun through in other places. What still fails: nine times "No shadows", once each "Better", "Potato" and "usual PC" (all three hide the same person beside the big trunk), once 960 x 600, and four times the weak PC, by up to 12.1 steps. Most of that comes from its 960 x 600 pixels and from Potato, because "Slow" alone passes there.
+
+**With 15 steps for other shadows** (the same day): 15 of 126 fail. Nine are "No shadows". The other six are single people who come out of hiding or get hidden: beside the big trunk with "Better", "Potato", the usual and the weak PC, and on the slope with 960 x 600 and the weak PC.

@@ -2032,3 +2032,12 @@ Tests: **the parity test fails 17 of 126 comparisons; it was 32 of 117.** Nine a
 Known issues: "Fast" and "Slow" need smooth edges: without them, edges of shadows are grainy. The settings were chosen by looking at these same nine views, and views outside the test were not compared.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-28: Other shadows may move more light in the parity test (feat/shadow-parity)
+What changed: where a setting draws shadows another way than the reference, 95 of 100 blocks may now differ by 15 steps of lightness instead of 10. All other settings keep 10, and all other limits stay the same for everyone. `feat/skip-hidden-trees` and `feat/shadow-parity` go into `main`.
+Why: Ales looked at the shadows, approved them, and chose 15: patches of sun that move a little don't affect the game. The 10 was a guess.
+Measured: nothing in the game's frame changed. The parity test fails 15 of 126 comparisons, before 17. Nine are "No shadows". In the other six, one person comes out of hiding or gets hidden: "Better", "Potato", "usual PC" and twice the weak PC, and 960 x 600. No setting but "No shadows" fails because of its light any more.
+Tests: a new one checks that only other shadows get the wider limit, and only for the light of blocks. All 492 pass.
+Known issues: the weak PC has other shadows, so it gets the 15 for everything it changes, also for its fewer pixels. "Potato" and "960 x 600" on their own are still compared with 10.
+Concepts: none new
+Unsafe / new dependencies: none
