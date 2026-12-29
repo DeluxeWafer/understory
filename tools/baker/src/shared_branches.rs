@@ -34,6 +34,9 @@ pub struct Shared {
     /// The name of a file with a tree from the twig lab, whose branches can be the twigs of
     /// the models.
     pub lab: &'static str,
+    /// How many pixels, of those that are averaged, needles may grow to every side on
+    /// pictures of whole branches: see `photograph`.
+    pub thicker: usize,
 }
 
 /// Every living tree of these species, from saplings to giants. The last three Douglas-firs
@@ -44,12 +47,14 @@ pub const SHARED: [Shared; 2] = [
         models: &[0, 1, 2, 3, 4, 5, 6, 8, 9, 10],
         file: "douglas_firs",
         lab: "lab_twigs",
+        thicker: 0,
     },
     Shared {
         species: 1,
         models: &[0, 1, 2, 3, 4],
         file: "western_hemlocks",
         lab: "western_hemlock",
+        thicker: 1,
     },
 ];
 
@@ -129,6 +134,7 @@ pub fn share(
     barks: &[Image],
     lab: Option<&BranchedTrees>,
     choice: Choice,
+    thicker: usize,
 ) -> BranchedTrees {
     let trees: Vec<&Tree> = models.iter().map(|number| &kind.trees[*number]).collect();
     let (rests, cuts): (Vec<_>, Vec<_>) = trees.iter().map(|tree| cut_apart(kind, tree)).unzip();
@@ -173,7 +179,9 @@ pub fn share(
     let whole: Vec<Kind> = kinds.iter().map(|kind| with_twigs(kind, &twigs)).collect();
     let tilts = chosen.iter().map(|cut| axes(all[*cut].ends)[0][1].asin());
     let tilted: Vec<_> = whole.iter().zip(tilts).collect();
-    let seen = at_once(&tilted, |(kind, tilt)| photograph(kind, *tilt, &looks));
+    let seen = at_once(&tilted, |(kind, tilt)| {
+        photograph(kind, *tilt, &looks, thicker)
+    });
     for (kind, halves) in kinds.iter_mut().zip(seen) {
         for half in halves {
             for mut card in half.cards {
@@ -1195,6 +1203,32 @@ fn seen_by(
     nearest.into_iter().map(|(_, seen)| seen).collect()
 }
 
+/// One of the two pictures of a whole branch before its pixels get averaged.
+struct Raw {
+    seen: Vec<Option<Pixel>>,
+    /// How many pixels there are along each side.
+    fine: usize,
+    /// How wide and how high the picture is.
+    metres: [f32; 2],
+    /// As in `Half`.
+    cards: Vec<[f32; 12]>,
+}
+
+impl Raw {
+    fn color(&self) -> Image {
+        let averages = averages(&self.seen, self.fine, FINER, Pixel::color);
+        colors(&averages, self.fine / FINER)
+    }
+
+    fn developed(self) -> Half {
+        Half {
+            color: self.color(),
+            facing: how_it_lies(&self.seen, self.fine, self.metres),
+            cards: self.cards,
+        }
+    }
+}
+
 /// One of the two pictures of a whole branch.
 struct Half {
     color: Image,
@@ -1323,7 +1357,10 @@ impl Roof {
 /// A roof in the middle of the twigs is best from above, but too thin from the side if they
 /// hang down far. So this tries steeper ones, and keeps what has the best outline. `tilt` is
 /// how many radians the branch rises on its tree.
-fn photograph(kind: &Kind, tilt: f32, look: &Look) -> [Half; 2] {
+///
+/// Short branches still lack up to 40%: where twigs are above each other, there is only one of
+/// them on a picture. Their needles get thicker until the pictures cover [`enough`], by `thicker` pixels at most. The outline stays, and gaps get smaller.
+fn photograph(kind: &Kind, tilt: f32, look: &Look, thicker: usize) -> [Half; 2] {
     let triangles = close_up(kind, look);
     let middle = [1.0, -1.0].map(|side| Roof::new(kind, side));
     let radius = (triangles.iter().flat_map(|triangle| &triangle.corners))
@@ -1338,7 +1375,7 @@ fn photograph(kind: &Kind, tilt: f32, look: &Look) -> [Half; 2] {
                 fall: (roof.fall + steeper).max(0.0),
                 ..roof
             });
-            let halves = two_halves(kind, &triangles, roofs, BRANCH_SIDE / 8);
+            let halves = two_halves(kind, &triangles, roofs, BRANCH_SIDE / 8).map(Raw::developed);
             let pictures = halves.each_ref().map(|half| half.color.clone());
             // Twigs that are above each other are only once in a picture, so it lacks some
             // of them from everywhere. A larger one makes up for that.
@@ -1348,14 +1385,7 @@ fn photograph(kind: &Kind, tilt: f32, look: &Look) -> [Half; 2] {
                 .into_iter()
                 .filter(|times| *times <= most)
             {
-                let cards: Vec<_> = (halves.iter().enumerate())
-                    .flat_map(|(number, half)| {
-                        enlarged(&half.cards, larger).map(move |mut card| {
-                            card[3] = number as f32;
-                            card
-                        })
-                    })
-                    .collect();
+                let cards = numbered(halves.each_ref().map(|half| &half.cards[..]), larger);
                 let found = outlines(&whole(&cards, &pictures), tilt, radius);
                 let wrong = how_wrong(&wanted, &found);
                 if wrong < best.0 {
@@ -1365,10 +1395,65 @@ fn photograph(kind: &Kind, tilt: f32, look: &Look) -> [Half; 2] {
         }
     }
     let (_, roofs, larger) = best;
-    two_halves(kind, &triangles, roofs, BRANCH_SIDE).map(|half| Half {
-        cards: enlarged(&half.cards, larger).collect(),
-        ..half
+    let mut raw = two_halves(kind, &triangles, roofs, BRANCH_SIDE);
+    let cards = numbered(raw.each_ref().map(|raw| &raw.cards[..]), larger);
+    let sum = |rows: &[[i32; OUTLINE * OUTLINE]]| rows.as_flattened().iter().sum::<i32>();
+    let enough = (sum(&wanted) as f32 * enough(kind.tip[3])) as i32;
+    for _ in 0..thicker {
+        let pictures = raw.each_ref().map(Raw::color);
+        if sum(&outlines(&whole(&cards, &pictures), tilt, radius)) >= enough {
+            break;
+        }
+        for raw in &mut raw {
+            raw.seen = grown(&raw.seen, raw.fine);
+        }
+    }
+    raw.map(|raw| {
+        let half = raw.developed();
+        Half {
+            cards: enlarged(&half.cards, larger).collect(),
+            ..half
+        }
     })
+}
+
+/// How much of what its twigs cover the pictures of a branch have to cover, if it is so many
+/// metres long. Not all of it, because the branches of a whole tree also fill each other's
+/// gaps. Short ones stand closer together, so they do that more.
+fn enough(long: f32) -> f32 {
+    0.76 + 0.17 * (long / 2.5).min(1.0)
+}
+
+/// The cards of both halves, so many times larger, with the numbers of their pictures.
+fn numbered(halves: [&[[f32; 12]]; 2], larger: f32) -> Vec<[f32; 12]> {
+    let cards = halves.iter().enumerate().flat_map(|(number, cards)| {
+        enlarged(cards, larger).map(move |mut card| {
+            card[3] = number as f32;
+            card
+        })
+    });
+    cards.collect()
+}
+
+/// All needles on a picture, one pixel larger to every side. What is in front wins. Wood and
+/// dead needles stay as they are, because thick bare twigs stand out.
+fn grown(seen: &[Option<Pixel>], wide: usize) -> Vec<Option<Pixel>> {
+    let at = |index: usize| {
+        if seen[index].is_some() {
+            return seen[index];
+        }
+        let x = index % wide;
+        let beside = [
+            (x > 0).then(|| index - 1),
+            (x + 1 < wide).then_some(index + 1),
+            index.checked_sub(wide),
+            Some(index + wide).filter(|below| *below < seen.len()),
+        ];
+        let found = beside.into_iter().flatten().filter_map(|other| seen[other]);
+        let found = found.filter(|pixel| pixel.color[1] > pixel.color[0]);
+        found.max_by(|a, b| a.height.total_cmp(&b.height))
+    };
+    (0..seen.len()).map(at).collect()
 }
 
 /// The cards of a roof, so many times larger. It still begins at the limb, and its ends move
@@ -1445,7 +1530,7 @@ fn how_wrong(wanted: &[[i32; OUTLINE * OUTLINE]], found: &[[i32; OUTLINE * OUTLI
 }
 
 /// Both pictures for these roofs, with so many pixels along each side.
-fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usize) -> [Half; 2] {
+fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usize) -> [Raw; 2] {
     let both = [(1.0f32, roofs[0]), (-1.0, roofs[1])];
     both.map(|(side, roof)| {
         let is_here = |place: Vector| roof.covers(place, side);
@@ -1469,9 +1554,7 @@ fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usi
             [u * fine as f32, v * fine as f32, above]
         };
         let seen = seen_by(triangles, [fine; 2], on_picture, is_here);
-        let color = colors(&averages(&seen, fine, FINER, Pixel::color), pixels);
         let metres = [0, 1].map(|axis| high[axis] - low[axis]);
-        let facing = how_it_lies(&seen, fine, metres);
         // One strip of the picture for each part of the ridge.
         let knee = roof
             .knee
@@ -1493,9 +1576,10 @@ fn two_halves(kind: &Kind, triangles: &[Triangle], roofs: [Roof; 2], pixels: usi
             [card[7], card[11]] = [0, 1].map(|end| (ends[end] - low[1]) / (high[1] - low[1]));
             card
         });
-        Half {
-            color,
-            facing,
+        Raw {
+            seen,
+            fine,
+            metres,
             cards: cards.collect(),
         }
     })
@@ -1751,7 +1835,16 @@ mod tests {
         ALL[number].get_or_init(|| {
             let (kind, models) = (kind(&SHARED[number]), SHARED[number].models);
             let images = images(kind, FOLDER).unwrap();
-            share(kind, models, &images, &bark::blank(kind.barks), None, FEW)
+            let barks = bark::blank(kind.barks);
+            share(
+                kind,
+                models,
+                &images,
+                &barks,
+                None,
+                FEW,
+                SHARED[number].thicker,
+            )
         })
     }
 
@@ -1975,6 +2068,46 @@ mod tests {
     }
 
     #[test]
+    fn thicker_needles_fill_gaps_and_leave_the_cards_alone() {
+        let species = &SHARED[1];
+        let kind = kind(species);
+        let images = images(kind, FOLDER).unwrap();
+        let barks = bark::blank(kind.barks);
+        let one = |thicker| share(kind, &[0], &images, &barks, None, FEW, thicker);
+        let (thin, thick) = (one(0), one(species.thicker));
+        // These draft twigs are wide, so only some branches need it.
+        let mut fuller = 0;
+        for (thin, thick) in thin.kinds.iter().zip(&thick.kinds) {
+            assert_eq!(thin.cards, thick.cards);
+            let lacks = |kind: &Kind| kind.lacks.iter().sum::<f32>();
+            assert!(lacks(thick) <= lacks(thin) * 1.001);
+            fuller += usize::from(lacks(thick) < lacks(thin) * 0.95);
+        }
+        assert!(fuller >= 10, "{fuller}");
+
+        // One pixel grows to all four sides, and not around the edge of the picture.
+        let pixel = Pixel {
+            color: [0.2, 0.4, 0.1],
+            normal: [0.0; 3],
+            height: 0.0,
+            sky: 1.0,
+        };
+        let wood = Pixel {
+            color: [0.4, 0.3, 0.2],
+            ..pixel
+        };
+        let filled = |pixel: Pixel, at: usize| {
+            let mut seen = vec![None; 9];
+            seen[at] = Some(pixel);
+            let after = grown(&seen, 3);
+            (0..9).filter(|at| after[*at].is_some()).collect::<Vec<_>>()
+        };
+        assert_eq!(filled(pixel, 4), [1, 3, 4, 5, 7]);
+        assert_eq!(filled(pixel, 3), [0, 3, 4, 6]);
+        assert_eq!(filled(wood, 4), [4]);
+    }
+
+    #[test]
     fn whole_branches_lack_most_from_where_they_are_thin() {
         let shared = all(0);
         // The largest one of the sapling.
@@ -2033,8 +2166,8 @@ mod tests {
         let images = images(kind, FOLDER).unwrap();
         let barks = bark::blank(kind.barks);
         let tree = &kind.trees[0];
-        let own = share(kind, &[0], &images, &barks, None, FEW);
-        let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)), FEW);
+        let own = share(kind, &[0], &images, &barks, None, FEW, 0);
+        let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)), FEW, 0);
         assert_eq!(twigs.trees[0].places, own.trees[0].places);
         let counts = [&twigs.sprays, &twigs.small].map(Vec::len);
         // Six more are of moss and lichen.

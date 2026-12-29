@@ -155,7 +155,8 @@ fn bake_branches(
             continue;
         }
         let name = format!("{}{end}", shared.file);
-        let trees = shared_branches::share(kind, models, &images, &barks, lab, choice);
+        let trees =
+            shared_branches::share(kind, models, &images, &barks, lab, choice, shared.thicker);
         shared_branches::describe(&name, &trees, kind, models, &images);
         let bytes = trees.write();
         println!("{name}.branches: {} MB", bytes.len() / 1_000_000);

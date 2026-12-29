@@ -2080,3 +2080,13 @@ Tests: a new one checks that a packed game has all the files it reads. 499 pass.
 Known issues: a text window opens beside the game. "Save all species" in the panel "Leaf colours" only works on a PC with the source code.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-29: Fuller hemlock branches, and results from the laptop (fix/fuller-branch-cards)
+What changed: The baker thickens the needles on pictures of whole hemlock branches, by a third of a pixel to every side, wherever a picture covers too little. Outlines of branches, bare wood and the Douglas-firs stay the same. `STATUS.md` has what the laptop's log says about a Steam Deck.
+Why: Ales found the cards of whole hemlock branches a bit bare. They were: a picture shows twigs that are above each other only once, so branches shorter than 2 m covered only 60 to 75% of what their twigs do. Making cards larger, as for long branches, would have moved the outline.
+Measured: whole trees now cover 0.83 to 1.05 times as much as with twigs, before 0.79 to 0.96, and more of it is in the right place. RX 6600 XT, 1920 x 1080: beside a young hemlock with "Fast" shadows, foliage 3.10 and now 3.08 of 4.0 ms, shadows 1.49 of 2.5 both times, CPU render prep 1.00 of 1.0 both times. Parity test: 15 of 126 fail, before 17.
+Laptop on battery at 960 x 600, commit 95fd29f, as Steam Deck estimates: Potato with "Slow" 21.5 to 29.6 of 33.3 ms on the GPU, foliage 9.9 to 16.0 of 8.0 (**over**), shadows 5.3 to 6.2 of 5.0 (**over**), terrain 1.5 to 2.7 of 2.0 (**over in three of four views**), culling 0.6 to 1.7 of 1.0 (**over in two**).
+Tests: a new one checks that thicker needles fill gaps, leave the cards alone and don't touch wood. 500 pass.
+Known issues: needles on the smallest branches run together a little, which only shows close up with "Potato". A few small sprigs on the pictures float beside their branch, as before.
+Concepts: none new
+Unsafe / new dependencies: none

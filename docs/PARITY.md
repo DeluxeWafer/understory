@@ -76,3 +76,5 @@ RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
 **With 15 steps for other shadows** (the same day): 15 of 126 fail. Nine are "No shadows". The other six are single people who come out of hiding or get hidden: beside the big trunk with "Better", "Potato", the usual and the weak PC, and on the slope with 960 x 600 and the weak PC.
 
 **With Ales's twig on the western hemlocks** (the same day): 17 of 126 fail. Two are new. In "Low forest", one more person comes out of hiding or gets hidden with the usual PC. At 960 x 600 beside a stream, the light of blocks differs by 10.4 of 10 steps: fine twigs get blurrier there than the broad old ones did. No limit was changed.
+
+**With fuller cards of whole hemlock branches** (`fix/fuller-branch-cards`, 2026-12-29): 15 of 126 fail, as before the new hemlocks. Both new misses are gone.
