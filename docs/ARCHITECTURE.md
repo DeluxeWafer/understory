@@ -98,7 +98,7 @@ The CPU never learns which trees were drawn.
 
 1. `choose_trees.wgsl`: `choose_blocks` drops blocks of 64 trees that are out of view, then `choose` sorts single trees into lists, one for each model and level.
 2. There are three levels (`LEVELS`): every twig, a simpler mesh, and a picture from the nearest of several sides (`impostor.rs`).
-3. **Trees with shared branches** are different: the living Douglas-firs and western hemlocks. Near ones are lists of places for a few kinds of branches. `choose_branches.wgsl` chooses a level for every branch: twigs on small cards, groups, sprays, or the whole branch as a picture. `branches.rs` draws them. Far ones are pictures like all others.
+3. **Trees with shared branches** are different: the living Douglas-firs and western hemlocks. Near ones are lists of places for a few kinds of branches. `choose_branches.wgsl` chooses a level for every branch: twigs on small cards, groups, sprays, or the whole branch as a picture. `branches.rs` draws them. Far ones are pictures like all others: from 3.6 times their height on, and a little sooner if the picture has fewer than 1080 rows (`picture_distance` in `forest_data.rs`).
 4. Each list is one indirect draw call: the GPU fills in how many there are.
 
 `Quality` in the game's `trees.rs` (Best, Better, Potato) changes the distances for branches, and `shadows::of_quality` chooses the shadows: "Real sun", "Fast" and "Slow". The game starts with Better.

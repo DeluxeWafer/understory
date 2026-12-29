@@ -62,6 +62,12 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
                 every_twig: 1,
                 meshes: 1,
             },
+            // Pictures in the second map save a fifth of the time or more, and the parity test
+            // finds nothing new with them.
+            forest: Shapes {
+                every_twig: 1,
+                meshes: 1,
+            },
             turns: Turns::One,
             looks_above: 3,
             ..DETAILED
@@ -210,6 +216,22 @@ mod tests {
             let bytes = used.len() * (size * size * 4) as usize;
             assert!(bytes <= 128 << 20, "{name}: {bytes}");
         }
+    }
+
+    #[test]
+    fn slow_shadows_only_have_meshes_in_the_nearest_map() {
+        let find = |name| WAYS.iter().find(|way| way.0 == name).and_then(|way| way.2);
+        let slow = find("Slow").unwrap();
+        for shapes in [slow.floor, slow.undergrowth, slow.forest] {
+            assert_eq!(shapes.meshes, 1);
+        }
+        // Without twigs, young trees let the sun through in other places than with "Best".
+        for shapes in [slow.undergrowth, slow.forest] {
+            assert_eq!(shapes.every_twig, 1);
+        }
+        // Better PCs keep theirs.
+        assert_eq!(find("Fast").unwrap().forest.meshes, 2);
+        assert_eq!(find("Real sun").unwrap().forest.meshes, 2);
     }
 
     #[test]

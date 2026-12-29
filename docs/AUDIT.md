@@ -2,6 +2,8 @@
 
 Made on 2026-12-29 from `main` at 7191064. No game code was changed: all measuring code is removed again. What to build is for Ales to decide. Once something here is built or refused, its line in [STATUS.md](STATUS.md) counts, not this file.
 
+**Built since then:** findings 1 and 2, on `feat/deck-pictures`. Finding 1 follows the resolution only by 30%, because with that the parity test finds nothing new. See the changelog.
+
 ## In short
 
 - **The Deck and the reference PC have different problems.** At 1920 x 1080, foliage mostly pays for **pixels**. At the Deck's 960 x 600, it mostly pays for **corners of triangles** (vertices): about 50 to 70% of its time doesn't depend on the number of pixels. Tests on the reference PC at 1080p therefore point to the wrong savings for the Deck.
@@ -27,7 +29,7 @@ Times in ms. "Ref." is 1920 x 1080. Lines are those of 7191064.
 
 | # | What | Where | Reference | Deck, estimated | Effort | Risk | How to check |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Shared-branch trees become pictures at 3.6 times their height, whatever the resolution and quality | `crates/render/src/forest_data.rs:375`, `crates/game/src/trees.rs:253`, `tools/baker/src/shared_branches.rs:208` | None at 1080 rows, by design | **Foliage −7 to −24%** (16.0 → 12.2 in the worst view), shadows −6 to −23% (M at 960 x 600) | Small | Some: 5 new misses in the parity test (20 instead of 15), four of them a single person | Parity test, benchmark, laptop |
+| 1 | Shared-branch trees become pictures at 3.6 times their height, whatever the resolution and quality | `crates/render/src/forest_data.rs:375`, `crates/game/src/trees.rs:253`, `tools/baker/src/shared_branches.rs:208` | None at 1080 rows, by design | **Foliage −7 to −24%** (16.0 → 12.2 in the worst view), shadows −6 to −23% (M at 960 x 600) | Small | Some: 5 new misses in the parity test (20 instead of 15): two people, each counted twice, and light once | Parity test, benchmark, laptop |
 | 2 | "Slow" shadows draw whole tree meshes into the second map; pictures would do | `crates/game/src/shadows.rs:48` | Shadows −0.11 to −0.24, only with Potato (M) | **Shadows −20 to −42%**: from 5.3 to 6.2 down to 3.2 to 4.3 of 5.0 (M at 960 x 600) | Small | Low: the parity test fails the same 15 as before | Parity test, eyes |
 | 3 | wgpu checks every indirect draw call | `crates/platform/src/gpu.rs:246` | **Render prep −0.15 (Potato) to −0.20 (Better, Best)**, −8 MB (M) | G: 0.3 to 0.5 of CPU time | Small | No looks. Wrong arguments would no longer be caught. Vulkan only: on DirectX 12 the same switch breaks `instance_index` | Without code: `WGPU_VALIDATION_INDIRECT_CALL=0` |
 | 4 | Planting uses 2 threads while loading | `crates/jobs/src/lib.rs:19`, `crates/game/src/trees.rs:289` | **24.3 → 12.1 s** with 6 threads and finding 10 (M), so about 13.3 without that (E) | G: about half as well | Small | None: the forest's hash stays the same with 6 threads | The log's "trees ready after", and the hash |
@@ -58,7 +60,7 @@ Other species don't have this problem: their limits are in pixels (`trees.rs:224
 
 Going further (1.26 heights) gives 0.82, 0.96, 1.01 and 1.16. Potato could do that on purpose, but then it is a question of looks.
 
-**The price,** from the parity test with exactly this rule: 20 of 126 comparisons fail instead of 15. All five new ones are at 960 x 600. Four are single people that a tree now hides, and in one, the light of blocks differs by 10.2 of 10 steps. That is no surprise: pictures don't fit the models exactly, and PARITY.md suspects the same for the misses it has already. Side by side, the pictures look nearly the same. **A middle way** is 2.7 heights, which keeps about two thirds of the gain (−4 to −17%). Its parity wasn't tested. Better pictures (STATUS, "Far-away pictures made from the middle model") would help here, too.
+**The price,** from the parity test with exactly this rule: 20 of 126 comparisons fail instead of 15. All five new ones are at 960 x 600. Four come from two people that a tree now hides, each counted for "960 x 600" and for "weak PC". In the fifth, light in blocks differs by 10.2 of 10 steps. That is no surprise: pictures don't fit the models exactly, and PARITY.md suspects the same for the misses it has already. Side by side, the pictures look nearly the same. **A middle way** is 2.7 heights, which keeps about two thirds of the gain (−4 to −17%). Tested since then: 17 of 126 fail. Better pictures (STATUS, "Far-away pictures made from the middle model") would help here, too.
 
 ### 2. Simpler shadows for Potato
 

@@ -365,6 +365,7 @@ impl ForestData {
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
         let of_metre = camera.view.pixels_per_metre(camera.height);
         let least = camera.shapes.levels().start;
+        let sooner = picture_distance(camera.height);
         for model in 0..MAX_MODELS {
             let branches = (self.branches.as_ref()).filter(|branches| branches.has(model));
             let (mut pixels, mut metres) = match branches {
@@ -372,8 +373,9 @@ impl ForestData {
                 // trunk, like the simpler one.
                 Some(branches) => {
                     let change = forest.branch_change.unwrap_or(branches.change());
-                    let pixels = [f32::MAX, of_metre / change.picture_heights.max(1e-6)];
-                    (pixels, [0.0, change.picture])
+                    let heights = change.picture_heights * sooner;
+                    let pixels = [f32::MAX, of_metre / heights.max(1e-6)];
+                    (pixels, [0.0, change.picture * sooner])
                 }
                 None => ([NEAR_PIXELS, MIDDLE_PIXELS], forest.near_metres),
             };
@@ -400,6 +402,23 @@ impl ForestData {
         }
         bytes
     }
+}
+
+/// For how many rows of pixels the baker chose where trees with shared branches become one
+/// picture: about where they are as tall as that picture.
+const PICTURE_ROWS: f32 = 1080.0;
+
+/// How much of the distance follows the number of rows, from 0 for none to 1 for all of it. At
+/// 0.3 the parity test finds nothing new. With 0.6 and 1, trees hide one and two people more
+/// at 960 x 600, because pictures don't fit the meshes exactly.
+const FOLLOWS_ROWS: f32 = 0.3;
+
+/// How far away such trees become pictures, compared to what their file says, if the camera's
+/// picture has so many rows. With fewer rows a tree has fewer pixels, so meshes would show
+/// more than the screen can. Never further away than the file says.
+fn picture_distance(rows: u32) -> f32 {
+    let missing = 1.0 - (rows as f32 / PICTURE_ROWS).min(1.0);
+    1.0 - FOLLOWS_ROWS * missing
 }
 
 /// How the camera sees things. Their shadows have the same level of detail.
@@ -602,6 +621,19 @@ mod tests {
         let models = [&[1, 2][..], &[GROUND; 3], &[]].map(made_of);
         let found = are_ground(&models);
         assert_eq!(found[..4], [false, true, false, false]);
+    }
+
+    #[test]
+    fn trees_become_pictures_sooner_only_with_fewer_rows() {
+        for rows in [1080, 1440, 2160] {
+            assert_eq!(picture_distance(rows), 1.0);
+        }
+        let deck = picture_distance(600);
+        assert!((deck - 0.867).abs() < 0.001, "{deck}");
+        assert!(deck < picture_distance(800) && picture_distance(800) < 1.0);
+        // A picture is never stretched: where it takes over, a tree has at most as many
+        // pixels as where the file says, with 1080 rows.
+        assert!(deck >= 600.0 / PICTURE_ROWS);
     }
 
     #[test]

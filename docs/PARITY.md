@@ -78,3 +78,5 @@ RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
 **With Ales's twig on the western hemlocks** (the same day): 17 of 126 fail. Two are new. In "Low forest", one more person comes out of hiding or gets hidden with the usual PC. At 960 x 600 beside a stream, the light of blocks differs by 10.4 of 10 steps: fine twigs get blurrier there than the broad old ones did. No limit was changed.
 
 **With fuller cards of whole hemlock branches** (`fix/fuller-branch-cards`, 2026-12-29): 15 of 126 fail, as before the new hemlocks. Both new misses are gone.
+
+**With pictures sooner for weak PCs** (`feat/deck-pictures`, 2026-12-29): 15 of 126 fail, the same ones as before. Trees with shared branches become pictures sooner with fewer than 1080 rows, and "Slow" shadows have pictures of trees in their second map. How much sooner was chosen with this test: following the number of rows completely gave 20 misses, and about half of the way 17. The new ones were trees hiding one or two people, and light in blocks just above its limit. No limit was changed.

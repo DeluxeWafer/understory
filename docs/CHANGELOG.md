@@ -2139,3 +2139,15 @@ Disproved: cutting cards of whole branches to outlines saves nothing worth havin
 Tests: none new, since no code changed. The parity test fails 15 of 126 as before, 20 with the first idea and 15 with the second.
 Concepts: ablation test, vertex cache
 Unsafe / new dependencies: none
+
+## 2026-12-29: Cheaper pictures for the Deck (feat/deck-pictures)
+What changed:
+- Douglas-firs and western hemlocks turn into a single picture sooner if the game draws fewer than 1080 rows of pixels: at 600 rows from 3.1 times their height on, instead of 3.6. With 1080 rows or more, nothing changes.
+- "Slow" shadows, which belong to Potato, draw trees as pictures in their second map (8 to 30 m). The nearest map keeps its models with twigs. "Fast" and "Real sun" are as before.
+Why: findings 1 and 2 of `AUDIT.md`. The distance was right for 1080 rows. On a Deck, the same trees have fewer pixels, so their models showed more than the screen can.
+How: `picture_distance` in `forest_data.rs`. `FOLLOWS_ROWS` says how much of the distance follows the resolution. Following it completely saves more, but hides two people in the parity test that "Best" shows, so it is 0.3.
+Measured: RX 6600 XT, Potato at 960 x 600, averages in ms, for young firs, low forest, stream and young hemlock. Foliage 1.02, 1.38, 1.27 and 1.30 before, 1.00, 1.26, 1.20 and 1.28 after. Shadows 0.60, 0.50, 0.57 and 0.51 before, 0.39, 0.40, 0.40 and 0.30 after. Whole GPU 2.30, 2.68, 2.62 and 2.65 before, 2.08, 2.45, 2.39 and 2.38 after. Steam Deck, estimated from the laptop's log: shadows 5.3 to 6.2 before, **3.2 to 4.3 of 5.0** after. Foliage 9.9 to 16.0 before, **9.8 to 14.5 of 8.0 after, so still over**. CPU render prep is the same. Measured with a factor of 0.863, and the game uses 0.867. Not measured: the laptop itself.
+Tests: two new ones, for the distance and for which maps have models. The parity test fails the same 15 of 126 as before.
+Known issues: at 0.6 instead of 0.3, foliage in "Low forest" would take 1.15 instead of 1.26, for one more hidden person among the lab firs. Ales decides.
+Concepts: none new
+Unsafe / new dependencies: none

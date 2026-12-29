@@ -52,7 +52,8 @@ These hold up the most work:
 
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
-| What comes first: less foliage on the Deck, or silver fir? Foliage takes up to twice its budget there (estimated) | Three small steps for the Deck and the CPU, then silver fir: see [AUDIT.md](AUDIT.md#suggested-order) | The order of the next work |
+| What comes first: less foliage on the Deck, or silver fir? Foliage takes up to twice its budget there (estimated) | The first step for the Deck is built. Next wgpu's check on the CPU, then silver fir: see [AUDIT.md](AUDIT.md#suggested-order) | The order of the next work |
+| May trees become pictures even sooner on the Deck? `FOLLOWS_ROWS` in `forest_data.rs` is 0.3. At 0.6, "Low forest" gets another 8% of foliage cheaper, and one person among the lab firs gets hidden | Look at both, then decide | Foliage on the Deck |
 | May start-up use more than 2 threads? That nearly halves planting, 24 to about 13 s. The rule of 2 is meant for playing | Yes, only while the first forest loads | Faster starts |
 | How should every tree species look? Both labs have the species in a list at the top | Next silver fir: with Douglas-fir and hemlock those are most of our forest | Final recipes and bark, and putting them into the forest |
 | May the Deck leave out the largest size of every tree picture? Ales wants good shade there more than the newest effects | Yes | Memory on the Deck |
@@ -91,6 +92,7 @@ These hold up the most work:
 
 ## Test
 
+- [ ] **Potato at 960 x 600** (`feat/deck-pictures`): set both in the video settings and walk through ordinary forest. Do trees change too visibly into pictures, now at 3.1 times their height? Do sun patches 8 to 30 m away look right?
 - [ ] **The new menu:** press F1 or backtick. Is every setting where you look for it, and is anything missing that you used?
 
 **Trees**
@@ -155,7 +157,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 - **Potato with "Slow" shadows fits the frame:** 21.5 to 29.6 of 33.3 ms on the GPU in four views. Better needs 35 to 41 ms, Best 39 to 46.
 - **Foliage is over its budget anyway:** 9.9 to 16.0 of 8.0 ms with Potato. Everything on the forest floor is 3.3 to 6.3 of that. Without it, 6.6 to 9.7 are left.
 - **Potato hardly helps in ordinary forest:** in "Low forest", foliage takes 16.0 ms with it and 16.2 with Better. It only makes trees nearby simpler.
-- **Shadows are slightly over:** 5.3 to 6.2 of 5.0 ms with "Slow". "Fast" takes 14 to 16.
+- **Shadows were slightly over:** 5.3 to 6.2 of 5.0 ms with "Slow". "Fast" takes 14 to 16. Since then, "Slow" has pictures in its second map: 3.2 to 4.3 ms, estimated from the reference PC. Trees also become pictures a bit sooner: 9.8 to 14.5 ms of foliage. **Both need a new benchmark on the laptop.**
 - Terrain (up to 2.7 of 2.0) and culling (up to 1.7 of 1.0) are over in some views.
 - Leaves can stay cards: solid ones are 1.3 ms cheaper on the laptop inside the forest, and no cheaper over the treetops.
 - Far hills seen from above the treetops cost 18.5 ms of foliage, so a flying camera would need a canopy layer. Players on the ground rarely see that.
