@@ -13,15 +13,15 @@ use crate::{
     world::{PLACES, Place},
 };
 
-/// What the scene is drawn at when the game starts. Smooth edges need this, or the picture
-/// gets coarse.
-pub const USUAL_RESOLUTION: Resolution = Resolution::Part(82);
+/// What the scene is drawn at when the game starts: every pixel of the window. Ales chose it
+/// once hidden trees were left out, which made room for it.
+pub const USUAL_RESOLUTION: Resolution = Resolution::Window;
 
 /// What the scene can be drawn at. The window can't always be made this size:
 /// it may not fit on the screen.
 const RESOLUTIONS: [(Resolution, &str); 4] = [
-    (USUAL_RESOLUTION, "82% of the window"),
-    (Resolution::Window, "Window size"),
+    (USUAL_RESOLUTION, "Window size"),
+    (Resolution::Part(82), "82% of the window (faster)"),
     (Resolution::Fixed(1920, 1080), "1920 x 1080 (reference)"),
     // A Steam Deck stand-in: see "Platforms" in CLAUDE.md.
     (Resolution::Fixed(960, 600), "960 x 600 (Steam Deck)"),

@@ -22,7 +22,7 @@ Updated on 2026-12-28. Read it after `CLAUDE.md`. **This is the one list of what
 
 **Start here: `main`.** `feat/daylight` was merged into it on 2026-12-28, with `feat/plant-lab`, `feat/shared-branch-lists`, `feat/branch-light` and `feat/litter-blanket` inside. So it has the new light, the shrubs from the plant lab, and 20 more species in the lab. Make a new branch for the next change.
 
-**First question for Ales:** the picture size, which has room to go up since hidden trees are left out. The game draws the scene at 82% of the window and stretches it, and the window stays as large as before. Ales wanted to come back to this. Are the pictures on plants and trees (textures) meant, too?
+**The picture size is 100% of the window** since 2026-12-28, as Ales decided. One question from then is still open: are the pictures on plants and trees (textures) meant to get sharper, too?
 
 Ales has judged and likes: sword ferns with their normal maps, walking and crouching, the smooth reflections of low plants, and far trees. Not judged yet: the blanket of litter (off by default).
 
@@ -70,7 +70,7 @@ These hold up the most work:
 **Light and settings**
 - **How bright, how contrasty, how green?** (`feat/daylight`) The sliders are in the panels "Exposure" and "Shadows". Claude chose all their values from pictures.
 - **All strengths of light and shade are at 1, and all shadow maps have 1024 pixels** (Ales, 2026-12-28).
-- **Foliage is within its budget at the full 1920 x 1080** since hidden trees are left out (`feat/skip-hidden-trees`): 3.74 of 4.0 ms at worst. So the picture size of 82% could go up again. The numbers in this paragraph and the table are from before that: 4.71 among young firs, and 3.91 at 85% size. The game starts at 82% of the window with smooth edges since 2026-12-28 (foliage among young firs with all shrubs: 3.85, and 4.80 at the full size); benchmarks still measure all of 1920 x 1080. **CPU render prep is close to its limit:** 0.96 to 0.98 of 1.0 ms. The first two rows below are done. What each way to save foliage brought before that, on average over those four places, in ms:
+- **Foliage is within its budget at the full 1920 x 1080** since hidden trees are left out (in `main`): 3.74 of 4.0 ms at worst. So the game draws at 100% of the window again. The numbers in this paragraph and the table are from before that: 4.71 among young firs, and 3.91 at 85% size. **CPU render prep is close to its limit:** 0.96 to 0.98 of 1.0 ms. The first two rows below are done. What each way to save foliage brought before that, on average over those four places, in ms:
 
   | What | Foliage | What one sees |
   | --- | --- | --- |

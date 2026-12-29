@@ -2041,3 +2041,12 @@ Tests: a new one checks that only other shadows get the wider limit, and only fo
 Known issues: the weak PC has other shadows, so it gets the 15 for everything it changes, also for its fewer pixels. "Potato" and "960 x 600" on their own are still compared with 10.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-28: The game draws every pixel of the window (feat/full-picture-size)
+What changed: The game starts at the full size of the window instead of 82% of its width and height. That is about half as many pixels again, and nothing is stretched any more. "82% of the window (faster)" is still in the panel "Camera".
+Why: Ales wanted a sharper picture, and leaving out hidden trees made room for it.
+Measured: nothing new, because the benchmarks always draw all of 1920 x 1080. RX 6600 XT, averages in ms, from the two entries about hidden trees and shadows: foliage with "Fast" shadows 3.48 of 4.0 among young firs, and up to 3.74 in ten views with "Soft" ones. Culling up to 0.44 of 0.5, shadows 1.71 of 2.5 with "Fast". CPU render prep 0.95 of 1.0 with "Fast". Not measured on the laptop, so there is no estimate for the Deck.
+Tests: none new. All 492 pass.
+Known issues: in a window larger than 1920 x 1080 there are more pixels than the budgets are for. With "Real sun" shadows, foliage among young firs is slightly over: 4.03.
+Concepts: none new
+Unsafe / new dependencies: none
