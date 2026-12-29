@@ -2,6 +2,7 @@
 
 Terms are added the first time they come up in a change.
 
+- **Ablation test:** leaving one part out to see what it costs. If the shadows of the sun are left out and foliage takes 0.24 ms less, that is the most that any improvement of them can save.
 - **Absolute and relative mouse input:** relative input says how far the mouse moved, and absolute input says where the pointer is. Remote desktops send the second kind.
 - **Ambient occlusion:** how much of the light from the whole sky is blocked by what is nearby. It makes places deep inside a tree dark, even without shadows from the sun. Worked out ahead of time, it costs nothing while playing.
 - **Anisotropic filtering:** reading an image more often where it is seen at a slant, so that it stays sharp there, such as bark when you look up a trunk.
@@ -156,6 +157,7 @@ Terms are added the first time they come up in a change.
 - **Value noise:** random numbers at the corners of a grid, blended smoothly in between. Several grids, each finer than the last, give patches with ragged edges. The moss and litter on the ground are made this way, so they need no picture and never repeat visibly.
 - **Vertex animation:** moving the corners of a mesh in the shader that places them, for example with sine waves. The mesh in memory never changes, so a million swaying trees need no more memory than still ones.
 - **Vertex attribute:** a number that every corner of a mesh carries for the shader, such as its position, its colour, or how far out on its branch it is. Work that is done once in the baker and stored this way is free of guesses in the shader.
+- **Vertex cache:** a small store where the GPU keeps the last corners of triangles that it worked out. If the next triangle uses one of them again, that work is free, so the order of triangles matters.
 - **Vertex pulling:** the shader that places corners looks them up in GPU memory itself, instead of being handed each one. A flat card then needs one entry for all four corners, and one draw call can mix things of different kinds.
 - **Viewport:** the part of a picture that the GPU draws into. It stays as it was set until something sets it again, so a step that changes it for its own purpose has to be finished before the next one sets its own.
 - **Vsync:** waiting for the monitor's next refresh before showing a frame, which prevents tearing and limits the frame rate to the monitor's.

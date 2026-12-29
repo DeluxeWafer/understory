@@ -2129,3 +2129,13 @@ Tests: every tab fits on a small screen, looking at one changes nothing, and mou
 Known issues: `window_test.ps1` fails six or six or seven checks per run that failed before this change as well, because it expects the first version's flat sky.
 Concepts: focus order
 Unsafe / new dependencies: none
+
+## 2026-12-29: Audit of time and memory (feat/optimization-audit)
+What changed: `AUDIT.md` is new: 11 ranked findings, with what each saves, its risk and how to check it, the ideas that didn't work, and a suggested order. **No game code changed.** The measuring code was removed again.
+Why: Ales wanted to know which optimizations are worth building, and what comes first: cheaper foliage on the Deck or silver fir.
+Found: at 960 x 600, foliage mostly pays for corners of triangles, not for pixels as at 1920 x 1080. Trees with shared branches turn into pictures at the same distance with every quality and resolution, so Potato hardly helps in ordinary forest.
+Measured: RX 6600 XT, four views, averages in ms. At 960 x 600 with Potato, tree pictures by resolution take foliage from 1.01, 1.38, 1.26 and 1.32 to 0.93, 1.05, 1.10 and 1.22 (Deck, estimated: 9.9 to 16.0 now, 9.2 to 12.9 then, of 8.0). Pictures in the second map of "Slow" take shadows from 0.50 to 0.60 down to 0.30 to 0.40 (Deck, estimated: 5.3 to 6.2 now, 3.2 to 4.3 then, of 5.0). Without wgpu's check of indirect calls, CPU render prep goes from 0.84 to 0.69 with Potato and from 1.00 to 0.80 with Better, of 1.0. Planting takes 24.3 s, and 12.1 with 6 threads and a cheaper square root in the canopy's light. Not measured: the laptop, DirectX 12.
+Disproved: cutting cards of whole branches to outlines saves nothing worth having, and drawing the floor in one pass is slower at 960 x 600 as well.
+Tests: none new, since no code changed. The parity test fails 15 of 126 as before, 20 with the first idea and 15 with the second.
+Concepts: ablation test, vertex cache
+Unsafe / new dependencies: none

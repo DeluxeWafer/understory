@@ -52,7 +52,8 @@ These hold up the most work:
 
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
-| What comes first: less foliage on the Deck, or silver fir? Foliage takes up to twice its budget there (estimated) | None yet | The order of the next work |
+| What comes first: less foliage on the Deck, or silver fir? Foliage takes up to twice its budget there (estimated) | Three small steps for the Deck and the CPU, then silver fir: see [AUDIT.md](AUDIT.md#suggested-order) | The order of the next work |
+| May start-up use more than 2 threads? That nearly halves planting, 24 to about 13 s. The rule of 2 is meant for playing | Yes, only while the first forest loads | Faster starts |
 | How should every tree species look? Both labs have the species in a list at the top | Next silver fir: with Douglas-fir and hemlock those are most of our forest | Final recipes and bark, and putting them into the forest |
 | May the Deck leave out the largest size of every tree picture? Ales wants good shade there more than the newest effects | Yes | Memory on the Deck |
 | Are the shrubs right, now that all are in the game? | Ales's judgement | New models of shrubs |
@@ -186,11 +187,13 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 
 **Over budget**
 - **The Deck:** see [above](#what-the-laptop-says-about-a-steam-deck).
-- **CPU render prep** on the reference PC: up to 1.02 of 1.0 ms. wgpu checks every indirect draw call, which costs 0.13 to 0.19 ms.
+- **CPU render prep** on the reference PC: up to 1.02 of 1.0 ms. wgpu checks every indirect draw call, which costs 0.13 to 0.20 ms. Leaving that out is finding 3 in [AUDIT.md](AUDIT.md).
+- **Start-up:** 28 s of 20 on the reference PC. See [AUDIT.md](AUDIT.md#4-loading).
+- **Walking:** one frame every 8 m takes 2.3 ms longer, when the forest floor is planted anew. Finding 7 in [AUDIT.md](AUDIT.md).
 - **"Real sun" in two full spots:** foliage 4.29 and 4.14 of 4.0 ms, and terrain 1.06 of 1.0 ms at one of them. Measured on 2026-12-26, before hidden trees were left out. Slightly over is accepted for foliage there.
 - **Best** right beside an 18 m fir (4.53 of 4.0 ms). Idea: leave out twigs by the spray and not only by the limb, before the vertex shader.
 
-**Whole branches as pictures cost too much up close:** cut their cards to the outline of what they show, and draw the nearest first. Without that, less detail in dense stands doesn't save time: see `TREES.md`, step 8 of the plan for shared branches.
+**Whole branches as pictures cost too much up close:** cutting their cards to the outline of what they show was tried in the audit, and saves next to nothing. Less detail in dense stands doesn't save time either: see `TREES.md`, step 8 of the plan for shared branches.
 
 **Memory that could be saved:** "chosen trees" takes 46 MB, because every tree of the world has a place in the list of each of its three levels. A pool like the one for branches would need a small part of that.
 
