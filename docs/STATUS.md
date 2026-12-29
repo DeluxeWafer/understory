@@ -20,7 +20,7 @@ Updated on 2026-12-28. Read it after `CLAUDE.md`. **This is the one list of what
 
 ## For a new session
 
-**Start here: `main`,** or `feat/hemlock-twigs` until that is merged. `feat/daylight` was merged into it on 2026-12-28, with `feat/plant-lab`, `feat/shared-branch-lists`, `feat/branch-light` and `feat/litter-blanket` inside. So it has the new light, the shrubs from the plant lab, and 20 more species in the lab. Make a new branch for the next change.
+**Start here: `main`.** `feat/daylight` was merged into it on 2026-12-28, with `feat/plant-lab`, `feat/shared-branch-lists`, `feat/branch-light` and `feat/litter-blanket` inside. So it has the new light, the shrubs from the plant lab, and 20 more species in the lab. Make a new branch for the next change.
 
 **The picture size is 100% of the window** since 2026-12-28, as Ales decided. One question from then is still open: are the pictures on plants and trees (textures) meant to get sharper, too?
 
@@ -28,7 +28,7 @@ Ales has judged and likes: sword ferns with their normal maps, walking and crouc
 
 **Next, in the order Ales chose:**
 1. **The other plants from the plant lab into the game.** **All of them are in since 2026-12-28**, thinleaf huckleberry last. Berries are still missing. For another plant from the lab, `tools/baker/src/shrubs.rs` grows salal as the lab does, and is the pattern to follow: single leaves outside, cards with many leaves inside. `sprays.rs` is the pattern for many small leaves in two rows, `grape.rs` for leaves made of leaflets with lobes, and `huckleberry.rs` for a few thousand leaves on side twigs, in several forms that share pictures.
-2. **Western hemlock in the forest, with Ales's twig:** built on `feat/hemlock-twigs`, waits for Ales to judge it and to add its file (21 MB) to the repository. Next is silver fir, whose old branches stand out most now. The renderer has no room for a third species: [why](TREES.md#the-next-species-with-lab-twigs).
+2. **Western hemlock in the forest, with Ales's twig:** in `main` since 2026-12-28, with its file (21 MB). Ales still judges the look. Next is silver fir, whose old branches stand out most now. The renderer has no room for a third species: [why](TREES.md#the-next-species-with-lab-twigs).
 3. Noted for later: one layer of dirt on everything (`GROUND.md`), and proper rocks and rivers, which Ales looks forward to.
 
 **One tree species stood out as wrong** when Ales flew over the forest on 2026-12-27. Ales doesn't know which one it is. To find out, stand next to one and look at "Trees" in the debug panels, or show Ales pictures of all eight.
@@ -44,7 +44,7 @@ Ales has judged and likes: sword ferns with their normal maps, walking and crouc
 - **To bake it, use the right lab file:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. That happened once on 2026-12-27. Copy the right one into an empty folder and run `baker branches <that folder>`. The result must be about 27.8 MB, not 26.9. Both lab files come from the button in the lab's "Whole tree" and are only on Ales's PC.
 - **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `kit\pictures` takes pictures from fixed places and compares them, with a `README.md`. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
 - **Foliage at the full 1920 x 1080, with hidden trees left out** (in `main`; RX 6600 XT, soft shadows, budget 4.0 ms): 3.45 among young firs, 3.66 to 3.74 at salal in the sun, which is the worst of ten views. Before: 4.8 and up to 5.4. **CPU render prep is still close to its limit,** 0.95 to 0.98 of 1.0. Report misses, and never change the budget.
-- **The parity test** fails 17 of 126 comparisons with the new hemlocks (`feat/hemlock-twigs`), and 15 before: nine of "No shadows", seven where one person is hidden or not ("Better", "Potato", 960 x 600, and twice each the usual and the weak PC), and the light of blocks at 960 x 600 beside a stream (10.4 of 10). More than that is new. Settings with other shadows may differ by 15 steps per block, all others by 10 (Ales, 2026-12-28).
+- **The parity test** fails 17 of 126 comparisons with the new hemlocks, and 15 before: nine of "No shadows", seven where one person is hidden or not ("Better", "Potato", 960 x 600, and twice each the usual and the weak PC), and the light of blocks at 960 x 600 beside a stream (10.4 of 10). More than that is new. Settings with other shadows may differ by 15 steps per block, all others by 10 (Ales, 2026-12-28).
 - **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
 ## Decide
@@ -54,7 +54,7 @@ These hold up the most work:
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
 | How dark is the shade? Shadows belong to the quality since 2026-12-28, as you decided: Best has "Real sun", Better "Fast", Potato "Slow" | As it is | The settings for the Deck |
-| How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Western hemlock's twig is done and in the forest (`feat/hemlock-twigs`). Next silver fir: with Douglas-fir those are most of our forest | Their final recipes and bark, and putting them into the forest |
+| How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Western hemlock's twig is done and in the forest. Next silver fir: with Douglas-fir those are most of our forest | Their final recipes and bark, and putting them into the forest |
 | May the Deck leave out the largest size of every tree picture? Ales wants good shade there more than the newest effects | Yes | Memory on the Deck |
 | How should the shrubs look? The plant lab has four, see [Test](#test). All are in the game, with Ales's recipes | Ales's judgement in the game | New models of shrubs |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? | Yes | Cleaning up |
@@ -119,7 +119,7 @@ These hold up the most work:
 - [ ] **Douglas-firs with lab twigs in the forest** (in `main`): walk up to firs of all sizes. "Quality" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
 - [ ] **Dense stands** (`feat/branch-light`): walk through young firs. Do branches change too visibly 2 m away? The slider "m of detail in the densest stands" in "Trees" moves it. In sunlight, long branches look blurry there.
 - [ ] **Blanket of litter** (`feat/litter-blanket`): `cargo run --release -p game -- --litter`, then turn on "Stones, logs and plants" in the panel "Forest floor". Do mounds look natural, and does it look like twigs and not like a printed carpet? Watch for a visible edge about 30 m away.
-- [ ] **Western hemlocks with your twig** (`feat/hemlock-twigs`): walk up to small and tall ones. Do the needles have the right colour, and is a crown full enough? From below, crowns let more sky through than the old ones did. Do branches change visibly between 10 and 30 m?
+- [ ] **Western hemlocks with your twig** (in `main`): walk up to small and tall ones. Do the needles have the right colour, and is a crown full enough? From below, crowns let more sky through than the old ones did. Do branches change visibly between 10 and 30 m?
 - [x] **Shadows** of Best, Better and Potato: approved by Ales on 2026-12-28.
 - [ ] **Sword ferns** (`feat/plant-lab`): turn on "Stones, logs and plants" in the panel "Forest floor" and walk. Are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
 - [x] **Far trees** (`feat/plant-lab`): Ales flew over them on 2026-12-27: "very close to seamless". One species still needs work, mostly on its foliage, which is Ales's part. How strong the shade is: `STRENGTH` in `crates/render/src/self_shade.rs`, then bake `douglas_firs_twigs.branches` again.
@@ -176,7 +176,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 
 1. **27% plant cover:** in `main`, and Ales can still judge it. Still missing: broadleaf trees and shrubs that shed leaves of their own, and less undergrowth in deep shade.
 2. **The ten Douglas-firs in the forest:** in `main` since 2026-12-27, with their file. Still open: delete the lab fir.
-3. **The other species** with shared branches and lab twigs. Western hemlock is built (`feat/hemlock-twigs`, 2026-12-28). Then silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
+3. **The other species** with shared branches and lab twigs. Western hemlock is in `main` (2026-12-28). Then silver fir, then noble fir and mountain hemlock. Redcedar needs a twig of scales, and broadleaf trees need leaves of their own: the lab can't make either yet.
 4. **Far-away pictures** made from the middle model instead of the near one. Trees with shared branches already make theirs from their closest level.
 5. **What the denser forest still needs.** It is in `main`, with its sources in [FOREST_STRUCTURE.md](FOREST_STRUCTURE.md). Shadows take 3.4 to 3.8 of 2.5 ms with "Soft", so they need to get cheaper. Small hemlocks and silver firs need models that grew in shade, without branches near the ground.
 6. **Giants:** 15 to 20 Douglas-firs near 16 ft (4.9 m) across on the whole map, on low, moist, deep soil that hasn't burned for long.

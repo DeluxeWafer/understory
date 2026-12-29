@@ -12,6 +12,7 @@
 
 # Trees to judge, made by `cargo run --release -p baker volume assets/experiments`
 /assets/experiments/*
-# But the forest's Douglas-firs with twigs from the lab are part of the game. Every new version
-# stays in the history for good (36 MB), so commit one only when a species is finished.
+# But the forest's trees with twigs from the lab are part of the game. Every new version stays in
+# the history for good (36 and 21 MB), so commit one only when a species is finished.
 !/assets/experiments/douglas_firs_twigs.branches
+!/assets/experiments/western_hemlocks_twigs.branches
