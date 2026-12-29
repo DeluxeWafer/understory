@@ -136,6 +136,7 @@ impl App for Game {
             (self.floor).update(land, &camera, pool);
             self.trees.follow(land, &camera);
         }
+        self.shadows.follow(self.trees.quality);
     }
 
     fn draw(&mut self, frame: &mut Frame) {

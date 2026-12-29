@@ -140,6 +140,7 @@ struct Setting {
     size: [u32; 2],
 }
 
+const FAST: usize = 1;
 const REAL_SUN: usize = 4;
 const SLOW: usize = 5;
 
@@ -147,6 +148,14 @@ const SLOW: usize = 5;
 const REFERENCE: Setting = Setting {
     quality: Quality::Best,
     shadows: REAL_SUN,
+    smooth: true,
+    skip_hidden: true,
+    size: SIZE,
+};
+/// What the game does on the reference PC.
+const USUAL: Setting = Setting {
+    quality: Quality::Better,
+    shadows: FAST,
     smooth: true,
     skip_hidden: true,
     size: SIZE,
@@ -159,7 +168,7 @@ const DECK: Setting = Setting {
     size: DECK_SIZE,
 };
 
-/// Every setting on its own, and two combinations. All 72 aren't needed: shadows never move
+/// Every setting on its own, and some combinations. All 72 aren't needed: shadows never move
 /// a leaf, and the other settings don't change the light. The first is the reference, and so
 /// is the last: what differs between those two is only noise.
 fn settings() -> Vec<(String, Setting)> {
@@ -203,6 +212,7 @@ fn settings() -> Vec<(String, Setting)> {
         ("rough edges", rough),
         ("slow shadows, rough", rough_slow),
         ("960 x 600", small),
+        ("usual PC", USUAL),
         ("weak PC", DECK),
         (NOISE, REFERENCE),
     ];
@@ -791,7 +801,11 @@ mod tests {
     fn every_setting_is_compared_and_the_reference_comes_first_and_last() {
         let all = settings();
         let [qualities, ways] = [Quality::ALL.len(), shadows::WAYS.len()];
-        assert_eq!(all.len(), 1 + (qualities - 1) + (ways - 1) + 6);
+        assert_eq!(all.len(), 1 + (qualities - 1) + (ways - 1) + 7);
+        // The combinations are those that players get.
+        for setting in [REFERENCE, USUAL, DECK] {
+            assert_eq!(setting.shadows, shadows::of_quality(setting.quality));
+        }
         assert!(all.iter().any(|(_, setting)| !setting.skip_hidden));
         assert_eq!(all[0].1, REFERENCE);
         assert_eq!(all.last().unwrap().1, REFERENCE);
@@ -804,6 +818,7 @@ mod tests {
         for (index, (name, _)) in all.iter().enumerate() {
             assert!(all[..index].iter().all(|(other, _)| other != name));
         }
+        assert_eq!(shadows::WAYS[FAST].0, "Fast");
         assert_eq!(shadows::WAYS[REAL_SUN].0, "Real sun");
         assert_eq!(shadows::WAYS[SLOW].0, "Slow");
     }

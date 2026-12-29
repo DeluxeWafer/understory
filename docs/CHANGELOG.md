@@ -2019,3 +2019,16 @@ Tests: 13 views, each in calm and in storm, drawn with and without hidden things
 Known issues: the 30 m are a guess that worked at once. Other distances were not tried.
 Concepts: occlusion culling, depth pyramid
 Unsafe / new dependencies: none
+
+## 2026-12-28: Shadows belong to the quality, and Slow and Fast look like Real sun (feat/shadow-parity)
+What changed: "Best", "Better" and "Potato" now choose the shadows too: "Real sun", "Fast" and "Slow", as Ales decided. The buttons are at the top of the panel "Trees". The game starts with "Better", so with "Fast" instead of "Soft" shadows. The panel "Shadows" can still try others, until the quality changes. "Fast" and "Slow" put sun and shade nearly where "Real sun" does.
+Why: a weak PC should not show patches of sun in other places. The parity test failed 14 times for these two.
+How: 22 variations of "Real sun", "Fast" and "Slow", each with a few things changed, showed the reason. Distance, blur and the number of pixels hardly mattered. Nearly all of it came from the simpler meshes of trees, above all of the young ones below the canopy: they let the sun through in other places than their twigs do.
+- **Fast** has every twig on its nearest map, as the better ones do, and its maps reach 8, 30 and 300 m (before: 14, 70 and 300). Edges are blended over time instead of sharp.
+- **Slow** has every twig of trees on the nearest map, and real branches of big trees on the second one, where only pictures were. To pay for that, its maps reach 8 and 30 m (before: 12 and 50) and have 768 pixels instead of 1024. One pixel is still smaller than before. It blurs as for something 16 m above instead of 8, which costs nothing.
+- `Shadows` in the renderer now says for the floor, for the undergrowth and for the forest how detailed they are on which map.
+Measured: RX 6600 XT, 1920 x 1080, averages in ms. Shadows of 2.5, average of three forest views: Slow 0.61 (before: 0.66), Fast 1.64 (1.77). Young firs in the shadow benchmark, one run, shadows / foliage of 4.0: Slow 0.67 / 3.46, Fast 1.71 / 3.48, Soft 1.70 / 3.45. **"Real sun" is slightly over the foliage budget there: 4.03 of 4.0.** CPU render prep 0.81 with Slow, 0.95 with Fast, 0.98 with "Real sun", of 1.0. "Fast" costs as much as "Soft" there. Not measured on the laptop, so there is no estimate for the Deck.
+Tests: **the parity test fails 17 of 126 comparisons; it was 32 of 117.** Nine are "No shadows", four the weak PC (Potato, "Slow", 960 x 600), and one each "Better", "Potato", "Better" with "Fast", and 960 x 600. "Slow" and "Fast" pass all nine views. On the slope, "Slow" was off by 28.8 steps of 10 and is by 5.3 now. No limit was changed. New comparison: "usual PC", which is "Better" with "Fast". New unit test: every quality brings its own shadows. All 491 pass.
+Known issues: "Fast" and "Slow" need smooth edges: without them, edges of shadows are grainy. The settings were chosen by looking at these same nine views, and views outside the test were not compared.
+Concepts: none new
+Unsafe / new dependencies: none

@@ -44,7 +44,7 @@ Ales has judged and likes: sword ferns with their normal maps, walking and crouc
 - **To bake it, use the right lab file:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. That happened once on 2026-12-27. Copy the right one into an empty folder and run `baker branches <that folder>`. The result must be about 27.8 MB, not 26.9. Both lab files come from the button in the lab's "Whole tree" and are only on Ales's PC.
 - **Helper scripts** are in `C:\dev\understory-handoff\kit`, not in the repository. `fast-check.sh` runs all checks at once, `quick-bench.sh` measures the young firs in a minute, `memory-and-pictures.ps1` shows memory and saves pictures, and `sum4.py` puts benchmark logs side by side. `kit\pictures` takes pictures from fixed places and compares them, with a `README.md`. `HANDOFF.md` beside it is about the work of 2026-12-26, and is used up.
 - **Foliage at the full 1920 x 1080, with hidden trees left out** (`feat/skip-hidden-trees`; RX 6600 XT, soft shadows, budget 4.0 ms): 3.45 among young firs, 3.66 to 3.74 at salal in the sun, which is the worst of ten views. Before: 4.8 and up to 5.4. **CPU render prep is still close to its limit,** 0.95 to 0.98 of 1.0. Report misses, and never change the budget.
-- **The parity test** fails 32 of 117 comparisons since the new light: nine of "No shadows", 14 of "Slow" and "Fast" shadows, six of the weak PC (which uses "Slow"), and one each of "Better", "Potato" and 960 x 600. More than that is new.
+- **The parity test** fails 17 of 126 comparisons (`feat/shadow-parity`): nine of "No shadows", four of the weak PC, and one each of "Better", "Potato", "usual PC" and 960 x 600. "Slow" and "Fast" pass everywhere. More than that is new.
 - **Leave alone:** `git stash` (code to remove the forest roads), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`, which another session works on.
 
 ## Decide
@@ -53,7 +53,7 @@ These hold up the most work:
 
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
-| Which shadows on a Steam Deck, and how dark is the shade? On the PC it is Soft, as you decided | Slow on the Deck | The settings for the Deck |
+| How dark is the shade? Shadows belong to the quality since 2026-12-28, as you decided: Best has "Real sun", Better "Fast", Potato "Slow" | As it is | The settings for the Deck |
 | How should every tree species look? **This comes first**, as Ales decided on 2026-12-26. Both labs have the species in a list at the top: see [Test](#test) | Western hemlock's twig is done. Next silver fir: with Douglas-fir those are most of our forest | Their final recipes and bark, and putting them into the forest |
 | May the Deck leave out the largest size of every tree picture? Ales wants good shade there more than the newest effects | Yes | Memory on the Deck |
 | How should the shrubs look? The plant lab has four, see [Test](#test). All are in the game, with Ales's recipes | Ales's judgement in the game | New models of shrubs |
@@ -86,8 +86,7 @@ These hold up the most work:
 - **The sky lights the forest now** (`feat/sky-light`). Ales compared 1, 1.5 and 2 for "light of the sky" and keeps 1.
 - **Leaves, wood and stones reflect the sky now** (`feat/sky-reflection`), as Ales wanted: in photos of the area, the tops of things that see the sky are markedly paler. The strength is 1 now; it was 2.4 before the new light. The ground is still matt.
 - Smooth edges take 20% of the new picture where things move. 30% is sharper, but shows dots in trees that fade. Suggested: keep 20%.
-- The parity test finds 32 of 117 comparisons outside its limits, 16 before the new light. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" shadows put patches of sun in other places, which the brighter picture shows now: see [PARITY.md](PARITY.md).
-- Is a limit of 10 steps of lightness per block right for shade that lies elsewhere? Judge by `C:\dev\understory-handoff\pictures\parity-slow-shadows.png`.
+- The parity test finds 17 of 126 comparisons outside its limits. "No shadows" fails everywhere, because the forest gets far too light. "Fast" and "Slow" pass since they have the twigs of near trees: see [PARITY.md](PARITY.md).
 
 **Trees**
 - Which shapes from Van Pelt's guide come first? Suggested in `TREES.md`: a real age for every tree, then tufts of branches on bare trunks, then vigour, then an ancient redcedar.
@@ -107,7 +106,7 @@ These hold up the most work:
 - **Darker ground:** fine for now.
 - **Denser forest:** yes, about 440 living trees per hectare. Merged on 2026-12-26. Small hemlocks and silver firs still need bare lower trunks, and shadows have to fit. Simpler models may start closer to the camera to pay for it, because they stand out less among so many trees.
 - **Plant cover:** 27% on average instead of 52%, as in the eight measured plots. In `main`. The dead material on the ground follows how much the plants around it shed.
-- **"Real sun" shadows** belong to the "best" setting, for faster PCs, and "Soft" to "better". "Real sun" may go slightly over the foliage budget (4.08 of 4.0 ms in low forest); "Soft" takes 2.80. The budget stays. The settings for detail and for shadows are still chosen separately.
+- **Shadows belong to the quality:** "Real sun" to Best, "Fast" to Better, "Slow" to Potato (Ales, 2026-12-28; `shadows::of_quality`). "Real sun" may go slightly over the foliage budget (4.03 of 4.0 ms among young firs). The budget stays.
 
 ## Test
 
@@ -117,10 +116,10 @@ These hold up the most work:
 - [ ] **Smooth edges:** the checkbox in the panel "Camera". Leaves in the wind should be sharp now. Walk and turn: does anything smear, flicker or show dots?
 - [ ] **Light shafts:** turn on shadows, then the checkbox in the panel "Mist", and look towards the sun. Try 1000 m of visibility.
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
-- [ ] **Douglas-firs with lab twigs in the forest** (in `main`): walk up to firs of all sizes. "Detail" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
+- [ ] **Douglas-firs with lab twigs in the forest** (in `main`): walk up to firs of all sizes. "Quality" in "Trees" switches between Best, Better and Potato, now for the real forest too. To compare: "All sizes", then "Lab twigs", "Own twigs" and "Old firs".
 - [ ] **Dense stands** (`feat/branch-light`): walk through young firs. Do branches change too visibly 2 m away? The slider "m of detail in the densest stands" in "Trees" moves it. In sunlight, long branches look blurry there.
 - [ ] **Blanket of litter** (`feat/litter-blanket`): `cargo run --release -p game -- --litter`, then turn on "Stones, logs and plants" in the panel "Forest floor". Do mounds look natural, and does it look like twigs and not like a printed carpet? Watch for a visible edge about 30 m away.
-- [ ] **Shadows:** the five versions in the panel "Shadows". Compare "Slow" with "Soft" while walking and turning. "Shade of crowns" sets how much a dense forest dims the light.
+- [ ] **Shadows** (`feat/shadow-parity`): switch "Quality" at the top of "Trees" between Best, Better and Potato in one place. Patches of sun should stay where they are. Then walk and turn with Better and Potato, and look for grain at the edges of shadows. "Shade of crowns" in "Shadows" sets how much a dense forest dims the light.
 - [ ] **Sword ferns** (`feat/plant-lab`): turn on "Stones, logs and plants" in the panel "Forest floor" and walk. Are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
 - [x] **Far trees** (`feat/plant-lab`): Ales flew over them on 2026-12-27: "very close to seamless". One species still needs work, mostly on its foliage, which is Ales's part. How strong the shade is: `STRENGTH` in `crates/render/src/self_shade.rs`, then bake `douglas_firs_twigs.branches` again.
 - [ ] **Walking and low plants** (`feat/plant-lab`): F walks or flies, C crouches, lies down and stands up. Do the heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
@@ -202,7 +201,7 @@ The branch benchmark is done (2026-12-25): Potato is low enough for foliage on t
 
 **Memory that could be saved** (from the new list in benchmark logs): "chosen trees" takes 46 MB, because every tree of the world has a place in the list of each of its three levels. A pool like the one for branches would need a small part of that.
 
-**What the parity test found:** 960 x 600 hides one person more at 50 m, probably because trees change to pictures sooner. Slow and fast shadows put patches of light elsewhere in two of nine views. See `PARITY.md`. Run it after every change to trees, plants, shadows or settings.
+**What the parity test found:** 960 x 600 hides one person more or less, probably because trees change to pictures sooner. See `PARITY.md`. Run it after every change to trees, plants, shadows or settings.
 
 **Small, without a decision**
 - Tops of small trees that sway sideways still smear a little with smooth edges.

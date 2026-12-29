@@ -1,30 +1,22 @@
 //! The ways to draw shadows that can be compared in the game.
 
 use debug_ui::egui;
-use render::{Edges, Shadows, Turns};
+use render::{Edges, Shadows, Shapes, Turns};
+
+use crate::trees::Quality;
 
 /// All ways, with their names.
 pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
     ("Off", "The sun shines through everything.", None),
     (
         "Fast",
-        "Simpler shapes, and maps further away are drawn in turns.",
+        "For the reference PC, with \"Better\". Every twig, with one look per pixel. Needs smooth \
+         edges.",
         Some(Shadows {
-            reach: [14.0, 70.0, 300.0, 0.0],
-            size: SIZE,
-            edges: Edges::Sharp,
-            sun_size: 1.0,
-            strength: STRENGTH,
-            skylight: 1.0,
-            reflection: REFLECTION,
-            every_twig: 0,
-            meshes: 2,
-            turns: Turns::NearestAndOne,
-            canopy: 1.0,
-            below_things: BELOW_THINGS,
+            reach: [8.0, 30.0, 300.0, 0.0],
+            edges: Edges::Blended,
             looks_above: 4,
-            leaf_light: 1.0,
-            leaf_glow: 1.0,
+            ..DETAILED
         }),
     ),
     (
@@ -50,29 +42,34 @@ pub const WAYS: [(&str, &str, Option<Shadows>); 6] = [
     ),
     (
         "Slow",
-        "For weak PCs. One small map per frame, only near the camera. Further away, crowns \
-         shade as a whole. Needs smooth edges.",
+        "For weak PCs, with \"Potato\". One small map per frame, only near the camera. Further \
+         away, crowns shade as a whole. Needs smooth edges.",
         Some(Shadows {
-            reach: [12.0, 50.0, 0.0, 0.0],
-            size: SIZE,
+            reach: [8.0, 30.0, 0.0, 0.0],
+            // One of these pixels is still smaller than when maps had 1024 and reached 12 and
+            // 50 m.
+            size: 768,
             edges: Edges::Blended,
-            sun_size: 1.0,
-            strength: STRENGTH,
-            skylight: 1.0,
-            reflection: REFLECTION,
-            every_twig: 0,
-            meshes: 1,
+            // This blurs as for something 16 m above. Most shade in a forest is from high up.
+            sun_size: 2.0,
+            // Sun patches are where twigs of trees leave gaps. What lies on the ground hardly
+            // matters for them.
+            floor: Shapes {
+                every_twig: 0,
+                meshes: 1,
+            },
+            undergrowth: Shapes {
+                every_twig: 1,
+                meshes: 1,
+            },
             turns: Turns::One,
-            canopy: 1.0,
-            below_things: BELOW_THINGS,
             looks_above: 3,
-            leaf_light: 1.0,
-            leaf_glow: 1.0,
+            ..DETAILED
         }),
     ),
 ];
 
-/// How many pixels each map has along each side. Ales chose it.
+/// How many pixels each map has along each side. Ales chose it. "Slow" has fewer.
 const SIZE: u32 = 1024;
 
 /// How much of the sun a full shadow takes away: all of it. Ales set this and the two below
@@ -93,8 +90,9 @@ const DETAILED: Shadows = Shadows {
     strength: STRENGTH,
     skylight: 1.0,
     reflection: REFLECTION,
-    every_twig: 1,
-    meshes: 2,
+    floor: DETAILED_SHAPES,
+    undergrowth: DETAILED_SHAPES,
+    forest: DETAILED_SHAPES,
     turns: Turns::NearestAndOne,
     canopy: 1.0,
     below_things: BELOW_THINGS,
@@ -103,11 +101,23 @@ const DETAILED: Shadows = Shadows {
     leaf_glow: 1.0,
 };
 
-/// The number of "Soft" in `WAYS`, which the game starts with.
-const SOFT: usize = 3;
+const DETAILED_SHAPES: Shapes = Shapes {
+    every_twig: 1,
+    meshes: 2,
+};
 
-/// Changed by the debug panel.
+/// Which of the `WAYS` belongs to a quality. Ales chose them.
+pub fn of_quality(quality: Quality) -> usize {
+    match quality {
+        Quality::Best => 4,
+        Quality::Better => 1,
+        Quality::Potato => 5,
+    }
+}
+
+/// Follows the quality. The debug panel can try others until that changes.
 pub struct ShadowTest {
+    quality: Quality,
     /// Its number in `WAYS`.
     chosen: usize,
     /// What it looks like now. `None` until something is changed.
@@ -116,14 +126,26 @@ pub struct ShadowTest {
 
 impl Default for ShadowTest {
     fn default() -> Self {
-        Self {
-            chosen: SOFT,
-            changed: None,
-        }
+        Self::new(Quality::default())
     }
 }
 
 impl ShadowTest {
+    fn new(quality: Quality) -> Self {
+        Self {
+            quality,
+            chosen: of_quality(quality),
+            changed: None,
+        }
+    }
+
+    /// Call every frame. Another quality brings its own shadows.
+    pub fn follow(&mut self, quality: Quality) {
+        if quality != self.quality {
+            *self = Self::new(quality);
+        }
+    }
+
     pub fn for_renderer(&self) -> Option<Shadows> {
         self.changed.or(WAYS[self.chosen].2)
     }
@@ -141,6 +163,7 @@ pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
         .default_open(false)
         .resizable(false)
         .show(context, |ui| {
+            ui.label("\"Quality\" in \"Trees\" chooses these. Others are for tests.");
             for (number, (name, about, _)) in WAYS.iter().enumerate() {
                 let button = ui.radio_value(&mut test.chosen, number, *name);
                 if button.on_hover_text(*about).changed() {
@@ -153,9 +176,12 @@ pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
             };
             let mut new = now;
             ui.separator();
-            let mut every_twig = new.every_twig > 0;
-            ui.checkbox(&mut every_twig, "Every twig nearby");
-            new.every_twig = usize::from(every_twig);
+            let mut every_twig = new.forest.every_twig > 0;
+            if ui.checkbox(&mut every_twig, "Every twig nearby").changed() {
+                for shapes in [&mut new.floor, &mut new.undergrowth, &mut new.forest] {
+                    shapes.every_twig = usize::from(every_twig);
+                }
+            }
             ui.horizontal(|ui| {
                 ui.label("Per frame");
                 ui.radio_value(&mut new.turns, Turns::All, "all maps");
@@ -164,11 +190,11 @@ pub fn panel(context: &egui::Context, test: &mut ShadowTest) {
             });
             ui.horizontal(|ui| {
                 ui.label("Pixels");
-                for size in [1024, 2048, 4096] {
+                for size in [768, 1024, 2048, 4096] {
                     ui.radio_value(&mut new.size, size, size.to_string());
                 }
             });
-            if new.edges == Edges::RealSun {
+            if matches!(new.edges, Edges::RealSun | Edges::Blended) {
                 let slider = egui::Slider::new(&mut new.sun_size, 0.5..=6.0);
                 ui.add(slider.text("size of the sun"));
             }
@@ -217,7 +243,7 @@ mod tests {
             let context = egui::Context::default();
             let mut test = ShadowTest {
                 chosen,
-                changed: None,
+                ..ShadowTest::default()
             };
             for _ in 0..3 {
                 let output = context.run_ui(egui::RawInput::default(), |ui| {
@@ -244,14 +270,34 @@ mod tests {
 
     #[test]
     fn choosing_a_way_shows_that_one() {
-        let test = ShadowTest::default();
-        assert_eq!(WAYS[test.chosen].0, "Soft");
-        assert!(test.for_renderer().is_some());
-        assert_eq!(test.for_renderer(), WAYS[SOFT].2);
-        let test = ShadowTest {
-            chosen: 4,
-            changed: None,
-        };
-        assert_eq!(test.for_renderer(), WAYS[4].2);
+        for (chosen, (_, _, shadows)) in WAYS.into_iter().enumerate() {
+            let test = ShadowTest {
+                chosen,
+                ..ShadowTest::default()
+            };
+            assert_eq!(test.for_renderer(), shadows);
+        }
+    }
+
+    #[test]
+    fn every_quality_brings_its_own_shadows() {
+        let mut test = ShadowTest::default();
+        assert_eq!(WAYS[test.chosen].0, "Fast");
+        for (quality, name) in [
+            (Quality::Potato, "Slow"),
+            (Quality::Better, "Fast"),
+            (Quality::Best, "Real sun"),
+        ] {
+            // Whatever was tried before is gone.
+            test.changed = WAYS[2].2;
+            test.follow(quality);
+            assert_eq!(WAYS[test.chosen].0, name);
+            assert!(test.for_renderer().is_some());
+            assert_eq!(test.for_renderer(), WAYS[test.chosen].2);
+            // The same quality doesn't undo what is being tried.
+            test.chosen = 0;
+            test.follow(quality);
+            assert_eq!(test.chosen, 0);
+        }
     }
 }

@@ -29,6 +29,9 @@ pub struct PlantedTrees {
     near: bool,
     /// See `Scene::skip_hidden`.
     pub skip_hidden: bool,
+    /// How detailed trees with twigs from the lab are, and which shadows there are. Changed by
+    /// the debug panel.
+    pub quality: Quality,
     /// How damp the air is, for moss and lichen. Changed by the debug panel.
     damp: f32,
     grove: GroveTest,
@@ -46,6 +49,7 @@ impl Default for PlantedTrees {
             seconds: 0.0,
             near: true,
             skip_hidden: true,
+            quality: Quality::default(),
             damp: damp::TYPICAL,
             grove: GroveTest::default(),
             leaves: LeafTest::default(),
@@ -108,6 +112,10 @@ impl PlantedTrees {
             let mut planted = planted;
             if let Planted::Grown(trees) = &mut planted {
                 trees.color_leaves(&self.leaves.palette);
+                // They come with the usual one. Trees from the lab's files come with their own.
+                if self.quality != Quality::default() {
+                    trees.set_quality(self.quality);
+                }
             }
             self.planted = Some(planted);
             self.planting = None;
@@ -214,6 +222,8 @@ pub fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Optio
             egui::ScrollArea::vertical()
                 .max_height(tallest)
                 .show(ui, |ui| {
+                    quality_controls(ui, planted);
+                    ui.separator();
                     if planted.planting.is_some() {
                         ui.label("Planting...");
                     } else {
@@ -267,6 +277,22 @@ pub fn trees_panel(context: &egui::Context, planted: &mut PlantedTrees) -> Optio
                 });
         });
     plant
+}
+
+/// Chooses how detailed trees are, and shadows with them.
+fn quality_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) {
+    ui.label("Quality of trees and shadows");
+    ui.horizontal(|ui| {
+        for (quality, name) in Quality::ALL {
+            let is_chosen = planted.quality == quality;
+            if ui.selectable_label(is_chosen, name).clicked() {
+                planted.quality = quality;
+                if let Some(Planted::Grown(trees)) = &mut planted.planted {
+                    trees.set_quality(quality);
+                }
+            }
+        }
+    });
 }
 
 /// Chooses the colours of leaves. Trees that are there change at once.
@@ -432,18 +458,6 @@ fn grove_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) -> Option<Layou
     if let Some(Planted::Grown(trees)) = &mut planted.planted
         && let Some(change) = &mut trees.branch_change
     {
-        // Only trees with twigs from the lab have all levels.
-        if change.sprays != [0.0; 2] {
-            ui.horizontal(|ui| {
-                ui.label("Detail");
-                for (quality, name) in Quality::ALL {
-                    let new = quality.change(*change);
-                    if ui.selectable_label(*change == new, name).clicked() {
-                        *change = new;
-                    }
-                }
-            });
-        }
         ui.add(
             egui::Slider::new(&mut change.pixels, 50.0..=2000.0)
                 .logarithmic(true)

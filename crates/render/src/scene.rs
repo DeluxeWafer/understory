@@ -349,27 +349,26 @@ impl SceneRenderer {
             for (number, map) in maps.iter().enumerate() {
                 let Some(map) = map else { continue };
                 let eye = number + 1;
-                let shapes = (scene.shadows).map_or(Detail::Simple, |all| all.detail(number));
-                let camera = Seen {
-                    view,
-                    height: size[1],
-                    shapes,
-                };
-                // Plants on the ground are too low for shadows that far away.
-                let forests = if shapes == Detail::Pictures {
-                    &forests[1..]
-                } else {
-                    &forests[..]
-                };
+                let shapes = scene.shadows.map_or([Detail::Simple; 3], |all| {
+                    [all.floor, all.undergrowth, all.forest].map(|shapes| shapes.detail(number))
+                });
+                // What is on the ground is too low for shadows that far away.
+                let first = usize::from(shapes[0] == Detail::Pictures);
+                let forests = || forests.iter().zip(shapes).skip(first);
                 let encoder = &mut frame.encoder;
-                for (trees, forest) in forests {
+                for ((trees, forest), shapes) in forests() {
+                    let camera = Seen {
+                        view,
+                        height: size[1],
+                        shapes,
+                    };
                     if let Some(forest) = forest {
                         trees.choose(encoder, frame.queue, eye, map, camera, forest, profiler);
                     }
                 }
                 let mut pass = begin_map(encoder, self.shadows.map(number), profiler);
                 (self.terrain).draw_depths(&mut pass, frame.queue, eye, map, look);
-                for (trees, forest) in forests {
+                for ((trees, forest), shapes) in forests() {
                     if let Some(forest) = forest {
                         trees.draw_depths(&mut pass, eye, shapes, forest);
                     }

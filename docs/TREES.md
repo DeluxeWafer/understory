@@ -239,7 +239,7 @@ This is the newest version, and replaces the four files above. `cargo run --rele
 
 **In the real forest:** if `assets/experiments/douglas_firs_twigs.branches` exists, the living Douglas-firs of the forest have these branches, below the canopy too. Trunks, places and all other species stay. Without the file, the forest has the old firs, and the log says so. How that works:
 
-- **Every model has its own distances** at which it gets simpler (`changes` in `tree_data.wgsl`). Trees with shared branches follow "Detail", the others the size in the picture as before.
+- **Every model has its own distances** at which it gets simpler (`changes` in `tree_data.wgsl`). Trees with shared branches follow "Quality", the others the size in the picture as before.
 - **Every tree with branches knows its number among all models** of the forest (the last number of `settings.places`), because there are 57 models and only ten have branches.
 - **Trees below the canopy share the pictures and shapes** of the branches with the canopy, and only have lists of their own.
 - **One draw call per level** draws all kinds of branches, and one all models of trees. Before, each kind and each model had its own. Every call says where in the list it begins, which needs `INDIRECT_FIRST_INSTANCE`. GPUs without that get one call for each, as before.

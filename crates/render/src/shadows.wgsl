@@ -105,7 +105,7 @@ fn light_on_map(
     let depth = dot(place, TO_SUN) / shadows.depth + map.w;
     let step = 1.0 / shadows.size;
     if shadows.edges == BLENDED {
-        // As wide as for something 8 m above. The next frames look at other spots.
+        // As wide as for something 8 m above, or higher with a larger sun. The next frames look at other spots.
         let radius = max(shadows.blur * 8.0, texel * 0.9);
         let angle = luck * 6.2831853;
         let away = sqrt(fract(luck * 37.0)) * radius;

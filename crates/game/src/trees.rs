@@ -179,11 +179,15 @@ pub fn experiment(name: &str) -> String {
 
 /// How much detail trees with twigs from the lab have. Every setting has the same trees
 /// with the same outlines, and only changes how close more detail appears.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Shadows go with it: see `shadows::of_quality`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Quality {
     /// For GPUs faster than the reference.
     Best,
+    /// For the reference.
+    #[default]
     Better,
+    /// For weak PCs.
     Potato,
 }
 
@@ -361,7 +365,7 @@ impl Grown {
             data = data.with_branches(shared, &numbers, trees, pool);
         }
         let branch_change = branched.map(|shared| match layout {
-            Layout::World | Layout::LabTwigs(_) => Quality::Better.change(shared.change),
+            Layout::World | Layout::LabTwigs(_) => Quality::default().change(shared.change),
             _ => shared.change,
         });
         let seconds = start.elapsed().as_secs_f32();
@@ -385,6 +389,15 @@ impl Grown {
         };
         grown.color_leaves(&Palette::saved());
         grown
+    }
+
+    /// Only changes trees with twigs from the lab: others don't have all levels.
+    pub fn set_quality(&mut self, quality: Quality) {
+        if let Some(change) = &mut self.branch_change
+            && change.sprays != [0.0; 2]
+        {
+            *change = quality.change(*change);
+        }
     }
 
     pub fn color_leaves(&mut self, palette: &Palette) {

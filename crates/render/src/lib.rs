@@ -46,7 +46,7 @@ pub use lying::{EVEN, direction, picture as lying};
 pub use mist::Mist;
 pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};
-pub use shadows::{Edges, MAX_MAPS, Shadows, Turns};
+pub use shadows::{Edges, MAX_MAPS, Shadows, Shapes, Turns};
 pub use terrain::{Ground, GroundPlants, Overlay, coarser_heights, normals};
 pub use tree_file::{Species, TreeShape};
 pub use trees::{

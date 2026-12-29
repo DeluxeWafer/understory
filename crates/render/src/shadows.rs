@@ -50,6 +50,27 @@ pub enum Turns {
     One,
 }
 
+/// How detailed things are that throw shadows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shapes {
+    /// How many maps, nearest first, show every twig of what is near.
+    pub every_twig: usize,
+    /// How many show meshes at all. The others only have pictures.
+    pub meshes: usize,
+}
+
+impl Shapes {
+    pub(crate) fn detail(self, map: usize) -> Detail {
+        if map < self.every_twig {
+            Detail::EveryTwig
+        } else if map < self.meshes {
+            Detail::Simple
+        } else {
+            Detail::Pictures
+        }
+    }
+}
+
 /// How to draw shadows. All of these can change from frame to frame, but another size or
 /// number of maps needs new ones.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,13 +81,16 @@ pub struct Shadows {
     /// How many pixels a map has along each side.
     pub size: u32,
     pub edges: Edges,
-    /// How large the sun is, compared to the real one. Only for `Edges::RealSun`.
+    /// How large the sun is, compared to the real one: a larger one blurs more. Only for
+    /// `Edges::RealSun` and `Edges::Blended`.
     pub sun_size: f32,
-    /// How many maps, nearest first, show every twig of near trees.
-    pub every_twig: usize,
-    /// How many show meshes at all, and what lies and grows on the ground. The others only
-    /// have the pictures of trees.
-    pub meshes: usize,
+    /// What maps show of `Scene::floor`. Those without its meshes don't have it at all: it is
+    /// too low for shadows that far away.
+    pub floor: Shapes,
+    /// Of `Scene::undergrowth`.
+    pub undergrowth: Shapes,
+    /// Of `Scene::forest`.
+    pub forest: Shapes,
     /// How much of the sun a full shadow takes away, from 0 to 1. The rest stands for light
     /// that gets there from everything around that the sun shines on.
     pub strength: f32,
@@ -95,16 +119,6 @@ impl Shadows {
         (self.reach.iter())
             .take_while(|reach| **reach > 0.0)
             .count()
-    }
-
-    pub(crate) fn detail(&self, map: usize) -> Detail {
-        if map < self.every_twig {
-            Detail::EveryTwig
-        } else if map < self.meshes {
-            Detail::Simple
-        } else {
-            Detail::Pictures
-        }
     }
 }
 
