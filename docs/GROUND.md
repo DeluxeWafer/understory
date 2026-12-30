@@ -170,6 +170,10 @@ All of these numbers are guesses, to be judged by eye.
 
 **How it is made.** As in the game's pictures, thousands of pieces fall on a map of heights and come to rest on what lies there. Sticks from 15 mm on (a slider) are real 3D shapes, and thinner ones are part of the surface. "Show 3D sticks" colours the first kind. The game has to make the same division, because few models are free and foliage has hardly any budget left.
 
+**Physics for the 3D sticks** (since 2026-12-30, Ales's decision): painted twigs keep the simple check above. 3D sticks start above everything without touching, then fall, roll and wedge until they lie still. Each one is a stiff body made of rods with round ends, side twigs included, so what may not overlap is what is drawn. Half of them fall before the litter, which then buries them, and half on top of everything. If two are wedged through each other for good, the lighter one falls again. "Loose" says how far side twigs stand out, and how deep sticks lie in the litter. The solver is about 150 lines in the page, because Rapier isn't in the project yet and the lab uses no downloads.
+
+Limits: twigs are stiff and never break, so a storm pile is airy, with tips up to about 1 m high. 3D sticks may still press a few millimetres into litter, cones and painted twigs. With hundreds of 3D sticks the physics ends early, and the table then says that some hang in the air.
+
 **What the lab adds to the game's pictures:**
 - Sticks are counted in metres for each square metre, in the four classes of the surveys above, and a table compares them. Ales wants more than the surveys have, so most places have more.
 - Litter has a depth, up to 45 cm, and climbs up on thick sticks and on a log.
@@ -179,7 +183,7 @@ All of these numbers are guesses, to be judged by eye.
 
 **What it can't show:** where each kind of ground lies on the map, and what it costs.
 
-**To solve when it comes into the game:** heights of up to 45 cm need the blanket's mesh, but its points are 25 cm apart, and those of the lab 2 mm. So the blanket can take the depth and the mounds, a picture the thin sticks, and models the thick ones. Five places with two pictures each would take 40 MB, calculated from today's 8 MB for one.
+**To solve when it comes into the game:** 3D sticks should come as finished piles, saved from the lab or a tool, and not be simulated by every player's machine. That is cheaper, and everyone gets the same pile. Also, heights of up to 45 cm need the blanket's mesh, but its points are 25 cm apart, and those of the lab 2 mm. So the blanket can take the depth and the mounds, a picture the thin sticks, and models the thick ones. Five places with two pictures each would take 40 MB, calculated from today's 8 MB for one.
 
 ## Planned: a bit of dirt on everything
 

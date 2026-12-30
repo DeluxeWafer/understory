@@ -191,3 +191,5 @@ Terms are added the first time they come up in a change.
 - **Albedo:** how much light a surface throws back, for red, green and blue, before any lamp, sun or shadow is counted. It is the colour a leaf has of its own. What you see on screen is that times the light, so a darker albedo looks darker in the sun and in the shade alike.
 - **Tiling:** repeating one square again and again. It shows no seam if whatever reaches over one side comes in again at the opposite one.
 - **Displaced mesh:** a flat grid whose corners are moved up or down by a height map. It can show bumps and mounds, but nothing that hangs over: each place has only one height, so a stick in the air would be a wall down to the ground.
+- **Rigid body:** a thing in a physics simulation that moves and turns, but never bends. A fallen branch in the ground lab is one, with all its side twigs.
+- **Position-based dynamics:** a kind of physics that first moves everything, then pushes apart what overlaps, and only then works out the speeds. It is simple and hard to make explode, which suits piles that only have to come to rest.

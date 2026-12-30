@@ -2350,3 +2350,13 @@ In `Cargo.toml`, the folder is left out of the workspace like the other labs: ev
 Known issues: wet or pale thin sticks have slightly jagged edges from close by. A log doesn't repeat, so "Copies around it" is off with a log or a trunk. Dead leaves of broadleaf trees are missing.
 Concepts: tiling, displaced mesh
 Unsafe / new dependencies: none
+
+## 2026-12-30: Sticks fall and no longer go through each other (feat/stick-physics)
+What changed: in the ground lab, the 3D sticks have physics. They fall, roll and wedge until they lie still. Painted twigs keep their old check. The game is unchanged.
+Why: Ales asked how sticks can stop clipping, and chose this.
+How: before, a stick looked at nine points below its middle line, and was then pushed down on purpose to look less stiff. Now it is a stiff body of rods, and a small position-based solver in the page pushes apart what overlaps. The physics is limited by an amount of work and not by time, so a recipe gives the same pile every time in the same browser. Colours, bark and wetness don't start it again. "Close" now stays above high piles.
+Measured: only the lab, on the reference PC. Before, main stems only: 17, 2, 11, 5 and 61 pairs of overlapping sticks (old firs, dry ridge, wet hollow, trunk foot, storm pile), the worst by 6 cm. Now 0 pairs over 0.5 mm in all five, side twigs included, also with other seeds and with a log. The fine picture takes 3 to 4 s in headless Chrome with other checks running, and the coarse one of the storm pile about 1 s. No stage of the game is affected.
+Tests: the lab's check looks at places 3 mm apart along every rod, without using the solver, and also makes sure that nothing hangs in the air and that a remembered pile is the same. Two mistakes made on purpose, rods too thin for the solver and sticks that never fall, were found. The check itself found that the storm pile lost wood when a jammed stick was removed. Such a stick now falls again.
+Known issues: twigs don't bend or break, so the storm pile is airy, with tips up to about 1 m. With hundreds of 3D sticks some stay in the air, and the table says so.
+Concepts: rigid body, position-based dynamics
+Unsafe / new dependencies: none

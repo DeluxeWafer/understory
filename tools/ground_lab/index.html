@@ -87,7 +87,7 @@ const KINDS=[
  ['dry_ridge','Dry ridge',{seed:5,damp:.08,crumb:16,crumbs:.75,stones:.2,lumps:2.5,across:4,t0:75,t1:7,t2:.7,crook:.5,bark:.25,rot:.08,crust:.25,flakes:50,scales:45,cones:4,depth:2.5,uneven:.7,loose:.8,over:.25},'Thin, pale, stony soil. Sticks lose their bark and bleach nearly white.'],
  ['wet_hollow','Wet hollow with muck',{seed:8,damp:.95,crumb:8,crumbs:.4,stones:.01,lumps:8,across:2,muck:.42,t0:65,t1:8,t2:1.3,t3:.1,bark:.3,rot:.7,flakes:40,scales:20,cones:1.5,depth:3,uneven:.85,loose:.35,over:.3,redrot:.25},'Black muck in the hollows, and dark, soaked, half rotten wood between them.'],
  ['trunk_foot','Foot of a large trunk',{seed:4,damp:.3,crumb:12,lumps:2.5,t0:85,t1:6,t2:.4,bark:.6,rot:.15,flakes:230,fsize:9,scales:80,cones:4,depth:5,uneven:.4,trunk:1.3,ring:65,over:.4},'Plain brown soil around the trunk with a few twigs and shed bark. The litter begins further out.'],
- ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,t0:260,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55},'Broken branches from one storm, stacked up to about 40 cm in the middle.']];
+ ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,t0:260,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55},'Broken branches from one storm, lying across each other as they fell.']];
 const NOT_YET=['Plants. They have a lab of their own.','Dead leaves of vine maple and alder.','Large rocks and formations.','Where each kind of ground lies on the map: the game decides that from its maps of water, soil and trees.','What it costs: only the game can measure that.'];
 const start=k=>{const own=KINDS[k][2],s={seed:own.seed,p:{},c:{}};for(const d of PARAMS)s.p[d[0]]=own[d[0]]??d[5];for(const c of COLORS)s.c[c[0]]=own.c?.[c[0]]??c[2];return s};
 // ---------------------------------------------------------------- helpers
@@ -165,10 +165,89 @@ function tube(path,sides,wet,snapped,r,wood,bump=null){const reach=bump?0:WIDE; 
    for(let k=0;k<sides;k++)end?face(mid,ring+k+1,ring+k):face(mid,ring+k,ring+k+1)}
  }
 }
+// ---------------------------------------------------------------- physics of the 3D sticks
+// Each stick is one stiff body made of rods with round ends, so what may not overlap is what is drawn. They start above
+// each other without touching, and then fall, roll and wedge for a while. Position based: every short step moves things,
+// pushes apart what overlaps, holds back what slides, and takes the speeds from what is left of the movement.
+const STEP=1/360,RUB=.6,NEAR=.015,FASTEST=.8,ENOUGH=[6e7,1.5e7];
+/// The nearest places of two rods, as shares of their lengths, from the products of the rods `u` and `v` and of `w`, which
+/// leads from the beginning of the second to that of the first.
+function nearest(uu,uv,vv,uw,vw){const d=uu*vv-uv*uv;let s=d>1e-9*uu*vv?clamp((uv*vw-vv*uw)/d,0,1):.5,t=(uv*s+vw)/vv;
+ if(t<0){t=0;s=clamp(-uw/uu,0,1)}else if(t>1){t=1;s=clamp((uv-uw)/uu,0,1)}return[s,t]}
+/// How far apart two places are across the edges of the patch: what to add to the second to be next to the first.
+const beside=(a,b)=>Math.round((a-b)/WIDE)*WIDE;
+/// A body from parts, each a list of places with thicknesses. Without weight if it can't move.
+function body(parts,isFixed=false){
+ const at=[],r=[],rods=[];for(const q of parts)q.at.forEach((v,i)=>{if(i)rods.push([at.length-1,at.length]);at.push(v.slice());r.push(q.r[i])});
+ let m=0,mid=[0,0,0];for(const[i,j]of rods){const w=Math.hypot(...add(at[j],at[i],-1))*(r[i]+r[j])**2;m+=w;mid=add(mid,add(at[i],at[j]),w/2)}mid=mid.map(v=>v/m);
+ const ends=parts[0].at,axis=unit(add(ends[ends.length-1],ends[0],-1));let along=0,around=0;
+ for(const[i,j]of rods){const w=Math.hypot(...add(at[j],at[i],-1))*(r[i]+r[j])**2/m,q=add(add(at[i],at[j]).map(v=>v/2),mid,-1),l=dot(q,axis),e=add(at[j],at[i],-1);around+=w*(dot(q,q)-l*l+(r[i]+r[j])**2/8);along+=w*(l*l+dot(e,e)/12)}
+ // Thick sticks weigh more, but by less than in reality: very unequal weights take far longer to come to rest.
+ const light=isFixed?0:1/Math.sqrt(m);return{at,r,rods,mid,axis,light,roll:light/around,tip:light/(along+around),v:[0,0,0],w:[0,0,0],dx:[0,0,0],dw:[0,0,0],reach:Math.max(...at.map((v,i)=>Math.hypot(...add(v,mid,-1))+r[i])),parts}}
+/// How easily a body gives way at a place `u`, `v`, `w` from its middle, in the direction `x`, `y`, `z`. A twist is easy
+/// around its length and hard across it.
+const ease=(o,u,v,w,x,y,z)=>{if(!o||!o.light)return 0;const a=v*z-w*y,b=w*x-u*z,c=u*y-v*x,l=a*o.axis[0]+b*o.axis[1]+c*o.axis[2];return o.light+(a*a+b*b+c*c)*o.tip+l*l*(o.roll-o.tip)};
+const shove=(o,u,v,w,x,y,z,k)=>{if(!o||!o.light)return;const a=v*z-w*y,b=w*x-u*z,c=u*y-v*x,e=o.axis,l=(a*e[0]+b*e[1]+c*e[2])*(o.roll-o.tip),d=o.dx,t=o.dw,m=k*o.light;d[0]+=x*m;d[1]+=y*m;d[2]+=z*m;t[0]+=(a*o.tip+e[0]*l)*k;t[1]+=(b*o.tip+e[1]*l)*k;t[2]+=(c*o.tip+e[2]*l)*k};
+/// Pushes `a` along `n` by `far` at the place `p`, and `b` the other way at `q`, if there is one. Then friction holds them back.
+function push(a,b,p,q,n,far){
+ const[x,y,z]=n,u=p[0]-a.mid[0],v=p[1]-a.mid[1],w=p[2]-a.mid[2],e=b?q[0]-b.mid[0]:0,f=b?q[1]-b.mid[1]:0,g=b?q[2]-b.mid[2]:0;
+ const k=far/(ease(a,u,v,w,x,y,z)+ease(b,e,f,g,x,y,z));shove(a,u,v,w,x,y,z,k);shove(b,e,f,g,x,y,z,-k);
+ const[d0,d1,d2]=a.dx,[t0,t1,t2]=a.dw;let i=d0+t1*w-t2*v,j=d1+t2*u-t0*w,l=d2+t0*v-t1*u;if(b){const d=b.dx,t=b.dw;i-=d[0]+t[1]*g-t[2]*f;j-=d[1]+t[2]*e-t[0]*g;l-=d[2]+t[0]*f-t[1]*e}
+ const m=i*x+j*y+l*z;i-=m*x;j-=m*y;l-=m*z;const slip=Math.sqrt(i*i+j*j+l*l);if(slip<1e-9)return;i/=-slip;j/=-slip;l/=-slip;
+ const h=Math.min(slip/(ease(a,u,v,w,i,j,l)+ease(b,e,f,g,i,j,l)),RUB*k);shove(a,u,v,w,i,j,l,h);shove(b,e,f,g,i,j,l,-h);
+}
+/// Lets `bodies` come to rest on each other, on `fixed` ones and on the ground. `sink` is how deep a stick may lie in soft
+/// litter, as a share of its thickness. `trunk` says how thick a living trunk is at a height, and `foot` where it stands.
+function tumble(bodies,fixed,ground,sink,trunk,foot,most,enough){
+ if(!bodies.length)return{overlap:0,drift:0,steps:0,jam:null};
+ const all=[...bodies,...fixed],cell=WIDE/GRID,floor=(x,z)=>read(ground,x-cell/2,z-cell/2),spots=bodies.map(b=>[...b.at.map((_,i)=>[i,i,0]),...b.rods.flatMap(([i,j])=>{const n=Math.floor(Math.hypot(...add(b.at[j],b.at[i],-1))/.025);return Array.from({length:n},(_,k)=>[i,j,(k+1)/(n+1)])})]);
+ const highest=ground.reduce((a,b)=>Math.max(a,b),-9),reach=trunk?trunk(0)+.1:0;
+ // Which rods could touch soon. Good until something has moved by a third of `NEAR`: two that approach still have room.
+ let pairs=[],went=9,work=0;const find=()=>{if(went<NEAR/3)return;went=0;pairs=[];
+  // A ball around each rod. First against the ball around a whole stick, then against those around its rods.
+  const balls=all.map(b=>{const o=new Float64Array(b.rods.length*4);b.rods.forEach(([i,j],k)=>{const p=b.at[i],q=b.at[j],x=q[0]-p[0],y=q[1]-p[1],z=q[2]-p[2];o[k*4]=p[0]+x/2;o[k*4+1]=p[1]+y/2;o[k*4+2]=p[2]+z/2;o[k*4+3]=Math.sqrt(x*x+y*y+z*z)/2+Math.max(b.r[i],b.r[j])});return o});
+  bodies.forEach((a,i)=>{const A=balls[i];for(let j=i+1;j<all.length;j++){const b=all[j],B=balls[j],m=b.mid;const far=a.reach+b.reach+NEAR,c=a.mid;if(Math.abs(c[1]-m[1])>far||far<WIDE/2&&(c[0]-m[0]-beside(c[0],m[0]))**2+(c[1]-m[1])**2+(c[2]-m[2]-beside(c[2],m[2]))**2>far*far)continue;work+=A.length*B.length/64;
+   for(let k=0;k<A.length;k+=4){const x=A[k],y=A[k+1],z=A[k+2],long=A[k+3]+NEAR;
+    if(b.reach<WIDE/2){const u=x-m[0]-beside(x,m[0]),v=y-m[1],w=z-m[2]-beside(z,m[2]),d=long+b.reach;if(u*u+v*v+w*w>d*d)continue}
+    for(let l=0;l<B.length;l+=4){const v=y-B[l+1],d=long+B[l+3];if(v>d||v<-d)continue;const ox=beside(x,B[l]),oz=beside(z,B[l+2]),u=x-B[l]-ox,w=z-B[l+2]-oz;
+     if(u*u+v*v+w*w<d*d)pairs.push([a,b,...a.rods[k/4],...b.rods[l/4],[ox,0,oz]])}}}})};
+ /// Pushes apart everything that overlaps once, and says how much the worst did.
+ const many=spots.reduce((n,q)=>n+q.length,0);let jam=null;const part=most=>{let worst=0;jam=null;work+=pairs.length+many;
+  bodies.forEach((b,i)=>{const[dx,dy,dz]=b.dx,[wx,wy,wz]=b.dw,[mx,my,mz]=b.mid;for(const[j,k,t]of spots[i]){const e=b.at[j],f=b.at[k],px=e[0]+(f[0]-e[0])*t,py=e[1]+(f[1]-e[1])*t,pz=e[2]+(f[2]-e[2])*t,u=px-mx,v=py-my,w=pz-mz,x=px+dx+wy*w-wz*v,y=py+dy+wz*u-wx*w,z=pz+dz+wx*v-wy*u,r=b.r[j]+(b.r[k]-b.r[j])*t;
+    if(y-r<highest){const low=floor(x,z)+r*(1-sink)-y;if(low>0){const e=.008,n=unit([clamp((floor(x-e,z)-floor(x+e,z))/2/e,-1,1),1,clamp((floor(x,z-e)-floor(x,z+e))/2/e,-1,1)]);push(b,null,[px,py,pz],null,n,Math.min(most,low*n[1]))}}
+    if(trunk){const u=x-foot[0]-beside(x,foot[0]),v=z-foot[1]-beside(z,foot[1]),d=Math.hypot(u,v);if(d<reach){const far=trunk(y)+r-d;if(far>0&&d>0){worst=Math.max(worst,far);push(b,null,[px,py,pz],null,[u/d,0,v/d],Math.min(most,far))}}}}});
+  // Written out in single numbers, because nearly all the time goes here and most pairs don't touch.
+  for(const[a,b,k,l,m,n,o]of pairs){const p0=a.at[k],p1=a.at[l],q0=b.at[m],q1=b.at[n],ad=a.dx,aw=a.dw,am=a.mid,bd=b.dx,bw=b.dw,bm=b.mid;
+   let x=p0[0]-am[0],y=p0[1]-am[1],z=p0[2]-am[2];const ax=p0[0]+ad[0]+aw[1]*z-aw[2]*y,ay=p0[1]+ad[1]+aw[2]*x-aw[0]*z,az=p0[2]+ad[2]+aw[0]*y-aw[1]*x;
+   x=p1[0]-am[0];y=p1[1]-am[1];z=p1[2]-am[2];const ux=p1[0]+ad[0]+aw[1]*z-aw[2]*y-ax,uy=p1[1]+ad[1]+aw[2]*x-aw[0]*z-ay,uz=p1[2]+ad[2]+aw[0]*y-aw[1]*x-az;
+   x=q0[0]-bm[0];y=q0[1]-bm[1];z=q0[2]-bm[2];const bx=q0[0]+bd[0]+bw[1]*z-bw[2]*y,by=q0[1]+bd[1]+bw[2]*x-bw[0]*z,bz=q0[2]+bd[2]+bw[0]*y-bw[1]*x;
+   x=q1[0]-bm[0];y=q1[1]-bm[1];z=q1[2]-bm[2];const vx=q1[0]+bd[0]+bw[1]*z-bw[2]*y-bx,vy=q1[1]+bd[1]+bw[2]*x-bw[0]*z-by,vz=q1[2]+bd[2]+bw[0]*y-bw[1]*x-bz;
+   const wx=ax-bx-o[0],wy=ay-by,wz=az-bz-o[2],[s,t]=nearest(ux*ux+uy*uy+uz*uz,ux*vx+uy*vy+uz*vz,vx*vx+vy*vy+vz*vz,ux*wx+uy*wy+uz*wz,vx*wx+vy*wy+vz*wz);
+   const g=[wx+ux*s-vx*t,wy+uy*s-vy*t,wz+uz*s-vz*t],r=a.r[k]+(a.r[l]-a.r[k])*s+b.r[m]+(b.r[n]-b.r[m])*t,dd=dot(g,g);if(dd>=r*r)continue;const d=Math.sqrt(dd),far=r-d;if(far>worst){worst=far;jam=b.light>a.light?b:a}
+   push(a,b,add(p0,add(p1,p0,-1),s),add(q0,add(q1,q0,-1),t),d>1e-7?g.map(v=>v/d):[0,1,0],Math.min(most,far))}
+  return worst};
+ const go=()=>{let fast=0;for(const b of bodies){const l=Math.hypot(...b.dw),n=l>1e-12?b.dw.map(v=>v/l):[0,1,0],c=Math.cos(l),s=Math.sin(l),spin=v=>{const k=cross(n,v),d=dot(n,v)*(1-c);return[v[0]*c+k[0]*s+n[0]*d,v[1]*c+k[1]*s+n[1]*d,v[2]*c+k[2]*s+n[2]*d]},mid=add(b.mid,b.dx);
+   for(let i=0;i<b.at.length;i++)b.at[i]=add(mid,spin(add(b.at[i],b.mid,-1)));b.mid=mid;b.axis=unit(spin(b.axis));b.v=b.dx.map(v=>v/STEP);b.w=b.dw.map(v=>v/STEP);fast=Math.max(fast,Math.hypot(...b.dx)+l*b.reach);b.dx=[0,0,0];b.dw=[0,0,0]}went+=fast};
+ // Until no middle moves more than 4 mm in a quarter of a second. Some branches go on rolling slowly around their own
+ // length for much longer, which nobody can see in a still picture. With very many sticks it ends earlier, after a certain amount of work and not of
+ // time, so that the same recipe always gives the same pile.
+ const steps=most;let drift=1,mark=null,n=0;
+ for(;n<steps&&work<enough;n++){find();if(n%90==0){if(mark)drift=Math.max(...bodies.map((b,i)=>Math.hypot(...add(b.mid,mark[i],-1))));mark=bodies.map(b=>b.mid);if(n>400&&drift<.004)break}
+  // Everything slows down more and more, or a pile would creep for a long time.
+  const drag=1-STEP*mix(1.5,25,smooth(300,1500,n));
+  for(const b of bodies){b.v[1]-=9.81*STEP;const a=Math.hypot(...b.v),w=Math.hypot(...b.w)*b.reach;b.dx=b.v.map(v=>v*drag*(a>FASTEST?FASTEST/a:1)*STEP);b.dw=b.w.map(v=>v*drag*(w>FASTEST?FASTEST/w:1)*STEP)}
+  part(.001);part(.001);go()}
+ // What still overlaps a little is moved apart without weight.
+ let overlap=1;for(let i=0;i<(work<enough?400:120)&&overlap>.0002;i++){find();overlap=part(.002);go()}
+ return{overlap,drift,steps:n,jam};
+}
 const CLASSES=[[.0015,.006],[.006,.025],[.025,.076],[.076,.229]],classOf=d=>d<=.006?0:d<=.025?1:d<=.076?2:3;
+/// Where sticks came to rest, for the last few piles.
+const piles=new Map();
 // Soil takes longest and most sliders don't change it, so the last one is kept.
 let soilKey='',soilH,soilC;
-function grow(s,side){
+/// With `isQuick`, 3D sticks fall only for a moment. That is enough while a slider moves.
+function grow(s,side,isQuick=false){
  const T0=performance.now(),p=s.p,c={};for(const[id]of COLORS)c[id]=rgb(s.c[id]);
  if(N!=side||!H){N=side;H=new Float32Array(N*N);C=new Uint32Array(N*N);T=new Float32Array(N*N)}
  np=nc=0;const seed=s.seed*101,px=N/WIDE,R=p.trunk/2,foot=[WIDE/2,0];
@@ -204,49 +283,93 @@ function grow(s,side){
    const x=(i+.5)/px,z=(j+.5)/px,t=clamp(((x-x0)*dx+(z-z0)*dz)/l,0,1),d=Math.hypot(x-x0-dx*t,z-z0-dz*t);if(d>wide)continue;const k=index(i,j),x1=(x%WIDE+WIDE)%WIDE,z1=(z%WIDE+WIDE)%WIDE;
    const top=a[1]+(b[1]-a[1])*t+mix(ra,rb,t),up=Math.min(.45,top-ground[k])*p.over*smooth(wide,0,d)*(.6+.8*read(fine,x,z))*open(x1,z1)*mix(1,share(x1,z1),.6);if(up<=.001)continue;
    const y=ground[k]+up;if(y>H[k]){H[k]=y;C[k]=pack(old,wetness*(.6+.6*read(fine,x,z)),p.damp*.3)}}};
- let ground=p.over>0?H.slice():H;
+ let ground=p.over>0?H.slice():H,logs=null;
  if(p.log>0){const r=chance(seed+8),rad=p.log/200,path=[],lift=height(soilH,1,1.02);
   for(let i=0;i<=26;i++){const x=-.3+i*.1;path.push({at:[x,lift+rad*.78+Math.sin(x*2+s.seed)*rad*.08,1.02+(x-1)*.22+Math.sin(x*1.7+s.seed)*.02],r:rad*r.in(.96,1.04),c:mix3(c.bark,c.rot,p.rot*.7).map(v=>v*wetness),kind:r()<p.bark+.2?1:0})}
   const ridges=Array.from({length:40},()=>r.in(.93,1.05));for(let i=1;i<path.length;i++)piece(T,path[i-1].at,path[i].at,path[i-1].r,path[i].r);
   // It leaves the patch on both sides, so it isn't wrapped.
   const inside=path.map(q=>({...q,at:[clamp(q.at[0],-.01,WIDE+.01),q.at[1],q.at[2]]})).filter((q,i,l)=>!i||q.at[0]>l[i-1].at[0]);tube(inside,40,p.damp*.4,[false,false],r,wood,(k,u)=>ridges[(k+(u*3|0))%40]);
+  logs=body([{at:path.map(q=>q.at),r:path.map(q=>q.r*1.05)}],true);
   // In long steps, because each one goes over a wide strip.
   for(let i=0;i+1<path.length;i+=5){const a=path[i],b=path[Math.min(path.length-1,i+5)];mound(a.at,b.at,a.r,b.r)}}
  // ---- sticks
  const main=chance(seed+9)()*Math.PI*2;
- /// One stick with its side twigs. In 3D it lies on other 3D sticks, and otherwise it is painted on the surface.
- const stick=(r,x,z,d,isSolid)=>{
-  const long=clamp(d*p.slen*Math.exp((r()+r()-1)*p.svary*1.4),.015,1.9),many=clamp(Math.round(long/Math.max(.012,d*4)),isSolid?6:2,isSolid?14:7),turn=main+(r()-.5)*Math.PI*2*(1-p.same*.93),A=isSolid?T:H;
-  const isRotten=r()<p.rot,taper=p.taper,bend=p.crook*1.15/Math.sqrt(many),flat=[[0,0]];let w=0;for(let i=0;i<many;i++){w+=(r()+r()-1)*bend;flat.push([flat[i][0]+Math.cos(w)*long/many,flat[i][1]+Math.sin(w)*long/many])}
+ /// How a stick is bent, seen from above, with its middle at x and z.
+ const crooked=(r,x,z,d,least,most)=>{
+  const long=clamp(d*p.slen*Math.exp((r()+r()-1)*p.svary*1.4),.015,1.9),many=clamp(Math.round(long/Math.max(.012,d*4)),least,most),turn=main+(r()-.5)*Math.PI*2*(1-p.same*.93);
+  const isRotten=r()<p.rot,bend=p.crook*1.15/Math.sqrt(many),flat=[[0,0]];let w=0;for(let i=0;i<many;i++){w+=(r()+r()-1)*bend;flat.push([flat[i][0]+Math.cos(w)*long/many,flat[i][1]+Math.sin(w)*long/many])}
   const mid=flat[many>>1],end=Math.atan2(flat[many][1],flat[many][0]),cs=Math.cos(turn-end),sn=Math.sin(turn-end),at=flat.map(([u,v])=>[x+(u-mid[0])*cs-(v-mid[1])*sn,0,z+(u-mid[0])*sn+(v-mid[1])*cs]);
-  const under=Array.from({length:9},(_,i)=>{const f=i/8*many,j=Math.min(many-1,f|0),t=f-j;return height(A,mix(at[j][0],at[j+1][0],t),mix(at[j][2],at[j+1][2],t))});
-  let[y,rise]=rest(under);rise=clamp(rise,-.6*long,.6*long);
-  const loose=isSolid?mix(.55,1,p.loose):p.loose,low=under.reduce((a,b)=>a+b,0)/9;
-  const rad=i=>d/2*(1-taper*i/many)*(isRotten?.85+.35*((i*7919+(x*999|0))%10)/10:1);
-  at.forEach((q,i)=>{const line=y+rise*(i/many-.5),g=height(A,q[0],q[2]);q[1]=isSolid?mix(Math.min(line,Math.max(g,low)),line,loose):mix(g,clamp(line,g,g+.002+d*1.2),loose);q[1]+=rad(i)*.9});
-  const up=at[many>>1][1]-d/2-height(before,x,z),wet=r()<p.damp*mix(1,.3,smooth(.02,.12,up)),light=r.in(.68,1.32)*(isRotten?.9:1),hasBark=i=>!isRotten&&seen[i]<p.bark;
+  return{long,many,isRotten,at,rad:i=>d/2*(1-p.taper*i/many)*(isRotten?.85+.35*((i*7919+(x*999|0))%10)/10:1)}};
+ /// Its colours. `up` is how high it lies above the litter: the higher, the drier.
+ const dressed=(r,at,isRotten,up,d)=>{
+  const wet=r()<p.damp*mix(1,.3,smooth(.02,.12,up)),light=r.in(.68,1.32)*(isRotten?.9:1),hasBark=i=>!isRotten&&seen[i]<p.bark;
   // Bark comes off in stretches and not at random, so neighbours mostly agree.
   const luck=r(),seen=at.map(()=>mix(luck,r(),.25)),color=i=>isRotten?mix3(c.rot,c.red,r()*.25).map(v=>v*(wet?.75:1.1)):hasBark(i)?c.bark.map(v=>v*(wet?.62:1)):wet?c.grey:mix3(c.bare,c.bark,.12);
-  const look=at.map((_,i)=>color(i).map(v=>v*light)),isWet=wet?.55:.05,snapped=[r()<p.broken||d>.03,r()<p.broken||d>.03]; // Thick wood never ends in a thin tip.
-  const draw=(at,rad,look,kinds,snapped,sides)=>{const last=at.length-1,tip=i=>(i==0&&!snapped[0]||i==last&&!snapped[1])?.35:1;
-   if(!isSolid){const fine=drape(at,rad,mix(1,.35,p.loose)),far=q=>q[3]<1?mix(tip(0),1,q[3]):q[3]>last-1?mix(1,tip(last),q[3]-last+1):1;
-    for(let i=1;i<fine.length;i++){const u=fine[i-1],v=fine[i];piece(H,u,v,rad(u[3])*far(u),rad(v[3])*far(v),look[Math.min(last,Math.ceil(v[3]))],isWet,1)}}
-   for(let i=1;i<=last;i++){const a=rad(i-1)*tip(i-1),b=rad(i)*tip(i);if(isSolid)piece(T,at[i-1],at[i],a,b);metres[classOf(a+b)]+=Math.hypot(...add(at[i],at[i-1],-1))}
-   if(isSolid)tube(at.map((q,i)=>({at:q,r:rad(i)*tip(i),c:look[i],kind:kinds(i)})),sides,isWet,snapped,r,wood.map(v=>v*(wet?.55:.95)))};
+  return{wet,hasBark,look:at.map((_,i)=>color(i).map(v=>v*light)),isWet:wet?.55:.05}};
+ const count=(a,b,ra,rb,k=1)=>metres[classOf(ra+rb)]+=k*Math.hypot(...add(b,a,-1)),measure=(parts,k)=>{for(const q of parts)for(let i=1;i<q.at.length;i++)count(q.at[i-1],q.at[i],q.r[i-1],q.r[i],k)},thin=(i,last,snapped)=>(i==0&&!snapped[0]||i==last&&!snapped[1])?.35:1;
+ /// One painted stick with its side twigs. It lies on the surface and becomes a part of it.
+ const stick=(r,x,z,d)=>{
+  const{many,long,isRotten,at,rad}=crooked(r,x,z,d,2,7);
+  const under=Array.from({length:9},(_,i)=>{const f=i/8*many,j=Math.min(many-1,f|0),t=f-j;return height(H,mix(at[j][0],at[j+1][0],t),mix(at[j][2],at[j+1][2],t))});
+  let[y,rise]=rest(under);rise=clamp(rise,-.6*long,.6*long);
+  at.forEach((q,i)=>{const line=y+rise*(i/many-.5),g=height(H,q[0],q[2]);q[1]=mix(g,clamp(line,g,g+.002+d*1.2),p.loose)+rad(i)*.9});
+  const{hasBark,look,isWet}=dressed(r,at,isRotten,at[many>>1][1]-d/2-height(before,x,z),d),snapped=[r()<p.broken||d>.03,r()<p.broken||d>.03]; // Thick wood never ends in a thin tip.
+  const draw=(at,rad,look,snapped)=>{const last=at.length-1,tip=i=>thin(i,last,snapped),fine=drape(at,rad,mix(1,.35,p.loose)),far=q=>q[3]<1?mix(tip(0),1,q[3]):q[3]>last-1?mix(1,tip(last),q[3]-last+1):1;
+   for(let i=1;i<fine.length;i++){const u=fine[i-1],v=fine[i];piece(H,u,v,rad(u[3])*far(u),rad(v[3])*far(v),look[Math.min(last,Math.ceil(v[3]))],isWet,1)}
+   for(let i=1;i<=last;i++)count(at[i-1],at[i],rad(i-1)*tip(i-1),rad(i)*tip(i))};
   // Side twigs first, so that the stick covers where they begin.
   const twigs=Math.floor(p.forks+r());
   for(let n=0;n<twigs&&d>.0018;n++){const f=r.in(.18,.95)*many,j=Math.min(many-1,f|0),t=f-j,from=add(at[j],add(at[j+1],at[j],-1),t),dir=Math.atan2(at[j+1][2]-at[j][2],at[j+1][0]-at[j][0])+(n%2?1:-1)*(p.fang+r.in(-12,12))*RAD,l=long*r.in(.14,.42)*(1.15-f/many*.6),dd=Math.max(.0011,Math.min(rad(j)*2*.62,l/18)),path=[from],bend=p.crook*.55;
-   let w=dir,q=from;for(let i=0;i<3;i++){w+=(r()+r()-1)*bend;q=[q[0]+Math.cos(w)*l/3,0,q[2]+Math.sin(w)*l/3];const g=height(A,q[0],q[2])+dd/2;q[1]=clamp(g,path[i][1]-l*(isSolid?.13:.3),path[i][1]+l*.2);if(!isSolid)q[1]=Math.max(q[1],g);path.push(q)}
-   const tone=mix3(look[j],look[j],0).map(v=>v*.92);draw(path,i=>dd/2*(1-.5*i/3),path.map(()=>tone),()=>hasBark(j)?1:0,[true,r()<p.broken],5)}
-  draw(at,rad,look,i=>hasBark(i)?1:0,snapped,d>.05?14:d>.025?10:7);
-  if(isSolid)sticks.push({at,d,long});return at};
- const drop=(id,want,isSolid,from,to)=>{const r=chance(seed+30+id*7+(isSolid?3:0)+(from>0?1:0)),[lo,hi]=CLASSES[id];for(let tries=0;tries<60000&&metres[id]<want*WIDE*WIDE&&np<MOST;tries++){
+   let w=dir,q=from;for(let i=0;i<3;i++){w+=(r()+r()-1)*bend;q=[q[0]+Math.cos(w)*l/3,0,q[2]+Math.sin(w)*l/3];const g=height(H,q[0],q[2])+dd/2;q[1]=Math.max(clamp(g,path[i][1]-l*.3,path[i][1]+l*.2),g);path.push(q)}
+   const tone=mix3(look[j],look[j],0).map(v=>v*.92);draw(path,i=>dd/2*(1-.5*i/3),path.map(()=>tone),[true,r()<p.broken])}
+  draw(at,rad,look,snapped)};
+ /// One 3D stick with its side twigs, stiff and flat for now. Nothing if it would be in the trunk.
+ const branch=(r,x,z,d)=>{
+  const{many,long,isRotten,at,rad}=crooked(r,x,z,d,6,14),snapped=[r()<p.broken||d>.03,r()<p.broken||d>.03],parts=[{at,r:at.map((_,i)=>rad(i)*thin(i,many,snapped)),snapped,on:0}];
+  const twigs=Math.floor(p.forks+r());
+  for(let n=0;n<twigs;n++){const f=r.in(.18,.95)*many,j=Math.min(many-1,f|0),from=add(at[j],add(at[j+1],at[j],-1),f-j),l=long*r.in(.14,.42)*(1.15-f/many*.6),dd=Math.max(.0011,Math.min(rad(j)*2*.62,l/18)),path=[from],ends=[true,r()<p.broken];
+   // More of them stand up than down, because those below snap when it lands. Many winters press all of them flat.
+   let w=Math.atan2(at[j+1][2]-at[j][2],at[j+1][0]-at[j][0])+(n%2?1:-1)*(p.fang+r.in(-12,12))*RAD,lift=r.in(-.12,.5)*p.loose;for(let i=0;i<3;i++){w+=(r()+r()-1)*p.crook*.55;path.push(add(path[i],[Math.cos(w)*Math.cos(lift),Math.sin(lift),Math.sin(w)*Math.cos(lift)],l/3))}
+   parts.push({at:path,r:path.map((_,i)=>dd/2*(1-.5*i/3)*thin(i,3,ends)),snapped:ends,on:j})}
+  if(R&&parts.some(q=>q.at.some((v,i)=>Math.hypot(v[0]-foot[0]-beside(v[0],foot[0]),v[2]-foot[1]-beside(v[2],foot[1]))<R*1.14+.03+q.r[i])))return null;
+  measure(parts,1);
+  return{parts,d,long,isRotten,luck:r()*1e9|0}};
+ /// Lays new 3D sticks above everything, one after the other, lets them fall, and draws them where they come to rest.
+ const lying=logs?[logs]:[],settled=[],trunk=R?y=>1.02*(R*(1+.14*Math.exp(-Math.max(0,y)/.16))+.02*Math.exp(-Math.max(0,y)/.2)):null;
+ const fall=(fresh,again=0)=>{if(!fresh.length)return;
+  const f=N/GRID,ground=new Float32Array(GRID*GRID),top=new Float32Array(GRID*GRID),cell=WIDE/GRID,M=GRID-1;
+  for(let j=0;j<GRID;j++)for(let i=0;i<GRID;i++){let sum=0,a=-9,b=-9;for(let v=0;v<f;v++)for(let u=0;u<f;u++){const k=(j*f+v)*N+i*f+u;sum+=H[k];a=Math.max(a,H[k]);b=Math.max(b,T[k])}ground[j*GRID+i]=mix(sum/f/f,a,.6);top[j*GRID+i]=b}
+  const round=(x,z,r,see)=>{const n=Math.ceil(r/cell),i=Math.floor(x/cell),j=Math.floor(z/cell);for(let b=-n;b<=n;b++)for(let a=-n;a<=n;a++)see((j+b&M)*GRID+(i+a&M),Math.max(0,Math.hypot(a,b)-.71)*cell)};
+  const along=(q,see)=>{for(let i=1;i<q.at.length;i++){const a=q.at[i-1],b=q.at[i],n=Math.max(1,Math.ceil(Math.hypot(...add(b,a,-1))/cell));for(let k=i>1?1:0;k<=n;k++)see(add(a,add(b,a,-1),k/n),mix(q.r[i-1],q.r[i],k/n))}};
+  let bodies=fresh.map(s=>{
+   s.flat??=s.parts.map(q=>q.at);s.parts.forEach((q,i)=>q.at=s.flat[i]);const under=[],stem=s.parts[0],mid=stem.at[stem.at.length>>1];along(stem,(v,r)=>{let h=-9;round(v[0],v[2],r,(k,d)=>{if(d<=r)h=Math.max(h,top[k])});under.push(h)});if(under.length%2==0)under.pop();
+   const rise=clamp(rest(under)[1],-.7*s.long,.7*s.long),e=stem.at,dir=unit(add(e[e.length-1],e[0],-1)),lean=Math.atan(rise/s.long),c=Math.cos(lean),n=Math.sin(lean);
+   const tilt=v=>{const q=add(v,mid,-1),l=dot(q,dir);return[mid[0]+q[0]+dir[0]*(l*(c-1)-q[1]*n),q[1]*c+l*n,mid[2]+q[2]+dir[2]*(l*(c-1)-q[1]*n)]};for(const q of s.parts)q.at=q.at.map(tilt);
+   let up=-9;for(const q of s.parts)along(q,(v,r)=>round(v[0],v[2],r,(k,d)=>{if(d<=r)up=Math.max(up,top[k]+r-v[1])}));for(const q of s.parts){q.at=q.at.map(v=>[v[0],v[1]+up+.001,v[2]]);along(q,(v,r)=>round(v[0],v[2],r,(k,d)=>{if(d<=r)top[k]=Math.max(top[k],v[1]+r)}))}
+   return body(s.parts)});
+  // Colours, bark and wetness move nothing, so a pile that is known already is not dropped again.
+  const begin=fresh,{damp,bark,crust,...rest0}=p,key=JSON.stringify([s.seed,N,isQuick,settled.length,rest0]),known=piles.get(key);let how;
+  if(known){how=known.how;fresh=fresh.filter((_,i)=>known.at[i]);bodies=bodies.filter((_,i)=>known.at[i]);const at=known.at.filter(Boolean);bodies.forEach((b,i)=>{b.at=at[i].map(v=>v.slice())})}
+  else{const all=bodies;for(let tries=0;tries<8;tries++){const last=how;how=tumble(bodies,lying,ground,(1-p.loose)*.8,trunk,foot,tries?0:isQuick?300:2400,ENOUGH[+isQuick]);
+    if(last)how.drift=last.drift;
+    // Two sticks can be wedged through each other for good. Then the lighter one falls again, after the others.
+    if(how.overlap<=.0005||!how.jam)break;const i=bodies.indexOf(how.jam);bodies=bodies.filter((_,k)=>k!=i);fresh=fresh.filter((_,k)=>k!=i)}
+   if(piles.size>15)piles.delete(piles.keys().next().value);piles.set(key,{how,at:all.map(b=>bodies.includes(b)?b.at.map(v=>v.slice()):null)})}
+  settled.push(how);const gone=begin.filter(f=>!fresh.includes(f));if(again>3)for(const f of gone)measure(f.parts,-1);
+  fresh.forEach((s,i)=>{const b=bodies[i];b.light=b.roll=b.tip=0;lying.push(b);let n=0;for(const q of s.parts){q.at=b.at.slice(n,n+q.at.length);n+=q.at.length}
+   const at=s.parts[0].at,m=at[at.length>>1],r=chance(s.luck),{wet,hasBark,look,isWet}=dressed(r,at,s.isRotten,m[1]-s.d/2-height(before,m[0],m[2]),s.d);
+   s.parts.forEach((q,k)=>{for(let i=1;i<q.at.length;i++)piece(T,q.at[i-1],q.at[i],q.r[i-1],q.r[i]);
+    tube(q.at.map((v,i)=>({at:v,r:q.r[i],c:k?look[q.on].map(v=>v*.92):look[i],kind:hasBark(k?q.on:i)?1:0})),k?5:s.d>.05?14:s.d>.025?10:7,isWet,q.snapped,r,wood.map(v=>v*(wet?.55:.95)))});
+   sticks.push({at,d:s.d,long:s.long,parts:s.parts})});
+  if(again<=3)fall(gone,again+1)};
+ let fresh=[];const drop=(id,want,isSolid,from)=>{const r=chance(seed+30+id*7+(isSolid?3:0)+(from>0?1:0)),[lo,hi]=CLASSES[id];for(let tries=0;tries<60000&&metres[id]<want*WIDE*WIDE&&np<MOST;tries++){
    const d=lo*Math.pow(hi/lo,Math.pow(r(),1.35)),x=r()*WIDE,z=r()*WIDE,o=open(x,z);if((d*1000>=p.solid)!=isSolid)continue;
-   const w=share(x,z)*(isSolid?o:mix(.16,1,o));if(R&&fromTrunk(x,z)<(isSolid?.12:.01)||r()>Math.max(w,.02))continue;begun.push([x,z]);stick(r,x,z,d,isSolid)}};
+   const w=share(x,z)*(isSolid?o:mix(.16,1,o));if(R&&fromTrunk(x,z)<(isSolid?.12:.01)||r()>Math.max(w,.02))continue;if(isSolid){const s=branch(r,x,z,d);if(!s)continue;fresh.push(s)}else stick(r,x,z,d);begun.push([x,z])}};
  // The thicker part of the class with the limit in it is in 3D: as much of it as thicknesses fall that way.
  const wants=[p.t0,p.t1,p.t2,p.t3],in3d=CLASSES.map(([lo,hi])=>{const f=Math.log(p.solid/1000/lo)/Math.log(hi/lo);return f<=0?1:f>=1?0:1-Math.pow(f,1/1.35)});
  // First the 3D sticks that litter buries, then the litter, then the others on top.
  for(const id of[3,2,1])if(in3d[id])drop(id,wants[id]*in3d[id]*.5,true,0);
+ fall(fresh);fresh=[];
  {const all=sticks.slice();if(p.over>0)ground=H.slice();for(const{at,d}of all)for(let i=1;i<at.length;i++)mound(at[i-1],at[i],d/2,d/2)}
  {let k=0;for(;k<N*N;k++)if(H[k]>T[k])T[k]=H[k]}
  for(const id of[2,1])if(in3d[id]<1&&in3d[id]>=0&&id<3)drop(id,wants[id]*(in3d[id]*.5+1-in3d[id]),false,0);
@@ -268,9 +391,11 @@ function grow(s,side){
  everywhere(p.cones,seed+64,(r,x,z)=>{const a=p.clong/200*r.in(.8,1.1),b=a*r.in(.4,.48),l=r.in(.75,1.25);lay(x,z,r()*6.3,a,b,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{
    // Egg-shaped, with scales in two spirals that cross.
    const e=v/(1-.25*u),d=u*u+e*e;if(d>=1)return;const w=Math.asin(clamp(e/Math.sqrt(1-u*u),-1,1)),i=u*5.5+w*1.3,j=u*5.5-w*1.3,f=Math.max(Math.abs(i-Math.round(i)),Math.abs(j-Math.round(j)))*2;o[0]=b*(1.75*Math.sqrt(1-d)+.16*(1-f));o[1]=l*(1.25-.85*f*f)})});
+ // The last painted twigs, and then the other 3D sticks on top of everything.
+ drop(0,p.t0,false,2);
  {let k=0;for(;k<N*N;k++)if(H[k]>T[k])T[k]=H[k]}
  for(const id of[3,2,1])if(in3d[id])drop(id,wants[id],true,1);
- drop(0,p.t0,false,2);
+ fall(fresh);
  {let k=0;for(;k<N*N;k++)if(H[k]>T[k])T[k]=H[k]}
  // ---- a living trunk, cut off where the patch ends
  if(R){const r=chance(seed+70),many=150,ridge=Array.from({length:many},(_,k)=>{const v=(k*.29+r()*.3)%1;return v<.42?.972+r()*.01:1+r()*.01}),path=[];for(let i=0;i<=26;i++){const y=-.12+i*.06;path.push({at:[foot[0],y,foot[1]],r:R*(1+.14*Math.exp(-Math.max(0,y)/.16))+.02*Math.exp(-Math.max(0,y)/.2),c:c.bark.map(v=>v*1.05),kind:4})}
@@ -279,7 +404,7 @@ function grow(s,side){
  // ---- numbers about it
  let sum=0,most=0,covered=0,least=9,high=-9;for(let k=0;k<N*N;k+=3){const d=H[k]-soilH[k];sum+=d;if(d>.002)covered++;most=Math.max(most,T[k]-soilH[k]);least=Math.min(least,H[k]);high=Math.max(high,T[k])}
  const n=Math.ceil(N*N/3),a=WIDE*WIDE;
- return{side:N,count:bootFrom,bootFrom,bootCount:nc-bootFrom,least,high,ms:performance.now()-T0,facts:{m0:metres[0]/a,m1:metres[1]/a,m2:metres[2]/a,m3:metres[3]/a,deep:sum/n*100,most:most*100,covered:covered/n*100,solid:sticks.length/a,triangles:triangles/a},sticks,begun};
+ return{side:N,count:bootFrom,bootFrom,bootCount:nc-bootFrom,least,high,ms:performance.now()-T0,facts:{isFalling:!isQuick&&settled.some(q=>q.drift>.1),m0:metres[0]/a,m1:metres[1]/a,m2:metres[2]/a,m3:metres[3]/a,deep:sum/n*100,most:most*100,covered:covered/n*100,solid:sticks.length/a,triangles:triangles/a},sticks,begun,settled,lying,trunk};
 }
 /// A boot, 30 cm long, to show how large things are.
 function boot(x,z){
@@ -382,7 +507,7 @@ function paint(s,g,cam,w,h){
 }
 const p3=s=>s.p.trunk?2:1.6;
 const VIEWS={patch:(g,s)=>({yaw:.5,pitch:.55,far:s?.p.trunk?4.6:4,at:[1,.1+(s?.p.trunk?.25:0),1],fov:32*RAD}),above:()=>({yaw:0,pitch:1.55,far:3.9,at:[1,0,1],fov:32*RAD}),
- stand:g=>({yaw:0,pitch:1.02,far:1.7/Math.sin(1.02),at:[1,0,.95],fov:55*RAD}),crouch:g=>({yaw:.1,pitch:.62,far:.75/Math.sin(.62),at:[1,.02,1.15],fov:55*RAD}),close:()=>({yaw:.35,pitch:.75,far:.75,at:[1.05,.03,1.1],fov:32*RAD})};
+ stand:g=>({yaw:0,pitch:1.02,far:1.7/Math.sin(1.02),at:[1,0,.95],fov:55*RAD}),crouch:g=>({yaw:.1,pitch:.62,far:.75/Math.sin(.62),at:[1,.02,1.15],fov:55*RAD}),close:g=>({yaw:.35,pitch:.75,far:.75,at:[1.05,.03+Math.max(0,(g?.high??0)-.45),1.1],fov:32*RAD})};
 const fit=(c,shape)=>({...c,far:c.fov<1?.9&&c.far*Math.max(1,1.35/shape):c.far});
 let waiting=false;const draw=()=>{if(waiting)return;waiting=true;requestAnimationFrame(()=>{waiting=false;show()})};
 function show(){
@@ -401,13 +526,13 @@ function checked(k,s){const o=start(k);if(Number.isFinite(s?.seed))o.seed=s.seed
 let last=0;const remember=()=>{if(Date.now()-last>700)past.push(clone(now)),past.length>200&&past.shift();last=Date.now();next=[];buttons()};
 const buttons=()=>{$('undo').disabled=!past.length;$('redo').disabled=!next.length;$('copies').disabled=!canCopy(now);$('copies').title=canCopy(now)?'':'Not with a trunk or a log'};
 const finest=()=>stored.detail||2048;
-function rebuild(side){made=load(grow(now,side));facts(made.facts);draw();root.dataset.ready=KINDS[kind][0]+' '+side+' '+Math.round(made.ms)+' ms'}
+function rebuild(side){made=load(grow(now,side,side==512));facts(made.facts);draw();root.dataset.ready=KINDS[kind][0]+' '+side+' '+Math.round(made.ms)+' ms'}
 // While a slider moves, a coarse version shows. The fine one follows when it rests.
 let later=0,rested=0;const settle=()=>{clearTimeout(rested);rested=setTimeout(()=>rebuild(finest()),280)};
 const soon=()=>{if(!later)later=requestAnimationFrame(()=>{later=0;rebuild(512);settle();keep()})};
 const MEASURED=[['m0','Up to 6 mm (m on 1 m²)','about 30'],['m1','6 to 25 mm','4.5'],['m2','25 to 76 mm','0.9'],['m3','76 to 229 mm','0.25']];
 function facts(f){const n=x=>x>=20?String(Math.round(x)):x>=1?x.toFixed(1):x.toFixed(2);
- $('match').innerHTML='<tr><th>Wood</th><th>Here</th><th>Measured</th></tr>'+MEASURED.map(([id,name,m])=>`<tr><td>${name}</td><td>${n(f[id])}</td><td>${m}</td></tr>`).join('')+[['Litter, average depth (cm)',n(f.deep)],['Highest place above the soil (cm)',n(f.most)],['Soil that is covered (%)',n(f.covered)],['3D sticks on 1 m²',n(f.solid)],['Their triangles on 1 m²',Math.round(f.triangles)]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td><td></td></tr>`).join('')}
+ $('match').innerHTML='<tr><th>Wood</th><th>Here</th><th>Measured</th></tr>'+MEASURED.map(([id,name,m])=>`<tr><td>${name}</td><td>${n(f[id])}</td><td>${m}</td></tr>`).join('')+[['Litter, average depth (cm)',n(f.deep)],['Highest place above the soil (cm)',n(f.most)],['Soil that is covered (%)',n(f.covered)],['3D sticks on 1 m²',n(f.solid)],['Their triangles on 1 m²',Math.round(f.triangles)],...(f.isFalling?[['Too many 3D sticks: some still hang in the air','yes']]:[])].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td><td></td></tr>`).join('')}
 const written=(d,v)=>d[4]>=1?String(Math.round(v)):v.toFixed(d[4]<.1?2:1);
 function panel(){
  const side=$('side'),open=[...side.querySelectorAll('details')].map(x=>x.open);side.textContent='';
@@ -433,7 +558,7 @@ const forget=name=>localStorage.setItem(KEPT,JSON.stringify(mine().filter(a=>!is
 /// Small pictures, each a button. This uses the large canvas: build the ground again afterwards.
 function cards(box,all){
  box.textContent='';const w=canvas.width,h=canvas.height,had=[hasBoot,hasCopies,isMarked];hasBoot=hasCopies=isMarked=false;canvas.width=366;canvas.height=234;
- for(const{name,s,go,isOwn}of all){const g=load(grow(s,512));paint(s,g,VIEWS.patch(g,s),366,234);
+ for(const{name,s,go,isOwn}of all){const g=load(grow(s,512,true));paint(s,g,VIEWS.patch(g,s),366,234);
   const b=document.createElement('button'),c=document.createElement('canvas');c.width=366;c.height=234;c.getContext('2d').drawImage(canvas,0,0);b.append(c,name);b.onclick=go;if(!isOwn){box.append(b);continue}
   const d=document.createElement('div'),x=document.createElement('button');d.className='own';x.textContent='\u00d7';x.title=`Delete "${name}"`;x.setAttribute('aria-label',x.title);
   x.onclick=()=>{if(!confirm(`Delete your recipe "${name}"? This can't be undone.`))return;try{forget(name)}catch{alert('The browser did not let the lab delete it.')}if(from==name)from='';ownCards()};d.append(b,x);box.append(d)}
@@ -478,23 +603,37 @@ canvas.onkeydown=e=>{const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.08
 new ResizeObserver(draw).observe(canvas);
 cards($('given'),KINDS.map((k,i)=>({name:k[1],s:start(i),go:()=>choose(i)})));
 choose(Math.max(0,KINDS.findIndex(k=>k[0]==stored.kind)));
+/// How much the 3D sticks overlap each other, a log or a trunk, in metres. It looks at places 3 mm apart along every rod
+/// and not at what the physics says, so that a mistake there shows here. Each stick and its own side twigs belong together.
+function clipping(g){
+ const out=[],rods=g.lying.map(b=>b.rods.map(([i,j])=>({a:b.at[i],b:b.at[j],ra:b.r[i],rb:b.r[j]})));
+ g.lying.forEach((b,i)=>{if(!b.parts[0].snapped)return;for(const q of rods[i]){const n=Math.ceil(Math.hypot(...add(q.b,q.a,-1))/.003);for(let k=0;k<=n;k++){const t=k/n,x=mix(q.a[0],q.b[0],t),y=mix(q.a[1],q.b[1],t),z=mix(q.a[2],q.b[2],t),r=mix(q.ra,q.rb,t);
+   if(g.trunk){const far=g.trunk(y)+r-Math.hypot(x-1-beside(x,1),z-beside(z,0));if(far>.0005)out.push([i,-1,far])}
+   rods.forEach((others,j)=>{if(j==i)return;for(const o of others){const cx=(o.a[0]+o.b[0])/2,cz=(o.a[2]+o.b[2])/2,X=x-beside(x,cx)-o.a[0],Y=y-o.a[1],Z=z-beside(z,cz)-o.a[2],u=o.b[0]-o.a[0],v=o.b[1]-o.a[1],w=o.b[2]-o.a[2],s=clamp((X*u+Y*v+Z*w)/(u*u+v*v+w*w),0,1),d=(X-u*s)**2+(Y-v*s)**2+(Z-w*s)**2,l=r+mix(o.ra,o.rb,s);if(d<l*l&&l-Math.sqrt(d)>.0005)out.push([Math.min(i,j),Math.max(i,j),l-Math.sqrt(d)])}})}}});
+ const pairs=new Set(out.map(q=>q[0]+' '+q[1]));return{pairs:pairs.size,worst:out.reduce((a,q)=>Math.max(a,q[2]),0)}}
 // For the check below, and to look at numbers in the console.
-window.lab={KINDS,PARAMS,start,checked,grow,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),recipe:i=>JSON.stringify({place:KINDS[i][0],...start(i)}),get made(){return made},get heights(){return H}};
-// With #check at the end of the address, the page tests itself. The answer is in data-check.
-if(location.hash=='#check'){
+window.lab={clipping,piles,KINDS,PARAMS,start,checked,grow,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),recipe:i=>JSON.stringify({place:KINDS[i][0],...start(i)}),get made(){return made},get heights(){return H}};
+// With #check at the end of the address, the page tests itself. The answer is in data-check. This takes minutes;
+// #check=0 to #check=4 test one place each, so they can run at the same time.
+if(/^#check(=\d)?$/.test(location.hash)){
+ const only=location.hash[7];
  const wrong=[],is=(ok,t)=>{if(!ok)wrong.push(t)},ids=new Set(KINDS.map(k=>k[0])),SIDE=512;
  is(ids.size==KINDS.length,'two places with one name');is(new Set(PARAMS.map(d=>d[0])).size==PARAMS.length,'two sliders with one name');
  const mean=(A,f=()=>true)=>{let v=0,n=0;for(let k=0;k<A.length;k++)if(f(k)){v+=A[k];n++}return v/n},bright=()=>{let v=0;for(const c of C)v+=(c&255)**2+(c>>8&255)**2+(c>>16&255)**2;return v/C.length};
  const get=(i,p={},side=SIDE)=>{const s=start(i);Object.assign(s.p,p);return grow(s,side)};
- KINDS.forEach((k,i)=>{const s=start(i),at=k[1]+': ',p=s.p;
+ KINDS.forEach((k,i)=>{if(only&&i!=only)return;const s=start(i),at=k[1]+': ',p=s.p;
   for(const d of PARAMS)is(d[2]<=p[d[0]]&&p[d[0]]<=d[3],at+'start of '+d[0]);
   for(const id in k[2])is(id=='seed'||id=='c'||PARAMS.some(d=>d[0]==id),at+'unknown number '+id);
   is(JSON.stringify(checked(i,clone(s)))==JSON.stringify(s),at+'a recipe changes when it is read');
   const g=grow(s,SIDE),a=[H.slice(),C.slice(),T.slice(),points.slice(0,np*ROOM),corners.slice(0,nc)];
   is(np<MOST,at+'too large');is([a[0],a[2],a[3]].every(x=>x.every(Number.isFinite))&&a[4].every(x=>x<np),at+'broken numbers');
   // The same after another place was built in between, so nothing is left over from it.
-  get((i+1)%KINDS.length);grow(s,SIDE);is([H,C,T,points.subarray(0,np*ROOM),corners.subarray(0,nc)].every((x,j)=>x.length==a[j].length&&x.every((v,k)=>v===a[j][k])),at+'not the same twice');
-  is(T.every((v,k)=>v>=H[k]-1e-6),at+'the top is below the surface');
+  get((i+1)%KINDS.length);piles.clear();grow(s,SIDE);is([H,C,T,points.subarray(0,np*ROOM),corners.subarray(0,nc)].every((x,j)=>x.length==a[j].length&&x.every((v,k)=>v===a[j][k])),at+'not the same twice');
+  // No 3D stick goes through another one, a log or the trunk, and all of them lie still. While a slider moves, only the first.
+  for(const[what,x]of[['',g],['another one: ',(()=>{const s=start(i);s.seed+=1;return grow(s,SIDE)})()],['with a log: ',get(i,{log:35,trunk:0})],['in fine detail: ',get(i,{},2048)],['moving: ',grow(s,SIDE,true)]]){const c=clipping(x);is(x.sticks.length>3&&!c.pairs,at+what+c.pairs+' pairs of sticks overlap by up to '+(c.worst*1000).toFixed(1)+' mm');is(what=='moving: '||!x.facts.isFalling,at+what+'sticks hang in the air')}
+  // A pile that is remembered has to be the same as a new one, and wetness moves nothing.
+  {const g=grow(s,SIDE),a=T.slice();piles.clear();get(i,{damp:.5,bark:.5});const g2=grow(s,SIDE);is(piles.size>=2&&g2.facts.triangles==g.facts.triangles&&T.every((v,k)=>v===a[k]),at+'a remembered pile is different')}
+  grow(s,SIDE);is(T.every((v,k)=>v>=H[k]-1e-6),at+'the top is below the surface');
   // As much wood as the sliders say. A single thick stick can be more than a small number asks for.
   [p.t0,p.t1,p.t2,p.t3].forEach((want,j)=>is(Math.abs(g.facts['m'+j]-want)<=Math.max(want*.1,.65),at+`${g.facts['m'+j].toFixed(2)} m of thickness ${j} instead of ${want}`));
   // Green belongs to plants and moss, which are things of their own.
@@ -520,7 +659,7 @@ if(location.hash=='#check'){
  }catch(e){wrong.push('own recipes: '+e)}finally{try{localStorage.removeItem(KEPT)}catch{}KEPT=place;[kind,now]=before}}
  // The game will be built from these files, so they have to be what the lab shows.
  const files=location.protocol=='file:'?[]:KINDS;
- Promise.all(files.map(async(k,i)=>{try{const r=await(await fetch('recipes/'+k[0]+'.json')).json();is(r.place==k[0]&&JSON.stringify(checked(i,r))==JSON.stringify(start(i)),k[0]+'.json: not what the lab has')}catch(e){wrong.push(k[0]+'.json: '+e)}})).then(()=>root.dataset.check=wrong.join('; ')||'all fine, with '+files.length+' files');
+ Promise.all(files.map(async(k,i)=>{try{const r=await(await fetch('recipes/'+k[0]+'.json')).json();is(r.place==k[0]&&JSON.stringify(checked(i,r))==JSON.stringify(start(i)),k[0]+'.json: not what the lab has')}catch(e){wrong.push(k[0]+'.json: '+e)}})).then(()=>root.dataset.check=wrong.join('; ')||'all fine, with '+files.length+' files'+(only?', only place '+only:''));
  rebuild(finest());
 }
 }

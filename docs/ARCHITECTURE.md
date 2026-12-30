@@ -180,7 +180,7 @@ The baker takes some numbers straight from the game, so they can't differ: the s
 | Light and brown needles on branches | `branches.wgsl`, `open_sky`, `browned` and `leaf_corner` in the baker's `trees.rs` |
 | Order of fields in a struct | Every struct that Rust fills for a shader |
 | Whatever the labs draw | `tools/plant_lab`, `tools/twig_lab`, and the baker's file for each plant |
-| How a stiff rod comes to rest | `rest` in `ground_pictures.rs` and in `tools/ground_lab` |
+| How a stiff rod comes to rest | `rest` in `ground_pictures.rs` and in `tools/ground_lab` (there only for painted twigs, and as the start for 3D sticks, which then fall with physics) |
 
 Most of these are formulas, not single numbers, so comparing text wouldn't show that they give the same results.
 
