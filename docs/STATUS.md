@@ -251,7 +251,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 - Game trails and clear, level ground, made once from the map. There is a prototype picture: `C:\dev\understory-maps\trails-preview.png`.
 - Thickets that slow you down (Claude, 2026-12-29). Now you can walk straight through a rhododendron that you can hardly see through.
 - Flowers on rhododendrons, once there are seasons (Ales, 2026-12-29).
-- **Gardening, farming, or both** (Ales, 2026-12-30). Only the idea so far, no rules. It touches the calories in [Building and digging](DESIGN.md#building-and-digging), seasons, and the maps of soil, wetness and sunlight that exist already.
+- **Gardening, farming, or both** (Ales, 2026-12-30). The player learns and gets plants from random gardening records that they find, from transplanting, and from collecting seeds. No other rules yet; open: where the records lie and what they teach. It touches the calories in [Building and digging](DESIGN.md#building-and-digging), seasons, and the maps of soil, wetness and sunlight that exist already.
 - Pacific dogwood as a scattered small tree below about 1500 m (Ales asked, 2026-12-30). Claude suggests it after silver fir or with seasons, because its large white bracts in spring are what people know it for. See [SPECIES.md](SPECIES.md).
 - Snowfall, if it can be clean and cheap.
 - One quality number that gives faster PCs the clearest picture. "Pixels may appear" is a start.
