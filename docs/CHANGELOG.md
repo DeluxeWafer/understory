@@ -2224,3 +2224,15 @@ Tests: a new part in the lab's own check: small leaves reach further out when th
 Known issues: the baker's code for lady fern, which doesn't exist yet, needs `tang` too.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-29: Fern leaflets really get denser towards the tip (feat/leaflet-density)
+What changed: Both sliders for spacing in the plant lab work differently above 0, and sub-leaflets have a mistake less. This replaces what the entries above say about both sliders.
+- **Above 0, leaflets are added towards the tip,** and the base keeps its spacing. Before, their number was fixed, so the base got sparse. The distance between leaflets now follows their size: at 0.67 gaps shrink as much as leaflets do, which looks equally dense everywhere, and at 1 they shrink faster, so the tip is denser. The same goes for sub-leaflets. Below 0 nothing changed: none are added, and gaps grow towards the tip.
+- **Leaflets near the tip and the base of a frond have as many sub-leaflets as the others.** Before, short leaflets had fewer, so gaps between sub-leaflets stayed as wide there although the sub-leaflets were smaller.
+- The baker's sword ferns follow the first slider in the same way.
+Why: Ales saw that density still fell towards the tip, and was only equal with the slider at its end. The sliders counted leaflets per centimetre, but leaflets shrink, so what the eye sees is the gap compared with the leaflet.
+Measured: Only the lab looks different, so no frame times. Gap compared with the size of a leaflet, at 85% of a sword fern's blade against 10%: 2.47 times at 0, 1.00 at 0.67 and 0.64 at 1. All 16 forms of sword and deer fern have the same corners as before. Lady ferns have 31 to 47% more triangles in the lab, because of the second change.
+Tests: 533. The baker's test and the lab's own check of this branch now compare gaps with the size of leaflets, and check that the base keeps its spacing. New in the lab's check: as many sub-leaflets near the tip as in the middle. Its known remark is the only one.
+Known issues: with both sliders at 1, "Large, by a stream" has more triangles than the lab can show, and it says so below the picture.
+Concepts: none
+Unsafe / new dependencies: none

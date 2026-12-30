@@ -42,7 +42,7 @@ Terms are added the first time they come up in a change.
 - **Epicormic branch:** a branch that sprouts late from the trunk of an old tree, often where an older one died. It is thinner and shorter than its neighbours.
 - **Epiphyte:** a plant or lichen that lives on another plant without feeding on it, like moss on a limb.
 - **Exponential distribution:** what lengths or waiting times look like when something ends at a chance that is always the same: many short ones and few long ones. Lichen strands that break off at random are an example.
-- **Exponential function:** growth by the same factor over every equal step, not by the same amount. Where leaflets are closer together towards the tip, their density grows by the same factor over every centimetre.
+- **Exponential function:** growth by the same factor over every equal step, not by the same amount. With the lab's slider below 0, gaps between fern leaflets grow like that towards the tip.
 - **Erosion:** water slowly wearing the ground away. Where more water flows, it cuts faster, which is how valleys form.
 - **Event loop:** the loop that waits for messages from the operating system (key pressed, window resized, time to redraw) and hands each one to our code.
 - **Extinction:** how much light mist takes away per metre. How far one can see is 3.912 divided by it.

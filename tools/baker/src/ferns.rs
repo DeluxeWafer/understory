@@ -113,17 +113,69 @@ pub fn large_pictures() -> Vec<Image> {
     pictures.into_iter().flatten().collect()
 }
 
-/// Where a leaflet sits when the part `even` of all leaflets is below it, and how far apart
-/// they are there: 1 is the even distance. The lab's page has the same function. `pack` is
-/// from -1, dense at the base, to 1, dense at the tip.
-fn spaced(even: f32, pack: f32) -> [f32; 2] {
-    let grows = pack * 6.0f32.ln();
-    if grows.abs() < 1e-4 {
-        return [even, 1.0];
+/// Where the leaflets of a frond sit. They shrink towards the tip, so an even distance looks
+/// sparse there. Above 0, `pack` keeps the distance at the base and adds leaflets towards the
+/// tip. At 2/3 the distance shrinks as they do, which looks even, and at 1 it shrinks faster.
+/// Below 0 none are added, and the distance grows towards the tip, 6 times in all at -1.
+/// The lab's `spacing` is the same.
+struct Spacing {
+    pack: f32,
+    high: f32,
+    /// How many leaflets are below each of the places, which are evenly apart.
+    below: Vec<f32>,
+}
+
+impl Spacing {
+    const PLACES: usize = 200;
+
+    fn new(pack: f32, high: f32) -> Self {
+        let mut spacing = Self {
+            pack,
+            high,
+            below: vec![0.0],
+        };
+        let mut sum = 0.0;
+        for place in 0..Self::PLACES {
+            sum += spacing.density((place as f32 + 0.5) / Self::PLACES as f32);
+            spacing.below.push(sum / Self::PLACES as f32);
+        }
+        spacing
     }
-    let all = grows.exp() - 1.0;
-    let along = (1.0 + even * all).ln() / grows;
-    [along, all / (grows * (grows * along).exp())]
+
+    fn density(&self, along: f32) -> f32 {
+        if self.pack > 0.0 {
+            leaflet_size(along, self.high)
+                .max(0.2)
+                .powf(-1.5 * self.pack)
+        } else {
+            (self.pack * 6.0f32.ln() * along).exp()
+        }
+    }
+
+    /// How many times as many leaflets there are as without `pack`.
+    fn more(&self) -> f32 {
+        self.below[Self::PLACES].max(1.0)
+    }
+
+    /// Where a leaflet sits when the part `even` of all is below it, and how far apart they
+    /// are there: 1 is the average distance.
+    fn at(&self, even: f32) -> [f32; 2] {
+        if self.pack.abs() < 1e-4 {
+            return [even, 1.0];
+        }
+        let all = self.below[Self::PLACES];
+        let wanted = even * all;
+        let next = self.below.partition_point(|&below| below <= wanted);
+        let next = next.clamp(1, Self::PLACES);
+        let [low, high] = [self.below[next - 1], self.below[next]];
+        let along = ((next - 1) as f32 + (wanted - low) / (high - low)) / Self::PLACES as f32;
+        [along, all / self.density(along)]
+    }
+}
+
+/// How leaflets shrink towards the tip of a frond, from 1 to 0.
+fn leaflet_size(along: f32, high: f32) -> f32 {
+    (1.0 - along.powf(high)).max(0.0).powf(0.85)
 }
 
 /// A frond from its stalk at the top of the picture to its tip, and how its surface lies: see
@@ -151,8 +203,8 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
     };
     let stalk = p("stalk") / 100.0;
     let leafy = 1.0 - stalk;
-    let pairs = p("pairs") as usize;
-    let pack = recipe.number_or_none("pack");
+    let spacing = Spacing::new(recipe.number_or_none("pack"), p("high"));
+    let pairs = (p("pairs") * spacing.more()).round() as usize;
     let rough = p("uneven");
     let [vein, wood, dry] = ["vein", "wood", "dead"].map(|name| recipe.color(name));
     let [base, tip] = [p("base"), p("tip")];
@@ -165,9 +217,9 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
                 continue;
             }
             let even_place = (number as f32 + 0.5 + side * 0.14) / (pairs as f32 + 0.2);
-            let [along, gap] = spaced(even_place, pack);
+            let [along, gap] = spacing.at(even_place);
             let low = mix(1.0 - p("low"), 1.0, step(0.0, 0.3, along));
-            let size = low * (1.0 - along.powf(p("high"))).max(0.0).powf(0.85);
+            let size = low * leaflet_size(along, p("high"));
             let size = size * random.between(0.93, 1.05) * (1.0 - rough * random.between(0.0, 0.4));
             // Those that hang or stand up look shorter, and turned ones narrower.
             let hang = p("ldrop") * 0.6 + 0.75 * rough * even(&mut random);
@@ -492,22 +544,38 @@ mod tests {
         assert_eq!(AVERAGE.number("long"), 70.0);
     }
 
-    /// The number of leaflets stays, and only where they sit changes.
     #[test]
     fn leaflets_can_be_denser_at_either_end() {
         // Recipes without the slider stay exactly as they were.
-        assert_eq!(spaced(0.3, 0.0), [0.3, 1.0]);
+        assert_eq!(Spacing::new(0.0, 2.6).at(0.3), [0.3, 1.0]);
         for pack in [-1.0, -0.4, 0.4, 1.0] {
-            let places: Vec<_> = (0..=100).map(|n| spaced(n as f32 / 100.0, pack)).collect();
-            assert!(places[0][0].abs() < 1e-5 && (places[100][0] - 1.0).abs() < 1e-5);
+            let spacing = Spacing::new(pack, 2.6);
+            let places: Vec<_> = (0..=100).map(|n| spacing.at(n as f32 / 100.0)).collect();
+            assert!(places[0][0].abs() < 1e-4 && (places[100][0] - 1.0).abs() < 1e-4);
             assert!(places.windows(2).all(|two| two[1][0] > two[0][0]));
-            // Six times the density at one end, with the slider at its end.
-            let ratio = places[0][1] / places[100][1];
-            assert!((ratio / 6.0f32.powf(pack) - 1.0).abs() < 1e-3, "{ratio}");
             // The distance that it reports is the real one.
             let real = (places[51][0] - places[49][0]) / 0.02;
-            assert!((real / places[50][1] - 1.0).abs() < 0.01);
+            assert!((real / places[50][1] - 1.0).abs() < 0.02, "{real}");
         }
+        // Gaps compared with the size of leaflets, near the tip and near the base.
+        let [even, same, dense, base] = [0.0, 2.0 / 3.0, 1.0, -1.0].map(|pack| {
+            let spacing = Spacing::new(pack, 2.6);
+            let [tip, base] = [0.85, 0.1].map(|place| {
+                // The leaflet closest to this place.
+                let all = (0..=1000).map(|n| spacing.at(n as f32 / 1000.0));
+                let far = |at: &[f32; 2]| (at[0] - place).abs();
+                let [along, gap] = all.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
+                gap / leaflet_size(along, 2.6)
+            });
+            tip / base
+        });
+        println!("{even:.2} {same:.2} {dense:.2} {base:.2}");
+        assert!(even > 1.5 && (same - 1.0).abs() < 0.01 && dense < 0.8 && base > even);
+        // The base keeps its distance when leaflets are added, and none are added there.
+        let spacing = Spacing::new(1.0, 2.6);
+        assert!(spacing.more() > 1.5);
+        assert!((spacing.at(0.0)[1] / spacing.more() - 1.0).abs() < 0.01);
+        assert_eq!(Spacing::new(-1.0, 2.6).more(), 1.0);
     }
 
     /// As high as the same plants in the lab, in centimetres, or nearly.

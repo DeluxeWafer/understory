@@ -74,12 +74,12 @@ const FROND=[
  ['half','Only on one side',0,1,.01,0,'1 is a half fern, as on mossy trunks and rocks. A piece of trunk shows behind it']]],
 ['Frond','',[
  ['stalk','Bare stalk (% of the length)',0,50,1,18],['wide','Width (% of the length)',5,90,1,17],
- ['pairs','Pairs of leaflets',3,70,1,42],['pack','Leaflets closer together towards the tip',-1,1,.01,0,'Below 0 they are closer towards the base. At either end of the slider, one end of the frond has 6 times the density of the other. The number of pairs stays the same'],
+ ['pairs','Pairs of leaflets',3,70,1,42],['pack','Leaflets closer together towards the tip',-1,1,.01,0,'Adds pairs towards the tip, and the base stays as it is. At 0.67 gaps shrink as much as the leaflets do, and above that even more. Below 0 pairs are closer towards the base, and none are added'],
  ['low','Narrow at its base',0,1,.01,.25],['high','Narrows towards the tip',.5,6,.1,2.6,'Small numbers make a triangle, large ones a strap'],
  ['rthick','Thickness of the stalk (mm)',1,10,.1,3.4],['scales','Brown scales on the stalk',0,1,.01,.7],
  ['twice','Divided again (small pairs on each)',0,20,1,0,'0 is off. Each leaflet turns into a small frond, as in lady fern'],['twide','Width of the small ones',.1,1,.01,.45],
  ['tang','Angle of the small ones',20,130,1,66,'Small numbers point forward, to the tip of their leaflet. Above 90 they point backward. Those near the tip point up to 22 degrees further forward'],
- ['tpack','Small ones closer together towards their tip',-1,1,.01,0,'The tip of each leaflet. Below 0 they are closer towards the stalk of the frond. Their number stays the same'],
+ ['tpack','Small ones closer together towards their tip',-1,1,.01,0,'The tip of each leaflet. Adds small ones there, and works like the slider for leaflets'],
  ['lang','Angle of leaflets',20,100,1,82],['ldrop','Leaflets hang',-1,1.5,.01,.05,'Below 0 they are perked up'],
  ['twist','Leaflets twist',0,1,.01,.12,'Flat in shade, twisted in the sun'],['lost','Missing leaflets',0,.6,.01,.01]]],
 ['Uneven','Every frond has its own share of this, so even and untidy ones can grow on one plant.',[
@@ -479,10 +479,22 @@ function berry(at,r,col){
 // ---------------------------------------------------------------- growing
 /// What gets measured while a plant grows. Lengths in metres.
 const tally=()=>({count:0,length:[],width:[],leaf:[],leafwidth:[],leaflets:[],whole:[],stems:0});
-/// Where a leaflet sits when `u` of all leaflets are below it, and how far apart they are there: 1 is
-/// the even distance. Density changes by the same factor over every centimetre, 6 times in all at `pack` 1.
-/// `spaced` in the baker's ferns.rs does the same.
-const spaced=(u,pack)=>{const k=pack*Math.log(6);if(Math.abs(k)<1e-4)return[u,1];const all=Math.exp(k)-1,t=Math.log(1+u*all)/k;return[t,all/(k*Math.exp(k*t))]};
+/// Where leaflets sit. They shrink towards the tip, `size(t)` from 1 to 0, so an even distance looks
+/// sparse there. Above 0, `pack` keeps the distance at the base and adds leaflets towards the tip: `more`
+/// times as many. At 2/3 the distance shrinks as they do, which looks even, and at 1 it shrinks faster.
+/// Below 0 none are added, and the distance grows towards the tip, 6 times in all at -1.
+/// `at(u)`: the place with `u` of all leaflets below it, and the distance there, where 1 is the average.
+/// `Spacing` in the baker's ferns.rs does the same. `name` stands for the shape of `size`.
+const SPACE=200,tables=new Map();
+function spacing(pack,size,name){
+ if(Math.abs(pack)<1e-4)return{more:1,at:u=>[u,1]};
+ const key=name+' '+pack,known=tables.get(key);if(known)return known;
+ const thick=t=>pack>0?Math.pow(Math.max(.2,size(t)),-1.5*pack):Math.exp(pack*Math.log(6)*t),sum=[0];
+ for(let j=0;j<SPACE;j++)sum.push(sum[j]+thick((j+.5)/SPACE)/SPACE);
+ const all=sum[SPACE],at=u=>{let a=0,b=SPACE;while(b-a>1){const m=a+b>>1;if(sum[m]<=u*all)a=m;else b=m}
+  const t=(a+(u*all-sum[a])/(sum[b]-sum[a]))/SPACE;return[t,all/thick(t)]},made={more:Math.max(1,all),at};
+ if(tables.size>50)tables.clear();tables.set(key,made);return made}
+const leafletSize=p=>t=>Math.pow(1-Math.pow(t,p.high),.85),smallSize=t=>Math.pow(1-t,.7);
 /// `kind`: 0 alive, 1 dead and lying down, 2 still rolled up.
 function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
  const steps=22,h=[Math.cos(heading),0,Math.sin(heading)],flat=[-h[2],0,h[0]];
@@ -508,11 +520,11 @@ function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
  }
  // How untidy this frond is: its own share, and more when it is old.
  const rough=p.uneven*mix(1,2.4*Math.pow(luck(id,12),1.6),p.uvary)*(1+p.uage*(age*2-1))*(kind==2?0:1);
- const n=p.pairs,few=n<15,half=long*p.wide/200;let leaflets=0;
+ const spaces=spacing(p.pack,leafletSize(p),p.high),n=Math.round(p.pairs*spaces.more),few=p.pairs<15,half=long*p.wide/200;let leaflets=0;
  for(let i=0;i<n;i++)for(const s of[-1,1]){
-  const k=i*2+(s>0),[t,gap]=spaced((i+.5+s*.14*(few?0:1))/(n+(few?.35:.2)),p.pack),w=place(1-blade+blade*t);
+  const k=i*2+(s>0),[t,gap]=spaces.at((i+.5+s*.14*(few?0:1))/(n+(few?.35:.2))),w=place(1-blade+blade*t);
   if(luck(id,100+k)<p.lost*(kind==1?4:1)+(kind==1?.15:0))continue;
-  const size=mix(1-p.low,1,smooth(0,.3,t))*Math.pow(1-Math.pow(t,p.high),.85)*(kind==2?.16:1)*(.93+.14*luck(id,300+k))*(1-rough*.45*luck(id,1300+k));
+  const size=mix(1-p.low,1,smooth(0,.3,t))*leafletSize(p)(t)*(kind==2?.16:1)*(.93+.14*luck(id,300+k))*(1-rough*.45*luck(id,1300+k));
   const len=Math.max(.002,half/Math.max(.35,Math.sin(p.lang*RAD))*size);
   const ang=(p.lang-(few?18:34)*Math.pow(t,3)+even(id,500+k)*(4+30*rough))*RAD,out=times(cross(w.d,w.u),s);
   let dir=unit(add(times(w.d,Math.cos(ang)),out,Math.sin(ang)));dir=unit(add(dir,w.u,-p.ldrop*.6-(kind==1?.5:0)+.18*p.twist*even(id,700+k)+.75*rough*even(id,1500+k)));
@@ -528,10 +540,11 @@ function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
 }
 /// A leaflet that is a small frond itself: a thin stalk that bends down, with pairs of small leaves.
 function twice(p,at,dir,up,len,col,id,kind,toward,isPiece){
- const n=Math.max(3,Math.round(p.twice*clamp(len/(p.long*p.wide/20000),.35,1))),side=cross(dir,up),axis=side,path=[];let q=at,d=dir;
+ // As many on short leaflets, so that they are closer together there.
+ const spaces=spacing(p.tpack,smallSize,'small'),n=Math.max(3,Math.round(p.twice*spaces.more)),side=cross(dir,up),axis=side,path=[];let q=at,d=dir;
  for(let j=0;j<=5;j++){if(j)q=add(q,d,len/5);path.push({at:q,d,r:Math.min(.0007,len*.008)*mix(1,.4,j/5),c:col.map(x=>x*.9)});d=turned(d,axis,-p.curl*.12)}
  tube(path,3);const on=t=>{const y=clamp(t)*5,j=Math.min(4,Math.floor(y));return{at:mix3(path[j].at,path[j+1].at,y-j),d:path[j].d}};
- for(let i=0;i<n;i++)for(const s of[-1,1]){const[t,gap]=spaced((i+.5+s*.12)/(n+.3),p.tpack),w=on(t),u=square(up,w.d),a=(p.tang-22*t)*RAD,small=len*p.twide*.5*Math.pow(1-t,.7)*(.9+.2*luck(id,i*2+(s>0)));if(small<.0008)continue;
+ for(let i=0;i<n;i++)for(const s of[-1,1]){const[t,gap]=spaces.at((i+.5+s*.12)/(n+.3)),w=on(t),u=square(up,w.d),a=(p.tang-22*t)*RAD,small=len*p.twide*.5*smallSize(t)*(.9+.2*luck(id,i*2+(s>0)));if(small<.0008)continue;
   leaf({...p,ear:0},w.at,unit(add(add(times(w.d,Math.cos(a)),cross(w.d,u),s*Math.sin(a)),u,.08*even(id,90+i))),u,small,Math.min(small*Math.max(.35,p.lwid),len/n*1.05*gap),col,hash(id,i*2+(s>0)),kind,0,isPiece?8:3)}
  const w=on(1);leaf({...p,ear:0},w.at,w.d,square(up,w.d),len*.06,len*.025,col,id,kind,0,2);
 }
@@ -877,7 +890,7 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.del
 canvas.onkeydown=e=>{const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.08],ArrowDown:[0,-.08]}[e.key];if(k)turn(...k);else if('+='.includes(e.key))zoom(.88);else if(e.key=='-')zoom(1.14);else return;e.preventDefault()};
 new ResizeObserver(draw).observe(canvas);
 // For the test below, and to look at numbers in the console.
-window.lab={KINDS,start,grow,checked,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),view:id=>$('v_'+id).click(),buffers:()=>[points.slice(0,np*ROOM),corners.slice(0,nc)]};
+window.lab={spacing,KINDS,start,grow,checked,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),view:id=>$('v_'+id).click(),buffers:()=>[points.slice(0,np*ROOM),corners.slice(0,nc)]};
 choose(Math.max(0,KINDS.findIndex(k=>k[0]==stored.kind)));
 // With #check at the end of the address, the page tests itself. The answer is in data-check. #check-1of3,
 // #check-2of3 and #check-3of3 are a third of the plants each, to run in three tabs at the same time.
@@ -980,10 +993,10 @@ if(test){
    const ahead=cant=>{const s=start(i);Object.assign(s.p,{cant,uneven:0,twist:0,stem:0,scales:0});grow(i,s,'leaf');let sum=0,n=0;for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)sum+=points[j*ROOM+3],n++;return sum/n};
    if(!(ahead(40)>ahead(0)+.2&&ahead(-40)<ahead(0)-.2))wrong.push(k[0]+': leaflets tilt the wrong way');
    // Every leaflet has as many corners, so their middle moves with the leaflets. Whole ones only.
-   const middle=pack=>{const s=start(i);Object.assign(s.p,{pack,twice:0,uneven:0,stem:0,scales:0});const n=grow(i,s,'leaf').facts.leaflets;let sum=0,all=0;for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)sum+=points[j*ROOM],all++;return[sum/all/s.p.long*100,all,n]};
+   const middle=pack=>{const s=start(i);Object.assign(s.p,{pack,twice:0,uneven:0,lost:0,stem:0,scales:0});const n=grow(i,s,'leaf').facts.leaflets;let sum=0,all=0;for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)sum+=points[j*ROOM],all++;return[sum/all/s.p.long*100,n]};
    const[a,b,c]=[-1,0,1].map(middle);
    if(!(a[0]<b[0]-.04&&c[0]>b[0]+.04))wrong.push(k[0]+': leaflets are not closer at the right end, '+[a[0],b[0],c[0]]);
-   if(a[1]!=b[1]||c[1]!=b[1])wrong.push(k[0]+': the number of leaflets changes with their distance');
+   if(a[1]!=b[1]||!(c[1]>b[1]*1.5))wrong.push(k[0]+': wrong number of leaflets, '+[a[1],b[1],c[1]]);
   }
  });
  // The special ways to grow, each on the first plant that uses it.
@@ -1000,9 +1013,14 @@ if(test){
   is(get('devils_club',{spines:1}).l.length>get('devils_club',{spines:0}).l.length*1.5,'no spines');
   is(get('bunchberry',{count:3,cluster:7}).l.filter(q=>q[11]==3).length==3*7*42,'berries at tips: wrong number');
   is(get('lady_fern',{twice:12}).g.triangles>get('lady_fern',{twice:0}).g.triangles*2,'fronds are not divided twice');
-  // Small leaves on leaflets: as many, but further out.
+  // Small leaves on leaflets: closer together at the right end. Those below 0.8 mm are left out, so numbers differ a little.
   const out=tpack=>{const{l}=get('lady_fern',{tpack,uneven:0,scales:0},'leaf'),q=l.filter(q=>q[11]==1);return[q.reduce((a,x)=>a+Math.abs(x[2]),0)/q.length,q.length]},[o0,o1,o2]=[-1,0,1].map(out);
-  is(o0[0]<o1[0]*.95&&o2[0]>o1[0]*1.05,'small leaves are not closer together at the right end, '+[o0,o1,o2]);
+  is(o0[1]<o1[1]*1.05&&o2[1]>o1[1]*1.3&&o0[0]<o1[0]*.95&&o2[0]>o1[0]*1.05,'small leaves are not closer together at the right end, '+[o0,o1,o2]);
+  // How gaps compare with the size of leaflets near the tip and near the base: less is denser.
+  const size=t=>Math.pow(1-Math.pow(t,2.6),.85),gaps=[0,2/3,1].map(pack=>{const s=lab.spacing(pack,size,'2.6'),at=place=>{let u=0;while(s.at(u)[0]<place)u+=.001;const[t,g]=s.at(u);return g/size(t)};return at(.85)/at(.1)});
+  is(gaps[0]>1.5&&Math.abs(gaps[1]-1)<.01&&gaps[2]<.8,'leaflets are not denser at the tip, '+gaps);
+  // Leaflets near the tip have as many small leaves as those in the middle.
+  {const{l}=get('lady_fern',{long:200,twide:1,lost:0,uneven:0,scales:0,swing:0,arch:0,tipcurl:0},'leaf'),x=l.filter(q=>q[11]==1).map(q=>q[0]),high=Math.max(...x),n=(a,b)=>x.filter(v=>v>a*high&&v<=b*high).length;is(n(.7,.8)>n(.45,.55)*.85,'fewer small leaves near the tip, '+[n(.45,.55),n(.7,.8)])}
   // Small leaves that point forward reach further out along their leaflet.
   const far=tang=>{const{l}=get('lady_fern',{tang,uneven:0,scales:0},'leaf'),q=l.filter(q=>q[11]==1);return q.reduce((a,x)=>a+Math.abs(x[2]),0)/q.length},[g0,g1,g2]=[30,66,120].map(far);
   is(g0>g1*1.02&&g1>g2*1.02,'small leaves point the wrong way, '+[g0,g1,g2]);
