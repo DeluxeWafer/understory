@@ -2331,3 +2331,11 @@ Tests: the test that compares far colours with the models found the difference, 
 Known issues: other forms in the lab with colours of their own, such as "Autumn" and "New leaves", keep them.
 Concepts: albedo
 Unsafe / new dependencies: none
+
+## 2026-12-30: Oxalis in its old colours again (fix/oxalis-color)
+What changed: Oregon oxalis has the colours from before it was made darker, in the recipe, the lab and the game. The other 13 low plants stay darker and bluer.
+Why: Ales looked again: oxalis was good as it was, and the others are good now.
+Measured: not measured again. Only colours changed, and the same change in the other direction made no difference to any stage earlier on the same day.
+Tests: none new. The average colours of the distant ground follow the models again.
+Concepts: none new
+Unsafe / new dependencies: none

@@ -74,7 +74,7 @@ Dyrness and Acker [1] name the plant associations in which each species has most
 - **How wide patches are** (4 to 8 m), and how far shoots are apart in them.
 - **How many leaves** deer fern and beargrass have. No count was found.
 - **How far leaves are apart on a blackberry stem**: 11.5 cm.
-- **Colours.** From photographs, compared by eye. Light in photographs varies a lot. Since 2026-12-30, the leaves of the 14 plants from "Usual" recipes are darker and a little bluer, as Ales asked after a walk: red x 0.68, green x 0.70, blue x 0.82 of the colours before, as they are written in the recipes.
+- **Colours.** From photographs, compared by eye. Light in photographs varies a lot. Since 2026-12-30, the leaves of the 14 plants from "Usual" recipes, except oxalis, are darker and a little bluer, as Ales asked after a walk: red x 0.68, green x 0.70, blue x 0.82 of the colours before, as they are written in the recipes.
 
 ## Sources
 
