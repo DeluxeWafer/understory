@@ -333,6 +333,20 @@ const TRUNKS: [&[i32]; NEEDS.len()] = [
     &[4, 5],
 ];
 
+/// How far branches reach below 1.2 m, in centimetres: nine of ten corners of the models there are
+/// closer to the trunk. 0 where only the trunk is. Vine maple arches over what grows below it, so it
+/// has none either.
+const SKIRTS: [&[i32]; NEEDS.len()] = [
+    &[136, 330],
+    &[167, 330],
+    &[107, 217],
+    &[159, 319],
+    &[207],
+    &[134, 223],
+    &[],
+    &[],
+];
+
 /// Douglas-firs of the canopy, as shapes in their file. The one in the middle
 /// has a short crown, because it grew up in a crowd.
 const CANOPY_FIRS: std::ops::RangeInclusive<i32> = 2..=4;
@@ -693,6 +707,8 @@ pub struct Trunk {
     /// Half of its thickness above the roots, in centimetres. Wind and shade can still make
     /// it a little thicker or thinner.
     pub radius: i32,
+    /// How far low branches reach, in centimetres, or 0 if there are none.
+    pub skirt: i32,
 }
 
 /// A tree before wind and light have shaped it.
@@ -1198,6 +1214,8 @@ pub fn trunks(map: &HeightMap, ground: &GroundMaps, from: [i32; 2], to: [i32; 2]
         .map(|tree| Trunk {
             at: tree.at,
             radius: tree.radius,
+            skirt: (SKIRTS[usize::from(tree.species)].get(usize::from(tree.shape)))
+                .map_or(0, |skirt| skirt * i32::from(tree.size) / ALL),
         })
         .collect()
 }
@@ -1291,6 +1309,31 @@ mod tests {
         expected.sort();
         assert!(expected.len() > 1500, "{}", expected.len());
         assert_eq!(trunks, expected);
+    }
+
+    #[test]
+    fn low_branches_reach_as_far_as_in_their_models() {
+        for (species, skirts) in SKIRTS.iter().enumerate().take(6) {
+            let models = render::Species::read(crate::trees::SPECIES[species].1);
+            let models = models.expect("it is part of the game");
+            for (shape, model) in models.shapes.iter().enumerate() {
+                let corners = model.meshes[0].vertices.iter();
+                let mut out: Vec<_> = corners
+                    .filter(|corner| corner.position[1] < 1.2)
+                    .map(|corner| corner.position[0].hypot(corner.position[2]) * 100.0)
+                    .collect();
+                out.sort_by(f32::total_cmp);
+                let reach = out[out.len() * 9 / 10] as i32;
+                match skirts.get(shape) {
+                    Some(skirt) => assert!((skirt - reach).abs() < 5, "{species} {shape}: {reach}"),
+                    // At most the foot of the trunk, or a few dead branches.
+                    None => assert!(
+                        reach < TRUNKS[species][shape] * 4,
+                        "{species} {shape}: {reach}"
+                    ),
+                }
+            }
+        }
     }
 
     #[test]

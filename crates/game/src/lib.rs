@@ -9,7 +9,6 @@ mod floor;
 mod fly_camera;
 mod forest;
 mod ground;
-mod ground_pictures;
 mod leaf_colors;
 mod litter;
 mod low_plants;
@@ -31,9 +30,7 @@ mod trees;
 mod undergrowth;
 mod world;
 
-pub use floor::lab_ground::{
-    FILES as LAB_GROUND_FILES, HEAPS as LAB_GROUND_HEAPS, PILES as LAB_GROUND_PILES,
-};
+pub use floor::lab_ground::{FILES as LAB_GROUND_FILES, LAB_STICKS};
 /// For the baker, so that it wears down the same rock that the game shows.
 pub use floor::{
     LEDGES, LOG_METRES, LOG_TOPS, LOW_TALLEST, MOUND_TRUNKS, WOOD_METRES, kind as floor_kind,
@@ -80,7 +77,6 @@ struct Game {
     /// Whether edges are smoothed. Changed by the menu.
     smooth: bool,
     overlay: MapOverlay,
-    ground_pictures: ground_pictures::Making,
     trees: PlantedTrees,
     floor: floor::Floor,
     shadows: shadows::ShadowTest,
@@ -164,7 +160,6 @@ impl App for Game {
             overlay: land.and_then(|land| self.overlay.for_renderer(land.patches.side())),
             undergrowth: (forest.as_ref()).and_then(|forest| self.trees.undergrowth(forest)),
             forest,
-            ground_pictures: self.ground_pictures.get(),
             floor: (self.floor).for_renderer(self.trees.wind()),
             blanket: self.floor.blanket(),
             mosaic: self.floor.mosaic(),
@@ -307,7 +302,7 @@ fn pack() -> Result<(), Error> {
 
 /// Whether an option only says what the ground looks like, so that the game itself starts.
 fn is_for_ground(option: &str) -> bool {
-    [floor::LITTER_OPTION, floor::lab_ground::OPTION].contains(&option)
+    option == floor::lab_ground::OPTION
 }
 
 /// Runs the game, or the benchmark if that was asked for.
@@ -331,8 +326,7 @@ pub fn run() -> Result<(), Error> {
                 return Err("the options are --benchmark, --tree-benchmark, \
                             --shadow-benchmark, --branch-benchmark, --quality-benchmark, \
                             --laptop-test, --parity-test, \
-                            --sites and --pack, and --litter or --lab-ground alone or after a \
-                            test"
+                            --sites and --pack, and --lab-ground alone or after a test"
                     .into());
             }
         }
@@ -369,7 +363,6 @@ pub fn run() -> Result<(), Error> {
             grid_lines: false,
             smooth: true,
             overlay: MapOverlay::default(),
-            ground_pictures: ground_pictures::Making::start(),
             trees: PlantedTrees::default(),
             floor: floor::Floor::from_options(),
             shadows: shadows::ShadowTest::default(),

@@ -195,3 +195,5 @@ Terms are added the first time they come up in a change.
 - **Position-based dynamics:** a kind of physics that first moves everything, then pushes apart what overlaps, and only then works out the speeds. It is simple and hard to make explode, which suits piles that only have to come to rest.
 - **Mosaic (of the ground):** cells about 1 m wide with crooked edges, each showing its own part of a picture, turned its own way. Because no two neighbours show the same part, the eye finds no repeat although there are only 15 pictures.
 - **Height blend:** a way to mix two pictures of ground. Instead of making both half transparent, the higher one wins at each pixel, so stones or sticks of one stand out of the soil of the other.
+- **Local rule:** a rule for which only what is close matters. The forest floor uses one for what makes room for what, so the same things stay wherever the camera is, and nobody has to work out the whole world first.
+- **Relief map:** a grid that says how high things reach at every place. A falling stick only asks it how high it is below, and doesn't have to know which log or stick that is.

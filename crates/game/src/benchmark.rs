@@ -32,7 +32,7 @@ use sim::HeightMap;
 use crate::{
     floor::{self, Floor},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV, WORLD_METRES},
-    ground_pictures, mist, package,
+    mist, package,
     report::{Machine, Memory, Outcome, Report, Section},
     shadows,
     stand_ins::{STAND, STYLES, StandIns, Style},
@@ -567,7 +567,6 @@ struct Benchmark {
     models: Vec<[Grown; PLANTED.len()]>,
     /// Only for the shadow and quality benchmarks.
     floor: Floor,
-    ground_pictures: ground_pictures::Making,
     schedule: Schedule,
     power_before: Power,
     /// Of the current step, once everything is on the GPU.
@@ -611,7 +610,6 @@ impl Benchmark {
             forests: None,
             models: Vec::new(),
             floor,
-            ground_pictures: ground_pictures::Making::start(),
             schedule: Schedule::new(steps.len(), kind.times()),
             steps,
             power_before: Power::Unknown,
@@ -747,7 +745,7 @@ impl App for Benchmark {
         let is_grown = (self.forests.iter().flatten())
             .chain(self.trees.iter().map(|(_, _, world)| world))
             .all(Grown::is_ready);
-        if !self.floor.is_ready() || !is_grown || self.ground_pictures.get().is_none() {
+        if !self.floor.is_ready() || !is_grown {
             // A slow PC may need longer for them than the warm-up.
             self.schedule.restart();
         } else if self.scene.as_ref().is_some_and(SceneRenderer::is_loaded)
@@ -844,7 +842,6 @@ impl App for Benchmark {
             exposure: Some(Exposure::default()),
             skip_hidden: true,
             overlay: None,
-            ground_pictures: self.ground_pictures.get(),
             floor: (step.trees)
                 .filter(|(way, _)| has_floor(way))
                 .and_then(|_| (self.floor).for_renderer(trees::wind(trees::BREEZE, self.seconds))),

@@ -2376,3 +2376,21 @@ Tests: the same cells from two places, only dead wood is replaced, all 15 kinds 
 Known issues: which place lies where, and from which slopes, is Claude's guess. Large stones, wet shine and real depth are missing. Both files have to be made on each PC, because they are not in the repository.
 Concepts: mosaic of the ground, height blend
 Unsafe / new dependencies: none. The baker now also uses our own crate `jobs`.
+
+## 2026-12-30: The forest floor in layers, and plain brown ground (feat/lab-ground)
+What changed: With `--lab-ground`, the forest floor is built in the order that Ales described: trees, then rocks and logs, large plants, sticks, the blanket of litter, and low plants on top. Each layer makes room for those before it. Piles of sticks no longer exist as models: 14 single sticks come to rest on litter, logs, rocks and each other, more and thicker ones near large trees. The blanket shows the lab's pictures and climbs into piles, and up at rocks and trunks. **The usual floor has the same things in the same places** (its hash is unchanged), but its ground is one solid brown, as Ales asked. The pictures of soil and twigs are gone, and so is `--litter`, which the layers replace.
+Why: Ales saw piles repeat and go through logs, rocks and plants, and plants stand in trees.
+How: Everything that would like to lie somewhere is worked out first, as a line with a width. A thing goes away if something stronger touches it, whether that stays or not. That needs only what is close, so everything is the same from everywhere. The alternative, asking what really stayed, would keep a few more things, but then one log could change the forest far away. For sticks, a map with cells of 12.5 cm says how high things reach. A stick is a stiff rod on that map, and then becomes part of it. Real physics for thousands of sticks would take much longer each time the player walks 8 m.
+Fixed on the way: sticks moved when the camera did, because the litter they lie on ended 48 m away. It is worked out for a square of 160 m now, and 96 m of that are drawn. The blanket ended in a straight line at streams.
+Measured: reference PC, 1920 x 1080, quality benchmark, worst average of four scenes, usual floor and then the new one.
+- Terrain (budget 1.0 ms): 0.60 and 0.88 with "Better", 0.58 and 0.86 with "Potato". With "Best" 0.80 and 1.28, **over budget**. The first prototype had 0.97 and 1.30 with "Better" and "Best".
+- Foliage (4.0 ms) with "Better": 3.39 and 3.24. With "Best" 4.44 and 4.28, **over budget with both**, as before.
+- Shadows (2.5 ms) with "Better": 1.71 and 1.48. Culling and render prep are the same.
+- At the densest place (14341, 3826), highest numbers in the game's graph over four views: foliage 4.73 and 4.44, **over budget with both**; shadows 2.89, over budget, and 2.35; culling 0.55 with both, over the 0.5.
+- Planting takes 0.40 to 0.43 s in the background after every 8 m, with 28,000 to 36,000 things. Starting has 3.4 s less work in the background and 16 MB less video memory. The lab's pictures need 31 MB.
+- The Deck was not measured or estimated.
+- Parity test: 13 of 126 fail with the usual floor, 15 with the new one, all of the known kinds.
+Tests: new ones for the same things from everywhere, far plants in the same places as close ones, no rock, log, plant or stick inside anything stronger, sticks between the ground and 60 cm above it, more sticks where trees shed more, how a stick lies, distances between outlines, reach of low branches as in the models, and a part of the blanket is the same as the whole. **Gone, together with the code they tested:** eleven for the pictures of soil and twigs, one for heaps, one for "only dead wood is replaced". The one for a pile is now about a stick, and the one for bare ground around trunks only about water, because litter now goes up to them. The test for the blanket now looks at the new one, and the one for bindings at the blanket's shader, because plain ground has no pictures.
+Known issues: about 30% of the large plants have no room and are gone. All numbers are Claude's guesses. Beyond 35 m the ground is plain brown. Hanging lichen is missing: Ales decides first where it may be common.
+Concepts: local rule, relief map
+Unsafe / new dependencies: none

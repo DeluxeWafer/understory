@@ -51,14 +51,13 @@ pub use forest::{
 };
 pub use forest_data::{Forest, ForestData};
 pub use ground::{low_plants, lushness};
-pub use ground_pictures::{GROUND_PICTURE, GroundImage, GroundPictures};
 pub use heights::{Ground, GroundPlants, coarser_heights, normals};
 pub use impostor::{Pictures, ROWS, SIDES, draw, pictures};
 pub use lying::{EVEN, direction, picture as lying};
 pub use materials::{BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, slope_pixel};
 pub use mesh::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex};
 pub use mist::Mist;
-pub use mosaic::{MOSAIC_ENDS, MOSAIC_PICTURE, MOSAIC_SIDE, Mosaic, MosaicImage, MosaicPictures};
+pub use mosaic::{MOSAIC_PICTURE, MOSAIC_SIDE, Mosaic, MosaicImage, MosaicPictures};
 pub use pixels::{Seen, fill_holes};
 pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};
@@ -121,7 +120,7 @@ mod tests {
         };
         assert_eq!(groups("depth_vertex"), Some(0));
         // The check does find what others look at.
-        assert_eq!(groups("fragment"), Some(3));
+        assert_eq!(groups("blanket_fragment"), Some(3));
     }
 
     /// Compilers and other tests don't read shaders. A mistake in one would only

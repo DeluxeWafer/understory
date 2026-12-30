@@ -21,7 +21,7 @@ use crate::{
     compare::{self, BLOCK, DISTANCES, Difference, Figure, HIDDEN, Look},
     floor::{self, Floor},
     fly_camera::{EYE_HEIGHT, VERTICAL_FOV},
-    ground_pictures, png, report, shadows,
+    png, report, shadows,
     trees::{self, Grown, Layout, Quality},
     world::{self, World},
 };
@@ -298,7 +298,6 @@ struct Test {
     /// The forest of the current view, and whose it is.
     woods: Option<(Woods, Grown)>,
     floor: Floor,
-    ground_pictures: ground_pictures::Making,
     view: usize,
     /// For the current view.
     camera: Option<Camera>,
@@ -336,7 +335,6 @@ impl Test {
             world: World::start(),
             woods: None,
             floor: Floor::from_options(),
-            ground_pictures: ground_pictures::Making::start(),
             view: 0,
             camera: None,
             figures: Vec::new(),
@@ -535,7 +533,6 @@ impl App for Test {
                 overlay: None,
                 undergrowth: grown.undergrowth(&forest),
                 forest: Some(forest),
-                ground_pictures: self.ground_pictures.get(),
                 floor: self.floor.for_renderer(wind),
                 blanket: self.floor.blanket(),
                 mosaic: self.floor.mosaic(),
@@ -548,8 +545,7 @@ impl App for Test {
             };
             read_back.draw(frame, renderer, &scene, &mut self.profiler);
             // Counted in frames instead of seconds, so that every computer does the same.
-            let is_ready =
-                self.floor.is_ready() && grown.is_ready() && self.ground_pictures.get().is_some();
+            let is_ready = self.floor.is_ready() && grown.is_ready();
             if renderer.is_loaded() && is_ready {
                 self.frames += 1;
             }

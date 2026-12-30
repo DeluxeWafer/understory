@@ -1,0 +1,798 @@
+//! Builds the forest floor in the order that Ales described: around the trees, first rocks and
+//! logs, then large plants, then sticks that come to rest on all of it, then the blanket of
+//! litter over that, and low plants on top.
+//!
+//! Everything is the same wherever the camera is: things only depend on what is close to them.
+
+use render::{Foot, MOSAIC_SIDE, Tree, tilt};
+use sim::{GroundMaps, HeightMap, OPEN_WATER};
+
+use super::{
+    ALL, LIMB_HALF, LOG_METRES, LOG_TOPS, LOW_REACH, Litter, PICTURE_REACH, Planter, REACH,
+    SHED_REACH, Undergrowth, has_pictures, kind,
+    lab_ground::{self, LAB_STICKS},
+    litter, luck,
+    room::{self, Bodies, Body},
+    squares,
+    sticks::{Relief, rest},
+};
+use crate::{forest::Trunk, random::Random};
+
+/// Things this much further away than what is planted can still take room from it, in metres: half
+/// of the longest log and some more.
+const MARGIN: i32 = 24;
+/// Sticks are laid down this far around the camera, in metres. The outermost ones may lie
+/// differently from another place, so they are left out in the end.
+const STICK_REACH: i32 = LOW_REACH + 8;
+/// How wide the litter is that sticks lie on: more than the part that gets drawn, or they would
+/// move when the camera does.
+const LITTER_METRES: i32 = 2 * (STICK_REACH + 16);
+/// How much of its reach a plant needs beside something hard: leaves bend around it.
+const BENDS: f32 = 0.55;
+/// The same beside another tree's low branches, and how much of those has to stay free.
+const BELOW_BRANCHES: [f32; 2] = [0.4, 0.6];
+/// A plant can stand this far from where it was sown, in metres, to get around something.
+const MOST_MOVED: f32 = 1.5;
+/// No stick lies higher above the ground than this at its middle, in metres.
+const HIGHEST_STICK: f32 = 0.6;
+/// How much of the space between sticks litter fills.
+const FILLED: f32 = 0.6;
+
+pub(super) struct Layers {
+    pub things: Vec<Tree>,
+    pub litter: Litter,
+    pub cells: Vec<[u8; 4]>,
+}
+
+/// A rock or a log that would like to lie somewhere, with what grows on it.
+struct Solid {
+    things: Vec<Tree>,
+    body: Body,
+    rank: (u8, u32),
+}
+
+/// A large plant that would like to stand somewhere.
+struct Large {
+    thing: Tree,
+    reach: f32,
+}
+
+/// A stick before it has come to rest.
+struct Stick {
+    at: [f32; 2],
+    model: usize,
+    size: i32,
+    random: Random,
+}
+
+pub(super) fn grow(
+    map: &HeightMap,
+    ground: &GroundMaps,
+    undergrowth: &Undergrowth,
+    around: [i32; 2],
+) -> Layers {
+    let reach = PICTURE_REACH + MARGIN;
+    let corners = [-reach - 16, reach + 16].map(|far| around.map(|at| (at + far) & !15));
+    let mut planter = Planter::new(map, ground, undergrowth, corners[0], corners[1]);
+    for (corner, _) in squares(ground, around, reach) {
+        planter.square(corner);
+    }
+    let (solids, plants, mut others) = planter.sorted();
+    let solids = strongest(solids, corners);
+    let outlines = solids.iter().map(|solid| solid.body).collect();
+    let bodies = Bodies::new(outlines, corners[0], corners[1]);
+    let plants = planter.with_room(plants, &bodies, corners);
+
+    let all_solid = solids.iter().flat_map(|solid| &solid.things);
+    let first = litter::first_around(around, LITTER_METRES);
+    let mut litter = planter.collect(first, LITTER_METRES, all_solid.clone());
+    let mut relief = Relief::new(around, STICK_REACH + 8);
+    all_solid.for_each(|thing| planter.cover_with(&mut relief, thing));
+    let cells = planter.cells(around);
+    let mut sticks = std::mem::take(&mut others.limbs);
+    planter.lay_limbs(&mut sticks, &mut relief, &litter, &bodies, &plants);
+    let near: Vec<_> = squares(ground, around, STICK_REACH)
+        .map(|(corner, _)| corner)
+        .collect();
+    planter.lay_sticks(&near, &cells, &mut relief, &litter, &bodies, &plants);
+    sticks.append(&mut planter.things);
+    litter.fill(|at, thick| FILLED * relief.above(at, thick));
+    planter.litter = Some(litter);
+
+    for corner in near {
+        planter.ground_cover(corner, &bodies);
+    }
+    let mut things = std::mem::take(&mut planter.things);
+    let away = |thing: &Tree| {
+        let [x, z] = [0, 1].map(|axis| thing.at[axis] - around[axis] as f32);
+        x.hypot(z)
+    };
+    let low = LOW_REACH as f32;
+    things.extend(sticks);
+    things.retain(|thing| away(thing) < low || is_limb(thing.model) && away(thing) < REACH as f32);
+    let plants = plants.into_iter().map(|plant| plant.thing);
+    for mut thing in plants.chain(others.held) {
+        let reach = if has_pictures(thing.model) {
+            PICTURE_REACH
+        } else {
+            REACH
+        };
+        if away(&thing) < reach as f32 {
+            planter.raise(&mut thing);
+            things.push(thing);
+        }
+    }
+    let solids = solids.into_iter().flat_map(|solid| solid.things);
+    things.extend(solids.filter(|thing| away(thing) < REACH as f32 + 8.0));
+    Layers {
+        things,
+        litter: (planter.litter.as_ref())
+            .expect("it was just made")
+            .cropped(around),
+        cells,
+    }
+}
+
+fn is_limb(model: u8) -> bool {
+    (kind::LIMBS..kind::FERNS).contains(&model)
+}
+
+/// Only those that nothing stronger lies in the way of.
+fn strongest(solids: Vec<Solid>, [from, to]: [[i32; 2]; 2]) -> Vec<Solid> {
+    let bodies = Bodies::new(solids.iter().map(|solid| solid.body).collect(), from, to);
+    let stays: Vec<_> = (solids.iter())
+        .map(|solid| {
+            !bodies.near(&solid.body, 0.0).any(|other| {
+                // Rubble and boulders may lean on each other, but nothing lies inside of a log.
+                let (other, body) = (&solids[other], &bodies.all[other]);
+                let is_rubble = solid.rank.0 >= 4 && other.rank.0 >= 4;
+                let lean = if is_rubble { 0.3 } else { 0.1 };
+                let into = lean * solid.body.radius.min(body.radius);
+                other.rank < solid.rank && solid.body.gap(body) < -into
+            })
+        })
+        .collect();
+    (solids.into_iter().zip(stays))
+        .filter_map(|(solid, stays)| stays.then_some(solid))
+        .collect()
+}
+
+/// What isn't a rock, a log or a large plant that stands by itself.
+#[derive(Default)]
+struct Others {
+    limbs: Vec<Tree>,
+    /// On trunks.
+    held: Vec<Tree>,
+}
+
+impl Planter<'_> {
+    /// Takes all things that `square` has planted, and sorts them.
+    fn sorted(&mut self) -> (Vec<Solid>, Vec<Large>, Others) {
+        let (mut solids, mut plants) = (Vec::<Solid>::new(), Vec::new());
+        let mut others = Others::default();
+        for thing in std::mem::take(&mut self.things) {
+            if let Some((rank, body)) = room::solid(&thing, &self.turns) {
+                // Trees were there first.
+                if !self.hits_trunk(&body, -0.05) {
+                    solids.push(Solid {
+                        rank: (rank, room::strength(thing.at)),
+                        things: vec![thing],
+                        body,
+                    });
+                }
+            } else if let Some(reach) = room::reach(&thing) {
+                plants.push(Large { thing, reach });
+            } else if is_limb(thing.model) {
+                others.limbs.push(thing);
+            } else if matches!(thing.model, kind::HALF_FERN | kind::YOUNG_RED_HUCKLEBERRY) {
+                // They come right after the rock or the log that they grow on.
+                let holds = |solid: &&mut Solid| {
+                    solid.rank.0 < 3 && solid.body.away(thing.at) < solid.body.radius * 2.5
+                };
+                match solids.last_mut().filter(holds) {
+                    Some(solid) => solid.things.push(thing),
+                    None if thing.model == kind::HALF_FERN && self.is_at_trunk(thing.at, 48) => {
+                        others.held.push(thing);
+                    }
+                    None => {}
+                }
+            }
+        }
+        (solids, plants, others)
+    }
+
+    /// Whether there is less than `room` between something and a trunk, in metres.
+    fn hits_trunk(&self, body: &Body, room: f32) -> bool {
+        let [a, b] = body.ends;
+        let middle = [0, 1].map(|axis| (a[axis] + b[axis]) / 2.0);
+        // Trunks have a foot that is up to about 2 m wide.
+        let far = (b[0] - a[0]).hypot(b[1] - a[1]) / 2.0 + body.radius + room + 2.0;
+        let sixteenths = middle.map(|at| (at * 16.0) as i32);
+        (self.trunks.near(sixteenths, (far * 16.0) as i32)).any(|trunk| {
+            let at = trunk.at.map(|at| at as f32 / 16.0);
+            body.away(at) < body.radius + trunk.radius as f32 / 100.0 + room
+        })
+    }
+
+    /// Moves plants away from trunks, low branches, rocks and logs, and leaves out those that have
+    /// no room there or are too close to a larger one.
+    fn with_room(
+        &self,
+        plants: Vec<Large>,
+        solids: &Bodies,
+        [from, to]: [[i32; 2]; 2],
+    ) -> Vec<Large> {
+        let plants: Vec<_> = (plants.into_iter())
+            .filter_map(|plant| self.moved(plant, solids))
+            .collect();
+        let outlines = plants
+            .iter()
+            .map(|plant| Body::round(plant.thing.at, plant.reach));
+        let bodies = Bodies::new(outlines.collect(), from, to);
+        let rank = |plant: &Large| {
+            let wide = (plant.reach * 100.0) as i32;
+            (wide, room::strength(plant.thing.at))
+        };
+        let stays: Vec<_> = (plants.iter().zip(&bodies.all))
+            .map(|(plant, body)| {
+                !bodies.near(body, 0.0).any(|number| {
+                    let other = &plants[number];
+                    let close = room::closeness(plant.thing.model, other.thing.model);
+                    rank(other) > rank(plant)
+                        && body.away(other.thing.at) < (plant.reach + other.reach) * close
+                })
+            })
+            .collect();
+        (plants.into_iter().zip(stays))
+            .filter_map(|(plant, stays)| stays.then_some(plant))
+            .collect()
+    }
+
+    /// A plant where it has room, close to where it was sown.
+    fn moved(&self, mut plant: Large, solids: &Bodies) -> Option<Large> {
+        let from = plant.thing.at;
+        let reach = plant.reach;
+        for _ in 0..4 {
+            let at = plant.thing.at;
+            // How far it has to go, and away from where.
+            let mut worst = (0.02, at);
+            let mut look = |other: [f32; 2], needs: f32| {
+                let missing = needs - (at[0] - other[0]).hypot(at[1] - other[1]);
+                if missing > worst.0 {
+                    worst = (missing, other);
+                }
+            };
+            for number in solids.near(&Body::round(at, reach), 0.0) {
+                let body = &solids.all[number];
+                look(body.closest(at), body.radius + reach.min(1.2) * BENDS);
+            }
+            let sixteenths = at.map(|at| (at * 16.0) as i32);
+            for trunk in self.trunks.near(sixteenths, 6 * 16) {
+                let there = trunk.at.map(|at| at as f32 / 16.0);
+                look(
+                    there,
+                    trunk.radius as f32 / 100.0 * 1.2 + reach.min(1.2) * BENDS,
+                );
+                let [own, free] = BELOW_BRANCHES;
+                if trunk.skirt > 0 {
+                    look(there, trunk.skirt as f32 / 100.0 * free + reach * own);
+                }
+            }
+            let (missing, other) = worst;
+            if other == at {
+                // Nothing is in the way, or it stands right on it.
+                if missing > 0.02 {
+                    return None;
+                }
+                if at != from {
+                    plant.thing.ground = self.height(at);
+                    if self.site(at).patch.wetness == OPEN_WATER {
+                        return None;
+                    }
+                }
+                return Some(plant);
+            }
+            let away = [at[0] - other[0], at[1] - other[1]];
+            let long = away[0].hypot(away[1]).max(1e-3);
+            let step = (missing + 0.02) / long;
+            plant.thing.at = [at[0] + away[0] * step, at[1] + away[1] * step];
+            let moved = [0, 1].map(|axis| plant.thing.at[axis] - from[axis]);
+            if moved[0].hypot(moved[1]) > MOST_MOVED {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// Adds a rock or a log to what sticks can lie on.
+    fn cover_with(&self, relief: &mut Relief, thing: &Tree) {
+        let Some((rank, body)) = room::solid(thing, &self.turns) else {
+            return;
+        };
+        // What leans on a trunk is loose.
+        if rank == 3 {
+            return;
+        }
+        let [a, b] = body.ends;
+        let wide = body.radius;
+        let low = [0, 1].map(|axis| a[axis].min(b[axis]) - wide);
+        let high = [0, 1].map(|axis| a[axis].max(b[axis]) + wide);
+        let is_log = (kind::LOGS..kind::TWIGS).contains(&thing.model);
+        let size = room::scale(thing);
+        let [x, z] = self.turns[usize::from(thing.turn) / 4];
+        let slope = super::untilt(thing.pull);
+        let (long, ends) = LOG_METRES[usize::from(thing.model >= kind::LARGE_LOGS)];
+        let decay = if thing.model >= kind::LARGE_LOGS {
+            thing.model - kind::LARGE_LOGS + 1
+        } else {
+            thing.model.saturating_sub(kind::LOGS)
+        };
+        relief.put(low, high, |at| {
+            let off = [at[0] - thing.at[0], at[1] - thing.at[1]];
+            if is_log {
+                let far = off[0] * x + off[1] * z;
+                let beside = (off[1] * x - off[0] * z).abs();
+                let part = (far / (long * size) + 0.5).clamp(0.0, 1.0);
+                let radius = (ends[0] + (ends[1] - ends[0]) * part) / 2.0 * size;
+                if beside >= radius || far.abs() > long * size / 2.0 {
+                    return 0.0;
+                }
+                // Round on top, and as high as its decay leaves it.
+                let round = (1.0 - (beside / radius).powi(2)).sqrt();
+                let top = radius * LOG_TOPS[usize::from(decay.min(4))] * (0.5 + 0.5 * round);
+                thing.ground + slope * far + top - self.height(at)
+            } else {
+                let away = body.away(at) / wide;
+                let round = (1.0 - away * away).max(0.0).sqrt();
+                room::rock_height(thing.model) * size * round
+            }
+        });
+    }
+
+    /// Lets something long come to rest at a place, towards one of a few turns. Then it is part of
+    /// what others lie on. `sinks` is how much of the loose litter carries it.
+    #[expect(clippy::too_many_arguments, reason = "all of it is about one stick")]
+    fn come_to_rest(
+        &self,
+        at: [f32; 2],
+        [half, thick]: [f32; 2],
+        sinks: f32,
+        random: &mut Random,
+        relief: &mut Relief,
+        litter: &Litter,
+        is_free: impl Fn(&Body) -> bool,
+    ) -> Option<(i32, f32, f32)> {
+        const APART: f32 = 0.125;
+        let steps = ((half / APART) as usize).clamp(2, 40);
+        let step = half / steps as f32;
+        let first = random.below(64);
+        for number in 0..5 {
+            let turn = (first + number * 13) % 64;
+            let [x, z] = self.turns[turn as usize];
+            let body = Body {
+                ends: [-half, half].map(|far| [at[0] + x * far, at[1] + z * far]),
+                radius: thick / 2.0,
+            };
+            if !is_free(&body) {
+                continue;
+            }
+            let mut heights = [0.0; 81];
+            let heights = &mut heights[..=2 * steps];
+            let mut below = 0.0;
+            for (index, height) in heights.iter_mut().enumerate() {
+                let far = (index as f32 - steps as f32) * step;
+                let there = [at[0] + x * far, at[1] + z * far];
+                let ground = self.height(there);
+                *height = ground + relief.at(there).max(litter.at(there) * sinks);
+                if index == steps {
+                    below = ground;
+                }
+            }
+            let [middle, rise] = rest(heights);
+            let slope = rise / step;
+            let hangs: f32 = (heights.iter().enumerate())
+                .map(|(index, height)| middle + rise * (index as f32 - steps as f32) - height)
+                .sum();
+            let hangs = hangs / heights.len() as f32;
+            if slope.abs() > 0.9 || middle - below > HIGHEST_STICK || hangs > 0.3 {
+                continue;
+            }
+            let wide = thick.max(0.06);
+            let low = [0, 1].map(|axis| body.ends[0][axis].min(body.ends[1][axis]) - wide);
+            let high = [0, 1].map(|axis| body.ends[0][axis].max(body.ends[1][axis]) + wide);
+            relief.put(low, high, |place| {
+                if body.away(place) > wide {
+                    return 0.0;
+                }
+                let far = (place[0] - at[0]) * x + (place[1] - at[1]) * z;
+                middle + slope * far + thick * 0.9 - self.height(place)
+            });
+            return Some((turn, middle, slope));
+        }
+        None
+    }
+
+    /// Whether a stick would go through a trunk, a rock's side or the stems of a plant.
+    fn is_clear(&self, body: &Body, plants: &Bodies) -> bool {
+        // The foot of a trunk is wider than the trunk.
+        let is_at_foot = |trunk: &Trunk| {
+            let at = trunk.at.map(|at| at as f32 / 16.0);
+            body.away(at) < body.radius + trunk.radius as f32 / 100.0 * 1.4 + 0.02
+        };
+        let [a, b] = body.ends;
+        let middle = [0, 1].map(|axis| ((a[axis] + b[axis]) * 8.0) as i32);
+        let far = (b[0] - a[0]).hypot(b[1] - a[1]) / 2.0 + body.radius + 2.5;
+        !(self.trunks.near(middle, (far * 16.0) as i32)).any(is_at_foot)
+            && !(plants.near(body, 0.0)).any(|number| body.gap(&plants.all[number]) < 0.0)
+    }
+
+    /// The largest branches come down first.
+    fn lay_limbs(
+        &self,
+        limbs: &mut Vec<Tree>,
+        relief: &mut Relief,
+        litter: &Litter,
+        solids: &Bodies,
+        plants: &[Large],
+    ) {
+        let stems = self.stems(plants);
+        // Always in the same order, whatever the camera sees first.
+        limbs.sort_by_key(|limb| {
+            let square = limb.at.map(|at| at as i32 / 16);
+            (
+                colour(square),
+                square[1],
+                square[0],
+                room::strength(limb.at),
+            )
+        });
+        limbs.retain_mut(|limb| {
+            let large = usize::from(limb.model - kind::LIMBS);
+            let size = room::scale(limb);
+            let half = LIMB_HALF[large] as f32 / 10.0 * size;
+            let thick = [0.1, 0.16][large] * size;
+            let mut random = luck(13, limb.at.map(|at| (at * 16.0) as i32));
+            let is_free = |body: &Body| {
+                // Branches lean on rocks and thin logs, but a whole log is too much to climb.
+                let is_on_rock = solids.near(body, 0.0).any(|number| {
+                    let solid = &solids.all[number];
+                    solid.radius > 0.45 && body.gap(solid) < 0.0
+                });
+                !is_on_rock && self.is_clear(body, &stems)
+            };
+            let lies = self.come_to_rest(
+                limb.at,
+                [half, thick],
+                0.8,
+                &mut random,
+                relief,
+                litter,
+                is_free,
+            );
+            let Some((turn, ground, slope)) = lies else {
+                return false;
+            };
+            limb.turn = (turn * 4) as u8;
+            limb.ground = ground;
+            limb.pull = tilt(slope);
+            true
+        });
+    }
+
+    /// Where the stems of plants stand: leaves reach over sticks.
+    fn stems(&self, plants: &[Large]) -> Bodies {
+        let from = self.trunks.first.map(|at| at * 16);
+        let down = self.trunks.squares.len() as i32 / self.trunks.across;
+        let to = [from[0] + self.trunks.across * 16, from[1] + down * 16];
+        let stems = plants.iter().map(|plant| {
+            let radius = (plant.reach * 0.2).clamp(0.05, 0.25);
+            Body::round(plant.thing.at, radius)
+        });
+        Bodies::new(stems.collect(), from, to)
+    }
+
+    /// All smaller sticks: the thick ones first, and then thinner ones on top.
+    fn lay_sticks(
+        &mut self,
+        corners: &[[i32; 2]],
+        cells: &[[u8; 4]],
+        relief: &mut Relief,
+        litter: &Litter,
+        solids: &Bodies,
+        plants: &[Large],
+    ) {
+        let stems = self.stems(plants);
+        let mut squares: Vec<_> = (corners.iter())
+            .map(|corner| (*corner, self.sticks_in(*corner, cells)))
+            .collect();
+        squares.sort_by_key(|(corner, _)| (colour(corner.map(|at| at / 16)), corner[1], corner[0]));
+        for class in 0..3 {
+            for (_, sticks) in &mut squares {
+                for stick in &mut sticks[class] {
+                    let [long, thick] = LAB_STICKS[stick.model];
+                    let larger = (stick.size + 128) as f32 / 255.0;
+                    let half = long as f32 / 200.0 * larger;
+                    let thick = thick as f32 / 1000.0 * larger;
+                    let sinks = 0.8 + stick.random.below(ALL) as f32 / 1024.0;
+                    let is_free = |body: &Body| {
+                        let is_in_rock = solids.near(body, 0.0).any(|number| {
+                            let solid = &solids.all[number];
+                            solid.radius > 1.0 && body.gap(solid) < 0.0
+                        });
+                        !is_in_rock && self.is_clear(body, &stems)
+                    };
+                    let lies = self.come_to_rest(
+                        stick.at,
+                        [half, thick],
+                        sinks,
+                        &mut stick.random,
+                        relief,
+                        litter,
+                        is_free,
+                    );
+                    if let Some((turn, ground, slope)) = lies {
+                        let tint = 100 + stick.random.below(56);
+                        self.things.push(Tree {
+                            at: stick.at,
+                            ground,
+                            turn: (turn * 4) as u8,
+                            size: stick.size as u8,
+                            tint: tint as u8,
+                            model: lab_ground::NUMBERS[stick.model],
+                            pull: tilt(slope),
+                            foot: Foot::default(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// The sticks that come down in a square of 16 m, in three classes from thick to thin. How
+    /// many depends on the lab's place there and on how much the trees around it shed, and how
+    /// thick they are on the thickest of those trees.
+    fn sticks_in(&self, corner: [i32; 2], cells: &[[u8; 4]]) -> [Vec<Stick>; 3] {
+        let near = self.trunks_near(corner);
+        let mut all = [const { Vec::new() }; 3];
+        for index in 0..256 {
+            let whole = [corner[0] + index % 16, corner[1] + index / 16];
+            let [x, z] = whole.map(|at| (at & (MOSAIC_SIDE as i32 - 1)) as usize);
+            let picture = cells[z * MOSAIC_SIDE + x][0];
+            let mut random = luck(12, whole);
+            let sixteenths = whole.map(|at| at * 16 + 8);
+            let fallen = self.fallen(&near, whole, sixteenths);
+            // Of 256 for each square metre.
+            let many = lab_ground::sticks_for(picture) * fallen.clamp(ALL / 4, ALL * 3 / 2) / ALL;
+            let count = (many + random.below(ALL)) / ALL;
+            if count == 0 || self.site(whole.map(|at| at as f32)).patch.wetness == OPEN_WATER {
+                continue;
+            }
+            let reach = (SHED_REACH * 16).pow(2);
+            let thickest = (near.iter())
+                .filter(|trunk| {
+                    let away = [0, 1].map(|axis| trunk.at[axis] - sixteenths[axis]);
+                    away[0] * away[0] + away[1] * away[1] < reach
+                })
+                .map(|trunk| trunk.radius)
+                .max();
+            // In millimetres: a branch is about a twentieth as thick as its tree at most.
+            let most = (thickest.unwrap_or(0) * 11 / 10).clamp(15, 85);
+            for _ in 0..count {
+                let at = whole.map(|at| at as f32 + random.below(ALL) as f32 / ALL as f32);
+                // Many thin ones and few thick ones.
+                let part = random.below(ALL) * random.below(ALL) / ALL;
+                let thick = 12 + (most - 12) * part / ALL;
+                let model = lab_ground::stick_as_thick_as(thick, &mut random);
+                let size = thick * 255 / LAB_STICKS[model][1] - 128;
+                let class = match thick {
+                    35.. => 0,
+                    20.. => 1,
+                    _ => 2,
+                };
+                all[class].push(Stick {
+                    at,
+                    model,
+                    size: size.clamp(20, 240),
+                    random: Random(random.bits()),
+                });
+            }
+        }
+        all
+    }
+
+    /// Low plants in a square of 16 m, on top of the litter.
+    fn ground_cover(&mut self, corner: [i32; 2], solids: &Bodies) {
+        for index in 0..256 {
+            let whole = [corner[0] + index % 16, corner[1] + index / 16];
+            // The same luck as without the lab's ground, so the same plants grow there.
+            let mut random = luck(7, whole);
+            let at = whole.map(|at| at as f32 + random.below(16) as f32 / 16.0);
+            let [chance, _] = [0; 2].map(|_: i32| random.below(1000));
+            let site = self.site(at);
+            if site.patch.wetness == OPEN_WATER {
+                continue;
+            }
+            let bare = i32::from(site.patch.rockiness);
+            let growth = self.undergrowth.growth_at(whole);
+            let green =
+                (render::low_plants(at, growth) * 1000.0) as i32 * (ALL - bare * 3 / 4) / ALL;
+            if chance >= green {
+                continue;
+            }
+            let own = Body::round(at, 0.25);
+            let is_in_the_way =
+                (solids.near(&own, 0.0)).any(|number| own.gap(&solids.all[number]) < 0.0);
+            // Little light reaches the foot of a trunk.
+            if is_in_the_way || self.hits_trunk(&own, 0.15) {
+                continue;
+            }
+            let wet = i32::from(site.patch.wetness);
+            let model = (self.low_plants).choose(whole, site.height, wet, &mut random);
+            let Some(litter) = &self.litter else { return };
+            let top = |x: f32, z: f32| {
+                let there = [at[0] + x, at[1] + z];
+                self.height(there) + litter.at(there)
+            };
+            const FAR: f32 = 0.35;
+            let [east, south] = [
+                (top(FAR, 0.0) - top(-FAR, 0.0)) / (2.0 * FAR),
+                (top(0.0, FAR) - top(0.0, -FAR)) / (2.0 * FAR),
+            ];
+            let along = |turn: i32| {
+                let [x, z] = self.turns[turn as usize];
+                x * east + z * south
+            };
+            // There is one tilt, along its own length: that has to follow the slope.
+            let any = random.below(64);
+            let turn = if east * east + south * south > 0.01 {
+                let steepest = (0..64).max_by_key(|turn| (along(*turn) * 1000.0) as i32);
+                (steepest.unwrap_or(0) + random.below(2) * 32) % 64
+            } else {
+                any
+            };
+            let around = [top(FAR, 0.0), top(-FAR, 0.0), top(0.0, FAR), top(0.0, -FAR)];
+            let ground = (top(0.0, 0.0) * 2.0 + around.iter().sum::<f32>()) / 6.0;
+            let [size, tint] = [90 + random.below(80), 90 + random.below(80)];
+            let slope = along(turn);
+            self.add(model, at, ground, turn, size, tint);
+            if let Some(plant) = self.things.last_mut() {
+                plant.pull = tilt(slope);
+            }
+        }
+    }
+}
+
+/// Squares of the same colour never touch, so sticks in them can't reach each other. One colour
+/// after the other keeps what a stick depends on close to it.
+fn colour([x, z]: [i32; 2]) -> i32 {
+    (x & 1) + (z & 1) * 2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{
+        lab_ground::NUMBERS,
+        tests::{land, places},
+    };
+    use super::*;
+
+    fn away(thing: &Tree, from: [i32; 2]) -> f32 {
+        let [x, z] = [0, 1].map(|axis| thing.at[axis] - from[axis] as f32);
+        x.hypot(z)
+    }
+
+    fn is_stick(thing: &Tree) -> bool {
+        NUMBERS.contains(&thing.model)
+    }
+
+    /// All things that `keeps`, always in the same order.
+    fn sorted(things: &[Tree], keeps: impl Fn(&Tree) -> bool) -> Vec<Tree> {
+        let mut some: Vec<_> = things
+            .iter()
+            .filter(|thing| keeps(thing))
+            .copied()
+            .collect();
+        some.sort_by(|a, b| {
+            let key = |thing: &Tree| (thing.at.map(f32::to_bits), thing.model, thing.turn);
+            key(a).cmp(&key(b))
+        });
+        some
+    }
+
+    #[test]
+    fn everything_is_the_same_from_everywhere() {
+        let (map, ground, undergrowth) = land();
+        for place in places().step_by(9) {
+            let there = [place[0] + 24, place[1] + 9];
+            let [one, other] = [place, there].map(|at| grow(map, ground, undergrowth, at).things);
+            let near = |thing: &Tree| away(thing, place) < 28.0;
+            let [one_near, other_near] = [&one, &other].map(|things| sorted(things, near));
+            assert!(one_near.len() > 500);
+            assert!(one_near == other_near, "{place:?}");
+            // Far away plants are where they are close up, too.
+            let far = [place[0] + 130, place[1]];
+            let distant = grow(map, ground, undergrowth, far).things;
+            let has_picture = |thing: &Tree| has_pictures(thing.model) && away(thing, place) < 40.0;
+            let [close, distant] = [&one, &distant].map(|things| sorted(things, has_picture));
+            assert_eq!(close.len(), distant.len());
+            for (close, distant) in close.iter().zip(&distant) {
+                assert_eq!((close.at, close.model), (distant.at, distant.model));
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_stands_in_anything_stronger() {
+        let (map, ground, undergrowth) = land();
+        let (mut plants, mut usual) = (0, 0);
+        let mut most = 0;
+        for place in places().step_by(4) {
+            let things = grow(map, ground, undergrowth, place).things;
+            most = most.max(things.len());
+            let corners = [-REACH - 32, REACH + 32].map(|far| place.map(|at| at + far));
+            let planter = Planter::new(map, ground, undergrowth, corners[0], corners[1]);
+            let close: Vec<_> = things
+                .iter()
+                .filter(|thing| away(thing, place) < 60.0)
+                .collect();
+            let solids: Vec<_> = (close.iter())
+                .filter_map(|thing| room::solid(thing, &planter.turns))
+                .collect();
+            for (number, (_, body)) in solids.iter().enumerate() {
+                assert!(!planter.hits_trunk(body, -0.06), "{body:?}");
+                for (_, other) in &solids[..number] {
+                    let into = 0.31 * body.radius.min(other.radius);
+                    assert!(body.gap(other) > -into, "{body:?} {other:?}");
+                }
+            }
+            for thing in &close {
+                let size = room::scale(thing);
+                if is_stick(thing) {
+                    let long = LAB_STICKS[NUMBERS.iter().position(|n| *n == thing.model).unwrap()];
+                    let half = long[0] as f32 / 200.0 * size;
+                    let body = room::along(thing, half, 0.01, &planter.turns);
+                    assert!(!planter.hits_trunk(&body, 0.0), "{thing:?}");
+                    let lies = thing.ground - planter.height(thing.at);
+                    assert!((-0.01..=HIGHEST_STICK + 0.01).contains(&lies), "{lies}");
+                } else if let Some(reach) = room::reach(thing) {
+                    plants += 1;
+                    let stem = Body::round(thing.at, reach.min(1.0) * 0.3);
+                    assert!(!planter.hits_trunk(&stem, 0.0), "{thing:?}");
+                    for (_, solid) in &solids {
+                        assert!(stem.gap(solid) > 0.0, "{thing:?} {solid:?}");
+                    }
+                }
+            }
+            let before = super::super::grow(map, ground, undergrowth, place);
+            usual += (before.iter())
+                .filter(|thing| away(thing, place) < 60.0 && room::reach(thing).is_some())
+                .count();
+        }
+        let kept = plants as f32 / usual as f32;
+        println!("{kept} of the large plants have room, and at most {most} things");
+        assert!(kept > 0.4 && most < 60_000);
+    }
+
+    #[test]
+    fn more_and_thicker_sticks_lie_where_trees_shed_more() {
+        let (map, ground, undergrowth) = land();
+        let (mut piled, mut all) = (0, 0);
+        let mut many = Vec::new();
+        for place in places().step_by(4) {
+            let things = grow(map, ground, undergrowth, place).things;
+            let corners = [-REACH, REACH].map(|far| place.map(|at| at + far));
+            let planter = Planter::new(map, ground, undergrowth, corners[0], corners[1]);
+            let sticks =
+                || (things.iter()).filter(|thing| is_stick(thing) && away(thing, place) < 50.0);
+            many.push(sticks().count() as f32 / 7854.0);
+            all += sticks().count();
+            piled += sticks()
+                .filter(|stick| stick.ground - planter.height(stick.at) > 0.12)
+                .count();
+        }
+        many.sort_by(f32::total_cmp);
+        println!("sticks for each square metre: {many:.2?}, {piled} of {all} lie high");
+        assert!(many[many.len() - 1] > 2.0 * many[0] && many[many.len() / 2] > 0.2);
+        assert!(piled > all / 50);
+    }
+}

@@ -49,7 +49,7 @@ The modules of `crates/render/src` use each other from top to bottom only. The t
 | From top to bottom | Modules |
 | --- | --- |
 | The whole picture | `read_back` (for the parity test), `scene` |
-| What draws one kind of thing | `trees`, `branches` (trees with shared branches), `terrain`, `blanket`, `shadows`, `canopy`, `overhead`, `sky`, `mist`, `smooth`, `exposure`, `furthest`, `ground_pictures`, `mosaic` (the ground lab's pictures), `clear` |
+| What draws one kind of thing | `trees`, `branches` (trees with shared branches), `terrain`, `blanket`, `shadows`, `canopy`, `overhead`, `sky`, `mist`, `smooth`, `exposure`, `furthest`, `ground_pictures` (binds the `mosaic`), `mosaic` (the ground lab's pictures), `clear` |
 | A forest as the GPU wants it | `forest_data` |
 | What a forest is made of, and its limits | `forest`: `Tree`, `TreeModel`, wind, colours of leaves, `MAX_MODELS`, `LEVELS` |
 | Files | `branch_file`, `tree_file` |
@@ -180,7 +180,7 @@ The baker takes some numbers straight from the game, so they can't differ: the s
 | Light and brown needles on branches | `branches.wgsl`, `open_sky`, `browned` and `leaf_corner` in the baker's `trees.rs` |
 | Order of fields in a struct | Every struct that Rust fills for a shader |
 | Whatever the labs draw | `tools/plant_lab`, `tools/twig_lab`, and the baker's file for each plant |
-| How a stiff rod comes to rest | `rest` in `ground_pictures.rs` and in `tools/ground_lab` (there only for painted twigs, and as the start for 3D sticks, which then fall with physics) |
+| How a stiff rod comes to rest | `rest` in `floor/sticks.rs` and in `tools/ground_lab` (there only for painted twigs, and as the start for 3D sticks, which then fall with physics) |
 
 Most of these are formulas, not single numbers, so comparing text wouldn't show that they give the same results.
 
@@ -252,7 +252,7 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 
 **Plants:** the baker grows each plant again in Rust, from the same recipe: `ferns.rs` (sword, lady and deer fern), `shrubs.rs` (salal), `grape.rs`, `sprays.rs` (red huckleberry) `huckleberry.rs` (thinleaf and oval-leaf), `rhododendron.rs`, `devils_club.rs`, `vine_maple.rs` and `ground_plants.rs` (all low plants but deer fern). `leaves.rs` paints small leaves of any shape from a recipe, so another low plant needs only a recipe and a line in `ground_plants.rs`. Vine maple grows like a shrub, but the game plants it as a tree, so it is in `vine_maple.trees`. `veins.rs` grows leaves like a hand and their nets of veins, exactly as the lab does. Other new kinds of plants need code in the baker and not only a recipe.
 
-**Ground:** `tools/ground_lab` has soil, sticks and other bits for five places. `export.ps1` has headless Chrome save each on three slopes, and `ground_lab.rs` in the baker makes pictures and piles of them. In the game they are a prototype behind `--lab-ground`: `floor/lab_ground.rs` chooses the place for every metre, and `mosaic.rs` in the renderer holds the pictures. See [GROUND.md](GROUND.md#the-labs-ground-in-the-game-a-prototype).
+**Ground:** `tools/ground_lab` has soil, sticks and other bits for five places. `export.ps1` has headless Chrome save each on three slopes, and `ground_lab.rs` in the baker makes pictures and single sticks of them. In the game they are a prototype behind `--lab-ground`: `floor/lab_ground.rs` chooses the place for every metre, `floor/layers.rs` builds the floor with it, and `mosaic.rs` in the renderer holds the pictures. See [GROUND.md](GROUND.md#the-forest-floor-in-layers-a-prototype).
 
 **Trees:** trunks and limbs come from the baker (`trees.rs`, `species.rs`). `shared_branches.rs` cuts them into kinds of branches and puts the lab's twigs on those. It looks for the lab's file in the folder that it writes to: `lab_twigs.branches` for Douglas-fir and `western_hemlock.branches` for hemlock. Which `lab_twigs.branches` is the right one is in `STATUS.md`.
 
@@ -279,7 +279,8 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | Colour and light of leaves and ground | `lit` in `shadows.wgsl`, `LIGHT.md` |
 | A kind of shadow | `WAYS` in the game's `shadows.rs`, `shadows.rs` in `render` |
 | Moss and lichen on trees | `epiphytes.rs` in the baker, `damp.rs`, `EPIPHYTES.md` |
-| What bare ground looks like | `ground.wgsl`, and `ground_pictures.rs` in the game |
+| What bare ground looks like | `SOIL` and `ROCK` in `ground.wgsl` |
+| What makes room for what on the forest floor (prototype) | `floor/room.rs` and `floor/layers.rs` in the game |
 | Where the ground lab's places lie (prototype) | `floor/lab_ground.rs` in the game |
 | A slider or checkbox | `controls` in the file of the feature, `tree_panel.rs` or `panels.rs`. `menu.rs` decides on which tab it is. `window_test.ps1` counts Tab presses, so it may need new numbers |
 | A key | `fly_camera.rs`, and `lib.rs` in `debug_ui` for opening the menu |
@@ -312,8 +313,7 @@ Options go after `--`, as in `cargo run --release -p game -- --sites`:
 | `--laptop-test` | All of them in a row, about half an hour |
 | `--parity-test` | Compares all settings: see `PARITY.md` |
 | `--sites` | Prints where vaults could be. Needs no window |
-| `--litter` | Starts with the blanket of litter. Also works after the option of a test |
-| `--lab-ground` | Starts with the ground of the ground lab, a prototype. Also works after the option of a test |
+| `--lab-ground` | Starts with the forest floor in layers and the ground lab's pictures, a prototype. Also works after the option of a test |
 | `--pack <option> <new program>` | Makes one program with its files. `tools/harness/package_benchmark.ps1` uses it |
 
 `cargo run --release -p baker` without anything else lists what the baker can do. `WGPU_BACKEND=vulkan` or `dx12` chooses the graphics interface, `WGPU_VALIDATION=1` turns on the driver's checks, and `RUST_LOG=game=debug` shows more messages.

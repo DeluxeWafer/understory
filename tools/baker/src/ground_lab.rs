@@ -1,19 +1,17 @@
 //! Turns what the ground lab exports into files for the game: pictures of all five places on
-//! three slopes, and the sticks that lie on them in 3D. `tools/ground_lab/export.ps1` makes what
+//! three slopes, and single sticks that lie on them, as models. `tools/ground_lab/export.ps1` makes what
 //! this reads.
 
 use std::{error::Error, fs, thread};
 
-use game::{LAB_GROUND_HEAPS, LAB_GROUND_PILES};
-use render::{
-    GROUND, MOSAIC_PICTURE, MosaicImage, MosaicPictures, Species, TreeMesh, TreeShape, TreeVertex,
-};
+use game::LAB_STICKS;
+use render::{MOSAIC_PICTURE, MosaicImage, MosaicPictures, Species, TreeMesh, TreeShape};
 
 use crate::{
     floor::{scaled, tube},
     floor_images::{self, Picture},
     tree_images::mix,
-    trees::{Vector, add, cross, unit},
+    trees::{Vector, add, cross, length, unit},
 };
 
 /// How many slopes there are of every place, and how many places.
@@ -32,8 +30,6 @@ struct Part {
 /// What the lab made of one place on one slope: 2 m wide, and downhill is towards +z.
 struct Patch {
     side: usize,
-    /// How high the soil is on average, in metres.
-    soil: f32,
     heights: Vec<f32>,
     /// Linear light.
     colors: Vec<Vector>,
@@ -88,7 +84,6 @@ impl Patch {
         }
         Ok(Self {
             side,
-            soil: float(3)?,
             heights,
             colors,
             sticks: all,
@@ -101,8 +96,7 @@ impl Patch {
         ((z & last) as usize) * self.side + (x & last) as usize
     }
 
-    /// How much of the sky a place sees between what stands higher around it, from 0 to 1, as
-    /// in the game's ground_pictures.rs.
+    /// How much of the sky a place sees between what stands higher around it, from 0 to 1.
     fn sky(&self, x: i32, z: i32) -> f32 {
         const AWAY: [i32; 5] = [1, 2, 5, 12, 28];
         const AROUND: [[i32; 2]; 8] = [
@@ -131,7 +125,7 @@ impl Patch {
     }
 
     fn picture(&self) -> MosaicImage {
-        /// What is left of the light in the deepest gap, as in the game, and the largest step in
+        /// What is left of the light in the deepest gap, and the largest step in
         /// metres that is still a slope and not the edge of something.
         const LEAST_SKY: f32 = 0.12;
         const STEP: f32 = 0.004;
@@ -156,70 +150,6 @@ impl Patch {
             .collect();
         MosaicImage::new(&colors, &self.heights, &slopes)
     }
-
-    /// Average heights in squares of about 3 cm, smoothed over about 30 cm.
-    fn smooth(&self) -> Smooth {
-        const CELLS: i32 = 64;
-        let each = self.side as i32 / CELLS;
-        let mut cells: Vec<f32> = (0..CELLS * CELLS)
-            .map(|index| {
-                let [x, z] = [index % CELLS, index / CELLS].map(|at| at * each);
-                let inside = (0..each * each)
-                    .map(|at| self.heights[self.index(x + at % each, z + at / each)]);
-                inside.sum::<f32>() / (each * each) as f32
-            })
-            .collect();
-        // Twice along each axis is close to a round, soft shape.
-        for step in [[1, 0], [0, 1], [1, 0], [0, 1]] {
-            let [x, z] = step;
-            cells = (0..CELLS * CELLS)
-                .map(|index| {
-                    let near = (-3..=3).map(|far| {
-                        let at = [index % CELLS + x * far, index / CELLS + z * far];
-                        let [x, z] = at.map(|at| at.rem_euclid(CELLS));
-                        cells[(z * CELLS + x) as usize]
-                    });
-                    near.sum::<f32>() / 7.0
-                })
-                .collect();
-        }
-        Smooth {
-            cells,
-            side: CELLS as usize,
-        }
-    }
-}
-
-struct Smooth {
-    cells: Vec<f32>,
-    side: usize,
-}
-
-impl Smooth {
-    fn at(&self, x: f32, z: f32) -> f32 {
-        let last = self.side as i32 - 1;
-        let [x, z] = [x, z].map(|at| at / MOSAIC_PICTURE * self.side as f32 - 0.5);
-        let [i, j] = [x, z].map(|at| at.floor());
-        let read = |right: i32, down: i32| {
-            let [x, z] = [i as i32 + right, j as i32 + down].map(|at| (at & last) as usize);
-            self.cells[z * self.side + x]
-        };
-        let along = |down| mix(read(0, down), read(1, down), x - i);
-        mix(along(0), along(1), z - j)
-    }
-}
-
-/// How much of a heap is left at a place, from 1 inside to 0 at its round edge.
-fn left(x: f32, z: f32) -> f32 {
-    let far = (x - 1.0).hypot(z - 1.0);
-    let part = ((1.0 - far) / 0.45).clamp(0.0, 1.0);
-    part * part * (3.0 - 2.0 * part)
-}
-
-/// From the lab's axes to those of the game's models: their x axis follows the slope, and here
-/// it points downhill.
-fn turned([x, y, z]: Vector) -> Vector {
-    [z - 1.0, y, 1.0 - x]
 }
 
 /// The average light of a picture of wood, which the colours get multiplied with.
@@ -237,35 +167,91 @@ struct Woods {
     bark: Vector,
 }
 
-/// All 3D sticks of a patch, lying on level ground, or on their heap if there is one.
-fn pile(patch: &Patch, woods: &Woods, has_heap: bool) -> TreeShape {
-    let smooth = patch.smooth();
-    let lower = |[x, y, z]: Vector| {
-        let ground = smooth.at(x, z);
-        let heap = if has_heap {
-            left(x, z) * (ground - patch.soil)
-        } else {
-            0.0
+fn dot(a: Vector, b: Vector) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// How long a stick is in centimetres, and how thick on average in millimetres.
+fn size_of(stick: &[Part]) -> [f32; 2] {
+    let path = &stick[0].path;
+    let long = length(add(path[path.len() - 1].0, path[0].0, -1.0));
+    let radius = path.iter().map(|(_, r)| r).sum::<f32>() / path.len() as f32;
+    [long * 100.0, radius * 2000.0]
+}
+
+/// For each stick that the game wants, the one of the lab that is closest to it. None comes twice.
+fn chosen(sticks: &[&Vec<Part>]) -> Vec<usize> {
+    let mut chosen: Vec<usize> = Vec::new();
+    for [long, thick] in LAB_STICKS {
+        let off = |number: &usize| {
+            let [has_long, has_thick] = size_of(sticks[*number]);
+            (has_long / long as f32).ln().abs() + (has_thick / thick as f32).ln().abs()
         };
-        turned([x, y - ground + heap, z])
+        // The same stick lies in the pictures of all three slopes.
+        let is_new = |number: &usize| {
+            let [long, thick] = size_of(sticks[*number]);
+            chosen.iter().all(|other| {
+                let other = size_of(sticks[*other]);
+                (other[0] - long).abs() > 0.1 || (other[1] - thick).abs() > 0.1
+            })
+        };
+        let best = (0..sticks.len())
+            .filter(is_new)
+            .min_by(|a, b| off(a).total_cmp(&off(b)));
+        chosen.push(best.expect("the lab has more sticks than the game wants"));
+    }
+    chosen
+}
+
+/// A stick by itself, lying along the x axis on level ground, with its flattest side down.
+fn single(stick: &[Part], woods: &Woods) -> TreeShape {
+    let path = &stick[0].path;
+    let (from, to) = (path[0].0, path[path.len() - 1].0);
+    let along = unit(add(to, from, -1.0));
+    let middle = add(from, add(to, from, -1.0), 0.5);
+    let side = unit(cross(along, [0.0, 1.0, 0.0]));
+    let up = cross(side, along);
+    // Turned around its own length: where everything goes, and how high the lowest wood is.
+    let place = |roll: f32, at: Vector| {
+        let off = add(at, middle, -1.0);
+        let [y, z] = [dot(off, up), dot(off, side)];
+        let (sin, cos) = roll.sin_cos();
+        [dot(off, along), y * cos - z * sin, y * sin + z * cos]
     };
+    let ends = |roll: f32, parts: &[Part]| {
+        let points = parts.iter().flat_map(|part| &part.path);
+        points.fold([f32::MAX, f32::MIN], |[low, high], (at, r)| {
+            let y = place(roll, *at)[1];
+            [low.min(y - r), high.max(y + r)]
+        })
+    };
+    // Side twigs may go into the ground a little, but they don't hold it up.
+    let rolls = (0..48).map(|step| step as f32 / 48.0 * std::f32::consts::TAU);
+    let height = |roll: f32| {
+        let [low, _] = ends(roll, &stick[..1]);
+        let [lowest, highest] = ends(roll, stick);
+        (highest - low) + 0.7 * (low - lowest)
+    };
+    let roll = rolls
+        .min_by(|a, b| height(*a).total_cmp(&height(*b)))
+        .unwrap_or(0.0);
+    let [low, _] = ends(roll, &stick[..1]);
+    let lower = |at: Vector| add(place(roll, at), [0.0, low, 0.0], -1.0);
     let mut meshes = [TreeMesh::default(), TreeMesh::default()];
-    for stick in &patch.sticks {
-        for (number, part) in stick.iter().enumerate() {
-            let thickest = part.path.iter().fold(0.0, |most, (_, r)| r.max(most));
-            let sides = match thickest {
-                0.025.. => 8,
-                0.012.. => 6,
-                0.004.. => 4,
-                _ => 3,
-            };
-            add_part(&mut meshes[0], part, woods, sides, 1, lower);
-            // Further away only what is thick enough to be seen from there.
-            if number == 0 {
-                add_part(&mut meshes[1], part, woods, 4, 3, lower);
-            } else if thickest > 0.005 {
-                add_part(&mut meshes[1], part, woods, 3, 3, lower);
-            }
+    for (number, part) in stick.iter().enumerate() {
+        let thickest = part.path.iter().fold(0.0, |most, (_, r)| r.max(most));
+        let sides = match thickest {
+            0.025.. => 8,
+            0.012.. => 6,
+            0.004.. => 4,
+            _ => 3,
+        };
+        add_part(&mut meshes[0], part, woods, sides, 1, lower);
+        // Further away only what is thick enough to be seen from there.
+        if number == 0 {
+            add_part(&mut meshes[1], part, woods, 4, 3, lower);
+        } else if thickest > 0.005 {
+            add_part(&mut meshes[1], part, woods, 3, 3, lower);
         }
     }
     shape(meshes)
@@ -333,50 +319,7 @@ fn add_part(
     }
 }
 
-/// The litter below a storm pile, which is far too thick to be only a picture.
-fn heap(patch: &Patch) -> TreeShape {
-    let smooth = patch.smooth();
-    let high = |x: f32, z: f32| left(x, z) * (smooth.at(x, z) - patch.soil);
-    let meshes = [20u32, 10].map(|cells| {
-        let mut mesh = TreeMesh::default();
-        for index in 0..(cells + 1).pow(2) {
-            // Squeezed into a circle, so that nothing sticks out of its edge.
-            let [u, v] = [index % (cells + 1), index / (cells + 1)]
-                .map(|at| at as f32 / cells as f32 * 2.0 - 1.0);
-            let most = u.abs().max(v.abs()) / u.hypot(v).max(1e-6);
-            let [x, z] = [u, v].map(|part| 1.0 + part * most * 1.02);
-            let place = |x: f32, z: f32| turned([x, high(x, z), z]);
-            let steps = [
-                add(place(x + 0.04, z), place(x - 0.04, z), -1.0),
-                add(place(x, z + 0.04), place(x, z - 0.04), -1.0),
-            ];
-            let mut position = place(x, z);
-            // The edge goes into the ground.
-            position[1] -= mix(0.06, 0.0, left(x, z).min(0.2) * 5.0);
-            mesh.vertices.push(TreeVertex {
-                position,
-                normal: unit(cross(steps[1], steps[0])),
-                open_sky: 1.0,
-                color: [255; 3],
-                material: GROUND,
-                uv: [0.0; 2],
-                along_branch: 0.0,
-                moment: 0.0,
-            });
-        }
-        for z in 0..cells {
-            for x in 0..cells {
-                let here = z * (cells + 1) + x;
-                let below = here + cells + 1;
-                (mesh.indices).extend([here, below, here + 1, here + 1, below, below + 1]);
-            }
-        }
-        mesh
-    });
-    shape(meshes)
-}
-
-/// The files with all pictures, and with all piles and heaps in the order that the game knows.
+/// The files with all pictures, and with all sticks in the order that the game knows.
 pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     let mut patches = Vec::new();
     for number in 0..PLACES * SLOPES {
@@ -398,10 +341,10 @@ pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
         bare: light_of(&all[Picture::BareWood as usize]),
         bark: light_of(&all[Picture::Bark as usize]),
     };
-    let is_heap = |number: usize| LAB_GROUND_HEAPS.contains(&number);
-    let piles = LAB_GROUND_PILES.map(|number| pile(&patches[number], &woods, is_heap(number)));
-    let heaps = LAB_GROUND_HEAPS.map(|number| heap(&patches[number]));
-    let shapes: Vec<_> = piles.into_iter().chain(heaps).collect();
+    let sticks: Vec<_> = patches.iter().flat_map(|patch| &patch.sticks).collect();
+    let shapes: Vec<_> = (chosen(&sticks).into_iter())
+        .map(|number| single(sticks[number], &woods))
+        .collect();
     for shape in &shapes {
         let triangles = shape.meshes.each_ref().map(|mesh| mesh.indices.len() / 3);
         let (height, radius) = (shape.height, shape.radius);
@@ -420,7 +363,6 @@ pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trees::length;
 
     /// A slope with one stick on it, as the lab would write it.
     fn file() -> Vec<u8> {
@@ -437,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn a_patch_of_the_lab_becomes_a_picture_and_a_pile() {
+    fn a_patch_of_the_lab_becomes_a_picture_and_a_stick() {
         let patch = Patch::read(&file()).expect("it is whole");
         assert_eq!(patch.sticks.len(), 1);
         let picture = patch.picture();
@@ -446,29 +388,11 @@ mod tests {
             bare: [0.5; 3],
             bark: [0.5; 3],
         };
-        let shape = pile(&patch, &woods, false);
-        // Across the slope in the lab is along z here.
+        let shape = single(&patch.sticks[0], &woods);
+        // It lies on the ground, along the x axis, with its middle in the middle.
         let corners = || shape.meshes[0].vertices.iter().map(|v| v.position);
-        assert!(corners().all(|[x, y, _]| x.abs() < 0.02 && (0.0..0.08).contains(&y)));
-        assert!(corners().any(|[_, _, z]| z > 0.45) && corners().any(|[_, _, z]| z < -0.45));
+        assert!(corners().all(|[_, y, z]| z.abs() < 0.02 && (-0.001..0.03).contains(&y)));
+        assert!(corners().any(|[x, _, _]| x > 0.49) && corners().any(|[x, _, _]| x < -0.49));
         assert!(Patch::read(&file()[4..]).is_err());
-    }
-
-    #[test]
-    fn a_heap_faces_up_and_ends_in_the_ground() {
-        let mut patch = Patch::read(&file()).expect("it is whole");
-        patch.heights.fill(0.4);
-        let shape = heap(&patch);
-        for mesh in &shape.meshes {
-            assert!(mesh.vertices.iter().all(|vertex| vertex.normal[1] > 0.3));
-            let edge = (mesh.vertices.iter()).filter(|v| v.position[0].hypot(v.position[2]) > 0.99);
-            assert!(edge.clone().count() >= 40 && edge.clone().all(|v| v.position[1] < 0.0));
-            for triangle in mesh.indices.as_chunks::<3>().0 {
-                let [a, b, c] = triangle.map(|at| mesh.vertices[at as usize].position);
-                let up = cross(add(b, a, -1.0), add(c, a, -1.0));
-                assert!(length(up) < 1e-9 || up[1] > 0.0, "{up:?}");
-            }
-        }
-        assert!((0.25..0.35).contains(&shape.height));
     }
 }

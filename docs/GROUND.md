@@ -102,35 +102,11 @@ A low plant is one of 15 species, each where it grows in real forests: see [GROU
 
 ## The bare ground
 
-**The ground is plain soil, without needles** (Ales, 2026-12-29). Close to the camera it is drawn with a picture of crumbs of soil, and the blanket of litter with one of dead twigs. All green comes from plants and moss that are things of their own. The game makes the pictures when it starts, in `crates/game/src/ground_pictures.rs`. Until that day there was a third picture, of needles. Fallen needles aren't planned either.
+**The ground is one solid brown, and grey where it is too steep for soil** (Ales, 2026-12-30: the picture of soil "is doing no good", and a solid colour shows where something is still missing). There are no needles (Ales, 2026-12-29), and all green comes from plants and moss that are things of their own. Whatever looks like ground is on top: see [the forest floor in layers](#the-forest-floor-in-layers-a-prototype).
 
-**How they are made.** Thousands of simple shapes fall on a square of 1.6 m, one after the other. Each comes to rest like a stiff rod: it touches what is below it on both sides of its middle, so it can bridge a hollow. The result is a map of heights. How much sky every place sees, and which way it faces, follow from that. The square goes on at its other side, so copies show no line.
+Until that day the game made a picture of crumbs of soil and one of dead twigs when it started. They took 3.4 s and 16 MB. The code is in the history before that date (`crates/game/src/ground_pictures.rs`).
 
-| | In the pictures | From |
-| --- | --- | --- |
-| Press of a winter | Hollows lose 45% of their depth | A guess |
-| Twigs, scales of cones, flakes of bark | 50, 25 and 60 on a square metre | A guess |
-| Crumbs of soil | 1.6 to 13 mm, many small and few large ones | A guess |
-
-**The colours further away are not in the picture.** It only says how much brighter or darker than the average a place is, for red, green and blue. So hills look the same, and nobody has to match two sets of colours.
-
-**Where it is.** Soil is everywhere except on very steep ground, which is rock. The picture is moved by another distance in every one of many winding patches, so nobody sees it repeat.
-
-**How fine they have to be.** At 1920 x 1080, a pixel covers about 1 mm of the ground for each metre of distance. Someone standing is 1.7 m from the ground at their feet, so they see 1.7 mm at best.
-
-| Distance | A pixel covers, across | And along flat ground |
-| --- | --- | --- |
-| 1.7 m (feet) | 1.7 mm | 1.7 mm |
-| 3 m | 3 mm | 5 mm |
-| 5 m | 5 mm | 15 mm |
-| 10 m | 10 mm | 59 mm |
-
-- 2048 x 2048 pixels on 1.6 m are 0.78 mm each. That shows single crumbs, and is only looked at in full when crouching, on slopes, or on a screen with more than 1080 lines. The next smaller size, 1.6 mm, is what a standing player sees at their feet.
-- From 2 mm on, pictures get blurred faster than pixels grow: 8 times for pixels that are 4 times as large (`BLUR_FROM` and `BLUR_FASTER`). They fade out between 10 and 28 mm (`PICTURES_END`), which is 8 to 14 m away on flat ground. Then only the wide colours are left.
-- Reading up to 4 times where a pixel is long (anisotropic filtering) is right for flat ground up to 7 m away. Without it, ground would be blurry from 3 m on.
-- **Memory, calculated:** a picture has one byte per pixel for colour and height, and half a byte for slopes. With all smaller sizes, that is 8 MB for each, **16 MB** for both. The finest size alone is 12 of those. The Steam Deck could leave it out: its pixels cover 3 mm at one's feet, so nobody would see it. GPUs that can't read compressed pictures leave it out already, and need about 21 MB.
-
-**Why the game makes them and not the baker.** The finished pictures have 16 MB, and compressed blocks hardly get smaller in a file. That is more than the limit of 10 MB. Making them took 5.4 s on two background threads when there were three, while the world is being made anyway. The ground is ready 0.7 s later for it, and the forest 0.5 to 1.0 s. Until then, the ground has only its wide colours. They are the same on every computer, although nothing depends on that.
+**How fine pictures of the ground have to be.** At 1920 x 1080, a pixel covers about 1 mm of the ground for each metre of distance. Someone standing is 1.7 m from the ground at their feet, so they see 1.7 mm at best. On flat ground a pixel is much longer than wide: 5 mm at 3 m, 15 mm at 5 m, 59 mm at 10 m. The lab's pictures have 2 mm for each pixel.
 
 ### Planned: ground that follows the ground maps
 
@@ -144,29 +120,37 @@ Ales, 2026-12-29: **the ground of `feat/rock-kinds` looks better than the one in
 
 **To solve then:** `main` has other things in the same place, which stay: a map of plants for the colour of far ground, the blanket of litter, and the close picture of soil. That only makes a place brighter or darker than the average, so it may fit over the new colours. **Cost:** on 2026-12-25, terrain took 0.51 to 0.65 of 1.0 ms with it and 0.48 to 0.57 without, on the reference PC with forest, floor and soft shadows. That was before the pictures and the blanket, so it has to be measured again.
 
-## A blanket of litter (prototype)
+## The forest floor in layers (a prototype)
 
-Ales wants a nearly solid layer of dead twigs and branches over the whole forest: 3 cm at least, and up to 45 cm where it mounds up over branches and logs. That is more than the surveys above have, and his description wins. It is off by default: a checkbox in the menu under "Foliage and debris", or the option `--litter`.
+Since 2026-12-30, on `feat/lab-ground`. **It is off by default.** `--lab-ground` starts with it, and the checkbox "Ground from the lab (prototype)" under "Foliage and debris" changes between it and the usual floor. The order is Ales's: each layer makes room for those before it. The code is `floor/layers.rs` in the game, with `room.rs` (who makes room), `sticks.rs` (how a stick lies) and `lab_ground.rs` (which place of the lab is where).
 
-**A surface, not a heap.** Twig models are flat cards with holes, and the GPU draws every layer of them. The blanket is a mesh a little above the soil, with a picture of dead twigs on it, so most pixels are drawn once and the soil below isn't drawn at all. It covers 35 m around the camera. Beyond, the ground has its colour.
+1. **Trees** stay where they are.
+2. **Rocks and logs** go away if they touch a trunk. Of two that cross, the stronger stays: outcrops, then large logs, small logs, what leans on trunks, boulders, stones. What grows on a log goes with it.
+3. **Large plants** move up to 1.5 m to get around trunks, low branches, rocks and logs, or go away. Then of two that are too close, the larger one stays. Thickets may grow through each other. About 70% of the large plants are left.
+4. **Sticks,** first limbs, then from thick to thin. 14 models from the lab, each turned, tilted and scaled. How many depends on what the trees around shed and on the place of the lab, and how thick they are on the thickest trunk within 10 m. Each touches whatever is below on both sides of its middle: litter, logs, rocks, earlier sticks. So piles form by themselves.
+5. **The blanket of litter** lies over the ground, against rocks, trunks and logs, and fills much of the space between sticks. It shows the lab's pictures.
+6. **Low plants** grow on top of the blanket, tilted like it.
 
-**How thick it is** (`crates/game/src/litter.rs`), for a point every 25 cm:
+**It is the same from everywhere.** A thing only gives way to what is stronger and close, whether that stays in the end or not. So nobody has to know the whole forest, but now and then something goes away for a thing that isn't there either.
 
-- 4 cm, and more where the trees around a place shed more and where storms bring branches down.
-- Mounds over fallen limbs, and against logs. Thick logs always show. Thin ones, up to 36 cm, may vanish in places.
-- None in streams and on slopes steeper than about 48 degrees, less on rocky ground, and a bare ring around trunks.
+### The blanket
+
+Ales wants a nearly solid layer of dead twigs over the whole forest: 3 cm at least, and up to 45 cm where it mounds up. It is a mesh a little above the soil that covers 35 m around the camera. Beyond, the ground is brown. `litter.rs` works out how thick it is every 25 cm:
+
+- 4 cm, and more where trees shed more and where storms bring branches down.
+- Mounds over limbs, against logs and rocks, and around thick trunks, mostly uphill. Thick logs always show.
+- None in streams, with a ragged edge, and none on slopes steeper than about 53 degrees.
+- 60% of the average height that sticks have above it, so it climbs into piles. Its points are too far apart to wrap single sticks.
 
 All of these numbers are guesses, to be judged by eye.
 
-**What stands on it.** Plants, piles and fallen limbs are lifted by most of its height. Two thirds of the loose twig models are gone, because the picture shows them.
-
-**Missing:** it casts no shadow, nobody walks on it yet, and in streams nothing has been swept together.
+**Missing:** it casts no shadow, nobody walks on it yet, and in streams nothing has been swept together. Bark, needles and lichen from above aren't there either. **Hanging lichen** is a step of its own, after a decision from Ales (see STATUS.md).
 
 **Walking, as Ales knows it:** large logs carry you, and are slippery. The layer between them gives way with a crunch, in places up to the thigh, although the false floor was 60 cm above the real one. There are hollows under logs, some with stinging nettles.
 
 ## The ground lab
 
-`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. **The game can show it as a prototype, see [below](#the-labs-ground-in-the-game-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Needles and moss are missing on purpose.
+`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. **The game can show it as a prototype, see [above](#the-forest-floor-in-layers-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Needles and moss are missing on purpose.
 
 **How it is made.** As in the game's pictures, thousands of pieces fall on a map of heights and come to rest on what lies there. Sticks from 15 mm on (a slider) are real 3D shapes, and thinner ones are part of the surface. "Show 3D sticks" colours the first kind. The game has to make the same division, because few models are free and foliage has hardly any budget left.
 
@@ -187,9 +171,7 @@ Limits: twigs are stiff and never break, so a storm pile is airy, with tips up t
 
 ## The lab's ground in the game (a prototype)
 
-Since 2026-12-30, on `feat/lab-ground`, for a walk through it. **It is off by default.** `--lab-ground` starts with it, and the checkbox "Ground from the lab (prototype)" under "Foliage and debris" changes between it and the usual ground.
-
-**What there is:** the five places on three slopes each, made in the lab at 0, 23 and 38 degrees: 15 pictures of the soil with everything thin, and 12 piles of the 3D sticks, as models. The pile is the one of the same patch in the lab, but in the game it lies elsewhere than in the picture. The foot of a trunk has no piles, because the lab leaves hardly any thick sticks there. Storm piles lie on a heap of litter, except on steep ground.
+What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 15 pictures for the blanket (five places on three slopes each, made at 0, 23 and 38 degrees), and 14 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
 
 **Which place is where:**
 
@@ -203,11 +185,11 @@ Since 2026-12-30, on `feat/lab-ground`, for a walk through it. **It is off by de
 
 Medium ground begins at 15 degrees and steep ground at 30, some metres earlier or later (`STEEPER`, `VARIED`). Above about 55 degrees the bare rock shows, as before. All of these are guesses.
 
-**How they blend, and why nothing repeats.** The ground is a mosaic of cells about 1 m wide with crooked edges. Each cell shows its own part of a picture 2 m wide, turned so that its downhill side points down the real slope, or turned at random where it is flat. Where two cells meet, the higher of the two shows: sticks of one reach over the soil of the other. Two places mix by having some cells of each, so a dry ridge breaks up into single patches and doesn't end at a line. From 40 to 54 m away the pictures fade into average colours, one for every 16 m of the world.
+**How they blend, and why nothing repeats.** The ground is a mosaic of cells about 1 m wide with crooked edges. Each cell shows its own part of a picture 2 m wide, turned so that its downhill side points down the real slope, or turned at random where it is flat. Where two cells meet, the higher of the two shows: sticks of one reach over the soil of the other. Two places mix by having some cells of each, so a dry ridge breaks up into single patches and doesn't end at a line.
 
-**What it replaces:** the pictures of soil and twigs, single twigs, carpets of twigs, litter and piles of branches. **What stays as it was:** stones, boulders, logs, leaning and fallen branches and mounds. The lab has only small stones yet. Until it has large ones, it can't replace those.
+**What stays as it was:** the models of stones, boulders, logs and limbs. The lab has only small stones yet.
 
-**Not there yet:** wet ground doesn't shine. The ground is a flat picture with light and shade in it, so litter 10 cm deep looks deep only from above. Players' PCs don't simulate anything: the piles are finished models.
+**Not there yet:** wet ground doesn't shine, and players' PCs don't simulate anything: sticks only come to rest by the simple rule above.
 
 **To make the files again** after a change in the lab (about a minute and a half in total; both files are made and not in the repository):
 

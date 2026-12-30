@@ -1,4 +1,4 @@
-//! Ground close up as a mosaic: a cell for about every square metre, each showing one of many
+//! The blanket of litter shows a mosaic: a cell for about every square metre, each showing one of many
 //! pictures, turned so that its lower side points downhill. Where two cells meet, whatever is
 //! higher in the pictures lies on top. The game says which picture is where. A prototype.
 
@@ -15,10 +15,7 @@ pub const MOSAIC_PICTURE: f32 = 2.0;
 /// How many cells there are along each side of the square around the camera, each 1 m wide. A
 /// power of two that fits into the 1024 m after which places repeat. Must match ground.wgsl.
 pub const MOSAIC_SIDE: usize = 128;
-/// From this many metres on, only the average colours show. Cells have to be known up to there.
-/// Must match `MOSAIC_ENDS` in ground.wgsl.
-pub const MOSAIC_ENDS: f32 = 54.0;
-/// The steepest slope that a picture can hold, as in ground_pictures.rs.
+/// The steepest slope that a picture can hold. Must match `STEEPEST` in ground.wgsl.
 const STEEPEST: f32 = 2.0;
 /// The first bytes of a file, with a version at the end.
 const START: &[u8; 8] = b"MOSAIC01";
@@ -172,11 +169,6 @@ pub struct Mosaic<'a> {
     /// corner of the world, modulo that. Each is the number of its picture, which way is
     /// downhill (0 along x, 64 against z), and where its middle is in its square metre.
     pub cells: &'a [[u8; 4]],
-    /// Row after row for the whole world: the average colour of the ground, as the square root of
-    /// linear light.
-    pub far: &'a [[u8; 4]],
-    /// How many of those there are along each side. They never change.
-    pub far_side: usize,
     /// Another number for other cells.
     pub version: u32,
 }
@@ -185,7 +177,6 @@ pub struct Mosaic<'a> {
 pub(crate) struct MosaicTextures {
     pictures: [wgpu::Texture; 2],
     cells: wgpu::Texture,
-    far: wgpu::Texture,
     /// How many images have been sent.
     sent: usize,
     version: Option<u32>,
@@ -241,21 +232,13 @@ impl MosaicTextures {
         Self {
             pictures,
             cells: flat(device, wgpu::TextureFormat::Rgba8Uint, 1, "no mosaic"),
-            far: flat(device, wgpu::TextureFormat::Rgba8Unorm, 1, "no mosaic"),
             sent: 0,
             version: None,
         }
     }
 
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, mosaic: &Mosaic) -> Self {
+    pub fn new(device: &wgpu::Device, mosaic: &Mosaic) -> Self {
         let images = &mosaic.pictures.images;
-        let far = flat(
-            device,
-            wgpu::TextureFormat::Rgba8Unorm,
-            mosaic.far_side,
-            "mosaic from afar",
-        );
-        fill(queue, &far, mosaic.far);
         Self {
             pictures: images
                 .each_ref()
@@ -266,7 +249,6 @@ impl MosaicTextures {
                 MOSAIC_SIDE,
                 "cells of the mosaic",
             ),
-            far,
             sent: 0,
             version: None,
         }
@@ -297,9 +279,9 @@ impl MosaicTextures {
     }
 
     /// In the order of ground.wgsl.
-    pub fn textures(&self) -> [&wgpu::Texture; 4] {
+    pub fn textures(&self) -> [&wgpu::Texture; 3] {
         let [colors, slopes] = &self.pictures;
-        [colors, slopes, &self.cells, &self.far]
+        [colors, slopes, &self.cells]
     }
 }
 
@@ -345,12 +327,9 @@ mod tests {
         let number = |name| crate::tests::constant(include_str!("ground.wgsl"), name);
         assert_eq!(number("MOSAIC_PICTURE"), MOSAIC_PICTURE);
         let shader = include_str!("ground.wgsl");
-        for line in [
-            format!("const MOSAIC_LAST = {};", MOSAIC_SIDE - 1),
-            format!("const MOSAIC_ENDS = vec2f(40.0, {MOSAIC_ENDS:.1});"),
-        ] {
-            assert!(shader.contains(&line), "{line}");
-        }
+        let line = format!("const MOSAIC_LAST = {};", MOSAIC_SIDE - 1);
+        assert!(shader.contains(&line), "{line}");
+        assert_eq!(number("STEEPEST"), STEEPEST);
         assert_eq!(1024 % MOSAIC_SIDE, 0);
     }
 }

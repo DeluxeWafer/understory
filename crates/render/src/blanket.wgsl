@@ -110,8 +110,8 @@ fn blanket_vertex(@builtin(vertex_index) number: u32, @location(0) origin: vec2i
 @fragment
 fn blanket_fragment(corner: Corner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
-    let ground = forest_floor(on_floor(corner.position), dpdx(corner.position.xz),
-        dpdy(corner.position.xz), wide_normal, 0.0, 1.0);
+    let ground = blanket_floor(on_floor(corner.position), dpdx(corner.position.xz),
+        dpdy(corner.position.xz));
     let slope = ground.slope + corner.slope;
     let normal = normalize(wide_normal - vec3f(slope.x, 0.0, slope.y));
     let sun = sun_share(corner.position, wide_normal, 0.0, SMOOTH, corner.clip.xy);

@@ -199,9 +199,7 @@ fn plants_from_afar(position: vec3f, normal: vec3f) -> Plants {
 @fragment
 fn fragment(corner: GroundCorner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
-    let ground = forest_floor(on_floor(corner.position), dpdx(corner.position.xz),
-        dpdy(corner.position.xz), wide_normal, 0.0,
-        blanket.is_there * blanket_ends(corner.position.xz));
+    let ground = forest_floor(wide_normal, 0.0);
     let plants = plants_from_afar(corner.position, wide_normal);
     let slope = ground.slope * (1.0 - plants.share) + plants.slope;
     let normal = normalize(wide_normal - vec3f(slope.x, 0.0, slope.y));

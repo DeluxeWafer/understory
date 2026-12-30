@@ -1,15 +1,14 @@
-//! The five places of the ground lab, each on three slopes, in the game: pictures on the ground
-//! and the sticks that lie on it. A prototype for Ales to walk through, instead of today's
-//! ground and dead wood. docs/GROUND.md says how it chooses.
+//! The five places of the ground lab, each on three slopes, in the game: pictures for the blanket
+//! of litter, and single sticks as models. A prototype for Ales to walk through. docs/GROUND.md
+//! says how it chooses, and layers.rs builds the forest floor from it.
 
 use std::sync::Arc;
 
-use jobs::Pool;
-use render::{MOSAIC_ENDS, MOSAIC_SIDE, Mosaic, MosaicPictures, Species, TreeShape, tilt};
-use sim::{GroundMaps, HeightMap, OPEN_WATER};
+use render::{MOSAIC_SIDE, Mosaic, MosaicPictures, Species, TreeShape};
+use sim::OPEN_WATER;
 
-use super::{ALL, MOVED, Obstacle, Planter, SHED_REACH, Site, THIN_TRUNK, kind, luck};
-use crate::{forest::Trunk, trees::read_experiment};
+use super::{ALL, Planter, SHED_REACH, Site, THIN_TRUNK, kind, luck};
+use crate::{forest::Trunk, random::Random, trees::read_experiment};
 
 /// Made by the baker from what the lab exports, and not in the repository: pictures, and models.
 pub const FILES: [&str; 2] = ["ground_lab.mosaic", "ground_lab.trees"];
@@ -32,13 +31,27 @@ mod place {
 }
 const SLOPES: usize = 3;
 
-/// The pictures that have a pile of sticks. There are too few of them right at a trunk.
-pub const PILES: [usize; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 13, 14];
-/// Those with a heap of litter below: storm piles, but not where it is steep.
-pub const HEAPS: [usize; 2] = [12, 13];
-/// Models that this ground replaces, and numbers after the last one: piles and then heaps get
-/// these.
-const NUMBERS: [u8; PILES.len() + HEAPS.len()] = {
+/// The sticks that the lab gives the game, each a model: how long they are in centimetres, and how
+/// thick in millimetres. The baker looks for the lab's stick that is closest to each.
+pub const LAB_STICKS: [[i32; 2]; 14] = [
+    [60, 14],
+    [75, 14],
+    [105, 13],
+    [80, 16],
+    [150, 16],
+    [135, 19],
+    [105, 23],
+    [84, 26],
+    [165, 28],
+    [189, 27],
+    [189, 36],
+    [189, 44],
+    [189, 57],
+    [189, 62],
+];
+/// The sticks get the numbers of models that this ground replaces, and then numbers after the
+/// last one.
+pub(super) const NUMBERS: [u8; LAB_STICKS.len()] = {
     let after = kind::COUNT as u8;
     [
         kind::TWIGS,
@@ -57,6 +70,11 @@ const NUMBERS: [u8; PILES.len() + HEAPS.len()] = {
         after + 6,
     ]
 };
+/// How many of them lie on 256 square metres of each place where the usual amount is shed. The lab
+/// has more, but thin ones are in the picture as well.
+const STICKS: [i32; place::COUNT] = [330, 180, 230, 90, 900];
+/// The same on flat, medium and steep ground, in parts of `ALL`: they roll away.
+const STAYING: [i32; SLOPES] = [256, 215, 165];
 
 /// From these slopes on, in parts of `ALL` for 45 degrees, the lab's medium and steep ground
 /// begin: 15 and 30 degrees. A guess.
@@ -67,10 +85,6 @@ const VARIED: i32 = 24;
 const FOOT: i32 = 9;
 /// This much has to come down for a storm pile, in parts of `ALL`.
 const STORM: i32 = 860;
-/// Of 256 places for a pile, 2 m apart, how many have one. It would look like carpet tiles
-/// otherwise.
-const HAVE_PILE: i32 = 200;
-
 /// How much of the ground is a wet hollow and a dry ridge, of `ALL`. The rest lies under old
 /// firs.
 fn shares(site: &Site) -> [i32; 2] {
@@ -92,48 +106,56 @@ fn on_slope(place: u8, steep: i32) -> u8 {
     place * SLOPES as u8 + STEEPER.iter().filter(|least| steep >= **least).count() as u8
 }
 
-/// What the files hold, ready to be shown.
+/// How many sticks lie on 256 square metres of ground with this picture.
+pub(super) fn sticks_for(picture: u8) -> i32 {
+    let [place, slope] = [usize::from(picture) / SLOPES, usize::from(picture) % SLOPES];
+    STICKS[place] * STAYING[slope] / ALL
+}
+
+/// One of the three models that are closest to a thickness in millimetres.
+pub(super) fn stick_as_thick_as(thick: i32, random: &mut Random) -> usize {
+    let mut all: [usize; LAB_STICKS.len()] = std::array::from_fn(|number| number);
+    all.sort_by_key(|number| ((LAB_STICKS[*number][1] - thick).abs(), *number));
+    all[random.below(3) as usize]
+}
+
+/// What the file with the pictures holds.
 pub(super) struct Lab {
     pictures: MosaicPictures,
-    far: Vec<[u8; 4]>,
-    far_side: usize,
 }
 
 impl Lab {
-    pub fn load(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Result<Arc<Self>, String> {
+    pub fn load() -> Result<Arc<Self>, String> {
         let named = |error: String| format!("{}: {error}", FILES[0]);
         let file = read_experiment(FILES[0]).map_err(|error| named(error.to_string()))?;
         let pictures = MosaicPictures::read(&file).map_err(|error| named(error.into()))?;
         if pictures.count() != place::COUNT * SLOPES {
             return Err(named("other pictures than the game knows".into()));
         }
-        Ok(Arc::new(Self {
-            far: from_afar(map, ground, &pictures.averages(), pool),
-            far_side: ground.side(),
-            pictures,
-        }))
+        Ok(Arc::new(Self { pictures }))
     }
 
     pub fn mosaic<'a>(&'a self, cells: &'a [[u8; 4]], version: u32) -> Mosaic<'a> {
         Mosaic {
             pictures: &self.pictures,
             cells,
-            far: &self.far,
-            far_side: self.far_side,
             version,
         }
     }
 }
 
-/// The models of floor.trees with the lab's piles between them.
-pub(super) fn with_piles(mut shapes: Vec<TreeShape>) -> Result<Vec<TreeShape>, String> {
+/// The models of floor.trees with the lab's sticks between them.
+pub(super) fn with_sticks(mut shapes: Vec<TreeShape>) -> Result<Vec<TreeShape>, String> {
     let named = |error: String| format!("{}: {error}", FILES[1]);
     let file = read_experiment(FILES[1]).map_err(|error| named(error.to_string()))?;
-    let piles = Species::read(&file).map_err(|error| named(error.into()))?;
-    if piles.shapes.len() != NUMBERS.len() {
-        return Err(named("other piles than the game knows".into()));
+    let sticks = Species::read(&file).map_err(|error| named(error.into()))?;
+    let are_right = sticks.shapes.len() == NUMBERS.len()
+        && (sticks.shapes.iter().zip(LAB_STICKS))
+            .all(|(shape, [long, _])| (shape.radius * 200.0 - long as f32).abs() < 25.0);
+    if !are_right {
+        return Err(named("other sticks than the game knows".into()));
     }
-    for (number, shape) in NUMBERS.into_iter().zip(piles.shapes) {
+    for (number, shape) in NUMBERS.into_iter().zip(sticks.shapes) {
         let number = usize::from(number);
         if number < shapes.len() {
             shapes[number] = shape;
@@ -142,54 +164,6 @@ pub(super) fn with_piles(mut shapes: Vec<TreeShape>) -> Result<Vec<TreeShape>, S
         }
     }
     Ok(shapes)
-}
-
-/// The average colour in every patch of the world.
-fn from_afar(
-    map: &HeightMap,
-    ground: &GroundMaps,
-    averages: &[[u8; 3]],
-    pool: &Pool,
-) -> Vec<[u8; 4]> {
-    let side = ground.side();
-    let mut all = vec![[0; 4]; side * side];
-    pool.for_each_chunk(&mut all, side, |z, row| {
-        for (x, color) in row.iter_mut().enumerate() {
-            let height = |east: usize, south: usize| {
-                let [x, z] = [(x, east), (z, south)]
-                    .map(|(at, more)| (at * sim::PATCH as usize + more) as i32);
-                map.height_at(&ecs::WorldPosition::from_metres(x, 0.0, z))
-            };
-            let site = Site::new(
-                &ground.patches()[z * side + x],
-                height(8, 8) as i32,
-                [height(14, 8) - height(2, 8), height(8, 14) - height(8, 2)],
-                12,
-            );
-            let [wet, dry] = shares(&site);
-            let shares = [
-                (place::OLD_FIRS, ALL - wet - dry),
-                (place::DRY_RIDGE, dry),
-                (place::WET_HOLLOW, wet),
-            ];
-            let part = |part: usize| {
-                let light: i32 = (shares.iter())
-                    .map(|(place, share)| {
-                        let root = averages[usize::from(on_slope(*place, site.steep))][part];
-                        i32::from(root).pow(2) * share
-                    })
-                    .sum();
-                (light / ALL).isqrt() as u8
-            };
-            *color = [part(0), part(1), part(2), 255];
-        }
-    });
-    all
-}
-
-/// Whether this ground has something else instead.
-fn is_replaced(model: u8) -> bool {
-    NUMBERS.contains(&model)
 }
 
 impl Planter<'_> {
@@ -244,15 +218,15 @@ impl Planter<'_> {
         [picture, turn as u8 * 4, middle[0] as u8, middle[1] as u8]
     }
 
-    fn trunks_near(&self, corner: [i32; 2]) -> Vec<Trunk> {
+    pub(super) fn trunks_near(&self, corner: [i32; 2]) -> Vec<Trunk> {
         let middle = corner.map(|at| (at + 8) * 16);
         (self.trunks.near(middle, (9 + SHED_REACH) * 16).copied()).collect()
     }
 
     /// All cells around a place.
-    fn cells(&self, around: [i32; 2]) -> Vec<[u8; 4]> {
+    pub(super) fn cells(&self, around: [i32; 2]) -> Vec<[u8; 4]> {
         const HALF: i32 = MOSAIC_SIDE as i32 / 2;
-        const { assert!(MOSAIC_ENDS + MOVED < HALF as f32) };
+        const { assert!(render::BLANKET_METRES < 2 * HALF) };
         let mut cells = vec![[0; 4]; MOSAIC_SIDE * MOSAIC_SIDE];
         let [from_x, from_z] = around.map(|at| at - HALF);
         let squares = |from: i32| from.div_euclid(16)..=(from + 2 * HALF - 1).div_euclid(16);
@@ -271,96 +245,11 @@ impl Planter<'_> {
         }
         cells
     }
-
-    /// Whether the middle of a pile would be too close to a trunk or a log.
-    fn is_blocked(&self, at: [f32; 2], logs: &[Obstacle]) -> bool {
-        const ROOM: f32 = 0.75;
-        let sixteenths = at.map(|at| (at * 16.0) as i32);
-        let at_trunk = self.trunks.near(sixteenths, 48).any(|trunk| {
-            let [x, z] = [0, 1].map(|axis| trunk.at[axis] as f32 / 16.0 - at[axis]);
-            x * x + z * z < (trunk.radius as f32 / 100.0 + ROOM).powi(2)
-        });
-        at_trunk
-            || logs.iter().any(|log| {
-                let [a, b] = log.ends;
-                let along = [b[0] - a[0], b[1] - a[1]];
-                let to = [at[0] - a[0], at[1] - a[1]];
-                let square = along[0] * along[0] + along[1] * along[1];
-                let part = ((to[0] * along[0] + to[1] * along[1]) / square).clamp(0.0, 1.0);
-                let [x, z] = [0, 1].map(|axis| to[axis] - along[axis] * part);
-                x * x + z * z < (log.radius + ROOM * 0.8).powi(2)
-            })
-    }
-
-    /// The piles in a square of 16 m, each as the ground below it.
-    fn piles_of_lab(&mut self, corner: [i32; 2], logs: &[Obstacle]) {
-        let near = self.trunks_near(corner);
-        for index in 0..64 {
-            let corner = [corner[0] + index % 8 * 2, corner[1] + index / 8 * 2];
-            let mut random = luck(9, corner);
-            let at = corner.map(|at| at as f32 + 0.5 + random.below(16) as f32 / 16.0);
-            let has_one = random.below(ALL) < HAVE_PILE;
-            let site = self.site(at);
-            if !has_one || site.patch.wetness == OPEN_WATER || self.is_blocked(at, logs) {
-                continue;
-            }
-            let [picture, turn, ..] = self.cell(&near, at.map(|at| at as i32));
-            let picture = usize::from(picture);
-            let turn = i32::from(turn / 4);
-            // Without steps between the four sides, or it would hang in the air over a dip.
-            let [x, z] = self.turns[turn as usize].map(|part| part * 0.8);
-            let height = |x: f32, z: f32| self.height([at[0] + x, at[1] + z]);
-            let [ahead, back] = [height(x, z), height(-x, -z)];
-            let ground = (ahead + back + height(-z, x) + height(z, -x)) / 4.0;
-            let pull = tilt((ahead - back) / 1.6);
-            let [size, tint] = [110 + random.below(36), 118 + random.below(20)];
-            let pile = PILES.iter().position(|own| *own == picture);
-            let heap = HEAPS.iter().position(|own| *own == picture);
-            let models = pile.into_iter().chain(heap.map(|heap| PILES.len() + heap));
-            for model in models {
-                self.add(NUMBERS[model], at, ground, turn, size, tint);
-                if let Some(thing) = self.things.last_mut() {
-                    thing.pull = pull;
-                }
-            }
-        }
-    }
-
-    /// Takes away what the lab's ground replaces, adds its piles, and says what the ground shows.
-    pub(super) fn show_lab(
-        &mut self,
-        squares: impl Iterator<Item = [i32; 2]>,
-        around: [i32; 2],
-    ) -> Vec<[u8; 4]> {
-        self.things.retain(|thing| !is_replaced(thing.model));
-        let logs: Vec<_> = (self.things.iter())
-            .filter(|thing| (kind::LOGS..kind::TWIGS).contains(&thing.model))
-            .filter_map(|thing| self.obstacle(thing))
-            .collect();
-        for corner in squares {
-            let middle = corner.map(|at| at as f32 + 8.0);
-            let near: Vec<_> = (logs.iter())
-                .filter(|log| {
-                    let half = (log.ends[1][0] - log.ends[0][0])
-                        .hypot(log.ends[1][1] - log.ends[0][1])
-                        / 2.0;
-                    let away = [0, 1]
-                        .map(|axis| (log.ends[0][axis] + log.ends[1][axis]) / 2.0 - middle[axis]);
-                    away[0].hypot(away[1]) < half + 14.0
-                })
-                .copied()
-                .collect();
-            self.piles_of_lab(corner, &near);
-        }
-        self.cells(around)
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use render::Tree;
-
-    use super::super::{grow, grow_lab, tests::land};
+    use super::super::tests::land;
     use super::*;
 
     const HERE: [i32; 2] = [7000, 8400];
@@ -368,30 +257,28 @@ mod tests {
     #[test]
     fn a_cell_is_the_same_from_everywhere() {
         let (map, ground, undergrowth) = land();
-        let (things, here) = grow_lab(map, ground, undergrowth, HERE);
-        let (_, there) = grow_lab(map, ground, undergrowth, [HERE[0] + 30, HERE[1]]);
-        let mut different = 0;
+        let [here, there] = [0, 30].map(|east| {
+            let around = [HERE[0] + east, HERE[1]];
+            let corners = [-80, 80].map(|far| around.map(|at| at + far));
+            Planter::new(map, ground, undergrowth, corners[0], corners[1]).cells(around)
+        });
         for index in 0..60 * 90 {
             let [x, z] = [HERE[0] - 20 + index % 60, HERE[1] - 45 + index / 60];
             let at = [x, z].map(|at| (at & 127) as usize);
-            different += usize::from(here[at[1] * 128 + at[0]] != there[at[1] * 128 + at[0]]);
+            assert_eq!(here[at[1] * 128 + at[0]], there[at[1] * 128 + at[0]]);
         }
-        assert_eq!(different, 0);
-        assert!(things == grow_lab(map, ground, undergrowth, HERE).0);
     }
 
     #[test]
-    fn it_replaces_dead_wood_and_nothing_else() {
-        let (map, ground, undergrowth) = land();
-        let usual = grow(map, ground, undergrowth, HERE);
-        let (things, _) = grow_lab(map, ground, undergrowth, HERE);
-        let stays = |thing: &&Tree| !is_replaced(thing.model);
-        assert!(usual.iter().filter(stays).eq(things.iter().filter(stays)));
-        let piles = things.len() - things.iter().filter(stays).count();
-        assert!(piles > 1000, "{piles}");
-        // Every model has its own number, and nobody else uses it.
+    fn every_stick_has_its_own_number() {
         for (at, number) in NUMBERS.iter().enumerate() {
             assert!(!NUMBERS[..at].contains(number));
+        }
+        // And there is one for every thickness.
+        for thick in [12, 20, 40, 85] {
+            let model = stick_as_thick_as(thick, &mut Random(3));
+            let larger = thick as f32 / LAB_STICKS[model][1] as f32;
+            assert!((0.6..1.5).contains(&larger), "{thick} {larger}");
         }
     }
 
@@ -399,9 +286,6 @@ mod tests {
     #[test]
     fn all_places_and_slopes_are_in_the_world() {
         let (map, ground, undergrowth) = land();
-        let averages = [[100, 90, 80]; 15];
-        let far = from_afar(map, ground, &averages, jobs::background());
-        assert!(far.iter().all(|color| (99..=100).contains(&color[0])));
         let mut found = [0; 15];
         let mut all = 0;
         for index in 0..60 {

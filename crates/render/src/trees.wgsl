@@ -233,15 +233,12 @@ fn is_hole(corner: Corner, alpha: f32) -> bool {
 // The same as the terrain at this place, so that nobody sees where one ends.
 @fragment
 fn ground_fragment(corner: Corner) -> @location(0) vec4f {
-    let right = dpdx(corner.position.xz);
-    let down = dpdy(corner.position.xz);
     if is_hole(corner, 1.0) {
         discard;
         return vec4f();
     }
     let normal = normalize(corner.normal);
-    let place = on_floor(corner.position);
-    let ground = forest_floor(place, right, down, normal, corner.uv.x, 0.0);
+    let ground = forest_floor(normal, corner.uv.x);
     let bumpy = normalize(normal - vec3f(ground.slope.x, 0.0, ground.slope.y));
     let sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
     let open = min(corner.color.a, open_above(corner.position, normal, corner.clip.xy, LOOKS_GROUND));
