@@ -180,6 +180,7 @@ The baker takes some numbers straight from the game, so they can't differ: the s
 | Light and brown needles on branches | `branches.wgsl`, `open_sky`, `browned` and `leaf_corner` in the baker's `trees.rs` |
 | Order of fields in a struct | Every struct that Rust fills for a shader |
 | Whatever the labs draw | `tools/plant_lab`, `tools/twig_lab`, and the baker's file for each plant |
+| How a stiff rod comes to rest | `rest` in `ground_pictures.rs` and in `tools/ground_lab` |
 
 Most of these are formulas, not single numbers, so comparing text wouldn't show that they give the same results.
 
@@ -245,10 +246,13 @@ The labs in `tools/` are web pages. Ales shapes something there and sends a reci
 plant lab  → recipe in tools/plant_lab/recipes → baker floor    → floor.trees
 twig lab   → "Whole tree" saves a .branches    → baker branches → <species>_twigs.branches
 Ales's edited pictures of leaves               → baker trees    → <species>.trees
+ground lab → recipe in tools/ground_lab/recipes → nothing reads them yet
 lidar, geological maps → fetch scripts → tools/baker/data → baker evolve → old_cascades.*
 ```
 
 **Plants:** the baker grows each plant again in Rust, from the same recipe: `ferns.rs` (sword, lady and deer fern), `shrubs.rs` (salal), `grape.rs`, `sprays.rs` (red huckleberry) `huckleberry.rs` (thinleaf and oval-leaf), `rhododendron.rs`, `devils_club.rs`, `vine_maple.rs` and `ground_plants.rs` (all low plants but deer fern). `leaves.rs` paints small leaves of any shape from a recipe, so another low plant needs only a recipe and a line in `ground_plants.rs`. Vine maple grows like a shrub, but the game plants it as a tree, so it is in `vine_maple.trees`. `veins.rs` grows leaves like a hand and their nets of veins, exactly as the lab does. Other new kinds of plants need code in the baker and not only a recipe.
+
+**Ground:** `tools/ground_lab` has soil, sticks and other bits for five places. The game doesn't use its recipes yet. See [GROUND.md](GROUND.md#the-ground-lab).
 
 **Trees:** trunks and limbs come from the baker (`trees.rs`, `species.rs`). `shared_branches.rs` cuts them into kinds of branches and puts the lab's twigs on those. It looks for the lab's file in the folder that it writes to: `lab_twigs.branches` for Douglas-fir and `western_hemlock.branches` for hemlock. Which `lab_twigs.branches` is the right one is in `STATUS.md`.
 

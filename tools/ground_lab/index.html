@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Ground lab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#1d3028;--deep:#13211b;--panel:#294136;--line:#42604f;--ink:#eef4e6;--soft:#b4c9b6;--new:#b8e062;--bud:#e58a5b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Familjen Grotesk",system-ui,sans-serif;display:grid;grid-template:"top top" auto "stage side" minmax(0,1fr) "shelf side" auto/minmax(0,1fr) 360px;overflow:hidden}
+header{grid-area:top;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:var(--deep)}
+h1{font-size:26px;line-height:1.05;margin:0 auto 0 0}
+button,select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 14px}
+button{cursor:pointer}button:hover:not(:disabled){background:#385747}button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--new);color:#1b2606;border-color:var(--new)}
+button.go{background:var(--bud);border-color:var(--bud);color:#2a1006;font-weight:700}button.go:hover{background:#f2a27a}
+:focus-visible{outline:3px solid var(--new);outline-offset:2px}
+#about{flex:1 1 100%;margin:0;color:var(--soft);font-size:15px}
+#stage{grid-area:stage;position:relative;background:var(--deep);min-height:0}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#views{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}#views button{pointer-events:auto}
+#foot{position:absolute;left:16px;right:16px;bottom:12px;pointer-events:none;color:#fff;text-shadow:0 1px 4px #000,0 0 10px #000}
+#bar{height:8px;border:2px solid #fff;border-top:0;margin-bottom:2px;width:100px}#cm{font-weight:700}
+#shelf{grid-area:shelf;display:flex;gap:8px;overflow-x:auto;padding:10px 16px;background:var(--deep)}
+#shelf button{flex:none;width:124px;padding:0 4px 5px;overflow:hidden;font-size:14px;line-height:1.2;display:flex;flex-direction:column;gap:4px;align-items:center}#shelf canvas{width:122px;height:78px}
+#mine,#given{display:flex;gap:8px;flex:none}#mine:empty{display:none}#shelf .own{position:relative;flex:none}#shelf .own>button:first-child{border-color:var(--new)}
+#shelf .own>button+button{position:absolute;top:2px;right:2px;width:30px;min-height:30px;padding:0;font-size:20px;line-height:26px;display:block}
+#keepdlg input{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 12px;width:100%}
+#side{grid-area:side;overflow-y:auto;border-left:1px solid var(--line)}
+details{border-bottom:1px solid var(--line)}summary{padding:12px 16px;font-weight:700;font-size:18px;cursor:pointer}
+.body{padding:0 16px 14px}.body p{margin:4px 0 8px;color:var(--soft);font-size:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;padding:4px 0}.row output{font-variant-numeric:tabular-nums;color:var(--new)}.row input,.row small{grid-column:1/-1}.row small{color:var(--soft);font-size:13px}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--new);cursor:pointer}
+.colors{display:grid;grid-template-columns:1fr 1fr;gap:8px}.colors label{display:flex;align-items:center;gap:8px;font-size:15px}input[type=color]{width:52px;height:44px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);flex:none}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}.off{color:var(--bud);font-weight:700}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(560px,92vw)}dialog::backdrop{background:#0009}dialog textarea{width:100%;height:220px;font:14px/1.4 ui-monospace,monospace;background:var(--deep)}h2{margin:0 0 8px;font-size:22px}
+#oops{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:20px;background:var(--deep)}#oops[hidden]{display:none}
+@media(max-width:820px){html,body{height:auto}body{overflow:visible;grid-template:"top" auto "stage" 60vh "shelf" auto "side" auto/minmax(0,1fr)}#side{border:0}header button{padding:6px 10px}h1{flex-basis:100%}#views button{padding:4px 10px}}
+</style></head><body>
+<header><h1>Ground lab</h1>
+<label>Place <select id="kind"></select></label><button id="original">Original</button>
+<button id="undo">Undo</button><button id="redo">Redo</button><button id="dice">Surprise me</button><button id="other">Another one</button><button id="recipe">Recipe</button><button id="keep" class="go">Keep this</button><p id="about"></p></header>
+<main id="stage"><canvas id="view" tabindex="0" aria-label="A patch of ground. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
+<div id="views"></div><div id="foot"><div id="bar"></div><span id="cm"></span></div><div id="oops" hidden></div></main>
+<section id="shelf" aria-label="Your recipes and the places"><div id="mine"></div><div id="given"></div></section><aside id="side"></aside>
+<dialog id="dlg"><h2>Recipe</h2><p>All the numbers behind this ground. Copy it to send it. To see another one, paste it here in place of this one, then press "Use this". "Keep this" at the top of the page keeps a recipe.</p><textarea id="text" spellcheck="false" aria-label="Recipe"></textarea><div class="btns"><button id="copy">Copy</button><button id="use" class="go">Use this</button><button id="close">Close</button></div><p id="said" role="status"></p></dialog>
+<dialog id="keepdlg"><form id="keepform"><h2>Keep this ground</h2><p>It gets a card below the picture, before the places, and stays there until you delete it.</p><label>Name <input id="name" maxlength="40" autocomplete="off" required></label><div class="btns"><button id="keepit" class="go">Keep</button><button id="notkeep" type="button">Close</button></div><p id="keepsaid" role="status"></p></form></dialog>
+<script>
+{
+const $=i=>document.getElementById(i),root=document.documentElement;
+addEventListener('error',e=>{root.dataset.error=e.message+' @'+e.lineno});
+const oops=t=>{$('oops').hidden=false;$('oops').textContent=t};
+// ---------------------------------------------------------------- settings
+// id, name, from, to, step, start, hint. Moss and needles are missing on purpose (Ales, 2026-12-25 and 2026-12-29).
+const GROUPS=[
+ ['Soil',[
+  ['damp','Wet',0,1,.01,.4,'Darkens soil and wood. Wood high up in a pile stays drier.'],
+  ['crumb','Largest crumbs (mm)',2,30,.5,12],['crumbs','How crumbly',0,1,.01,.6],['stones','Small stones among the crumbs',0,.5,.01,.04],
+  ['lumps','Lumps and hollows (cm)',0,15,.1,3],['across','Lumps along 2 m',1,8,1,3],
+  ['muck','Muck in the hollows',0,.7,.01,0,'How much of the soil it covers, starting in the deepest places']]],
+ ['Sticks: how many',[
+  ['t0','Up to 6 mm thick',0,400,1,60,'Metres of wood on each square metre, for this one and the next three'],
+  ['t1','6 to 25 mm',0,60,.1,6],['t2','25 to 76 mm',0,12,.05,.9],['t3','76 to 229 mm',0,3,.05,0]]],
+ ['Sticks: shape',[
+  ['slen','Length, compared to the thickness',10,120,1,45],['svary','How much lengths differ',0,1,.01,.5],
+  ['crook','Crooked',0,1,.01,.35],['forks','Side twigs on each',0,8,.1,1.5],['fang','Angle of side twigs',20,85,1,52],
+  ['taper','Thinner towards the end',0,.9,.01,.45],['broken','Broken ends',0,1,.01,.6,'0 are thin tips, 1 all snapped off'],
+  ['same','Lying the same way',0,1,.01,0]]],
+ ['Sticks: age',[
+  ['bark','Bark still on',0,1,.01,.5],['rot','Rotten',0,1,.01,.25,'Dark, soft and lumpy'],['crust','Crusts of pale lichen',0,1,.01,.1,'Only on sticks that are drawn in 3D']]],
+ ['Other bits',[
+  ['flakes','Flakes of bark on a square metre',0,600,5,60],['fsize','Largest flakes (cm)',1,15,.1,3],
+  ['scales','Scales of cones on a square metre',0,600,5,25],['cones','Whole cones on a square metre',0,40,.5,2],['clong','Length of cones (cm)',2,10,.1,6.5],
+  ['redrot','Crumbs of rotten wood',0,1,.01,.05]]],
+ ['Piling',[
+  ['depth','Depth where it is deepest (cm)',0,45,.5,4],['uneven','Uneven',0,1,.01,.5,'0 is a blanket, 1 has bare places in it'],
+  ['heap','Heaped in the middle',0,1,.01,0],['loose','Loose',0,1,.01,.7,'0 is pressed flat by many winters, 1 is stiff sticks that bridge gaps'],
+  ['over','Mounds over thick sticks',0,1,.01,.4,'How far litter climbs up on sticks and on the log'],
+  ['log','Log across the patch (cm thick)',0,60,1,0],['trunk','Living trunk (m thick)',0,2.5,.05,0],['ring','Bare ring around the trunk (cm)',0,120,1,50]]],
+ ['What the game would draw',[
+  ['solid','In 3D from this thickness (mm)',6,40,1,15,'Thinner sticks are part of the surface, which costs little. "Show 3D sticks" colours the others.']]]];
+const PARAMS=GROUPS.flatMap(g=>g[1]);
+const COLORS=[['dry','Soil, dry','#665646'],['wet','Soil, wet','#3f342a'],['muck','Muck','#261f1a'],['bark','Bark','#66533f'],['bare','Bare wood, dry','#b3a996'],['grey','Bare wood, wet','#5d5850'],['rot','Rotten wood','#4a3a2e'],['red','Crumbs of rotten wood','#65412c'],['flake','Flakes of bark','#6f5541'],['cone','Cones','#7d5c42']];
+// id, name, numbers that differ, about it. All of them are Claude's guesses until Ales has judged them.
+const KINDS=[
+ ['old_firs','Under old firs',{seed:3,damp:.42,crumb:10,lumps:3.5,t0:190,t1:15,t2:1.6,t3:.12,forks:2.4,bark:.5,rot:.35,flakes:170,fsize:5,scales:90,cones:6,depth:7,uneven:.45,over:.55,loose:.65,redrot:.15},'A nearly solid layer of dead twigs, with flakes of bark and cones from the crowns above.'],
+ ['dry_ridge','Dry ridge',{seed:5,damp:.08,crumb:16,crumbs:.75,stones:.2,lumps:2.5,across:4,t0:75,t1:7,t2:.7,crook:.5,bark:.25,rot:.08,crust:.25,flakes:50,scales:45,cones:4,depth:2.5,uneven:.7,loose:.8,over:.25},'Thin, pale, stony soil. Sticks lose their bark and bleach nearly white.'],
+ ['wet_hollow','Wet hollow with muck',{seed:8,damp:.95,crumb:8,crumbs:.4,stones:.01,lumps:8,across:2,muck:.42,t0:65,t1:8,t2:1.3,t3:.1,bark:.3,rot:.7,flakes:40,scales:20,cones:1.5,depth:3,uneven:.85,loose:.35,over:.3,redrot:.25},'Black muck in the hollows, and dark, soaked, half rotten wood between them.'],
+ ['trunk_foot','Foot of a large trunk',{seed:4,damp:.3,crumb:12,lumps:2.5,t0:85,t1:6,t2:.4,bark:.6,rot:.15,flakes:230,fsize:9,scales:80,cones:4,depth:5,uneven:.4,trunk:1.3,ring:65,over:.4},'Plain brown soil around the trunk with a few twigs and shed bark. The litter begins further out.'],
+ ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,t0:260,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55},'Broken branches from one storm, stacked up to about 40 cm in the middle.']];
+const NOT_YET=['Plants. They have a lab of their own.','Dead leaves of vine maple and alder.','Large rocks and formations.','Where each kind of ground lies on the map: the game decides that from its maps of water, soil and trees.','What it costs: only the game can measure that.'];
+const start=k=>{const own=KINDS[k][2],s={seed:own.seed,p:{},c:{}};for(const d of PARAMS)s.p[d[0]]=own[d[0]]??d[5];for(const c of COLORS)s.c[c[0]]=own.c?.[c[0]]??c[2];return s};
+// ---------------------------------------------------------------- helpers
+const clone=x=>JSON.parse(JSON.stringify(x)),clamp=(x,a,b)=>x<a?a:x>b?b:x,mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+const add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+const RAD=Math.PI/180,rgb=h=>[1,3,5].map(i=>Math.pow(parseInt(h.slice(i,i+2),16)/255,2.2)),mix3=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
+/// Chance that is the same every time. Every group of things has its own, so one slider doesn't move all the others.
+const chance=seed=>{let a=Math.imul(seed^0x5bd1e995,0x9E3779B1)|0;const r=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};r.in=(x,y)=>x+(y-x)*r();return r};
+// ---------------------------------------------------------------- the ground
+// A square of 2 m, in metres. Whatever reaches over one side comes in again at the other, so it repeats without a seam.
+const WIDE=2,GRID=256;
+/// Bumps of several sizes from 0 to 1, on a coarse grid that repeats.
+function bumps(across,octaves,seed){
+ const out=new Float32Array(GRID*GRID),r=chance(seed);let all=0;
+ for(let o=0,f=across,k=1;o<octaves&&f<=64;o++,f*=2,k*=.55){
+  const at=Float32Array.from({length:f*f},r),ox=r(),oz=r();all+=k;
+  for(let z=0;z<GRID;z++){const v=(z/GRID+oz)*f,j=Math.floor(v),fz=smooth(0,1,v-j),a=j%f*f,b=(j+1)%f*f;
+   for(let x=0;x<GRID;x++){const u=(x/GRID+ox)*f,i=Math.floor(u),fx=smooth(0,1,u-i),l=i%f,m=(i+1)%f;out[z*GRID+x]+=k*mix(mix(at[a+l],at[a+m],fx),mix(at[b+l],at[b+m],fx),fz)}}
+ }
+ for(let i=0;i<out.length;i++)out[i]/=all;return out;
+}
+const read=(f,x,z)=>{const u=x/WIDE*GRID,v=z/WIDE*GRID,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,M=GRID-1,p=(j&M)*GRID,q=(j+1&M)*GRID;return mix(mix(f[p+(i&M)],f[p+(i+1&M)],a),mix(f[q+(i&M)],f[q+(i+1&M)],a),b)};
+/// Colours are kept as square roots, like on a screen, with how wet a place is as the fourth number.
+const pack=(c,k,wet)=>(Math.min(255,Math.sqrt(c[0]*k)*255)|Math.min(255,Math.sqrt(c[1]*k)*255)<<8|Math.min(255,Math.sqrt(c[2]*k)*255)<<16|wet*255<<24)>>>0;
+let N=1024,H,C,T; // Points along a side. The surface, its colours, and the highest of the surface and all 3D sticks.
+const index=(x,z)=>(z&N-1)*N+(x&N-1),height=(A,x,z)=>A[index(Math.floor(x*N/WIDE),Math.floor(z*N/WIDE))];
+/// A piece of a stick between two places, round on top. Colours only if it is part of the surface.
+function piece(A,a,b,ra,rb,color,wet,light){
+ const px=N/WIDE,x0=a[0]*px,z0=a[2]*px,dx=(b[0]-a[0])*px,dz=(b[2]-a[2])*px,steep=Math.abs(dz)>Math.abs(dx),m0=steep?z0:x0,dm=steep?dz:dx,c0=steep?x0:z0,dc=steep?dx:dz;
+ if(Math.abs(dm)<1e-6)return;const slant=Math.hypot(dx,dz)/Math.abs(dm),from=Math.floor(Math.min(m0,m0+dm)),to=Math.ceil(Math.max(m0,m0+dm));
+ for(let i=from;i<=to;i++){const t=clamp((i+.5-m0)/dm,0,1),c=c0+dc*t,r=ra+(rb-ra)*t,half=Math.max(.55,r*px*slant),y=a[1]+(b[1]-a[1])*t;
+  const last=Math.floor(c+half-.5);
+  for(let j=Math.ceil(c-half-.5);j<=last;j++){const q=(j+.5-c)/half,round=Math.sqrt(Math.max(0,1-q*q*.9)),k=steep?index(j,i):index(i,j);const h=y+r*round;
+   if(h>A[k]){A[k]=h;if(color)C[k]=pack(color,light*(.62+.38*round)*(.9+.2*((j*7+i*3&3)/3)),wet)}}}
+}
+/// A painted twig has no underside, so it would look like a wall where it bridges a gap. This lets it hang down into
+/// gaps, but only as steeply as `steep` says, so it still passes smoothly over crumbs. Returns more places, 6 mm apart.
+function drape(at,rad,steep){
+ const out=[],last=at.length-1;for(let i=0;i<last;i++){const a=at[i],b=at[i+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.006));for(let k=i?1:0;k<=n;k++){const t=k/n,x=mix(a[0],b[0],t),z=mix(a[2],b[2],t);out.push([x,height(H,x,z),z,i+t])}}
+ const n=out.length,low=out.map((_,i)=>{let v=0,m=0;for(let k=Math.max(0,i-4);k<=Math.min(n-1,i+4);k++){v+=out[k][1];m++}return v/m+.002+rad(out[i][3])}),far=i=>Math.hypot(out[i][0]-out[i-1][0],out[i][2]-out[i-1][2])*steep;
+ for(let i=1;i<n;i++)out[i][1]=Math.max(out[i][1],out[i-1][1]-far(i));for(let i=n-1;i>0;i--)out[i-1][1]=Math.max(out[i-1][1],out[i][1]-far(i));
+ out.forEach((q,i)=>q[1]=Math.min(q[1],low[i]));const y=out.map((q,i)=>(out[Math.max(0,i-1)][1]+q[1]*2+out[Math.min(n-1,i+1)][1])/4);out.forEach((q,i)=>q[1]=y[i]+rad(q[3])*.75);return out;
+}
+/// Something flat or lumpy that lies on the surface. `shape` says how thick it is and how bright, or 0 where it isn't.
+function lay(x,z,turn,a,b,color,wet,shape){
+ const px=N/WIDE,cs=Math.cos(turn),sn=Math.sin(turn),h=(u,v)=>height(H,x+cs*u*a-sn*v*b,z+sn*u*a+cs*v*b);
+ const n=h(-.7,0),s=h(.7,0),w=h(0,-.7),e=h(0,.7),mid=h(0,0),base=Math.max(mid,(n+s)/2,(w+e)/2),limit=.6;
+ const ru=clamp((s-n)/1.4/a,-limit,limit)*a,rv=clamp((e-w)/1.4/b,-limit,limit)*b,rx=(Math.abs(cs)*a+Math.abs(sn)*b)*px,rz=(Math.abs(sn)*a+Math.abs(cs)*b)*px,cx=x*px,cz=z*px,o=[0,1];
+ for(let j=Math.floor(cz-rz);j<=cz+rz;j++)for(let i=Math.floor(cx-rx);i<=cx+rx;i++){
+  const p=(i+.5-cx)/px,q=(j+.5-cz)/px,u=(p*cs+q*sn)/a,v=(q*cs-p*sn)/b;if(u*u>1||v*v>1)continue;
+  o[0]=0;o[1]=1;shape(u,v,o);if(!(o[0]>0))continue;const y=base+u*ru+v*rv+o[0],k=index(i,j);if(y>H[k]){H[k]=y;C[k]=pack(color,o[1],wet)}}
+}
+/// Where a stiff rod comes to rest: how high its middle is, and how far it rises from end to end. It touches what is
+/// below once on each side of its middle, or right there. The game's pictures use the same rule.
+function rest(h){const m=h.length>>1;let y=h[m],rise=0;for(let a=0;a<m;a++)for(let b=m+1;b<h.length;b++){const r=(h[b]-h[a])/(b-a),at=h[a]+r*(m-a);if(at>y){y=at;rise=r}}return[y,rise*(h.length-1)]}
+// Triangles of everything in 3D: place, direction, colour, then along, around, kind and wet.
+// Kinds: 0 bare wood, 1 bark, 2 broken end, 3 boot, 4 bark of a living trunk.
+const ROOM=13,MOST=1500000;let points=new Float32Array(ROOM*65536),corners=new Uint32Array(3*65536),np=0,nc=0;
+const roomy=(a,n)=>{if(n<=a.length)return a;const b=new a.constructor(Math.max(n,a.length*2));b.set(a);return b};
+function point(p,n,c,m){points=roomy(points,(np+1)*ROOM);points.set(p,np*ROOM);points.set(n,np*ROOM+3);points.set(c,np*ROOM+6);points.set(m,np*ROOM+9);return np++}
+function face(a,b,c){corners=roomy(corners,nc+3);corners[nc++]=a;corners[nc++]=b;corners[nc++]=c}
+/// A tube through places, each with its own thickness and colour. Again on the other side, if it reaches over the edge.
+function tube(path,sides,wet,snapped,r,wood,bump=null){const reach=bump?0:WIDE; // Only sticks repeat, not a trunk or a log.
+ let lo=[9,9],hi=[-9,-9];for(const q of path)for(const k of[0,1]){const v=q.at[k*2];lo[k]=Math.min(lo[k],v-q.r);hi[k]=Math.max(hi[k],v+q.r)}
+ const jag=Array.from({length:sides},()=>[r.in(-1,1),r.in(-1,1)]);
+ for(let ox=-reach;ox<=reach;ox+=WIDE)for(let oz=-reach;oz<=reach;oz+=WIDE){
+  if(hi[0]+ox<0||lo[0]+ox>WIDE||hi[1]+oz<0||lo[1]+oz>WIDE||np>MOST)continue;
+  const first=np;let along=0;
+  path.forEach((q,i)=>{const a=path[Math.max(0,i-1)].at,b=path[Math.min(path.length-1,i+1)].at,dir=unit(add(b,a,-1)),side=unit(cross(dir,Math.abs(dir[1])>.9?[1,0,0]:[0,1,0])),up=cross(side,dir);if(i)along+=Math.hypot(...add(q.at,path[i-1].at,-1));
+   for(let k=0;k<=sides;k++){const w=k/sides*Math.PI*2,n=add([side[0]*Math.cos(w),side[1]*Math.cos(w),side[2]*Math.cos(w)],up,Math.sin(w)),end=i==0?0:i==path.length-1?1:-1,far=q.r*(bump?bump(k%sides,along):1);
+    let p=add(q.at,n,far);if(end>=0&&snapped[end])p=add(p,dir,jag[k%sides][end]*q.r*(end?1.3:.7));point([p[0]+ox,p[1],p[2]+oz],n,q.c,[along,k/sides,q.kind,wet])}});
+  const s=sides+1;for(let i=0;i<path.length-1;i++)for(let k=0;k<sides;k++){const a=first+i*s+k;face(a,a+s,a+1);face(a+1,a+s,a+s+1)}
+  for(const end of[0,1])if(snapped[end]){const i=end*(path.length-1),q=path[i],o=path[end?i-1:1],dir=unit(add(q.at,o.at,-1)),mid=point([q.at[0]+ox,q.at[1],q.at[2]+oz],dir,wood,[0,0,2,wet]),ring=np;
+   for(let k=0;k<=sides;k++){const at=(first+i*s+k)*ROOM;point([points[at],points[at+1],points[at+2]],dir,wood,[1,0,2,wet])}
+   for(let k=0;k<sides;k++)end?face(mid,ring+k+1,ring+k):face(mid,ring+k,ring+k+1)}
+ }
+}
+const CLASSES=[[.0015,.006],[.006,.025],[.025,.076],[.076,.229]],classOf=d=>d<=.006?0:d<=.025?1:d<=.076?2:3;
+// Soil takes longest and most sliders don't change it, so the last one is kept.
+let soilKey='',soilH,soilC;
+function grow(s,side){
+ const T0=performance.now(),p=s.p,c={};for(const[id]of COLORS)c[id]=rgb(s.c[id]);
+ if(N!=side||!H){N=side;H=new Float32Array(N*N);C=new Uint32Array(N*N);T=new Float32Array(N*N)}
+ np=nc=0;const seed=s.seed*101,px=N/WIDE,R=p.trunk/2,foot=[WIDE/2,0];
+ // How much of the usual litter a place gets: patches, the heap in the middle, and little near a trunk.
+ const patch=bumps(3,4,seed+1);{const v=[...patch].sort((a,b)=>a-b),lo=v[v.length*.15|0],hi=v[v.length*.75|0];for(let i=0;i<patch.length;i++)patch[i]=smooth(lo,hi,patch[i])}
+ const fromTrunk=(x,z)=>Math.hypot(x-foot[0],z-foot[1])-R,open=(x,z)=>R?smooth(0,Math.max(.01,p.ring/100),fromTrunk(x,z)-.02):1;
+ const share=(x,z)=>mix(1,read(patch,x,z),p.uneven)*mix(1,Math.exp(-((x-1)**2+(z-1)**2)/.28),p.heap);
+ // ---- soil
+ const key=JSON.stringify([s.seed,N,p.damp,p.crumb,p.crumbs,p.stones,p.lumps,p.across,p.muck,p.trunk,s.c.dry,s.c.wet,s.c.muck]);
+ if(key!=soilKey){
+  const lump=bumps(p.across,5,seed+2),tone=bumps(5,5,seed+3),earth=mix3(c.dry,c.wet,p.damp),hue=[0,1,2,3,4,5,6,7].map(i=>pack(earth,.72+i*.08,p.damp*.35));
+  const high=(x,z)=>(read(lump,x,z)-.5)*p.lumps*.025+(R?.09*Math.exp(-Math.max(0,fromTrunk(x,z))/.22):0);
+  const r=chance(seed+4);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,x=(i+.5)/px,z=(j+.5)/px,n=r();H[k]=high(x,z)+n*.0011;C[k]=hue[clamp((read(tone,x,z)*.8+n*.35-.05)*8,0,7)|0]}
+  // Crumbs, from large to small. Those thinner than a point of the grid are only a rough surface.
+  for(let size=p.crumb/2000,n=0;size>.6/px&&n<7;size*=.62,n++){const r=chance(seed+20+n),many=p.crumbs*.55*WIDE*WIDE/(Math.PI*size*size*1.25)*(n?1:.25);
+   for(let q=0;q<many;q++){const x=r()*WIDE,z=r()*WIDE,a=size*r.in(1,1.5),b=size*r.in(.75,1),turn=r()*3.2,light=r.in(.65,1.4),stone=r()<p.stones,edge=r.in(-.5,.5),flat=stone?.8:r.in(.5,.9);
+    lay(x,z,turn,a,b,stone?mix3([.17,.155,.135],[.075,.07,.063],p.damp):earth,p.damp*(stone?.6:.35),(u,v,o)=>{const d=u*u+v*v+edge*u*v;if(d<1){o[0]=b*flat*Math.sqrt(1-d);o[1]=light}})}}
+  if(p.muck>0){const v=Float32Array.from({length:4096},(_,i)=>high((i%64+.5)/32,((i>>6)+.5)/32)).sort(),level=v[p.muck*4095|0],r=chance(seed+5);
+   for(let k=0;k<N*N;k++){const under=level-H[k];if(under>-.003){const t=smooth(-.003,.004,under);H[k]=Math.max(H[k]*(1-t)+t*(level-.0006*r()),H[k]);C[k]=pack(mix3(earth,c.muck,t),.85+.3*read(tone,(k%N)/px,(k/N|0)/px),mix(p.damp*.35,1,t))}}}
+  soilKey=key;soilH=H.slice();soilC=C.slice();
+ }else{H.set(soilH);C.set(soilC)}
+ // ---- the old litter: its thickness is a surface, not a heap of sticks
+ const wetness=mix(1,.6,p.damp),old=mix3(c.rot,c.bark,.25),fine=bumps(24,3,seed+6),r6=chance(seed+7);
+ if(p.depth>0)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+.5)/px,z=(j+.5)/px,d=p.depth/100*share(x,z)*open(x,z),n=r6();if(d<.0005)continue;const k=j*N+i,f=read(fine,x,z);H[k]+=d*(.75+.5*f)+n*Math.min(.003,d*.3);
+  if(n<smooth(.001,.02,d))C[k]=pack(old,wetness*(.55+.6*f+.35*n),p.damp*.3)}
+ T.set(H);const before=H.slice();
+ // ---- the log, and litter against it
+ const wood=mix3(c.bare,c.bark,.3),sticks=[],begun=[],metres=[0,0,0,0];
+ /// Litter climbs up on something round, as high as `over` says, and no more than 45 cm.
+ const mound=(a,b,ra,rb)=>{if(p.over<=0)return;const wide=(ra+rb)*1.6+.02,x0=a[0],z0=a[2],dx=b[0]-x0,dz=b[2]-z0,l=dx*dx+dz*dz||1e-9;
+  for(let j=Math.floor((Math.min(z0,b[2])-wide)*px);j<=(Math.max(z0,b[2])+wide)*px;j++)for(let i=Math.floor((Math.min(x0,b[0])-wide)*px);i<=(Math.max(x0,b[0])+wide)*px;i++){
+   const x=(i+.5)/px,z=(j+.5)/px,t=clamp(((x-x0)*dx+(z-z0)*dz)/l,0,1),d=Math.hypot(x-x0-dx*t,z-z0-dz*t);if(d>wide)continue;const k=index(i,j),x1=(x%WIDE+WIDE)%WIDE,z1=(z%WIDE+WIDE)%WIDE;
+   const top=a[1]+(b[1]-a[1])*t+mix(ra,rb,t),up=Math.min(.45,top-ground[k])*p.over*smooth(wide,0,d)*(.6+.8*read(fine,x,z))*open(x1,z1)*mix(1,share(x1,z1),.6);if(up<=.001)continue;
+   const y=ground[k]+up;if(y>H[k]){H[k]=y;C[k]=pack(old,wetness*(.6+.6*read(fine,x,z)),p.damp*.3)}}};
+ let ground=p.over>0?H.slice():H;
+ if(p.log>0){const r=chance(seed+8),rad=p.log/200,path=[],lift=height(soilH,1,1.02);
+  for(let i=0;i<=26;i++){const x=-.3+i*.1;path.push({at:[x,lift+rad*.78+Math.sin(x*2+s.seed)*rad*.08,1.02+(x-1)*.22+Math.sin(x*1.7+s.seed)*.02],r:rad*r.in(.96,1.04),c:mix3(c.bark,c.rot,p.rot*.7).map(v=>v*wetness),kind:r()<p.bark+.2?1:0})}
+  const ridges=Array.from({length:40},()=>r.in(.93,1.05));for(let i=1;i<path.length;i++)piece(T,path[i-1].at,path[i].at,path[i-1].r,path[i].r);
+  // It leaves the patch on both sides, so it isn't wrapped.
+  const inside=path.map(q=>({...q,at:[clamp(q.at[0],-.01,WIDE+.01),q.at[1],q.at[2]]})).filter((q,i,l)=>!i||q.at[0]>l[i-1].at[0]);tube(inside,40,p.damp*.4,[false,false],r,wood,(k,u)=>ridges[(k+(u*3|0))%40]);
+  // In long steps, because each one goes over a wide strip.
+  for(let i=0;i+1<path.length;i+=5){const a=path[i],b=path[Math.min(path.length-1,i+5)];mound(a.at,b.at,a.r,b.r)}}
+ // ---- sticks
+ const main=chance(seed+9)()*Math.PI*2;
+ /// One stick with its side twigs. In 3D it lies on other 3D sticks, and otherwise it is painted on the surface.
+ const stick=(r,x,z,d,isSolid)=>{
+  const long=clamp(d*p.slen*Math.exp((r()+r()-1)*p.svary*1.4),.015,1.9),many=clamp(Math.round(long/Math.max(.012,d*4)),isSolid?6:2,isSolid?14:7),turn=main+(r()-.5)*Math.PI*2*(1-p.same*.93),A=isSolid?T:H;
+  const isRotten=r()<p.rot,taper=p.taper,bend=p.crook*1.15/Math.sqrt(many),flat=[[0,0]];let w=0;for(let i=0;i<many;i++){w+=(r()+r()-1)*bend;flat.push([flat[i][0]+Math.cos(w)*long/many,flat[i][1]+Math.sin(w)*long/many])}
+  const mid=flat[many>>1],end=Math.atan2(flat[many][1],flat[many][0]),cs=Math.cos(turn-end),sn=Math.sin(turn-end),at=flat.map(([u,v])=>[x+(u-mid[0])*cs-(v-mid[1])*sn,0,z+(u-mid[0])*sn+(v-mid[1])*cs]);
+  const under=Array.from({length:9},(_,i)=>{const f=i/8*many,j=Math.min(many-1,f|0),t=f-j;return height(A,mix(at[j][0],at[j+1][0],t),mix(at[j][2],at[j+1][2],t))});
+  let[y,rise]=rest(under);rise=clamp(rise,-.6*long,.6*long);
+  const loose=isSolid?mix(.55,1,p.loose):p.loose,low=under.reduce((a,b)=>a+b,0)/9;
+  const rad=i=>d/2*(1-taper*i/many)*(isRotten?.85+.35*((i*7919+(x*999|0))%10)/10:1);
+  at.forEach((q,i)=>{const line=y+rise*(i/many-.5),g=height(A,q[0],q[2]);q[1]=isSolid?mix(Math.min(line,Math.max(g,low)),line,loose):mix(g,clamp(line,g,g+.002+d*1.2),loose);q[1]+=rad(i)*.9});
+  const up=at[many>>1][1]-d/2-height(before,x,z),wet=r()<p.damp*mix(1,.3,smooth(.02,.12,up)),light=r.in(.68,1.32)*(isRotten?.9:1),hasBark=i=>!isRotten&&seen[i]<p.bark;
+  // Bark comes off in stretches and not at random, so neighbours mostly agree.
+  const luck=r(),seen=at.map(()=>mix(luck,r(),.25)),color=i=>isRotten?mix3(c.rot,c.red,r()*.25).map(v=>v*(wet?.75:1.1)):hasBark(i)?c.bark.map(v=>v*(wet?.62:1)):wet?c.grey:mix3(c.bare,c.bark,.12);
+  const look=at.map((_,i)=>color(i).map(v=>v*light)),isWet=wet?.55:.05,snapped=[r()<p.broken||d>.03,r()<p.broken||d>.03]; // Thick wood never ends in a thin tip.
+  const draw=(at,rad,look,kinds,snapped,sides)=>{const last=at.length-1,tip=i=>(i==0&&!snapped[0]||i==last&&!snapped[1])?.35:1;
+   if(!isSolid){const fine=drape(at,rad,mix(1,.35,p.loose)),far=q=>q[3]<1?mix(tip(0),1,q[3]):q[3]>last-1?mix(1,tip(last),q[3]-last+1):1;
+    for(let i=1;i<fine.length;i++){const u=fine[i-1],v=fine[i];piece(H,u,v,rad(u[3])*far(u),rad(v[3])*far(v),look[Math.min(last,Math.ceil(v[3]))],isWet,1)}}
+   for(let i=1;i<=last;i++){const a=rad(i-1)*tip(i-1),b=rad(i)*tip(i);if(isSolid)piece(T,at[i-1],at[i],a,b);metres[classOf(a+b)]+=Math.hypot(...add(at[i],at[i-1],-1))}
+   if(isSolid)tube(at.map((q,i)=>({at:q,r:rad(i)*tip(i),c:look[i],kind:kinds(i)})),sides,isWet,snapped,r,wood.map(v=>v*(wet?.55:.95)))};
+  // Side twigs first, so that the stick covers where they begin.
+  const twigs=Math.floor(p.forks+r());
+  for(let n=0;n<twigs&&d>.0018;n++){const f=r.in(.18,.95)*many,j=Math.min(many-1,f|0),t=f-j,from=add(at[j],add(at[j+1],at[j],-1),t),dir=Math.atan2(at[j+1][2]-at[j][2],at[j+1][0]-at[j][0])+(n%2?1:-1)*(p.fang+r.in(-12,12))*RAD,l=long*r.in(.14,.42)*(1.15-f/many*.6),dd=Math.max(.0011,Math.min(rad(j)*2*.62,l/18)),path=[from],bend=p.crook*.55;
+   let w=dir,q=from;for(let i=0;i<3;i++){w+=(r()+r()-1)*bend;q=[q[0]+Math.cos(w)*l/3,0,q[2]+Math.sin(w)*l/3];const g=height(A,q[0],q[2])+dd/2;q[1]=clamp(g,path[i][1]-l*(isSolid?.13:.3),path[i][1]+l*.2);if(!isSolid)q[1]=Math.max(q[1],g);path.push(q)}
+   const tone=mix3(look[j],look[j],0).map(v=>v*.92);draw(path,i=>dd/2*(1-.5*i/3),path.map(()=>tone),()=>hasBark(j)?1:0,[true,r()<p.broken],5)}
+  draw(at,rad,look,i=>hasBark(i)?1:0,snapped,d>.05?14:d>.025?10:7);
+  if(isSolid)sticks.push({at,d,long});return at};
+ const drop=(id,want,isSolid,from,to)=>{const r=chance(seed+30+id*7+(isSolid?3:0)+(from>0?1:0)),[lo,hi]=CLASSES[id];for(let tries=0;tries<60000&&metres[id]<want*WIDE*WIDE&&np<MOST;tries++){
+   const d=lo*Math.pow(hi/lo,Math.pow(r(),1.35)),x=r()*WIDE,z=r()*WIDE,o=open(x,z);if((d*1000>=p.solid)!=isSolid)continue;
+   const w=share(x,z)*(isSolid?o:mix(.16,1,o));if(R&&fromTrunk(x,z)<(isSolid?.12:.01)||r()>Math.max(w,.02))continue;begun.push([x,z]);stick(r,x,z,d,isSolid)}};
+ // The thicker part of the class with the limit in it is in 3D: as much of it as thicknesses fall that way.
+ const wants=[p.t0,p.t1,p.t2,p.t3],in3d=CLASSES.map(([lo,hi])=>{const f=Math.log(p.solid/1000/lo)/Math.log(hi/lo);return f<=0?1:f>=1?0:1-Math.pow(f,1/1.35)});
+ // First the 3D sticks that litter buries, then the litter, then the others on top.
+ for(const id of[3,2,1])if(in3d[id])drop(id,wants[id]*in3d[id]*.5,true,0);
+ {const all=sticks.slice();if(p.over>0)ground=H.slice();for(const{at,d}of all)for(let i=1;i<at.length;i++)mound(at[i-1],at[i],d/2,d/2)}
+ {let k=0;for(;k<N*N;k++)if(H[k]>T[k])T[k]=H[k]}
+ for(const id of[2,1])if(in3d[id]<1&&in3d[id]>=0&&id<3)drop(id,wants[id]*(in3d[id]*.5+1-in3d[id]),false,0);
+ // What the old litter is made of: chips of wood and bark that nobody can tell apart any more.
+ const chips=n=>{const r=chance(seed+90+n);if(p.depth>0)for(let i=0;i<9000;i++){const x=r()*WIDE,z=r()*WIDE,k=smooth(0,.02,p.depth/100*share(x,z)*open(x,z));if(r()>k)continue;const a=.003+.013*r()**2,b=a*r.in(.12,.4),l=r.in(.5,1.5),q=r.in(.3,1),e=r.in(-.6,.6);
+   lay(x,z,r()*6.3,a,b,mix3(old,r()<.25?c.bark:c.rot,r()).map(v=>v*wetness),p.damp*.3,(u,v,o)=>{if(u+v*e<q){o[0]=.0008+b*.7*(1-v*v);o[1]=l*(1-.2*v)}})}};
+ chips(0);
+ // Other bits fall between the twigs: half of the twigs lie above them.
+ drop(0,p.t0*.5,false,0);
+ const everywhere=(many,seed,make)=>{const r=chance(seed);for(let i=0,n=Math.round(many*WIDE*WIDE);i<n;i++){let x,z;for(let t=0;t<30;t++){x=r()*WIDE;z=r()*WIDE;if((!R||fromTrunk(x,z)>.03)&&r()<Math.max(.05,share(x,z)))break}make(r,x,z)}};
+ const wetIt=v=>v*mix(1,.6,p.damp);
+ everywhere(p.redrot*4000,seed+61,(r,x,z)=>{const a=.0015+.005*r()**3,b=a*r.in(.6,1),l=r.in(.65,1.35);lay(x,z,r()*3.2,a,b,c.red.map(wetIt),p.damp*.3,(u,v,o)=>{o[0]=b*.8;o[1]=l*(.85+.15*u)})});
+ {const r=chance(seed+62);const make=(x,z)=>{const a=p.fsize/200*Math.pow(r.in(.35,1),1.6)+.002,b=a*r.in(.35,.75),l=r.in(.65,1.35),q=[r.in(.5,1),r.in(.5,1),r.in(.5,1),r.in(.5,1)],thick=.0012+a*.05,k=r.in(20,45);
+   lay(x,z,r()*6.3,a,b,c.flake.map(wetIt),p.damp*.3,(u,v,o)=>{if(u+v*.5<q[0]&&v-u*.6<q[1]&&-u-v*.4<q[2]&&u*.5-v<q[3]){o[0]=thick*(1+.5*v*v);o[1]=l*(.92+.1*Math.sin(v*b*k*60+k+Math.sin(u*5+k)*1.5))}})};
+  // Around a trunk, bark lies mostly right below it.
+  for(let i=0,n=Math.round(p.flakes*WIDE*WIDE);i<n;i++){let x=r()*WIDE,z=r()*WIDE;if(R&&r()<.6){const w=r.in(.05,Math.PI-.05),d=R+.04+Math.pow(r(),1.7)*.55;x=foot[0]+Math.cos(w)*d;z=foot[1]+Math.sin(w)*d}if(R&&fromTrunk(x,z)<.02)continue;if(!R&&r()>Math.max(.15,share(x,z)))continue;make(x,z)}}
+ everywhere(p.scales,seed+63,(r,x,z)=>{const a=r.in(.006,.011),l=r.in(.75,1.3);lay(x,z,r()*6.3,a,a*.9,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{const d=u*u+v*v;if(d<1&&Math.abs(v)<(u>0?1:1+u*.8)){o[0]=.0014+.0018*(1-d);o[1]=l*(.75+.5*d*Math.max(0,u))}})});
+ chips(1);drop(0,p.t0*.8,false,1);
+ everywhere(p.cones,seed+64,(r,x,z)=>{const a=p.clong/200*r.in(.8,1.1),b=a*r.in(.4,.48),l=r.in(.75,1.25);lay(x,z,r()*6.3,a,b,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{
+   // Egg-shaped, with scales in two spirals that cross.
+   const e=v/(1-.25*u),d=u*u+e*e;if(d>=1)return;const w=Math.asin(clamp(e/Math.sqrt(1-u*u),-1,1)),i=u*5.5+w*1.3,j=u*5.5-w*1.3,f=Math.max(Math.abs(i-Math.round(i)),Math.abs(j-Math.round(j)))*2;o[0]=b*(1.75*Math.sqrt(1-d)+.16*(1-f));o[1]=l*(1.25-.85*f*f)})});
+ {let k=0;for(;k<N*N;k++)if(H[k]>T[k])T[k]=H[k]}
+ for(const id of[3,2,1])if(in3d[id])drop(id,wants[id],true,1);
+ drop(0,p.t0,false,2);
+ {let k=0;for(;k<N*N;k++)if(H[k]>T[k])T[k]=H[k]}
+ // ---- a living trunk, cut off where the patch ends
+ if(R){const r=chance(seed+70),many=150,ridge=Array.from({length:many},(_,k)=>{const v=(k*.29+r()*.3)%1;return v<.42?.972+r()*.01:1+r()*.01}),path=[];for(let i=0;i<=26;i++){const y=-.12+i*.06;path.push({at:[foot[0],y,foot[1]],r:R*(1+.14*Math.exp(-Math.max(0,y)/.16))+.02*Math.exp(-Math.max(0,y)/.2),c:c.bark.map(v=>v*1.05),kind:4})}
+  const wander=Array.from({length:40},()=>r.in(-1,1));tube(path,many,.05,[false,false],r,wood,(k,u)=>ridge[(k+Math.round(wander[(u*9|0)%40]*.6)+many)%many])}
+ const triangles=nc/3,bootFrom=nc;boot(1.42,1.45);
+ // ---- numbers about it
+ let sum=0,most=0,covered=0,least=9,high=-9;for(let k=0;k<N*N;k+=3){const d=H[k]-soilH[k];sum+=d;if(d>.002)covered++;most=Math.max(most,T[k]-soilH[k]);least=Math.min(least,H[k]);high=Math.max(high,T[k])}
+ const n=Math.ceil(N*N/3),a=WIDE*WIDE;
+ return{side:N,count:bootFrom,bootFrom,bootCount:nc-bootFrom,least,high,ms:performance.now()-T0,facts:{m0:metres[0]/a,m1:metres[1]/a,m2:metres[2]/a,m3:metres[3]/a,deep:sum/n*100,most:most*100,covered:covered/n*100,solid:sticks.length/a,triangles:triangles/a},sticks,begun};
+}
+/// A boot, 30 cm long, to show how large things are.
+function boot(x,z){
+ let y=0,n=0;for(let i=-3;i<=3;i++)for(let j=-6;j<=6;j++){y+=height(T,x+i*.012,z+j*.02);n++}y/=n;const leather=[.045,.028,.018],sole=[.012,.011,.010];
+ const loft=(rings,color,axis)=>{const s=20,first=np;for(const q of rings)for(let k=0;k<=s;k++){const w=k/s*Math.PI*2,e=v=>Math.sign(v)*Math.pow(Math.abs(v),.7),u=e(Math.cos(w))*q[2],v=e(Math.sin(w))*q[3];const d=[x+u,y+(axis?q[0]+0:q[1]+v),z+(axis?q[1]+v:q[0])];point(d,unit(axis?[Math.cos(w),.1,Math.sin(w)]:[Math.cos(w),Math.sin(w),0]),color,[0,0,3,0])}
+  for(let i=0;i<rings.length-1;i++)for(let k=0;k<s;k++){const a=first+i*(s+1)+k;axis?(face(a,a+s+1,a+1),face(a+1,a+s+1,a+s+2)):(face(a,a+1,a+s+1),face(a+1,a+s+2,a+s+1))}};
+ const wide=t=>.05*(1-.28*Math.exp(-(((t-.38)/.16)**2)))*Math.sqrt(Math.max(.02,1-Math.pow(Math.abs(t*2-1),7))),ts=Array.from({length:19},(_,i)=>i/18);
+ loft(ts.map(t=>[-.15+t*.3,.014,wide(t)*1.06,.015]),sole);
+ loft(ts.map(t=>{const h=mix(.105,.052,smooth(.28,.75,t))*Math.sqrt(Math.max(.03,1-Math.pow(Math.abs(t*2-1),8)));return[-.147+t*.294,.022+h/2,wide(t),h/2]}),leather);
+ loft([[.07,-.083,.043,.062],[.11,-.088,.042,.056],[.15,-.09,.045,.056],[.2,-.092,.05,.06],[.212,-.092,.053,.063],[.225,-.092,.05,.06],[.215,-.092,.04,.05],[.12,-.092,.038,.048]],leather,true);
+}
+// ---------------------------------------------------------------- the picture
+const canvas=$('view'),gl=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
+if(!gl){oops('This browser can\'t show 3D pictures (WebGL 2). Try Chrome, Edge or Firefox.');throw Error('no WebGL 2')}
+const LIGHT=`uniform mat4 uSun;uniform highp sampler2DShadow uShade;uniform vec3 uTo,uEye;uniform float uBright;uniform vec2 uShift;
+float sun(vec3 p,vec3 n){vec4 q=uSun*vec4(p+n*.003,1);vec3 s=q.xyz*.5+.5;s.z-=.0012;float a=0.;for(int i=0;i<9;i++)a+=texture(uShade,vec3(s.xy+(vec2(i%3,i/3)-1.)/3072.,s.z));return a/9.;}
+vec3 finish(vec3 c){c=c*1.08;c=c*(1.+c*.12)/(1.+c*.5);return pow(clamp(c,0.,1.),vec3(1./2.2));}
+vec3 sky(vec3 n){return mix(vec3(.20,.17,.12),vec3(.52,.62,.72),n.y*.5+.5);}
+vec3 lit(vec3 c,vec3 p,vec3 N,float open,float wet){vec3 V=normalize(uEye-p),h=normalize(uTo+V);float s=sun(p,N)*uBright;vec3 r=c*(sky(N)*open*mix(1.15,.9,uBright)+vec3(1.55,1.4,1.12)*max(dot(N,uTo),0.)*s);
+ float f=.04+.5*pow(1.-max(dot(N,V),0.),5.);return r+wet*(pow(max(dot(N,h),0.),60.)*s*.9+f*sky(reflect(-V,N))*open*.7);}
+float hash(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float soft(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}`;
+const TOP='#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;\n';
+function program(v,f){const p=gl.createProgram(),names=['aAt','aN','aC','aM'];for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const x=gl.createShader(t);gl.shaderSource(x,TOP+s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));gl.attachShader(p,x)}
+ names.forEach((n,i)=>gl.bindAttribLocation(p,i,n));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}return{p,u}}
+// Which way every place faces, and how much sky it sees between what stands higher around it. As in the game's pictures.
+const bake=program(`void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0,1);}`,
+`uniform sampler2D uHigh,uTop;uniform float uStep;out vec4 o;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy);int m=textureSize(uHigh,0).x-1;float h=texelFetch(uHigh,p,0).r;
+ vec4 d=vec4(texelFetch(uHigh,(p+ivec2(1,0))&m,0).r,texelFetch(uHigh,(p-ivec2(1,0))&m,0).r,texelFetch(uHigh,(p+ivec2(0,1))&m,0).r,texelFetch(uHigh,(p-ivec2(0,1))&m,0).r)-h;
+ // Over a step higher than this, one thing ends and another begins below. That is no slope that light falls on.
+ d*=step(abs(d),vec4(uStep*2.5));vec3 n=normalize(vec3(d.y-d.x,uStep*2.,d.w-d.z));
+ float hidden=0.;for(int i=0;i<8;i++){ivec2 w=ivec2(i==0||i==1||i==7?1:i>2&&i<6?-1:0,i>0&&i<4?1:i>4?-1:0);float steep=0.;for(int k=0;k<6;k++){float far=.0012*pow(2.6,float(k));int a=max(1,int(far/uStep+.5));ivec2 q=(p+w*a)&m;steep=max(steep,(texelFetch(uTop,q,0).r-h)/(uStep*float(a)*length(vec2(w))));}hidden+=steep*steep/(1.+steep*steep);}
+ o=vec4(n.x*.5+.5,n.z*.5+.5,n.y,.1+.9*(1.-hidden/8.));}`);
+const FIELD=`uniform sampler2D uHigh;uniform int uCells;uniform mat4 uAll;uniform vec2 uShift;out vec3 at;float high(ivec2 c){int n=textureSize(uHigh,0).x;return texelFetch(uHigh,(c*n/uCells)&(n-1),0).r;}`;
+const field=program(`${FIELD}void main(){ivec2 c=ivec2(gl_VertexID%(uCells+1),gl_VertexID/(uCells+1));at=vec3(float(c.x),0,float(c.y))*${WIDE}./float(uCells);at.y=high(c);gl_Position=uAll*vec4(at+vec3(uShift.x,0,uShift.y),1);}`,
+`in vec3 at;out vec4 o;uniform sampler2D uColor,uBake;${LIGHT}
+void main(){vec2 uv=at.xz/${WIDE}.+.5/vec2(textureSize(uColor,0));vec4 c=texture(uColor,uv),b=texture(uBake,uv);vec3 N=normalize(vec3(b.x*2.-1.,b.z+.02,b.y*2.-1.));
+ // A steep wall of the surface stands for the dark gap below whatever lies on top.
+ vec3 g=normalize(cross(dFdx(at),dFdy(at)));float gap=mix(.3,1.,smoothstep(.12,.55,abs(g.y)));o=vec4(finish(lit(c.rgb*c.rgb*gap,at+vec3(uShift.x,0,uShift.y),N,b.a,c.a*.6*smoothstep(.6,1.,gap)*smoothstep(.75,.97,N.y))),1);}`);
+// The cut sides of the patch.
+const wall=program(`${FIELD}uniform int uSide;uniform float uLow;flat out vec3 n;out float top;void main(){int i=gl_VertexID>>1;ivec2 c=uSide==0?ivec2(i,0):uSide==1?ivec2(i,uCells):uSide==2?ivec2(0,i):ivec2(uCells,i);n=uSide==0?vec3(0,0,-1):uSide==1?vec3(0,0,1):uSide==2?vec3(-1,0,0):vec3(1,0,0);
+ at=vec3(float(c.x),0,float(c.y))*${WIDE}./float(uCells);top=high(c);at.y=(gl_VertexID&1)==0?top:uLow;gl_Position=uAll*vec4(at+vec3(uShift.x,0,uShift.y),1);}`,
+`in vec3 at;flat in vec3 n;in float top;out vec4 o;uniform vec3 uEarth;${LIGHT}void main(){vec2 p=vec2(at.x+at.z,at.y);vec3 c=uEarth*(.55+.5*soft(p*60.)+.35*soft(p*170.));o=vec4(finish(lit(c,at,n,.8,0.)),1);}`);
+const solid=program(`in vec3 aAt,aN,aC;in vec4 aM;uniform mat4 uAll;uniform vec2 uShift;out vec3 at,n,c;out vec4 m;void main(){at=aAt;n=aN;c=aC;m=aM;gl_Position=uAll*vec4(aAt+vec3(uShift.x,0,uShift.y),1);}`,
+`in vec3 at,n,c;in vec4 m;out vec4 o;uniform sampler2D uBake;uniform float uCrust,uMark,uLow;uniform vec3 uWood;${LIGHT}
+void main(){if(at.x<0.||at.z<0.||at.x>${WIDE}.||at.z>${WIDE}.||at.y<uLow)discard;vec3 p=at+vec3(uShift.x,0,uShift.y),N=normalize(n),V=normalize(uEye-p),col=c;float kind=floor(m.z+.5),open=1.;
+ if(!gl_FrontFacing){vec3 e=vec3(0,1,0);if(at.x>1.99)e=vec3(1,0,0);else if(at.x<.01)e=vec3(-1,0,0);else if(at.z>1.99)e=vec3(0,0,1);else e=vec3(0,0,-1);N=e;col=uWood*(.7+.3*soft(vec2(at.y*300.,at.x*300.)));o=vec4(finish(lit(col,p,N,.8,0.)),1);return;}
+ float u=m.x,v=m.y;
+ if(kind<.5)col*=.62+.32*soft(vec2(u*9.,v*40.))+.22*soft(vec2(u*30.,v*95.))+.14*soft(vec2(u*160.,v*70.));
+ else if(kind<1.5){float a=soft(vec2(u*70.,v*16.)),b=soft(vec2(u*240.,v*44.));col*=.58+.5*a+.34*b;}
+ else if(kind<2.5)col*=.75+.35*soft(at.xz*700.);
+ else if(kind>3.5){float w=v*105.+soft(vec2(u*5.,v*30.))*1.6,f=soft(vec2(u*3.5+floor(w)*7.3,w));col*=mix(.22,1.05,smoothstep(.18,.55,f))*(.72+.5*soft(vec2(u*55.,v*380.)));}
+ if(kind<1.5&&uCrust>0.){float k=soft(vec2(u*38.+at.x*3.,v*7.))*.6+soft(vec2(u*150.,v*22.))*.4;col=mix(col,vec3(.36,.37,.32),smoothstep(1.-uCrust*.62,1.03-uCrust*.62,k)*smoothstep(-.1,.4,N.y)*.8);}
+ if(kind<2.5||kind>3.5){float near=textureLod(uBake,at.xz/${WIDE}.,4.5).a;open=mix(near,1.,.35)*(.55+.45*smoothstep(-1.,.4,N.y));if(kind<2.5)col=mix(col,vec3(1.,.28,.03)*(.35+dot(col,vec3(.6))),uMark*.75);}
+ o=vec4(finish(lit(col,p,N,open,kind>2.5&&kind<3.5?.25:m.w*.6)),1);}`);
+const castField=program(`${FIELD}void main(){ivec2 c=ivec2(gl_VertexID%(uCells+1),gl_VertexID/(uCells+1));at=vec3(float(c.x),0,float(c.y))*${WIDE}./float(uCells);at.y=high(c);gl_Position=uAll*vec4(at+vec3(uShift.x,0,uShift.y),1);}`,`in vec3 at;void main(){}`);
+const castSolid=program(`in vec3 aAt;uniform mat4 uAll;uniform vec2 uShift;out vec3 at;void main(){at=aAt;gl_Position=uAll*vec4(aAt+vec3(uShift.x,0,uShift.y),1);}`,`in vec3 at;void main(){if(at.x<0.||at.z<0.||at.x>${WIDE}.||at.z>${WIDE}.)discard;}`);
+const buffers={points:gl.createBuffer(),corners:gl.createBuffer()},shape=gl.createVertexArray(),none=gl.createVertexArray();
+gl.bindVertexArray(shape);gl.bindBuffer(gl.ARRAY_BUFFER,buffers.points);[[3,0],[3,3],[3,6],[4,9]].forEach(([n,o],i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,ROOM*4,o*4)});gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffers.corners);gl.bindVertexArray(null);
+// The surface as squares: fine for the patch itself, coarse for its copies.
+const grids=new Map();
+function gridOf(cells){let g=grids.get(cells);if(g)return g;const a=new Uint32Array(cells*cells*6);let n=0;for(let z=0;z<cells;z++)for(let x=0;x<cells;x++){const i=z*(cells+1)+x;a[n++]=i;a[n++]=i+cells+1;a[n++]=i+1;a[n++]=i+1;a[n++]=i+cells+1;a[n++]=i+cells+2}
+ g={shape:gl.createVertexArray(),count:n,cells};gl.bindVertexArray(g.shape);const b=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,a,gl.STATIC_DRAW);gl.bindVertexArray(null);grids.set(cells,g);return g}
+const texture=(target,o)=>{const t=gl.createTexture();gl.bindTexture(target,t);for(const[k,v]of Object.entries(o))gl.texParameteri(target,gl['TEXTURE_'+k],gl[v]);return t},SHARP={MIN_FILTER:'NEAREST',MAG_FILTER:'NEAREST'},SMOOTH={MIN_FILTER:'LINEAR_MIPMAP_LINEAR',MAG_FILTER:'LINEAR'};
+const high=texture(gl.TEXTURE_2D,SHARP),top=texture(gl.TEXTURE_2D,SHARP),color=texture(gl.TEXTURE_2D,SMOOTH),baked=texture(gl.TEXTURE_2D,SMOOTH),bakeTarget=gl.createFramebuffer();
+{const e=gl.getExtension('EXT_texture_filter_anisotropic');if(e)for(const t of[color,baked]){gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameterf(gl.TEXTURE_2D,e.TEXTURE_MAX_ANISOTROPY_EXT,8)}}
+const MAP=3072,map=texture(gl.TEXTURE_2D,{MIN_FILTER:'LINEAR',MAG_FILTER:'LINEAR',WRAP_S:'CLAMP_TO_EDGE',WRAP_T:'CLAMP_TO_EDGE',COMPARE_MODE:'COMPARE_REF_TO_TEXTURE',COMPARE_FUNC:'LEQUAL'}),mapTarget=gl.createFramebuffer();
+gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,MAP,MAP);gl.bindFramebuffer(gl.FRAMEBUFFER,mapTarget);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,map,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+const times4=(a,b)=>{const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)for(let k=0;k<4;k++)o[i*4+j]+=b[i*4+k]*a[k*4+j];return o};
+const looking=(eye,to)=>{const f=unit(add(eye,to,-1)),r=unit(cross(Math.abs(f[1])>.999?[0,0,1]:[0,1,0],f)),u=cross(f,r);return new Float32Array([r[0],u[0],f[0],0,r[1],u[1],f[1],0,r[2],u[2],f[2],0,-dot(r,eye),-dot(u,eye),-dot(f,eye),1])};
+const lens=(fov,shape,n,f)=>{const t=1/Math.tan(fov/2);return new Float32Array([t/shape,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0])};
+const box=(r,n,f)=>new Float32Array([1/r,0,0,0,0,1/r,0,0,0,0,2/(n-f),0,0,0,(f+n)/(n-f),1]);
+const TO=unit([.55,.75,.36]),BACK=[.62,.69,.66];
+let made=null,cam={yaw:.5,pitch:.6,far:4,at:[1,.05,1],fov:32*RAD},isSunny=true,isMarked=false,hasBoot=false,hasCopies=false;
+const bind=(n,t)=>{gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,t)};
+function load(g){
+ bind(0,high);gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,N,N,0,gl.RED,gl.FLOAT,H);bind(1,top);gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,N,N,0,gl.RED,gl.FLOAT,T);
+ bind(2,color);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,N,N,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(C.buffer));gl.generateMipmap(gl.TEXTURE_2D);
+ bind(3,baked);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,N,N,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,bakeTarget);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,baked,0);bind(3,null);
+ gl.viewport(0,0,N,N);gl.disable(gl.DEPTH_TEST);gl.useProgram(bake.p);gl.uniform1i(bake.u.uHigh,0);gl.uniform1i(bake.u.uTop,1);gl.uniform1f(bake.u.uStep,WIDE/N);gl.bindVertexArray(none);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,null);bind(3,baked);gl.generateMipmap(gl.TEXTURE_2D);
+ gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,buffers.points);gl.bufferData(gl.ARRAY_BUFFER,points.subarray(0,np*ROOM),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffers.corners);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,corners.subarray(0,nc),gl.DYNAMIC_DRAW);return g;
+}
+const canCopy=s=>!s.p.trunk&&!s.p.log;
+function paint(s,g,cam,w,h){
+ const copies=hasCopies&&canCopy(s),shifts=[[0,0]];if(copies)for(let x=-1;x<2;x++)for(let z=-1;z<2;z++)if(x||z)shifts.push([x*WIDE,z*WIDE]);
+ const mid=[1,.1,1],r=copies?4.4:p3(s),sunView=times4(box(r,.01,r*4),looking(add(mid,TO,r*2),mid)),low=g.least-.05;
+ const cp=Math.cos(cam.pitch),eye=add(cam.at,[Math.sin(cam.yaw)*cp*cam.far,Math.sin(cam.pitch)*cam.far,Math.cos(cam.yaw)*cp*cam.far]);
+ const all=times4(lens(cam.fov,w/h,cam.far*.03,cam.far*5+12),looking(eye,cam.at));
+ bind(0,high);bind(2,color);bind(3,baked);bind(4,null);gl.enable(gl.DEPTH_TEST);
+ const each=(x,matrix,shift)=>{gl.uniformMatrix4fv(x.u.uAll,false,matrix);gl.uniform2f(x.u.uShift,...shift)},cells=i=>gridOf(i?256:Math.min(1024,g.side));
+ const squares=(x,matrix)=>{gl.useProgram(x.p);gl.uniform1i(x.u.uHigh,0);shifts.forEach((q,i)=>{const c=cells(i);each(x,matrix,q);gl.uniform1i(x.u.uCells,c.cells);gl.bindVertexArray(c.shape);gl.drawElements(gl.TRIANGLES,c.count,gl.UNSIGNED_INT,0)})};
+ const tubes=(x,matrix)=>{gl.useProgram(x.p);gl.bindVertexArray(shape);shifts.forEach((q,i)=>{each(x,matrix,q);gl.drawElements(gl.TRIANGLES,g.count+(hasBoot&&!i?g.bootCount:0),gl.UNSIGNED_INT,0)})};
+ gl.bindFramebuffer(gl.FRAMEBUFFER,mapTarget);gl.viewport(0,0,MAP,MAP);gl.clear(gl.DEPTH_BUFFER_BIT);squares(castField,sunView);tubes(castSolid,sunView);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.clearColor(...BACK,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);bind(4,map);
+ for(const x of[field,wall,solid]){gl.useProgram(x.p);gl.uniformMatrix4fv(x.u.uSun,false,sunView);gl.uniform1i(x.u.uShade,4);gl.uniform3f(x.u.uTo,...TO);gl.uniform3f(x.u.uEye,...eye);gl.uniform1f(x.u.uBright,isSunny?1:0)}
+ gl.useProgram(field.p);gl.uniform1i(field.u.uColor,2);gl.uniform1i(field.u.uBake,3);squares(field,all);
+ gl.useProgram(solid.p);gl.uniform1i(solid.u.uBake,3);gl.uniform1f(solid.u.uCrust,s.p.crust);gl.uniform1f(solid.u.uMark,isMarked?1:0);gl.uniform1f(solid.u.uLow,low);gl.uniform3f(solid.u.uWood,...rgb(s.c.bare).map(v=>v*.8));tubes(solid,all);
+ if(!copies){gl.useProgram(wall.p);gl.uniform1i(wall.u.uHigh,0);each(wall,all,[0,0]);gl.uniform1f(wall.u.uLow,low);gl.uniform3f(wall.u.uEarth,...mix3(rgb(s.c.dry),rgb(s.c.wet),s.p.damp));gl.bindVertexArray(none);const n=cells(0).cells;gl.uniform1i(wall.u.uCells,n);for(let i=0;i<4;i++){gl.uniform1i(wall.u.uSide,i);gl.drawArrays(gl.TRIANGLE_STRIP,0,(n+1)*2)}}
+}
+const p3=s=>s.p.trunk?2:1.6;
+const VIEWS={patch:(g,s)=>({yaw:.5,pitch:.55,far:s?.p.trunk?4.6:4,at:[1,.1+(s?.p.trunk?.25:0),1],fov:32*RAD}),above:()=>({yaw:0,pitch:1.55,far:3.9,at:[1,0,1],fov:32*RAD}),
+ stand:g=>({yaw:0,pitch:1.02,far:1.7/Math.sin(1.02),at:[1,0,.95],fov:55*RAD}),crouch:g=>({yaw:.1,pitch:.62,far:.75/Math.sin(.62),at:[1,.02,1.15],fov:55*RAD}),close:()=>({yaw:.35,pitch:.75,far:.75,at:[1.05,.03,1.1],fov:32*RAD})};
+const fit=(c,shape)=>({...c,far:c.fov<1?.9&&c.far*Math.max(1,1.35/shape):c.far});
+let waiting=false;const draw=()=>{if(waiting)return;waiting=true;requestAnimationFrame(()=>{waiting=false;show()})};
+function show(){
+ const ratio=Math.min(2,devicePixelRatio||1),w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));if(canvas.width!=w||canvas.height!=h){canvas.width=w;canvas.height=h}
+ if(!made)return;paint(now,made,cam,w,h);
+ const metre=canvas.clientHeight/2/Math.tan(cam.fov/2)/cam.far,sizes=[.005,.01,.02,.05,.1,.2,.5,1],long=sizes.findLast(x=>x*metre<170)||.005;$('bar').style.width=long*metre+'px';$('cm').textContent=long<1?+(long*100).toFixed(1)+' cm':long+' m';
+}
+// ---------------------------------------------------------------- the page
+let kind=0,now=start(0),past=[],next=[];
+const stored=(()=>{try{return JSON.parse(localStorage.getItem('ground lab'))||{}}catch{return{}}})();
+const save=()=>{try{localStorage.setItem('ground lab',JSON.stringify(stored))}catch{}};
+// An untouched place isn't kept, so that a better original shows the next time.
+const keep=()=>{const id=KINDS[kind][0];if(JSON.stringify(now)==JSON.stringify(start(kind)))delete stored[id];else stored[id]=now;stored.kind=id;save()};
+/// Only known numbers within their limits, whatever was pasted.
+function checked(k,s){const o=start(k);if(Number.isFinite(s?.seed))o.seed=s.seed|0;for(const d of PARAMS)if(Number.isFinite(s?.p?.[d[0]]))o.p[d[0]]=clamp(s.p[d[0]],d[2],d[3]);for(const d of COLORS)if(/^#[0-9a-f]{6}$/i.test(s?.c?.[d[0]]))o.c[d[0]]=s.c[d[0]];return o}
+let last=0;const remember=()=>{if(Date.now()-last>700)past.push(clone(now)),past.length>200&&past.shift();last=Date.now();next=[];buttons()};
+const buttons=()=>{$('undo').disabled=!past.length;$('redo').disabled=!next.length;$('copies').disabled=!canCopy(now);$('copies').title=canCopy(now)?'':'Not with a trunk or a log'};
+const finest=()=>stored.detail||2048;
+function rebuild(side){made=load(grow(now,side));facts(made.facts);draw();root.dataset.ready=KINDS[kind][0]+' '+side+' '+Math.round(made.ms)+' ms'}
+// While a slider moves, a coarse version shows. The fine one follows when it rests.
+let later=0,rested=0;const settle=()=>{clearTimeout(rested);rested=setTimeout(()=>rebuild(finest()),280)};
+const soon=()=>{if(!later)later=requestAnimationFrame(()=>{later=0;rebuild(512);settle();keep()})};
+const MEASURED=[['m0','Up to 6 mm (m on 1 m²)','about 30'],['m1','6 to 25 mm','4.5'],['m2','25 to 76 mm','0.9'],['m3','76 to 229 mm','0.25']];
+function facts(f){const n=x=>x>=20?String(Math.round(x)):x>=1?x.toFixed(1):x.toFixed(2);
+ $('match').innerHTML='<tr><th>Wood</th><th>Here</th><th>Measured</th></tr>'+MEASURED.map(([id,name,m])=>`<tr><td>${name}</td><td>${n(f[id])}</td><td>${m}</td></tr>`).join('')+[['Litter, average depth (cm)',n(f.deep)],['Highest place above the soil (cm)',n(f.most)],['Soil that is covered (%)',n(f.covered)],['3D sticks on 1 m²',n(f.solid)],['Their triangles on 1 m²',Math.round(f.triangles)]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td><td></td></tr>`).join('')}
+const written=(d,v)=>d[4]>=1?String(Math.round(v)):v.toFixed(d[4]<.1?2:1);
+function panel(){
+ const side=$('side'),open=[...side.querySelectorAll('details')].map(x=>x.open);side.textContent='';
+ const part=(name,i)=>{const d=document.createElement('details');d.open=open.length?!!open[i]:i<3;d.innerHTML='<summary></summary><div class="body"></div>';d.firstChild.textContent=name;side.append(d);return d.lastChild};
+ part('Compared with real forests',0).innerHTML='<p>Averages of eight surveyed plots in the western Cascades. You want more than they have, so higher numbers are fine.</p><table id="match"></table>';
+ GROUPS.forEach((g,i)=>{const b=part(g[0],i+1);for(const d of g[1]){const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<label for="p_${d[0]}"></label><output></output><input type="range" id="p_${d[0]}" min="${d[2]}" max="${d[3]}" step="${d[4]}">`;r.firstChild.textContent=d[1];
+  const input=r.children[2],out=r.children[1];input.value=now.p[d[0]];out.textContent=written(d,now.p[d[0]]);if(d[6]){const h=document.createElement('small');h.textContent=d[6];r.append(h)}
+  input.oninput=()=>{remember();now.p[d[0]]=+input.value;out.textContent=written(d,+input.value);buttons();soon()};b.append(r)}});
+ const b=part('Colours',GROUPS.length+1),box=document.createElement('div');box.className='colors';b.append(box);for(const[id,name]of COLORS){const l=document.createElement('label'),i=document.createElement('input');i.type='color';i.value=now.c[id];i.oninput=()=>{remember();now.c[id]=i.value;soon()};l.append(i,name);box.append(l)}
+ const q=part('Detail',GROUPS.length+2),l=document.createElement('label'),e=document.createElement('select');for(const[v,t]of[[1024,'2 mm, faster'],[2048,'1 mm']])e.add(new Option(t,v));e.value=finest();e.onchange=()=>{stored.detail=+e.value;save();rebuild(finest())};l.append('Finest detail ',e);q.append(l);
+ const n=part('Not here',GROUPS.length+3);for(const t of NOT_YET){const p=document.createElement('p');p.textContent=t;n.append(p)}
+}
+/// Own recipes, for each place in the order they were kept. Nothing but "Keep this" and the cross on their card
+/// changes them. Always read anew, because two tabs may be open.
+let KEPT='ground lab kept',from='';
+const mine=()=>{const all=JSON.parse(localStorage.getItem(KEPT)||'[]');if(!Array.isArray(all))throw Error('not a list');return all};
+const own=()=>{try{return mine().filter(r=>r?.place==KINDS[kind][0]&&r.name)}catch{return[]}};
+const isSame=(a,name)=>a.place==KINDS[kind][0]&&a.name==name;
+/// Both throw if the browser doesn't let the page keep anything, or if what is there can't be read.
+function keepAs(name){const all=mine(),r={place:KINDS[kind][0],name,...clone(now)},at=all.findIndex(a=>isSame(a,name));if(at<0)all.push(r);else all[at]=r;localStorage.setItem(KEPT,JSON.stringify(all))}
+const forget=name=>localStorage.setItem(KEPT,JSON.stringify(mine().filter(a=>!isSame(a,name))));
+/// Small pictures, each a button. This uses the large canvas: build the ground again afterwards.
+function cards(box,all){
+ box.textContent='';const w=canvas.width,h=canvas.height,had=[hasBoot,hasCopies,isMarked];hasBoot=hasCopies=isMarked=false;canvas.width=366;canvas.height=234;
+ for(const{name,s,go,isOwn}of all){const g=load(grow(s,512));paint(s,g,VIEWS.patch(g,s),366,234);
+  const b=document.createElement('button'),c=document.createElement('canvas');c.width=366;c.height=234;c.getContext('2d').drawImage(canvas,0,0);b.append(c,name);b.onclick=go;if(!isOwn){box.append(b);continue}
+  const d=document.createElement('div'),x=document.createElement('button');d.className='own';x.textContent='\u00d7';x.title=`Delete "${name}"`;x.setAttribute('aria-label',x.title);
+  x.onclick=()=>{if(!confirm(`Delete your recipe "${name}"? This can't be undone.`))return;try{forget(name)}catch{alert('The browser did not let the lab delete it.')}if(from==name)from='';ownCards()};d.append(b,x);box.append(d)}
+ [hasBoot,hasCopies,isMarked]=had;canvas.width=w;canvas.height=h;
+}
+const shelfOwn=()=>cards($('mine'),own().map(r=>{const s=checked(kind,r);return{name:r.name,s,isOwn:true,go:()=>{last=0;remember();now=clone(s);from=r.name;after()}}}));
+const ownCards=()=>{shelfOwn();rebuild(finest())};
+addEventListener('storage',e=>{if(e.key==KEPT)ownCards()});
+const after=()=>{panel();rebuild(finest());keep();buttons()};
+function choose(k){kind=k;from='';now=checked(k,stored[KINDS[k][0]]);past=[];next=[];$('kind').value=k;$('about').textContent=KINDS[k][3];shelfOwn();cam=fit(VIEWS.patch(null,now),canvas.clientWidth/Math.max(1,canvas.clientHeight));after()}
+KINDS.forEach((k,i)=>$('kind').add(new Option(k[1],i)));$('kind').onchange=()=>choose(+$('kind').value);
+$('original').onclick=()=>{last=0;remember();now=start(kind);from='';after()};
+$('undo').onclick=()=>{next.push(now);now=past.pop();last=0;after()};$('redo').onclick=()=>{past.push(now);now=next.pop();last=0;after()};
+$('other').onclick=()=>{last=0;remember();now.seed=Math.floor(Math.random()*99999);after()};
+$('dice').onclick=()=>{last=0;remember();for(const d of PARAMS)if(Math.random()<.4&&!['log','trunk','solid','t3'].includes(d[0]))now.p[d[0]]=clamp(Math.round((now.p[d[0]]*(1+(Math.random()-.5)*.7)+(d[3]-d[2])*(Math.random()-.5)*.06)/d[4])*d[4],d[2],d[3]);now.seed=Math.floor(Math.random()*99999);after()};
+const views=$('views');for(const[id,name]of[['patch','Whole patch'],['above','From above'],['stand','Standing'],['crouch','Crouching'],['close','Close']]){const b=document.createElement('button');b.textContent=name;b.id='v_'+id;b.onclick=()=>{cam=fit(VIEWS[id](made,now),canvas.clientWidth/Math.max(1,canvas.clientHeight));draw()};views.append(b)}
+const toggle=(id,name,get,set)=>{const b=document.createElement('button');b.id=id;b.textContent=name;b.setAttribute('aria-pressed',get());b.onclick=()=>{set(!get());b.setAttribute('aria-pressed',get());draw()};views.append(b)};
+toggle('sunny','Sunlight',()=>isSunny,v=>isSunny=v);toggle('boot','Boot, 30 cm',()=>hasBoot,v=>hasBoot=v);toggle('copies','Copies around it',()=>hasCopies,v=>hasCopies=v);toggle('marked','Show 3D sticks',()=>isMarked,v=>isMarked=v);
+$('recipe').onclick=()=>{$('text').value=JSON.stringify({place:KINDS[kind][0],...now});$('said').textContent='';$('dlg').showModal()};$('close').onclick=()=>$('dlg').close();
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('text').value);$('said').textContent='Copied.'}catch{$('text').select();$('said').textContent=document.execCommand('copy')?'Copied.':'Press Ctrl+C to copy it.'}};
+$('use').onclick=()=>{let r;try{r=JSON.parse($('text').value)}catch{$('said').textContent='This is not a whole recipe. It has to begin with { and end with }.';return}
+ const k=KINDS.findIndex(x=>x[0]==r?.place);if(k<0){$('said').textContent='This recipe doesn\'t say which place it is for.';return}
+ if(k!=kind){stored[KINDS[k][0]]=checked(k,r);choose(k)}else{last=0;remember();now=checked(k,r);after()}$('dlg').close()};
+// Keeping under a name that is there already needs a second press.
+let isSure='';
+$('keep').onclick=()=>{const names=own().map(r=>r.name);let n=1;while(names.includes('My recipe '+n))n++;$('name').value=from||'My recipe '+n;isSure='';$('keepit').textContent='Keep';$('keepsaid').textContent='';$('keepdlg').showModal();$('name').select()};
+$('notkeep').onclick=()=>$('keepdlg').close();$('name').oninput=()=>{isSure='';$('keepit').textContent='Keep';$('keepsaid').textContent=''};
+$('keepform').onsubmit=e=>{e.preventDefault();const name=$('name').value.trim();if(!name)return;
+ if(isSure!=name&&own().some(r=>r.name==name)){isSure=name;$('keepit').textContent='Replace it';$('keepsaid').textContent=`You already have "${name}". Press again to replace it, or change the name.`;return}
+ try{keepAs(name)}catch{$('keepsaid').textContent='The browser did not let the lab keep it. Copy it from "Recipe" instead.';return}
+ from=name;$('keepdlg').close();ownCards();$('shelf').scrollLeft=0};
+const zoom=f=>{cam.far=clamp(cam.far*f,.12,14);draw()},turn=(x,y)=>{cam.yaw-=x;cam.pitch=clamp(cam.pitch+y,.04,1.55);draw()};
+const held=new Map();let apart=0;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);held.set(e.pointerId,[e.clientX,e.clientY]);apart=0};
+canvas.onpointermove=e=>{const h=held.get(e.pointerId);if(!h)return;const x=e.clientX-h[0],y=e.clientY-h[1];held.set(e.pointerId,[e.clientX,e.clientY]);
+ if(held.size>1){const[a,b]=[...held.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(apart)zoom(apart/d);apart=d}
+ else if(e.buttons&2||e.shiftKey){const m=cam.far*Math.tan(cam.fov/2)*2/canvas.clientHeight,s=Math.sin(cam.yaw),c=Math.cos(cam.yaw);cam.at=[clamp(cam.at[0]-c*x*m-s*y*m,-1,3),cam.at[1],clamp(cam.at[2]+s*x*m-c*y*m,-1,3)];draw()}
+ else turn(x*.008,y*.008)};
+canvas.onpointerup=canvas.onpointercancel=e=>{held.delete(e.pointerId);apart=0};canvas.oncontextmenu=e=>e.preventDefault();
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-120,120)*.0015))},{passive:false});
+canvas.onkeydown=e=>{const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.08],ArrowDown:[0,-.08]}[e.key];if(k)turn(...k);else if('+='.includes(e.key))zoom(.88);else if(e.key=='-')zoom(1.14);else return;e.preventDefault()};
+new ResizeObserver(draw).observe(canvas);
+cards($('given'),KINDS.map((k,i)=>({name:k[1],s:start(i),go:()=>choose(i)})));
+choose(Math.max(0,KINDS.findIndex(k=>k[0]==stored.kind)));
+// For the check below, and to look at numbers in the console.
+window.lab={KINDS,PARAMS,start,checked,grow,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),recipe:i=>JSON.stringify({place:KINDS[i][0],...start(i)}),get made(){return made},get heights(){return H}};
+// With #check at the end of the address, the page tests itself. The answer is in data-check.
+if(location.hash=='#check'){
+ const wrong=[],is=(ok,t)=>{if(!ok)wrong.push(t)},ids=new Set(KINDS.map(k=>k[0])),SIDE=512;
+ is(ids.size==KINDS.length,'two places with one name');is(new Set(PARAMS.map(d=>d[0])).size==PARAMS.length,'two sliders with one name');
+ const mean=(A,f=()=>true)=>{let v=0,n=0;for(let k=0;k<A.length;k++)if(f(k)){v+=A[k];n++}return v/n},bright=()=>{let v=0;for(const c of C)v+=(c&255)**2+(c>>8&255)**2+(c>>16&255)**2;return v/C.length};
+ const get=(i,p={},side=SIDE)=>{const s=start(i);Object.assign(s.p,p);return grow(s,side)};
+ KINDS.forEach((k,i)=>{const s=start(i),at=k[1]+': ',p=s.p;
+  for(const d of PARAMS)is(d[2]<=p[d[0]]&&p[d[0]]<=d[3],at+'start of '+d[0]);
+  for(const id in k[2])is(id=='seed'||id=='c'||PARAMS.some(d=>d[0]==id),at+'unknown number '+id);
+  is(JSON.stringify(checked(i,clone(s)))==JSON.stringify(s),at+'a recipe changes when it is read');
+  const g=grow(s,SIDE),a=[H.slice(),C.slice(),T.slice(),points.slice(0,np*ROOM),corners.slice(0,nc)];
+  is(np<MOST,at+'too large');is([a[0],a[2],a[3]].every(x=>x.every(Number.isFinite))&&a[4].every(x=>x<np),at+'broken numbers');
+  // The same after another place was built in between, so nothing is left over from it.
+  get((i+1)%KINDS.length);grow(s,SIDE);is([H,C,T,points.subarray(0,np*ROOM),corners.subarray(0,nc)].every((x,j)=>x.length==a[j].length&&x.every((v,k)=>v===a[j][k])),at+'not the same twice');
+  is(T.every((v,k)=>v>=H[k]-1e-6),at+'the top is below the surface');
+  // As much wood as the sliders say. A single thick stick can be more than a small number asks for.
+  [p.t0,p.t1,p.t2,p.t3].forEach((want,j)=>is(Math.abs(g.facts['m'+j]-want)<=Math.max(want*.1,.65),at+`${g.facts['m'+j].toFixed(2)} m of thickness ${j} instead of ${want}`));
+  // Green belongs to plants and moss, which are things of their own.
+  is(C.every(c=>(c>>8&255)<=(c&255)+1),at+'green on the ground');
+  // The step over the edge is no larger than that between the roughest two lines inside.
+  if(canCopy(s))for(const along of[1,N]){const across=N+1-along,steps=Array.from({length:N},(_,m)=>{let v=0;const q=(m+N-1)%N;for(let k=0;k<N;k++)v+=Math.abs(H[k*across+m*along]-H[k*across+q*along]);return v});is(steps[0]<=Math.max(...steps.slice(1)),at+'a seam at the edge')}
+  const fine=get(i,{},1024).facts;is(Math.abs(fine.deep-g.facts.deep)<Math.max(.6,g.facts.deep*.2),at+`${g.facts.deep.toFixed(1)} cm deep, but ${fine.deep.toFixed(1)} in fine detail`);
+  const more=get(i,{depth:Math.min(45,p.depth+10)}).facts;is(more.deep>g.facts.deep+1,at+'the depth does nothing');
+  get(i,{damp:0});const dry=bright();get(i,{damp:1});is(bright()<dry*.8,at+'wet ground is not darker');
+  // Where 3D begins changes how sticks are drawn, and not how much wood there is.
+  const few=get(i,{solid:40}).facts,many=get(i,{solid:6}).facts;is(many.solid>few.solid&&Math.abs(many.m1-few.m1)<Math.max(1.3,few.m1*.2),at+'3D changes the amount of wood');
+  if(p.trunk){const g=grow(s,SIDE),near=(k,a,b)=>{const d=Math.hypot((k%N+.5)*WIDE/N-1,((k/N|0)+.5)*WIDE/N)-p.trunk/2;return d>a&&d<b},d=H.map((v,k)=>v-soilH[k]);is(mean(d,k=>near(k,.03,.15))<.01&&mean(d,k=>near(k,p.ring/100+.1,9))>.015,at+'no bare ring');
+   // With many sticks, painted ones too, because few of them would fall there anyway.
+   is(get(i,{t1:60,t2:12,solid:6}).begun.every(([x,z])=>Math.hypot(x-1,z)>p.trunk/2),at+'a stick inside the trunk')}
+ });
+ {const cover=muck=>{get(2,{muck,depth:0,t0:0,t1:0,t2:0,t3:0,flakes:0,scales:0,cones:0,redrot:0});let n=0;for(const c of C)if((c>>>24)>200)n++;return n/C.length};const[a,b]=[cover(.2),cover(.5)];is(a>.1&&a<.35&&b>.38&&b<.65,'muck covers '+a.toFixed(2)+' and '+b.toFixed(2))}
+ {const flat=[0,0,0,0,0],[y,rise]=rest([0,1,0,0,2]);is(rest(flat)[0]==0&&Math.abs(y-(1+1/3))<1e-9&&Math.abs(rise-4/3)<1e-9,'a rod does not rest on two points')}
+ // Own recipes, in a place for tests, so that Ales's own stay as they are.
+ {const place=KEPT,before=[kind,now];KEPT='ground lab test';try{
+  localStorage.removeItem(KEPT);kind=0;now=start(0);now.p.cones=17;keepAs('a');now=start(0);keepAs('b');now.p.cones=9;keepAs('b');const count=n=>checked(0,own().find(r=>r.name==n)).p.cones;
+  is(own().length==2&&count('a')==17&&count('b')==9,'own recipes are not kept as they were');kind=1;is(!own().length,'own recipes show at the wrong place');now=start(1);keepAs('a');forget('a');kind=0;is(own().map(r=>r.name)+''=='a,b','deleting takes the wrong recipe');
+  localStorage.setItem(KEPT,'broken');let isRefused=false;try{keepAs('c')}catch{isRefused=true}is(isRefused&&localStorage.getItem(KEPT)=='broken','writes over recipes that it cannot read');
+ }catch(e){wrong.push('own recipes: '+e)}finally{try{localStorage.removeItem(KEPT)}catch{}KEPT=place;[kind,now]=before}}
+ // The game will be built from these files, so they have to be what the lab shows.
+ const files=location.protocol=='file:'?[]:KINDS;
+ Promise.all(files.map(async(k,i)=>{try{const r=await(await fetch('recipes/'+k[0]+'.json')).json();is(r.place==k[0]&&JSON.stringify(checked(i,r))==JSON.stringify(start(i)),k[0]+'.json: not what the lab has')}catch(e){wrong.push(k[0]+'.json: '+e)}})).then(()=>root.dataset.check=wrong.join('; ')||'all fine, with '+files.length+' files');
+ rebuild(finest());
+}
+}
+</script></body></html>

@@ -164,6 +164,23 @@ All of these numbers are guesses, to be judged by eye.
 
 **Walking, as Ales knows it:** large logs carry you, and are slippery. The layer between them gives way with a crunch, in places up to the thigh, although the false floor was 60 cm above the real one. There are hollows under logs, some with stinging nettles.
 
+## The ground lab
+
+`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. **The game doesn't use it yet, and all of its numbers and colours are Claude's guesses** until Ales has judged them. Needles and moss are missing on purpose.
+
+**How it is made.** As in the game's pictures, thousands of pieces fall on a map of heights and come to rest on what lies there. Sticks from 15 mm on (a slider) are real 3D shapes, and thinner ones are part of the surface. "Show 3D sticks" colours the first kind. The game has to make the same division, because few models are free and foliage has hardly any budget left.
+
+**What the lab adds to the game's pictures:**
+- Sticks are counted in metres for each square metre, in the four classes of the surveys above, and a table compares them. Ales wants more than the surveys have, so most places have more.
+- Litter has a depth, up to 45 cm, and climbs up on thick sticks and on a log.
+- A stick is dry and pale when it is about 10 cm above the litter, and more likely wet below that.
+- Muck fills the deepest hollows up to one level.
+- Everything repeats every 2 m without a seam, except with a trunk or a log.
+
+**What it can't show:** where each kind of ground lies on the map, and what it costs.
+
+**To solve when it comes into the game:** heights of up to 45 cm need the blanket's mesh, but its points are 25 cm apart, and those of the lab 2 mm. So the blanket can take the depth and the mounds, a picture the thin sticks, and models the thick ones. Five places with two pictures each would take 40 MB, calculated from today's 8 MB for one.
+
 ## Planned: a bit of dirt on everything
 
 Memo from Ales, 2026-12-27. Not built yet. **One layer adds dirt to everything that stands or lies on the ground,** instead of every plant, trunk and rock bringing its own. It began with sword fern, which should stand on a small mound.

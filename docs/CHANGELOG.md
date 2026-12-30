@@ -2339,3 +2339,14 @@ Measured: not measured again. Only colours changed, and the same change in the o
 Tests: none new. The average colours of the distant ground follow the models again.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-30: A lab for soil and sticks (feat/ground-lab)
+What changed: `tools/ground_lab/index.html` shows 2 x 2 m of ground with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. Each has a recipe in `tools/ground_lab/recipes`. **The game is unchanged, and all numbers and colours are Claude's guesses.**
+Why: Ales asked for ground debris next, and for a lab if one is possible.
+How: pieces fall on a map of heights and come to rest by the same rule as in the game's ground pictures. Sticks from 15 mm on are 3D shapes, thinner ones are part of the surface, because the game has to divide them like that as well. Painted sticks first looked like walls, because a height map can't show a gap below something. Now they hang down into gaps, and steep walls are drawn as dark gaps. No needles and no moss.
+Measured: only the lab, in the browser on the reference PC: 0.3 s for the coarse picture while a slider moves, 1.5 to 3 s for the fine one after it rests. No stage of the game is affected, and what this ground would cost there is unknown.
+Tests: the lab's own check (`#check`): the same ground twice, as many metres of wood as the sliders say, no seam at the edges, no green, a bare ring and no sticks in the trunk, recipes the same as the files. Five mistakes made on purpose were all found; the trunk's only after its test was made stricter. The first test for seams compared the edge with one line inside and failed without a seam. It now compares it with all lines.
+In `Cargo.toml`, the folder is left out of the workspace like the other labs: every folder in `tools` counts as a Rust package otherwise, and nothing builds. The Rust code is unchanged.
+Known issues: wet or pale thin sticks have slightly jagged edges from close by. A log doesn't repeat, so "Copies around it" is off with a log or a trunk. Dead leaves of broadleaf trees are missing.
+Concepts: tiling, displaced mesh
+Unsafe / new dependencies: none

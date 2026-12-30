@@ -189,3 +189,5 @@ Terms are added the first time they come up in a change.
 - **Refactoring:** changing how code is arranged without changing what it does.
 - **Mirrored texture coordinates:** using the same picture a second time, flipped. A leaf whose two halves are alike needs only one half in the picture, so each pixel shows half as much and is twice as sharp. The renderer has to know about the flip, or bumps would be lit from the wrong side.
 - **Albedo:** how much light a surface throws back, for red, green and blue, before any lamp, sun or shadow is counted. It is the colour a leaf has of its own. What you see on screen is that times the light, so a darker albedo looks darker in the sun and in the shade alike.
+- **Tiling:** repeating one square again and again. It shows no seam if whatever reaches over one side comes in again at the opposite one.
+- **Displaced mesh:** a flat grid whose corners are moved up or down by a height map. It can show bumps and mounds, but nothing that hangs over: each place has only one height, so a stick in the air would be a wall down to the ground.
