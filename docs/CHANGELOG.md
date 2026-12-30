@@ -2206,3 +2206,12 @@ Tests: 533, before 532. New: the baker's leaflets keep their order and their end
 Known issues: in the game all sword ferns share two pictures of fronds, from the recipes "Average" and "Very uneven". The slider shows there only if one of these two changes. The baker has no code for lady fern and doesn't read a recipe for deer fern.
 Concepts: exponential function
 Unsafe / new dependencies: none
+
+## 2026-12-29: Small leaves of lady fern closer together at their tip (feat/leaflet-density)
+What changed: Where leaflets of a fern are divided again, a second new slider, "Small ones closer together towards their tip", moves the small leaves along each leaflet. It is `tpack` in a recipe, works like the slider for leaflets, and is 0 in all recipes. It only shows where "Divided again" is above 0, as in lady fern.
+Why: Ales found the tips of leaflets much too sparse. Small leaves shrink towards the tip, but their distance stayed the same.
+Measured: Only the lab changed, so no frame times. At 0 all 20 forms of ferns have the same corners as before, compared by hash.
+Tests: a new part in the lab's own check: small leaves move outwards or inwards, and their number stays. Its known remark is the only one. No Rust code changed.
+Known issues: the baker has no code for lady fern yet. When it gets some, it needs `tpack` too.
+Concepts: none
+Unsafe / new dependencies: none
