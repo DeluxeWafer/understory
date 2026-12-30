@@ -248,14 +248,14 @@ Ales's edited pictures of leaves               → baker trees    → <species>.
 lidar, geological maps → fetch scripts → tools/baker/data → baker evolve → old_cascades.*
 ```
 
-**Plants:** the baker grows each plant again in Rust, from the same recipe: `ferns.rs` (sword, lady and deer fern), `shrubs.rs` (salal), `grape.rs`, `sprays.rs` (red huckleberry) `huckleberry.rs` (thinleaf and oval-leaf), `rhododendron.rs` and `devils_club.rs`. `veins.rs` grows leaves like a hand and their nets of veins, exactly as the lab does. So a new kind of plant needs code in the baker and not only a recipe.
+**Plants:** the baker grows each plant again in Rust, from the same recipe: `ferns.rs` (sword, lady and deer fern), `shrubs.rs` (salal), `grape.rs`, `sprays.rs` (red huckleberry) `huckleberry.rs` (thinleaf and oval-leaf), `rhododendron.rs`, `devils_club.rs`, `vine_maple.rs` and `ground_plants.rs` (all low plants but deer fern). `leaves.rs` paints small leaves of any shape from a recipe, so another low plant needs only a recipe and a line in `ground_plants.rs`. Vine maple grows like a shrub, but the game plants it as a tree, so it is in `vine_maple.trees`. `veins.rs` grows leaves like a hand and their nets of veins, exactly as the lab does. Other new kinds of plants need code in the baker and not only a recipe.
 
 **Trees:** trunks and limbs come from the baker (`trees.rs`, `species.rs`). `shared_branches.rs` cuts them into kinds of branches and puts the lab's twigs on those. It looks for the lab's file in the folder that it writes to: `lab_twigs.branches` for Douglas-fir and `western_hemlock.branches` for hemlock. Which `lab_twigs.branches` is the right one is in `STATUS.md`.
 
 | Changed | Bake again |
 | --- | --- |
 | Anything on the floor: `floor.rs`, `floor_images.rs`, `ground_plants.rs`, a plant's file or recipe | `baker floor <folder>` |
-| `trees.rs`, `species.rs`, `bark.rs`, `tree_images.rs`, pictures in `assets/tree_images` | `baker trees assets`, **and then** `baker branches <folder>`, which cuts the same trees |
+| `trees.rs`, `species.rs`, `vine_maple.rs` or its recipe, `bark.rs`, `tree_images.rs`, pictures in `assets/tree_images` | `baker trees assets`, **and then** `baker branches <folder>`, which cuts the same trees |
 | `shared_branches.rs`, `epiphytes.rs`, twigs from the lab, or in `render`: `impostor.rs`, `lying.rs`, `self_shade.rs`, `pixels.rs` | `baker branches <folder>` |
 | `evolve.rs`, or the rock in the game's `ground.rs` | `baker evolve`: the full command is at the top of `evolve.rs`. This changes the world |
 | Only shaders, placement or settings | Nothing |

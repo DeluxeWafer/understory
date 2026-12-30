@@ -14,14 +14,14 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
 - **Reference PC:** foliage is within its budget at the full 1920 x 1080 with Better, 3.91 of 4.0 ms at worst, at the densest place with oval-leaf huckleberries (14341, 3826). CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
-- **Everything is in `main`,** except `feat/devils-club` (with `feat/devils-club-veins` inside it), which waits for Ales's merge, and `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
+- **Everything is in `main`,** except `feat/usual-plants` (with `feat/devils-club` and `feat/devils-club-veins` inside it), which waits for Ales's merge, and `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
 
 ## For a new session
 
 Start from `main`, with a new branch.
 
 **Next, in the order Ales chose (2026-12-29):**
-1. **Ground plants:** more undergrowth from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs`, `huckleberry.rs`, `rhododendron.rs` and `devils_club.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 76 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too. No recipe is waiting.
+1. **Ground plants:** every species of the plant lab is in the game since 2026-12-29. **Vine maple** has Ales's recipe. **The 14 low plants** have the lab's "Usual" ones, which are Claude's first versions: Ales wants a botanist to look at them. A better recipe replaces the file in `tools/plant_lab/recipes`, and then `baker floor` makes the models again, without new code. Berries and flowers are missing. `shrubs.rs`, `sprays.rs`, `grape.rs`, `huckleberry.rs`, `rhododendron.rs` and `devils_club.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 76 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too. No recipe is waiting.
 2. **Ground debris,** together with the new look of the bare ground: soil and muck that follow the ground maps, without moss and needles. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
 3. **Pacific silver fir,** whose old branches stand out most now. The renderer has no room for a third species with shared branches yet: [why](TREES.md#the-next-species-with-lab-twigs).
 4. Later: one layer of dirt on everything ([GROUND.md](GROUND.md#planned-a-bit-of-dirt-on-everything)), and proper rocks and rivers, which Ales looks forward to.
@@ -152,10 +152,14 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] Go to (11752, 4546) and look north, or to (14776, 3166). Are the leaves, their veins and the spines like in the lab? Stand close to a leaf and look across it: it should bend smoothly.
 - [ ] Is it common enough? It grows only on the wettest 2% of the ground, about 530 plants for each hectare there, and in thickets at the best springs. All of that is a guess.
 
+**Vine maple and low plants** (`feat/usual-plants`; bake `floor.trees` again after merging)
+- [ ] **Vine maple:** go to (12350, 2582) and look north. Does it have the shape that you made in the lab? The game has two plants of your recipe, 2.6 and 3.8 m high. More recipes would give more variety.
+- [ ] **Low plants, unchecked recipes:** bunchberry (4041, 1350), vanilla leaf (5097, 2742), foamflower (12651, 7560), Solomon's seal (11655, 13242), beadlily (3081, 4416), twinflower (13143, 9576), prince's pine (7929, 4386), trillium (7695, 10101), beargrass (11769, 13800), inside-out flower (2775, 10026). A botanist should look first at inside-out flower, whose leaflets overlap into a "C", in the lab as well.
+
 **In the labs** (open the page in a browser and pick a species at the top; changes stay in that browser until you save a file)
 - [ ] **Branching veins** (`feat/devils-club-veins`): in the plant lab, open "Devil's club" and "One leaf". The sliders are in "Branching veins", and those for side veins in "Broad leaf" work with them. Are three octaves right, and is the leaf quilted enough ("Bulges between side veins")? The front lobe has two small side lobes, and the next lobe on each side has one, away from the front. Larger veins end in them: are those the right size, place (0.75) and number ("Lobes with small side lobes" in "Hands and fans")? Vine maple has them too. Other broad leaves can: set "Octaves of branches" above 0. The game has these nets since devil's club: `veins.rs` in the baker.
 - [ ] **Leaflets closer together towards the tip or the base** (`feat/leaflet-density`): three new sliders under "Frond" in the plant lab. Two are for the spacing of leaflets and of the small ones on them: 0.67 looks equally dense everywhere, and 1 is denser at the tip. "Angle of the small ones" turns them forward or backward. Is 1 dense enough? The strength is in `spacing`, in the lab and in `ferns.rs`.
-- [ ] **Plants,** `tools/plant_lab/index.html`: go through the 20 new ones, whose recipes are Claude's first versions. Change what is wrong and send the text from "Recipe". What the lab can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
+- [ ] **Plants,** `tools/plant_lab/index.html`: the 14 low plants still have Claude's first recipes, and the game now shows exactly those. Change what is wrong and send the text from "Recipe". What the lab can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
 - [ ] **Trees and bark,** `tools/twig_lab/index.html` and `tools/texture_lab/index.html`. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 
 **Ales's own work: pictures and colours of leaves**
@@ -219,7 +223,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 - Salal grows towards a sun that is 41° high (`SUN` in the baker's `shrubs.rs`), but the renderer's is 32° high. The direction is the same. Changing it means baking `floor.trees` again.
 - Tops of small trees that sway sideways still smear a little with smooth edges.
 - The ground is still matt, while leaves, wood and stones reflect the sky.
-- Low plants on slopes float a little, and queencup beadlily looks stiff: see `GROUND_PLANTS.md`.
+- Low plants on slopes float a little: see `GROUND_PLANTS.md`.
 - A finer picture of moss on stones: its strands are too large up close.
 - Logs and rubble by the age of the stand.
 - Red alder's last height from 1,080 to about 1,000 m. This changes the world.

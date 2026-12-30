@@ -30,7 +30,7 @@ use crate::{ground, random::Random};
 const EXPECTED_HASH: u64 = 0x4636_932B_7988_D259;
 /// The same for what grows below it, around one place.
 #[cfg(test)]
-const EXPECTED_UNDERGROWTH_HASH: u64 = 0xB539_A74A_F678_4F1C;
+const EXPECTED_UNDERGROWTH_HASH: u64 = 0x89E9_1689_0A82_411C;
 
 /// Every layer has room for one tree in a square of this many metres.
 const SQUARE: i32 = 4;
@@ -318,7 +318,7 @@ const HEIGHTS: [&[i32]; NEEDS.len()] = [
     &[140, 400, 580],
     &[70, 180, 300],
     &[120, 220, 300],
-    &[45, 70],
+    &[26, 38],
 ];
 
 /// About how thick their trunks are above the roots: half of that, in centimetres.
@@ -330,7 +330,7 @@ const TRUNKS: [&[i32]; NEEDS.len()] = [
     &[14, 40, 69],
     &[7, 16, 47],
     &[7, 15, 24],
-    &[4, 6],
+    &[4, 5],
 ];
 
 /// Douglas-firs of the canopy, as shapes in their file. The one in the middle

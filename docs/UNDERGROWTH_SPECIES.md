@@ -87,16 +87,16 @@ Of all ferns on the tested ground, the middle one has 18 to 20 fronds, and 17% h
 
 ### Vine maple, *Acer circinatum*
 
-The game treats it as a small tree, so its bark is in the bark lab, but its leaves can't be made in the branch lab yet.
+The game treats it as a small tree. Since 2026-12-29 it grows from Ales's recipe in the plant lab.
 
 | | Real | Drawn |
 | --- | --- | --- |
-| Height | To 9 or 10 m, trunks to 20 or 30 cm [13][14] | 4.5 m with 5 stems, and 7 m with 7 stems |
-| Leaves | Round, with 7 to 9 pointed lobes, on stalks of about 4 cm. In opposite pairs (general knowledge) | Round with pointed lobes, on sprays |
+| Height | To 9 or 10 m, trunks to 20 or 30 cm [13][14] | 2.6 and 3.8 m, about 8 m across, with 2 main stems that arch |
+| Leaves | Round, with 7 to 9 pointed lobes, on stalks of about 4 cm. In opposite pairs (general knowledge) | Round with 11 pointed lobes, about 6 cm wide, in rings of three on level twigs. About 10,000 on a plant |
 | Bark | Thin and smooth. Young twigs are green [13][14] | Greenish grey |
-| Habit | In shade about three stems, which lie down and take root. Up to 34 stems in clearings [13] | All stems lean out from one place, and none lies down |
+| Habit | In shade about three stems, which lie down and take root. Up to 34 stems in clearings [13] | Stems arch and spread widely. None takes root |
 
-**To correct:** stems that arch down to the ground and root, and real thickets. It covers a lot of ground in reality, and is a rare tree in the game.
+**To correct:** stems that root, and real thickets. It covers a lot of ground in reality, and is a rare tree in the game.
 **Sources disagree** on leaf size: 3 to 6 cm long [13], or 5 to 13 cm across [14]. One calls the bark bright reddish brown [13].
 
 ## In the game: low plants
@@ -137,13 +137,13 @@ None has flowers, fruit, holes or brown edges.
 
 1. **Stems** for Oregon grape and huckleberry. They are why these look like bundles of leaves. Salal has them now.
 2. **Sword fern:** lobes, stalk and length. It covers the most ground.
-3. **Vine maple** as arching thickets, once the branch lab can make its leaves.
+3. **Vine maple** as thickets. It arches since 2026-12-29.
 4. **Rhododendron:** done on 2026-12-29, except a form for deep shade.
 5. **New:** all three are in the game: red huckleberry for logs and stumps, and lady fern and devil's club for wet ground.
 
 ## The plant lab
 
-Open `tools/plant_lab/index.html` in a browser. It grows 25 species from numbers, and every number has a slider. **The game has ten of them from here:** devil's club, rhododendron, oval-leaf huckleberry, sword fern, lady fern, deer fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape. The others are in the lab since 2026-12-28 with first recipes by Claude, made from the sizes on this page and in [GROUND_PLANTS.md](GROUND_PLANTS.md). Ales has not judged them yet. The game still has its older models of those, or none.
+Open `tools/plant_lab/index.html` in a browser. It grows 25 species from numbers, and every number has a slider. **The game has all of them from here** since 2026-12-29. **Ales made or chose these recipes:** vine maple, devil's club, rhododendron, oval-leaf huckleberry, sword fern, lady fern, deer fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape. The other 14, all low plants, have the "Usual" recipes, which are first versions by Claude, made from the sizes on this page and in [GROUND_PLANTS.md](GROUND_PLANTS.md). **Nobody has checked them:** Ales wants to leave that to a botanist.
 
 - **What it has that the game lacks:** woody stems that bend at every leaf, branches, the lobe on fern leaflets, a scaly stalk, a stem below Oregon grape, pale undersides, berries, and new fern fronds that are still rolled up.
 - **Sword ferns differ a lot, though all are one species** (Ales, 2026-12-27, from real ones): leaflets have an S-curve, turn about their own axis so that the upper side faces the tip of the frond, and have a slight V-shaped groove. Fronds are even or very uneven, some are curled, some perked up, and some droop with a strong S. The lab has sliders and starting points for each. "Plants in a patch differ" spreads them around the recipe. That unevenness grows with a frond's age is Ales's guess, and has its own slider.

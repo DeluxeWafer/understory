@@ -14,6 +14,7 @@ mod ground_plants;
 mod growth;
 mod huckleberry;
 mod leaf_files;
+mod leaves;
 mod rhododendron;
 mod shared_branches;
 mod shrubs;
@@ -23,6 +24,7 @@ mod terrain;
 mod tree_images;
 mod trees;
 mod veins;
+mod vine_maple;
 
 use std::{error::Error, fs};
 
@@ -55,6 +57,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let tasks = species::KINDS.each_ref().map(|kind| {
                     scope.spawn(move || {
                         let file = format!("{folder}/{}.trees", kind.name);
+                        if kind.trees.is_empty() {
+                            let baked = vine_maple::bake(&kind.look).write();
+                            println!("{file}: {} bytes", baked.len());
+                            return fs::write(file, baked);
+                        }
                         let images = leaf_files::images(kind, leaf_files::FOLDER);
                         let images = images.map_err(std::io::Error::other)?;
                         let baked = trees::bake(kind, images, bark::for_game(kind.barks)).write();

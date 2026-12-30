@@ -2308,13 +2308,18 @@ mod tests {
         for kind in &KINDS {
             let file = std::fs::read(format!("{folder}/{}.trees", kind.name)).unwrap();
             let shapes = Species::read(&file).unwrap().shapes;
-            assert_eq!(shapes.len(), kind.trees.len());
-            for (tree, baked) in kind.trees.iter().zip(&shapes) {
-                let shape = shape(kind, tree);
+            let grown: Vec<_> = if kind.trees.is_empty() {
+                crate::vine_maple::shapes()
+            } else {
+                kind.trees.iter().map(|tree| shape(kind, tree)).collect()
+            };
+            assert_eq!(shapes.len(), grown.len());
+            for (number, (shape, baked)) in grown.iter().zip(&shapes).enumerate() {
+                let name = format!("{} {number}", kind.name);
                 // Sines may differ in their last digit on another machine.
-                assert!((shape.height - baked.height).abs() < 0.01, "{tree:?}");
+                assert!((shape.height - baked.height).abs() < 0.01, "{name}");
                 for (new, old) in shape.meshes.iter().zip(&baked.meshes) {
-                    assert_eq!(new.indices, old.indices, "bake the trees again: {tree:?}");
+                    assert_eq!(new.indices, old.indices, "bake the trees again: {name}");
                 }
             }
         }

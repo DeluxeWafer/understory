@@ -64,7 +64,7 @@ Sizes and heights come from the Forest Service's plant reviews [9]. The upper li
 
 What each of these looks like, and what is wrong with our models, is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md).
 
-**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), and mushrooms.
+**Missing:** vine maple as real thickets (it covers a lot, but the game plants it singly, as a small tree), and mushrooms.
 
 ### From far away
 

@@ -298,7 +298,7 @@ const COLORS: [[u8; 3]; PLANTS.len()] = [
     [39, 69, 22],
     [35, 51, 21],
     [53, 78, 44],
-    [54, 76, 33],
+    [107, 153, 61],
     [52, 76, 38],
     [40, 73, 51],
     [64, 107, 45],
@@ -307,7 +307,7 @@ const COLORS: [[u8; 3]; PLANTS.len()] = [
     [58, 103, 31],
 ];
 /// The same for all low plants together.
-const LOW_COLOR: [u8; 3] = [61, 85, 41];
+const LOW_COLOR: [u8; 3] = [84, 122, 50];
 
 /// Up to how many metres away pictures of each model are drawn, for `Forest::picture_metres`.
 const PICTURES: [f32; kind::COUNT] = {

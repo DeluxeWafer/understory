@@ -684,45 +684,6 @@ const RED_ALDERS: &[Tree] = &[
     },
 ];
 
-const VINE_MAPLE: Tree = Tree {
-    seed: 81,
-    height: 4.5,
-    trunk: 0.05,
-    crown: 0.3,
-    reach: 2.6,
-    age: 0.1,
-    branches: 13,
-    stems: 5,
-    habit: Habit {
-        rise: [0.5, 0.25],
-        sag: 0.0,
-        tip_up: 0.0,
-        simple: 0.88,
-        twigs: 1.05,
-        round: 1.0,
-        old_bark: 9.0,
-        stubs: 0.0,
-        ..DOUGLAS_FIR
-    },
-    ..FIR
-};
-
-/// Several thin stems that lean out from one place, under the other trees.
-const VINE_MAPLES: &[Tree] = &[
-    VINE_MAPLE,
-    Tree {
-        seed: 82,
-        height: 7.0,
-        trunk: 0.09,
-        crown: 0.32,
-        reach: 4.2,
-        age: 0.2,
-        branches: 16,
-        stems: 7,
-        ..VINE_MAPLE
-    },
-];
-
 /// Every species, and the files that they are in.
 pub const KINDS: [Kind; 8] = [
     // Pseudotsuga menziesii
@@ -950,7 +911,8 @@ pub const KINDS: [Kind; 8] = [
     // Acer circinatum
     Kind {
         name: "vine_maple",
-        trees: VINE_MAPLES,
+        // It grows as a shrub, from the plant lab: see vine_maple.rs.
+        trees: &[],
         barks: &[],
         limbs: false,
         look: Look {

@@ -94,6 +94,8 @@ pub struct LeafLook {
     lobes: Option<[Edge; 2]>,
     /// How much of the edge's own colour the ends of points have.
     pointed: f32,
+    /// How deep small teeth are cut, as a part of its half width, and how many each side has.
+    pub teeth: [f32; 2],
 }
 
 /// One edge of a leaf with lobes. All are in lengths, at even steps along it.
@@ -294,6 +296,7 @@ impl LeafLook {
             groove: 0.0,
             lobes: None,
             pointed: 0.0,
+            teeth: [0.0; 2],
         };
         if recipe.number_or_none("lobes") > 0.0 {
             let half = |t: f32| look.wide / 2.0 * look.outline(t);
@@ -327,7 +330,12 @@ impl LeafLook {
     pub fn holds(&self, t: f32, x: f32) -> bool {
         match &self.lobes {
             Some(lobes) => lobes[usize::from(x > 0.0)].holds(t, x.abs()),
-            None => (0.0..1.0).contains(&t) && x.abs() <= self.half(t, x.signum()),
+            None => {
+                let [deep, many] = self.teeth;
+                // They point to the tip.
+                let cut = 1.0 - deep * (1.0 - (t * many).fract());
+                (0.0..1.0).contains(&t) && x.abs() <= self.half(t, x.signum()) * cut
+            }
         }
     }
 
@@ -802,8 +810,13 @@ struct Shrub<'a> {
     /// How much branches turn up.
     rise: f32,
     /// How many leaves are around each tip, their angle to it, and how far back they begin.
-    /// If there are any and stems are bare, they are the only ones.
     top: Option<[f32; 3]>,
+    /// Stems are bare below those.
+    only_top: bool,
+    /// How many leaves are at each place along a stem.
+    whorl: u32,
+    /// How closely stems from the ground lie on it.
+    creep: f32,
     greens: [Color; 2],
     random: Random,
     grown: Grown,
@@ -964,16 +977,27 @@ impl Shrub<'_> {
         let lost = self.recipe.number("lost");
         let first = self.luck() * TAU;
         let side = cross(end.ahead, end.up);
+        // Either a ring, or a spiral that goes down the stem.
+        let is_ring = back <= 0.015;
         for number in 0..count as u32 {
             let part = number as f32 / (count - 1.0).max(1.0);
-            let around = first + number as f32 * 2.399_963 + self.even() * 0.15;
-            let angle = angle * mix(0.7, 1.15, part) + self.even() * 0.1;
+            let (step_turn, wider) = if is_ring {
+                (TAU / count, 1.0)
+            } else {
+                (2.399_963, mix(0.7, 1.15, part))
+            };
+            let around = first + number as f32 * step_turn + self.even() * 0.15;
+            let angle = angle * wider + self.even() * 0.1;
             let out = add(scaled(end.up, around.cos()), side, around.sin());
             let towards = add(scaled(end.ahead, angle.cos()), out, angle.sin());
             let at = add(end.at, end.ahead, -part * back.min(long * 0.8));
             let age = part * 0.8 + self.luck() * 0.2;
             if self.luck() >= lost {
-                let size = mix(0.75, 1.0, step(0.0, 0.4, part));
+                let size = if is_ring {
+                    1.0
+                } else {
+                    mix(0.75, 1.0, step(0.0, 0.4, part))
+                };
                 self.leaf(stem, at, [unit(towards), end.ahead], size, age);
             }
         }
@@ -1008,6 +1032,10 @@ impl Shrub<'_> {
             d = unit(add(add(d, any, crook * 0.22), UP, lift));
             let sunny = self.sunny * if order > 0 { 1.1 } else { 0.3 } / count as f32;
             d = unit(add(d, SUN, sunny));
+            if order == 0 && self.creep > 0.0 {
+                let level = ((0.012 - at[1]) * 8.0).clamp(-0.6, 0.35);
+                d = unit([d[0], mix(d[1], level, self.creep), d[2]]);
+            }
             if flat > 0.0 {
                 let rise = shoot.rise - (self.sag * along).sin();
                 d = unit([d[0], mix(d[1], rise, 0.6 * flat), d[2]]);
@@ -1080,7 +1108,9 @@ impl Shrub<'_> {
                 self.shoot(&new);
             }
         }
-        if let Some(top) = self.top {
+        if self.only_top
+            && let Some(top) = self.top
+        {
             self.rosette(stem, &buds[count - 1], long, top);
             return;
         }
@@ -1094,27 +1124,44 @@ impl Shrub<'_> {
                 self.dense * (1.0 - step(0.2, 0.75, up)),
             ];
             // All three have their luck, whatever the first says.
-            let is_gone = gone.map(|share| self.luck() < share);
-            if bud.along < bare || is_gone.contains(&true) {
-                continue;
+            for number in 0..self.whorl {
+                let is_gone = gone.map(|share| self.luck() < share);
+                if bud.along < bare || is_gone.contains(&true) {
+                    continue;
+                }
+                let around = number as f32 * TAU / self.whorl as f32;
+                let out = turned(bud.out, bud.ahead, around);
+                let angle = (lang + self.even() * 12.0).to_radians();
+                // Whole leaves at the top of a stem stand more upright.
+                let upright = mix(1.15, 0.4, step(0.5, 1.0, bud.along));
+                let angle = angle * if self.leaflets > 1.0 { upright } else { 1.0 };
+                let d = add(scaled(bud.ahead, angle.cos()), out, angle.sin());
+                let size = mix(0.8, 1.0, step(0.0, 0.3, bud.along))
+                    * mix(1.0, 0.72, step(0.8, 1.0, bud.along));
+                let age = 1.0 - 0.85 * step(0.68, 1.08, bud.along);
+                self.leaf(stem, bud.at, [unit(d), bud.up], size, age);
             }
-            let angle = (lang + self.even() * 12.0).to_radians();
-            // Whole leaves at the top of a stem stand more upright.
-            let upright = mix(1.15, 0.4, step(0.5, 1.0, bud.along));
-            let angle = angle * if self.leaflets > 1.0 { upright } else { 1.0 };
-            let d = add(scaled(bud.ahead, angle.cos()), bud.out, angle.sin());
-            let size = mix(0.8, 1.0, step(0.0, 0.3, bud.along))
-                * mix(1.0, 0.72, step(0.8, 1.0, bud.along));
-            let age = 1.0 - 0.85 * step(0.68, 1.08, bud.along);
-            self.leaf(stem, bud.at, [unit(d), bud.up], size, age);
         }
         let end = &buds[count - 1];
+        if let Some(top) = self.top {
+            // The end of a stem on the ground is not a tip.
+            if order > 0 || self.creep <= 0.5 {
+                self.rosette(stem, end, long, top);
+            }
+            return;
+        }
         let ahead = unit(add(end.ahead, UP, -0.1));
         self.leaf(stem, end.at, [ahead, end.up], 0.7, 0.0);
     }
 }
 
 pub fn grow(recipe: &Recipe, seed: u64) -> Grown {
+    grow_thinning(recipe, seed, 0.5)
+}
+
+/// The same for a patch whose stems stand less close towards its edge, so that patches fade into
+/// each other. The lab doesn't have this: with `spread` 0.5, stems are as close everywhere.
+pub fn grow_thinning(recipe: &Recipe, seed: u64, spread: f32) -> Grown {
     let p = |name| recipe.number(name);
     let mut shrub = Shrub {
         recipe,
@@ -1131,7 +1178,10 @@ pub fn grow(recipe: &Recipe, seed: u64) -> Grown {
         stalk: p("lstalk") / 1000.0 + recipe.number_or_none("hold") / 100.0,
         leaflets: recipe.number_or_none("leaflets"),
         rise: recipe.number_or_none("brise"),
-        top: (recipe.number_or_none("top") > 0.0 && p("bare") >= 95.0)
+        only_top: p("bare") >= 95.0,
+        whorl: recipe.number_or_none("whorl").max(1.0) as u32,
+        creep: recipe.number_or_none("creep"),
+        top: (recipe.number_or_none("top") > 0.0)
             .then(|| [p("top"), p("topang").to_radians(), p("toplong") / 100.0]),
         greens: [recipe.color("new"), recipe.color("old")],
         random: Random(seed),
@@ -1142,7 +1192,7 @@ pub fn grow(recipe: &Recipe, seed: u64) -> Grown {
         let is_dead = number >= count;
         let around = number as f32 * 2.399_963 + shrub.even() * 0.6;
         let part = ((number % count) as f32 + 0.5) / count as f32;
-        let far = p("foot") / 200.0 * part.sqrt() * (0.8 + 0.4 * shrub.luck());
+        let far = p("foot") / 200.0 * part.sqrt().powf(spread * 2.0) * (0.8 + 0.4 * shrub.luck());
         let lean = p("lean").to_radians() * (0.45 + 1.1 * shrub.luck());
         let way = around + shrub.even() * 1.4;
         let long = shrub.tall * (1.0 - p("lvar") * 0.75 * shrub.luck());

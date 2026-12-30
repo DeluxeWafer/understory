@@ -2,7 +2,7 @@
 
 The herbs, small ferns and creeping stems of an old forest in the western Cascades of Oregon, between 500 and 1600 m: what the sources say, what the models show, and what is a guess. Written on 2026-12-26.
 
-Models and pictures are in `tools/baker/src/ground_plants.rs`. Where each plant grows is in `crates/game/src/low_plants.rs`. How much of the ground has low plants at all is decided in `floor.rs`, see [GROUND.md](GROUND.md).
+Since 2026-12-29, all but deer fern grow from the "Usual" recipes of the plant lab, in `tools/plant_lab/recipes`. **Those are Claude's first versions, and nobody has checked them.** Models and pictures are in `tools/baker/src/ground_plants.rs`. Where each plant grows is in `crates/game/src/low_plants.rs`. How much of the ground has low plants at all is decided in `floor.rs`, see [GROUND.md](GROUND.md).
 
 To see them: `cargo run --release -p baker floor assets/experiments`, start the game, press F1, choose "Foliage and debris", and turn on "Stones, logs and plants".
 
@@ -60,7 +60,8 @@ Dyrness and Acker [1] name the plant associations in which each species has most
 
 - **Flat on slopes.** A model tilts along one direction only, and isn't bent. On steep ground, one side of a patch or of a beargrass tussock floats a little, and the other goes into the soil.
 - **Ends of patches.** Low plants fade out 30 to 40 m away. The ground there is bare. The tall ones (beargrass, Solomon's seal, deer fern) could be seen from further.
-- **Queencup beadlily** leaves look thick, as if made of rubber, and a bit too bright.
+- **Inside-out flower:** its leaflets overlap so much that three look like a "C". The recipe has them too close together or too large.
+- **Trailing blackberry** and evergreen violet are hard to see from eye height.
 - **All leaves are perfect:** no holes, no brown edges, no old leaves, no wet shine.
 - **Light doesn't come through leaves**, so patches in the sun look a bit solid.
 - **Plants ignore each other:** a patch can grow through a log or into a sword fern.

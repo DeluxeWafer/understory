@@ -60,7 +60,9 @@ impl Hand {
         let count = p("palm") as usize;
         let front = (count - 1) / 2;
         let long = |lobe: usize| {
-            let part = lobe.abs_diff(front) as f64 / front as f64;
+            // An even number has none in the middle.
+            let middle = (count - 1) as f64 / 2.0;
+            let part = (lobe as f64 - middle).abs() / middle.max(1.0);
             (1.0 - p("lead") * part.powf(1.4)) * (1.0 + differ(lobe) * 0.07)
         };
         Self {
@@ -72,7 +74,12 @@ impl Hand {
             // The lab counts single lobes, one side after the other.
             split: p("sublobes") as usize / 2,
             small_at: p("shat"),
-            small_size: p("shsize"),
+            // Below 1 not even the front lobe has any.
+            small_size: if p("sublobes") < 1.0 {
+                0.0
+            } else {
+                p("shsize")
+            },
             teeth: [0.16 * p("hteeth"), p("htcount")],
         }
     }
