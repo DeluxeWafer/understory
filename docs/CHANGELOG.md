@@ -2215,3 +2215,12 @@ Tests: a new part in the lab's own check: small leaves move outwards or inwards,
 Known issues: the baker has no code for lady fern yet. When it gets some, it needs `tpack` too.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-29: Small leaves of lady fern point forward or backward (feat/leaflet-density)
+What changed: A third new slider for ferns in the plant lab, "Angle of the small ones", turns the small leaves on divided leaflets. Small numbers point to the tip of their leaflet, and above 90 degrees they point back. It is `tang` in a recipe and starts at 66, which was fixed until now. Those near the tip still point up to 22 degrees further forward.
+Why: Ales asked for it.
+Measured: Only the lab changed, so no frame times. At 66 all 20 forms of ferns have the same corners as before, compared by hash.
+Tests: a new part in the lab's own check: small leaves reach further out when they point forward. Its known remark is the only one. No Rust code changed.
+Known issues: the baker's code for lady fern, which doesn't exist yet, needs `tang` too.
+Concepts: none
+Unsafe / new dependencies: none

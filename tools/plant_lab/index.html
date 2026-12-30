@@ -78,6 +78,7 @@ const FROND=[
  ['low','Narrow at its base',0,1,.01,.25],['high','Narrows towards the tip',.5,6,.1,2.6,'Small numbers make a triangle, large ones a strap'],
  ['rthick','Thickness of the stalk (mm)',1,10,.1,3.4],['scales','Brown scales on the stalk',0,1,.01,.7],
  ['twice','Divided again (small pairs on each)',0,20,1,0,'0 is off. Each leaflet turns into a small frond, as in lady fern'],['twide','Width of the small ones',.1,1,.01,.45],
+ ['tang','Angle of the small ones',20,130,1,66,'Small numbers point forward, to the tip of their leaflet. Above 90 they point backward. Those near the tip point up to 22 degrees further forward'],
  ['tpack','Small ones closer together towards their tip',-1,1,.01,0,'The tip of each leaflet. Below 0 they are closer towards the stalk of the frond. Their number stays the same'],
  ['lang','Angle of leaflets',20,100,1,82],['ldrop','Leaflets hang',-1,1.5,.01,.05,'Below 0 they are perked up'],
  ['twist','Leaflets twist',0,1,.01,.12,'Flat in shade, twisted in the sun'],['lost','Missing leaflets',0,.6,.01,.01]]],
@@ -530,7 +531,7 @@ function twice(p,at,dir,up,len,col,id,kind,toward,isPiece){
  const n=Math.max(3,Math.round(p.twice*clamp(len/(p.long*p.wide/20000),.35,1))),side=cross(dir,up),axis=side,path=[];let q=at,d=dir;
  for(let j=0;j<=5;j++){if(j)q=add(q,d,len/5);path.push({at:q,d,r:Math.min(.0007,len*.008)*mix(1,.4,j/5),c:col.map(x=>x*.9)});d=turned(d,axis,-p.curl*.12)}
  tube(path,3);const on=t=>{const y=clamp(t)*5,j=Math.min(4,Math.floor(y));return{at:mix3(path[j].at,path[j+1].at,y-j),d:path[j].d}};
- for(let i=0;i<n;i++)for(const s of[-1,1]){const[t,gap]=spaced((i+.5+s*.12)/(n+.3),p.tpack),w=on(t),u=square(up,w.d),a=(66-22*t)*RAD,small=len*p.twide*.5*Math.pow(1-t,.7)*(.9+.2*luck(id,i*2+(s>0)));if(small<.0008)continue;
+ for(let i=0;i<n;i++)for(const s of[-1,1]){const[t,gap]=spaced((i+.5+s*.12)/(n+.3),p.tpack),w=on(t),u=square(up,w.d),a=(p.tang-22*t)*RAD,small=len*p.twide*.5*Math.pow(1-t,.7)*(.9+.2*luck(id,i*2+(s>0)));if(small<.0008)continue;
   leaf({...p,ear:0},w.at,unit(add(add(times(w.d,Math.cos(a)),cross(w.d,u),s*Math.sin(a)),u,.08*even(id,90+i))),u,small,Math.min(small*Math.max(.35,p.lwid),len/n*1.05*gap),col,hash(id,i*2+(s>0)),kind,0,isPiece?8:3)}
  const w=on(1);leaf({...p,ear:0},w.at,w.d,square(up,w.d),len*.06,len*.025,col,id,kind,0,2);
 }
@@ -1002,6 +1003,9 @@ if(test){
   // Small leaves on leaflets: as many, but further out.
   const out=tpack=>{const{l}=get('lady_fern',{tpack,uneven:0,scales:0},'leaf'),q=l.filter(q=>q[11]==1);return[q.reduce((a,x)=>a+Math.abs(x[2]),0)/q.length,q.length]},[o0,o1,o2]=[-1,0,1].map(out);
   is(o0[0]<o1[0]*.95&&o2[0]>o1[0]*1.05,'small leaves are not closer together at the right end, '+[o0,o1,o2]);
+  // Small leaves that point forward reach further out along their leaflet.
+  const far=tang=>{const{l}=get('lady_fern',{tang,uneven:0,scales:0},'leaf'),q=l.filter(q=>q[11]==1);return q.reduce((a,x)=>a+Math.abs(x[2]),0)/q.length},[g0,g1,g2]=[30,66,120].map(far);
+  is(g0>g1*1.02&&g1>g2*1.02,'small leaves point the wrong way, '+[g0,g1,g2]);
   const f=get('deer_fern',{fertile:5}),f0=get('deer_fern',{fertile:0});is(f.f.height>f0.f.height*1.5&&f.f.length==f0.f.length,'fronds with spores do not stand up');
  }
  if(ids.size!=KINDS.length)wrong.push('two plants with one name');
