@@ -29,11 +29,13 @@ Terms are added the first time they come up in a change.
 - **Convex hull:** the smallest outline without dents around some points, like a rubber band around nails. Trimmed cards begin with it.
 - **Crate:** the unit Rust compiles at one time, either a library or a program.
 - **Culling:** skipping things that can't be seen, such as those behind the camera, before the GPU spends time on them.
+- **Dendritic:** branching like a tree or a river. The veins of devil's club do: thick ones carry thinner ones, and those carry finer ones.
 - **Depth buffer:** an image that stores how far away each pixel is, so that near things cover far ones whatever order they are drawn in.
 - **Depth pyramid:** a small map that says how far away the furthest thing is in every part of the picture, in several sizes, each half as wide as the one before. One look at the size that fits tells whether something large is hidden. Also called Hi-Z.
 - **Depth prepass:** drawing only the depths first, and then the colours of just the pixels in front. It saves work where many things overlap, but everything is drawn twice.
 - **Depth-aware upsampling:** making a small picture larger, but blending only pixels that are about as far away. Otherwise light from behind a trunk would spill over its edge.
 - **Distribution with two peaks:** most values lie around two sizes, and fewer in between. Sword ferns have about 18 fronds or about 45. An average alone would hide that.
+- **Distance field:** a picture that stores how far away the nearest line is, instead of the line itself. Lines made from it stay sharp when seen close, and can be made thicker or thinner afterwards.
 - **Dithering:** choosing for each pixel separately, with a pattern that looks random, which of two things to show. From a distance it looks like a blend, but costs much less.
 - **Easing:** moving to a new value smoothly instead of jumping there. The camera covers the same share of what is left in every moment, so it starts fast and ends gently.
 - **Elevation model:** a height map of a real place, measured from aeroplanes or satellites. Ours comes from the US Geological Survey.

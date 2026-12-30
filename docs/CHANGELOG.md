@@ -2281,3 +2281,13 @@ Tests: new: thickets of both plants exist, are not everywhere and cover more tha
 Known issues: you can walk straight through a thicket. Undersides of leaves have no colour of their own. No form for deep shade, and no flowers yet. Leaves very close to the camera are cut off by it.
 Concepts: noise with a threshold
 Unsafe / new dependencies: none
+
+## 2026-12-29: Branching veins in the plant lab (feat/devils-club-veins)
+What changed: broad leaves in the plant lab can have a net of veins that branches up to three times: side veins, their branches, and the branches of those. Veins keep apart and never cross. New group of sliders, "Branching veins": octaves, how much finer each is, angle, and room between veins. The older sliders for side veins (number, sweep, reach, wander, thickness) work with it. The surface bulges between veins of every octave. Devil's club and vine maple have three octaves from the start, other plants 0, so their recipes look as before.
+Why: Ales wants dendritic veins of two or three octaves for devil's club, whose veins are its hallmark, without veins of neighbouring lobes getting in each other's way. He also wants them for maple and other broad leaves.
+How: every lobe is a room with walls, and `veinNet` in `tools/plant_lab/index.html` grows veins in it. All veins of an octave grow at the same time, step by step. Near another vein or a wall they turn away, and where there is no room they end. The result is drawn once into pictures that store distances to the nearest vein, one channel for each octave. The shader makes lines and bulges from them. Hands of more than four lobes have two nets for each lobe, others four, and leaves without lobes six.
+Measured: a change of a slider for veins takes about 0.23 s for devil's club on the reference PC. Other sliders don't grow the nets again. The game is unchanged.
+Tests: in the lab's own check, for eight settings with extreme sliders: no veins cross, none leaves its lobe, all octaves are there, the same recipe gives the same net, and every layer has its picture. It has only its known remark, "Average: Fronds is 24".
+Known issues: the game can't show these nets yet; the baker has to learn to grow them. Teeth along the edge don't have a vein each. On leaves with "Lobes" (holly, Oregon grape), veins follow the smooth leaf that the lobes are cut from.
+Concepts: dendritic, distance field
+Unsafe / new dependencies: none
