@@ -2190,3 +2190,10 @@ Measured: RX 6600 XT, `--quality-benchmark`, average of 20 views in ms, before a
 Tests: 532. The test that needles hide the humus now checks the same for crumbs of soil, because there are no needles any more.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-29: Notes on building and digging, and a new order of work (feat/building-notes)
+What changed: Only documents. `DESIGN.md` has a section "Building and digging": what Ales wants, what is only suggested, and four things that earlier phases must not block. `STATUS.md` has the new order: ground plants, then ground debris, then silver fir. It also has the idea of single needles close to the camera with Best.
+Why: Building comes in P6, and these decisions would be forgotten until then.
+Measured: Nothing to measure; no code changed.
+Concepts: none
+Unsafe / new dependencies: none

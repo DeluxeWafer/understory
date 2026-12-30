@@ -20,10 +20,11 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 
 Start from `main`, with a new branch.
 
-**Next, in the order Ales chose:**
-1. **Tree species first.** Next is Pacific silver fir, whose old branches stand out most now. The renderer has no room for a third species with shared branches yet: [why](TREES.md#the-next-species-with-lab-twigs).
-2. **Undergrowth plants:** more of them from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs` and `huckleberry.rs` in the baker are patterns to follow.
-3. Later: one layer of dirt on everything ([GROUND.md](GROUND.md#planned-a-bit-of-dirt-on-everything)), and proper rocks and rivers, which Ales looks forward to.
+**Next, in the order Ales chose (2026-12-29):**
+1. **Ground plants:** more undergrowth from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs` and `huckleberry.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 72 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too.
+2. **Ground debris,** together with the new look of the bare ground: soil and muck that follow the ground maps, without moss and needles. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
+3. **Pacific silver fir,** whose old branches stand out most now. The renderer has no room for a third species with shared branches yet: [why](TREES.md#the-next-species-with-lab-twigs).
+4. Later: one layer of dirt on everything ([GROUND.md](GROUND.md#planned-a-bit-of-dirt-on-everything)), and proper rocks and rivers, which Ales looks forward to.
 
 **Leave alone:** `git stash` (code to remove the forest roads, which Ales decided to keep: don't apply it, and don't drop it without asking), `assets/tree_images/`, `assets/leaf_colors.txt`, and `feat/rock-kinds`. Ales edits files too, so check `git diff` before committing.
 
@@ -52,10 +53,10 @@ These hold up the most work:
 
 | Question | Suggested | What waits for it |
 | --- | --- | --- |
-| What comes first: less foliage on the Deck, or silver fir? Foliage takes up to twice its budget there (estimated) | The first step for the Deck and render prep without wgpu's check are built. Next silver fir: see [AUDIT.md](AUDIT.md#suggested-order) | The order of the next work |
+| What comes first: less foliage on the Deck, or silver fir? Foliage takes up to twice its budget there (estimated) | The first step for the Deck and render prep without wgpu's check are built. Silver fir comes after ground plants and debris: see [AUDIT.md](AUDIT.md#suggested-order) | The order of the next work |
 | May trees become pictures even sooner on the Deck? `FOLLOWS_ROWS` in `forest_data.rs` is 0.3. At 0.6, "Low forest" gets another 8% of foliage cheaper, and one person among the lab firs gets hidden | Look at both, then decide | Foliage on the Deck |
 | May start-up use more than 2 threads? That nearly halves planting, 24 to about 13 s. The rule of 2 is meant for playing | Yes, only while the first forest loads | Faster starts |
-| How should every tree species look? Both labs have the species in a list at the top | Next silver fir: with Douglas-fir and hemlock those are most of our forest | Final recipes and bark, and putting them into the forest |
+| How should every tree species look? Both labs have the species in a list at the top | Silver fir first: with Douglas-fir and hemlock those are most of our forest | Final recipes and bark, and putting them into the forest |
 | May the Deck leave out the largest size of every tree picture? Ales wants good shade there more than the newest effects | Yes | Memory on the Deck |
 | Are the shrubs right, now that all are in the game? | Ales's judgement | New models of shrubs |
 | Do the six lab conifers go once their needles and branch angles are used for the real models? The lab fir goes too | Yes | Cleaning up |
@@ -218,7 +219,6 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 
 ## Someday
 
-- **Finer debris on the ground,** after the undergrowth plants (Ales, 2026-12-28). The bare ground changes with it: soil and muck that follow the ground maps, as on `feat/rock-kinds` but without moss and needles. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
 - **Proper rock formations,** with slightly more shapes of rock than now (Ales, 2026-12-29), and bare rock done properly. See [GROUND.md](GROUND.md#stone-a-project-of-its-own).
 - **More species:** the list is in `TREES.md`, and the suggested order in `SPECIES.md`. Bigleaf maple is the largest gap.
 - **More shrubs,** and water that can be seen.
@@ -228,6 +228,8 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 - **Welded branches** for big maples.
 
 **Ideas without a place in the plan**
+- Single needles as real shapes on twigs within about 30 cm of the camera, only with Best (Ales, 2026-12-29). Best is meant to be the prettiest, and may go beyond what the reference PC can do. Start with one Douglas-fir twig.
+- Building and digging are for P6, but have rules to keep in mind now: see [DESIGN.md](DESIGN.md#building-and-digging).
 - Game trails and clear, level ground, made once from the map. There is a prototype picture: `C:\dev\understory-maps\trails-preview.png`.
 - Snowfall, if it can be clean and cheap.
 - One quality number that gives faster PCs the clearest picture. "Pixels may appear" is a start.

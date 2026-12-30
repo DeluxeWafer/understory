@@ -207,6 +207,34 @@ The first release needs 38 must-have features; 9 should-haves are added if time 
 | Mod support | Release | Could | After release | — |
 | Multiplayer | Release | Not in v1 | — | — |
 
+## Building and digging
+
+Talked through on 2026-12-29, for P6. **Nothing is built for it before then.** It fills in "Crafting and shelter" and "Survival needs" in the table above.
+
+**What Ales wants**
+
+- **Effort is the limit,** and not a number of allowed pieces: what one person could really build, with realistic strength, stamina and calories. There is a most that one can eat in a day, and nobody can eat when full.
+- **Building takes real time and calories,** unlike in the game Rust.
+- **Its form is like in The Forest:** ready-made structures, and larger, modular ones.
+- **Axe work is about 40 to 50 times faster than in reality.** That makes up for dragging and placing, which happen in real time.
+- **Size:** designed for about two one-room cabins in one area. A palisade is possible. More isn't forbidden, but at the player's own risk.
+- **Some digging, but no tunnels,** and nobody cuts into solid rock.
+
+**Suggested by Claude, not decided**
+
+- **Three kinds of shelter:** using what is there (a fallen giant, an overhang, a root plate), small ready-made plans, and modular ones of whole logs. The first two come first, to find out whether hauling is fun.
+- **One log is one piece.** Two cabins are about 200 pieces, and a palisade of 20 x 20 m about 400 more.
+- **Calories follow the work, not the time played.** Felling a tree costs what the real 5 to 10 minutes would, although it takes seconds. Otherwise the fast axe makes building nearly free.
+- **Decay limits the total.** Effort only limits how fast someone builds. If wood rots, repairs limit how much can stand.
+- **Digging moves soil, not rock:** level sites, ditches, pits and banks, as deep as the ground maps say the soil is. The ground has one height every 4 m, so dug places need fine patches of their own, of perhaps 25 cm. Fixed spots are enough for roots, clay and fire pits.
+
+**What earlier phases must not block**
+
+1. **Trees can disappear.** Every tree has a fixed place, worked out from the map. Felling needs a list of trees that are gone, for the forest, its shadows and the saved game.
+2. **The ground can change in small places.** Whatever needs its height should ask for it, and not keep a copy.
+3. **Building pieces get a list of models of their own.** The forest floor has only 84 places, and uses 72.
+4. **Buildings have no line in the budget.** Ales decides before P6 where their time comes from. Until then, the reserve shouldn't go to foliage.
+
 ## Roadmap
 
 The plan runs in eight phases over roughly 2.5 to 4.5 years. The go/no-go gate comes after P2, about 6 to 11 months in: if the forest renderer can’t hit its budget, the project switches to UE5 or Godot with custom foliage code instead of continuing the custom engine.
@@ -324,6 +352,7 @@ Ticked questions are answered. Ales's own words are below the list.
 - [x] **Camera:** First person.
 - [x] **Hunting and combat:** In scope.
 - [ ] **Time scale:** a day lasts about 45 real minutes. Still open: do seasons pass within one playthrough?
+- [ ] **Building:** is a shelter a camp that one leaves behind, or a home that one keeps improving? See "Building and digging".
 - [ ] **Title:** check *Nurse Log* against Steam and the trademark databases.
 
 \*User input:
