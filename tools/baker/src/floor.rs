@@ -11,7 +11,7 @@ use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 use crate::{
     ferns,
     floor_images::{self, Picture},
-    grape, ground_plants, huckleberry, shrubs, sprays,
+    grape, ground_plants, huckleberry, rhododendron, shrubs, sprays,
     tree_images::{SIDE, mix},
     trees::{Vector, add, cross, length, unit},
 };
@@ -29,6 +29,7 @@ pub fn bake() -> Species {
             huckleberry::large_pictures(),
             ferns::lady_pictures(),
             ferns::deer_pictures(),
+            rhododendron::large_pictures(),
         ]
         .concat(),
         bark_size: ferns::LARGE,
@@ -146,7 +147,7 @@ fn named_shapes() -> Vec<(u8, TreeShape)> {
         (kind::SALAL, shrubs::salal(&shrubs::USUAL, 62)),
         (kind::OREGON_GRAPE, grape::oregon_grape(&grape::USUAL, 63)),
         (kind::OXALIS, ground_plants::oxalis(64)),
-        (kind::RHODODENDRON, rhododendron(65)),
+        (kind::RHODODENDRON, rhododendron::rhododendron(0)),
         (kind::HUCKLEBERRY, huckleberry::huckleberry(0, 66)),
         // Around trunks this thick. The game makes them up to half larger or smaller.
         (kind::MOUND, mound(70, trunks[0])),
@@ -196,6 +197,7 @@ fn named_shapes() -> Vec<(u8, TreeShape)> {
     ];
     shapes.extend(forms.map(|(kind, form)| (kind, huckleberry::huckleberry(form, 66))));
     shapes.push((kind::LADY_FERN, ferns::fern(&ferns::LADY, 106)));
+    shapes.push((kind::RHODODENDRON_THICKET, rhododendron::rhododendron(1)));
     shapes.extend(ground_plants::shapes());
     shapes
 }
@@ -1573,60 +1575,6 @@ fn card(mesh: &mut TreeMesh, at: Vector, size: f32, turn: f32, lean: Vector, loo
         .extend([first, first + 1, first + 3, first, first + 3, first + 2]);
 }
 
-/// Pacific rhododendron in the shade: a few crooked stems with leaves only at the ends.
-fn rhododendron(seed: u64) -> TreeShape {
-    both(|mesh, detailed| {
-        let mut random = Random(seed);
-        for stem in 0..7 {
-            let heading = stem as f32 * 2.399_963;
-            let tall = random.between(1.3, 2.7);
-            let lean = random.between(0.25, 0.7);
-            let place = |up: f32, side: f32| {
-                let far = 0.12 + tall * lean * up * up;
-                let heading = heading + side;
-                [heading.cos() * far, tall * up, heading.sin() * far]
-            };
-            let path = [
-                (place(0.0, 0.0), 0.028),
-                (place(0.4, 0.2), 0.022),
-                (place(0.75, -0.1), 0.014),
-            ];
-            let sides = if detailed { 6 } else { 3 };
-            tube(mesh, &path, sides, [214, 196, 180]);
-            for number in 0..8 {
-                let around = number as f32 * 2.399_963 + heading;
-                let out = 0.42 * (number as f32 / 8.0).sqrt();
-                let end = add(
-                    path[2].0,
-                    [
-                        around.cos() * out,
-                        random.between(0.05, 0.3) * tall * 0.6,
-                        around.sin() * out,
-                    ],
-                    1.0,
-                );
-                tube(mesh, &[path[2], (end, 0.006)], 3, [190, 200, 140]);
-                // The leaves droop around the end of each twig.
-                for (turn, low) in [(0.0, 0.0), (0.4, -0.05)] {
-                    if !detailed && low < 0.0 {
-                        continue;
-                    }
-                    let lean = [random.between(-0.4, 0.4), 0.0, random.between(-0.4, 0.4)];
-                    let at = add(end, [0.0, low, 0.0], 1.0);
-                    card(
-                        mesh,
-                        at,
-                        0.2,
-                        around + turn,
-                        lean,
-                        (Picture::Rhododendron, 0.95 + low * 5.0),
-                    );
-                }
-            }
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1916,6 +1864,8 @@ mod tests {
             (blue(kind::SUN_HUCKLEBERRY), "huckleberry_sun"),
             (blue(kind::SHADE_HUCKLEBERRY), "huckleberry_shade"),
             (blue(kind::OVAL_HUCKLEBERRY), "oval_huckleberry"),
+            (rhododendron::FORMS[0].0, "rhododendron"),
+            (rhododendron::FORMS[1].0, "rhododendron_thicket"),
         ];
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../plant_lab/recipes");
         for (recipe, name) in all {
@@ -1940,7 +1890,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 74);
+        assert_eq!(shapes.len(), 75);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

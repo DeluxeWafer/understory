@@ -302,7 +302,7 @@ pub fn huckleberry(form: usize, seed: u64) -> TreeShape {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     /// Sizes are in centimetres, the average of twelve plants in the lab.
@@ -329,7 +329,7 @@ mod tests {
     }
 
     /// The sum of the triangles' sizes, times how much of the picture is leaf in their part.
-    fn leaf_area(mesh: &TreeMesh, material: u8, image: &Image, size: [usize; 2]) -> f32 {
+    pub fn leaf_area(mesh: &TreeMesh, material: u8, image: &Image, size: [usize; 2]) -> f32 {
         let corner = |index: u32| mesh.vertices[index as usize];
         let areas = mesh.indices.chunks(3).map(|triangle| {
             let [a, b, c] = [0, 1, 2].map(|at| corner(triangle[at]));

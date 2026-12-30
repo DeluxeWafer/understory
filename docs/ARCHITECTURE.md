@@ -235,7 +235,7 @@ They depend on each other in this order: heights → ground maps → undergrowth
 
 `write` in each file is the exact order. **When a layout changes,** raise the number at the start, or old files are read wrongly.
 
-**Limits:** 84 models in a forest (`MAX_MODELS`; the floor has 74), 16 trees that share branches (`MOST_SHARING`; 15 are used), 256 pictures in one array. The last two are why a third species with shared branches doesn't fit yet: see `TREES.md`.
+**Limits:** 84 models in a forest (`MAX_MODELS`; the floor has 75), 16 trees that share branches (`MOST_SHARING`; 15 are used), 256 pictures in one array. The last two are why a third species with shared branches doesn't fit yet: see `TREES.md`.
 
 ## From a lab to the game
 
@@ -248,7 +248,7 @@ Ales's edited pictures of leaves               → baker trees    → <species>.
 lidar, geological maps → fetch scripts → tools/baker/data → baker evolve → old_cascades.*
 ```
 
-**Plants:** the baker grows each plant again in Rust, from the same recipe: `ferns.rs` (sword, lady and deer fern), `shrubs.rs` (salal), `grape.rs`, `sprays.rs` (red huckleberry) and `huckleberry.rs` (thinleaf and oval-leaf). So a new kind of plant needs code in the baker and not only a recipe.
+**Plants:** the baker grows each plant again in Rust, from the same recipe: `ferns.rs` (sword, lady and deer fern), `shrubs.rs` (salal), `grape.rs`, `sprays.rs` (red huckleberry) `huckleberry.rs` (thinleaf and oval-leaf) and `rhododendron.rs`. So a new kind of plant needs code in the baker and not only a recipe.
 
 **Trees:** trunks and limbs come from the baker (`trees.rs`, `species.rs`). `shared_branches.rs` cuts them into kinds of branches and puts the lab's twigs on those. It looks for the lab's file in the folder that it writes to: `lab_twigs.branches` for Douglas-fir and `western_hemlock.branches` for hemlock. Which `lab_twigs.branches` is the right one is in `STATUS.md`.
 

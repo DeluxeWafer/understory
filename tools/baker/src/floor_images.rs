@@ -2,7 +2,7 @@
 //! docs/GROUND.md. The square root of the colour, like all materials.
 
 use crate::{
-    ferns, grape, ground_plants, huckleberry, shrubs, species, sprays,
+    ferns, grape, ground_plants, huckleberry, rhododendron, shrubs, species, sprays,
     tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
 use game::Random;
@@ -58,7 +58,7 @@ pub fn all() -> Vec<Image> {
         shrubs::picture(),
         grape::picture(),
         ground_plants::oxalis_picture(),
-        rhododendron(),
+        rhododendron::picture(),
         huckleberry::picture(),
         trailing(),
         whorls(),
@@ -294,29 +294,6 @@ pub(crate) fn varied(color: Color, random: &mut Random) -> Color {
         color[1] * light,
         color[2] * light * (1.0 - warm),
     ]
-}
-
-/// The end of a stem: long leaves around it, 8 to 20 cm.
-fn rhododendron() -> Image {
-    let green = [74.0, 102.0, 54.0];
-    let mut painter = Painter::new(green, false);
-    let mut random = Random(740);
-    for ring in 0..2 {
-        for number in 0..6 {
-            let angle = (number as f32 + ring as f32 * 0.5) * std::f32::consts::TAU / 6.0;
-            let long = [0.47, 0.34][ring] * random.between(0.88, 1.0);
-            painter.leaf(&LeafShape {
-                from: [0.5; 2],
-                angle: angle + random.between(-0.12, 0.12),
-                long,
-                wide: long * 0.27,
-                pointed: 1.0,
-                color: varied(green, &mut random).map(|part| part * [0.92, 1.1][ring]),
-                rib: 0.35,
-            });
-        }
-    }
-    painter.image
 }
 
 /// Dry wood without bark, bleached by sun and rain: light grey fibres with fine dark cracks

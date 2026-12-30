@@ -145,6 +145,7 @@ Terms are added the first time they come up in a change.
 - **TGA file:** a simple kind of picture file that keeps transparent parts. Most image editors can open and save it.
 - **Thinning (of random points):** scattering more points than needed, and then removing those that are too close to a stronger one. It gives an uneven pattern that still keeps distances, and each point only depends on its neighbours.
 - **Thread pool:** a group of threads that are started once and then wait for work, because starting a thread for every piece of work would be slow.
+- **Threshold:** a limit from which something happens. Smooth noise with a high threshold leaves only its highest hills, so it gives a few connected patches far from each other. Thickets of rhododendron are placed this way.
 - **Tick:** one step of the simulation, always 1/60 of a second, however long a frame takes.
 - **Tile:** a 256 x 256 m square of the world. A position is a tile plus an offset inside it.
 - **Tile-based rendering:** how most phone GPUs draw: they split the picture into small squares and finish each in fast memory on the chip, which saves power. Work from several render passes can overlap, so times per pass are unreliable.

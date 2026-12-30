@@ -118,9 +118,11 @@ pub mod kind {
     pub const OVAL_HUCKLEBERRY: u8 = HUCKLEBERRIES + 2;
     /// From the plant lab, like the sword ferns, but on wet ground.
     pub const LADY_FERN: u8 = HUCKLEBERRIES + 3;
+    /// A large, dense form of [`RHODODENDRON`].
+    pub const RHODODENDRON_THICKET: u8 = LADY_FERN + 1;
     /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
     /// each of the first three.
-    pub const LOW_PLANTS: u8 = LADY_FERN + 1;
+    pub const LOW_PLANTS: u8 = RHODODENDRON_THICKET + 1;
     pub const TWINFLOWER: u8 = LOW_PLANTS;
     pub const BUNCHBERRY: u8 = LOW_PLANTS + 2;
     pub const VANILLA_LEAF: u8 = LOW_PLANTS + 4;
@@ -151,6 +153,20 @@ struct Plant {
     cover: i32,
     height: [i32; 4],
     wetness: [i32; 4],
+    /// Whether it makes large, connected thickets, and grows better on fertile ground.
+    thickets: Option<Thickets>,
+}
+
+/// Where one kind of plant takes over a part of the forest, about 100 m wide, and what it is
+/// like there. Each kind has its own noise for it.
+struct Thickets {
+    /// How much ground one plant covers there, and how much of it all of them do together, like
+    /// `Plant::covers` and `Plant::cover`. Above 1000 they reach into each other.
+    covers: i32,
+    cover: i32,
+    /// From where to where they begin: the noise, from about -256 to 256, plus how much more
+    /// fertile the ground is than usual. Lower numbers make more of them.
+    range: [i32; 2],
 }
 
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
@@ -163,6 +179,7 @@ const PLANTS: [Plant; 10] = [
         cover: 340,
         height: [-1, 0, 750, 1200],
         wetness: [70, 125, 225, 255],
+        thickets: None,
     },
     Plant {
         kind: kind::SMALL_FERN,
@@ -171,6 +188,7 @@ const PLANTS: [Plant; 10] = [
         cover: 70,
         height: [-1, 0, 1000, 1350],
         wetness: [0, 40, 130, 190],
+        thickets: None,
     },
     Plant {
         kind: kind::SALAL,
@@ -179,6 +197,11 @@ const PLANTS: [Plant; 10] = [
         cover: 210,
         height: [-1, 0, 700, 1000],
         wetness: [-1, 0, 80, 130],
+        thickets: Some(Thickets {
+            covers: 1000,
+            cover: 2100,
+            range: [215, 265],
+        }),
     },
     Plant {
         kind: kind::OREGON_GRAPE,
@@ -187,6 +210,7 @@ const PLANTS: [Plant; 10] = [
         cover: 130,
         height: [-1, 0, 1050, 1400],
         wetness: [-1, 20, 130, 190],
+        thickets: None,
     },
     Plant {
         kind: kind::OXALIS,
@@ -195,14 +219,20 @@ const PLANTS: [Plant; 10] = [
         cover: 230,
         height: [-1, 0, 650, 950],
         wetness: [105, 150, 235, 255],
+        thickets: None,
     },
     Plant {
         kind: kind::RHODODENDRON,
         layer: Layer::Shrubs,
         covers: 320,
-        cover: 200,
+        cover: 145,
         height: [300, 550, 1250, 1500],
         wetness: [-1, 0, 90, 140],
+        thickets: Some(Thickets {
+            covers: 800,
+            cover: 1900,
+            range: [230, 290],
+        }),
     },
     Plant {
         kind: kind::HUCKLEBERRY,
@@ -211,6 +241,7 @@ const PLANTS: [Plant; 10] = [
         cover: 170,
         height: [200, 800, 1650, 2000],
         wetness: [0, 40, 200, 250],
+        thickets: None,
     },
     // From the lowest places up to about 1200 m on the west side of the Cascades. Most of them
     // stand on dead wood instead: see `Planter::shrubs_on_log`. How many there are is a guess.
@@ -221,6 +252,7 @@ const PLANTS: [Plant; 10] = [
         cover: 60,
         height: [-1, 0, 900, 1250],
         wetness: [20, 70, 200, 245],
+        thickets: None,
     },
     // On wet ground, up to where snow lies long. How many there are is a guess.
     Plant {
@@ -230,6 +262,7 @@ const PLANTS: [Plant; 10] = [
         cover: 260,
         height: [-1, 0, 1300, 1700],
         wetness: [165, 215, 254, 255],
+        thickets: None,
     },
     // Oval-leaf huckleberry grows from the coast to the highest forests, and mostly at middle
     // heights: see docs/UNDERGROWTH_SPECIES.md. That it is on moist ground, below the thinleaf
@@ -241,6 +274,7 @@ const PLANTS: [Plant; 10] = [
         cover: 90,
         height: [250, 650, 1300, 1650],
         wetness: [110, 160, 235, 255],
+        thickets: None,
     },
 ];
 
@@ -252,7 +286,7 @@ const COLORS: [[u8; 3]; PLANTS.len()] = [
     [35, 51, 21],
     [53, 78, 44],
     [54, 76, 33],
-    [68, 94, 48],
+    [52, 76, 38],
     [40, 73, 51],
     [64, 107, 45],
     [47, 96, 40],
@@ -441,6 +475,14 @@ const FERN_AGES: Hills = Hills {
     ..PATCHES
 };
 
+/// Parts of the forest with [`Thickets`], about 100 m wide and mostly far from each other.
+const THICKETS: Hills = Hills {
+    widest_log2: 8,
+    ..PATCHES
+};
+/// The middle of how fertile the ground is where rhododendron and salal grow.
+const USUAL_FERTILITY: i32 = 121;
+
 /// What there is of everything at one place.
 struct Site<'a> {
     patch: &'a Patch,
@@ -498,7 +540,7 @@ struct Planter<'a> {
     map: &'a HeightMap,
     ground: &'a GroundMaps,
     undergrowth: &'a Undergrowth,
-    patches: [Noise; PLANTS.len()],
+    patches: [Patches; PLANTS.len()],
     /// In which parts of the forest ferns are old, and where they are young.
     fern_ages: Noise,
     /// Where branches have piled up.
@@ -607,32 +649,90 @@ fn grow_far(
 }
 
 /// Where each of [`PLANTS`] takes over.
-fn patches() -> [Noise; PLANTS.len()] {
-    std::array::from_fn(|number| Noise::new(SEED + number as u64, &PATCHES))
+fn patches() -> [Patches; PLANTS.len()] {
+    std::array::from_fn(|number| Patches {
+        usual: Noise::new(SEED + number as u64, &PATCHES),
+        thickets: Noise::new(SEED + 50 + number as u64, &THICKETS),
+    })
 }
 
-/// How many of 1000 square metres have one of a plant.
+/// Where one kind of plant grows more than elsewhere.
+struct Patches {
+    usual: Noise,
+    thickets: Noise,
+}
+
+impl Patches {
+    /// How much a place is part of a thicket, from 0 to `ALL`.
+    fn thicket(&self, plant: &Plant, patch: &Patch, [x, z]: [i32; 2]) -> i32 {
+        let Some(Thickets { range, .. }) = &plant.thickets else {
+            return 0;
+        };
+        let noise = self.thickets.height(x, z) / STEPS_PER_METRE;
+        let fertile = i32::from(patch.fertility) - USUAL_FERTILITY;
+        suits(noise + fertile, [range[0], range[1], 10_000, 10_001])
+    }
+}
+
+/// How many plants of a kind grow at a place, and what they are like.
+#[derive(Clone, Copy)]
+struct Share {
+    /// Of 1000 square metres, how many have one.
+    count: i32,
+    /// How much of a thicket it is, from 0 to `ALL`.
+    thicket: i32,
+}
+
+impl Share {
+    /// How much ground all of them cover, in parts of 100,000.
+    fn covers(&self, plant: &Plant) -> i32 {
+        let thicket = plant
+            .thickets
+            .as_ref()
+            .map_or(0, |thickets| thickets.covers);
+        self.count * (plant.covers + (thicket - plant.covers) * self.thicket / ALL)
+    }
+}
+
 fn share(
-    patches: &Noise,
+    patches: &Patches,
     undergrowth: &Undergrowth,
     plant: &Plant,
     site: &Site,
     [x, z]: [i32; 2],
-) -> i32 {
+) -> Share {
     // From about -256 to 256, and mostly much closer to 0.
-    let noise = patches.height(x, z) / STEPS_PER_METRE;
+    let noise = patches.usual.height(x, z) / STEPS_PER_METRE;
     let lush = (render::lushness([x, z].map(|at| at as f32)) * 1000.0) as i32;
-    let factors = [
+    // Poor ground has half as many of those that need fertile ground, and rich ground more.
+    let fertility = match plant.thickets {
+        Some(_) => ALL / 2 + i32::from(site.patch.fertility) * ALL / 2 / USUAL_FERTILITY,
+        None => ALL,
+    };
+    let allowed = [
         suits(site.height, plant.height),
         suits(i32::from(site.patch.wetness), plant.wetness),
+        ALL - i32::from(site.patch.rockiness) * 3 / 4,
+    ];
+    let factors = [
         (ALL + noise * 4).clamp(0, ALL * 2),
         // Some parts of the forest have hardly any plants, and others are full of them.
         (lush - NO_PLANTS).max(0) * MOST_PLANTS * ALL / (1000 - NO_PLANTS),
-        ALL - i32::from(site.patch.rockiness) * 3 / 4,
         undergrowth.at(plant.layer, [x, z]) * ALL / undergrowth::USUAL,
+        fertility,
     ];
-    let all = plant.cover * 100 / plant.covers;
-    (factors.iter()).fold(all * 16, |all, factor| all * factor / ALL) / 16
+    let times = |all: i32, factors: &[i32]| factors.iter().fold(all, |all, by| all * by / ALL);
+    let usual = times(plant.cover * 100 / plant.covers * 16, &allowed);
+    let usual = times(usual, &factors);
+    let thicket = patches.thicket(plant, site.patch, [x, z]);
+    // A thicket has as many as fit, whatever the rest of the forest is like.
+    let dense = plant.thickets.as_ref().map_or(0, |thickets| {
+        times(thickets.cover * 100 / thickets.covers * 16, &allowed)
+    });
+    Share {
+        count: (usual + (dense - usual) * thicket / ALL) / 16,
+        thicket,
+    }
 }
 
 /// Which plants grow in every patch of the world, for far ground.
@@ -661,7 +761,7 @@ pub fn from_afar(
             // Of 100,000: `share` is how many of them grow on 1000 square metres.
             let covers: [i32; PLANTS.len()] = std::array::from_fn(|number| {
                 let plant = &PLANTS[number];
-                share(&noises[number], undergrowth, plant, &site, middle) * plant.covers
+                share(&noises[number], undergrowth, plant, &site, middle).covers(plant)
             });
             let all = covers.iter().sum::<i32>().max(1);
             let part = |part: usize| {
@@ -1233,17 +1333,21 @@ impl<'a> Planter<'a> {
         let ground = self.height(at);
         let whole = at.map(|at| at as i32);
         for (number, plant) in PLANTS.iter().enumerate() {
-            left -= share(&self.patches[number], self.undergrowth, plant, &site, whole);
+            let share = share(&self.patches[number], self.undergrowth, plant, &site, whole);
+            left -= share.count;
             if left < 0 {
                 if matches!(plant.kind, kind::LARGE_FERN | kind::SMALL_FERN) {
                     let patch = *site.patch;
                     self.fern(at, turn, tint, &patch, random);
                 } else if plant.kind == kind::SALAL {
                     let patch = *site.patch;
-                    self.salal(at, tint, &patch, random);
+                    self.salal(at, [tint, share.thicket], &patch, random);
                 } else if plant.kind == kind::HUCKLEBERRY {
                     let patch = *site.patch;
                     self.huckleberry(at, [turn, size, tint], &patch, random);
+                } else if plant.kind == kind::RHODODENDRON {
+                    let patch = *site.patch;
+                    self.rhododendron(at, [turn, tint, share.thicket], &patch, random);
                 } else if plant.kind == kind::RED_HUCKLEBERRY {
                     self.add(plant.kind, at, ground, turn, size.min(150), tint);
                 } else {
@@ -1365,13 +1469,21 @@ impl<'a> Planter<'a> {
     /// Salal in the form that suits the place, as Ales knows it: pale and dense in the sun,
     /// tall and thin in deep shade, large thickets where nothing has disturbed them for long,
     /// and small plants anywhere in between. How many of each there are is a guess.
-    fn salal(&mut self, at: [f32; 2], tint: i32, patch: &Patch, random: &mut Random) {
+    /// In the parts of the forest that belong to salal, nearly all of it is thickets.
+    fn salal(
+        &mut self,
+        at: [f32; 2],
+        [tint, thicket]: [i32; 2],
+        patch: &Patch,
+        random: &mut Random,
+    ) {
         let [open, sun] = self.light(at, patch);
         let whole = at.map(|at| at as i32);
         // The same parts of the forest have old ferns.
         let age = self.fern_ages.height(whole[0], whole[1]) / STEPS_PER_METRE;
         // Of 1000.
         let thickets = (45 + age / 2 + 40 * open / ALL).clamp(8, 160);
+        let thickets = thickets + (850 - thickets) * thicket / ALL;
         let mut left = random.below(1000);
         let mut is_one_of = |share: i32| {
             left -= share;
@@ -1405,6 +1517,27 @@ impl<'a> Planter<'a> {
         };
         let ground = self.height(at);
         self.add(form, at, ground, turn, size, tint);
+    }
+
+    /// Rhododendron, as Ales wants it: small and open on poor ground, larger on fertile ground,
+    /// and in thickets so dense that one can hardly get through. The numbers are guesses.
+    fn rhododendron(
+        &mut self,
+        at: [f32; 2],
+        [turn, tint, thicket]: [i32; 3],
+        patch: &Patch,
+        random: &mut Random,
+    ) {
+        let ground = self.height(at);
+        // Without room for a thicket, a usual one grows there.
+        if random.below(ALL) < thicket && !self.is_at_trunk(at, 26) {
+            let size = 60 + 50 * thicket / ALL + random.below(90);
+            self.add(kind::RHODODENDRON_THICKET, at, ground, turn, size, tint);
+            return;
+        }
+        let fertile = suits(i32::from(patch.fertility), [20, 170, 256, 257]);
+        let size = 10 + 110 * fertile / ALL + random.below(80);
+        self.add(kind::RHODODENDRON, at, ground, turn, size, tint);
     }
 
     /// Half a fern on the side of a thick, mossy trunk.
@@ -1842,6 +1975,9 @@ mod tests {
         let plant = PLANTS.iter().find(|plant| plant.kind == model);
         let plant = plant.map(|plant| (plant.covers, plant.layer));
         let mut berries = HUCKLEBERRY_COVERS.iter();
+        if model == kind::RHODODENDRON_THICKET {
+            return Some((800, Layer::Shrubs));
+        }
         let shrub = salal.or(berries.find(|form| form.0 == model));
         let shrub = shrub.map(|shrub| (shrub.1, Layer::Shrubs));
         fern.map(|fern| (fern.1, Layer::Herbs)).or(shrub).or(plant)
@@ -2033,7 +2169,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0xD6C9_90E5_1693_CA36;
+    const EXPECTED_HASH: u64 = 0xD279_E161_9F06_DB07;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2289,9 +2425,15 @@ mod tests {
     /// one plant of salal covers.
     #[test]
     fn salal_has_the_form_that_suits_its_place() {
+        // Outside of the parts of the forest that belong to it.
+        let (_, ground, _) = land();
+        let (salal, patches) = with_thickets(kind::SALAL);
         let counts = on_each(|_, things| {
-            SALAL_COVERS
-                .map(|(model, _)| things.iter().filter(|thing| thing.model == model).count())
+            SALAL_COVERS.map(|(model, _)| {
+                let all = things.iter().filter(|thing| thing.model == model);
+                all.filter(|thing| patches.thicket_at(salal, ground, thing.at) == 0)
+                    .count()
+            })
         });
         let counts: [usize; 5] =
             std::array::from_fn(|form| counts.iter().map(|counts| counts[form]).sum());
@@ -2310,6 +2452,105 @@ mod tests {
             (covers / planned - 1.0).abs() < 0.15,
             "{covers}, not {planned}"
         );
+    }
+
+    /// A plant that has thickets, and where it grows.
+    fn with_thickets(kind: u8) -> (&'static Plant, Patches) {
+        let number = PLANTS.iter().position(|plant| plant.kind == kind);
+        let number = number.expect("it grows");
+        let patches = patches().into_iter().nth(number);
+        (&PLANTS[number], patches.expect("one for each"))
+    }
+
+    impl Patches {
+        fn thicket_at(&self, plant: &Plant, ground: &GroundMaps, at: [f32; 2]) -> i32 {
+            let [x, z] = at.map(|at| at as usize / sim::PATCH as usize);
+            let patch = &ground.patches()[z * ground.side() + x];
+            self.thicket(plant, patch, at.map(|at| at as i32))
+        }
+    }
+
+    /// Ales wants rhododendron so dense in places that one can hardly get through, and a few
+    /// large patches of salal.
+    #[test]
+    fn rhododendron_and_salal_have_dense_thickets() {
+        let (_, ground, _) = land();
+        for (kind, thicket) in [
+            (kind::RHODODENDRON, kind::RHODODENDRON_THICKET),
+            (kind::SALAL, kind::SALAL_THICKET),
+        ] {
+            let (plant, patches) = with_thickets(kind);
+            let found = on_each(|place, things| {
+                // Squares of 16 m that are whole thickets, and how much of them is covered.
+                let squares = (-4..4).flat_map(|z| (-4..4).map(move |x| [x, z]));
+                let mut found = [0.0; 2];
+                for square in squares {
+                    let from = [0, 1].map(|axis| (place[axis] / 16 + square[axis]) * 16);
+                    let middle = from.map(|at| at as f32 + 8.0);
+                    let corners = [[1.0, 1.0], [15.0, 1.0], [1.0, 15.0], [15.0, 15.0]];
+                    let is_dense = corners.iter().all(|corner| {
+                        let at = [0, 1].map(|axis| from[axis] as f32 + corner[axis]);
+                        patches.thicket_at(plant, ground, at) == ALL
+                    });
+                    if !is_dense || !suits_it(plant, middle) {
+                        continue;
+                    }
+                    let inside = things.iter().filter(|thing| {
+                        thing.model == thicket
+                            && (0..2).all(|axis| (thing.at[axis] - middle[axis]).abs() < 8.0)
+                    });
+                    let covers = large_plant(thicket).expect("it is large").0;
+                    let covers = inside.map(|thing| {
+                        let size = 0.5 + f32::from(thing.size) / 255.0;
+                        covers as f32 / 100.0 * size * size
+                    });
+                    found[0] += 1.0;
+                    found[1] += covers.sum::<f32>() / 256.0;
+                }
+                found
+            });
+            let places = found.iter().filter(|found| found[0] > 0.0).count();
+            let [squares, covers] = [0, 1].map(|n| found.iter().map(|f| f[n]).sum::<f32>());
+            let covered = covers / squares;
+            println!("{kind}: dense in {places} of 100 places, {covered:.2} of the ground there");
+            assert!((1..25).contains(&places));
+            assert!(covered > 0.8, "{covered}");
+        }
+    }
+
+    /// Whether height and water are right for a plant.
+    fn suits_it(plant: &Plant, at: [f32; 2]) -> bool {
+        let (map, ground, _) = land();
+        let [x, z] = at.map(|at| at as usize / sim::PATCH as usize);
+        let wetness = ground.patches()[z * ground.side() + x].wetness;
+        let foot = WorldPosition::from_metres(at[0] as i32, 0.0, at[1] as i32);
+        suits(map.height_at(&foot) as i32, plant.height) == ALL
+            && suits(i32::from(wetness), plant.wetness) == ALL
+    }
+
+    #[test]
+    fn rhododendron_is_larger_on_fertile_ground() {
+        let (_, ground, _) = land();
+        let found = on_each(|_, things| {
+            let mut found = [[0u32; 2]; 2];
+            for bush in (things.iter()).filter(|thing| thing.model == kind::RHODODENDRON) {
+                let [x, z] = bush.at.map(|at| at as usize / sim::PATCH as usize);
+                let which = match ground.patches()[z * ground.side() + x].fertility {
+                    0..50 => 0,
+                    150.. => 1,
+                    _ => continue,
+                };
+                found[which][0] += 1;
+                found[which][1] += u32::from(bush.size);
+            }
+            found
+        });
+        let [poor, rich] = [0, 1].map(|which| {
+            let sum = |part: usize| found.iter().map(|found| found[which][part]).sum::<u32>();
+            0.5 + sum(1) as f32 / sum(0) as f32 / 255.0
+        });
+        println!("{poor:.2} times the usual size on poor ground, {rich:.2} on fertile ground");
+        assert!(rich > poor * 1.4);
     }
 
     /// It grows on the ground and on dead wood, and what is above the ground stands on a log.

@@ -13,6 +13,7 @@ mod ground_plants;
 mod growth;
 mod huckleberry;
 mod leaf_files;
+mod rhododendron;
 mod shared_branches;
 mod shrubs;
 mod species;

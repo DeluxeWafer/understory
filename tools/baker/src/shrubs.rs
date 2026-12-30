@@ -797,6 +797,11 @@ struct Shrub<'a> {
     stalk: f32,
     /// How many a leaf is made of.
     leaflets: f32,
+    /// How much branches turn up.
+    rise: f32,
+    /// How many leaves are around each tip, their angle to it, and how far back they begin.
+    /// If there are any and stems are bare, they are the only ones.
+    top: Option<[f32; 3]>,
     greens: [Color; 2],
     random: Random,
     grown: Grown,
@@ -950,6 +955,26 @@ impl Shrub<'_> {
         });
     }
 
+    /// Leaves around the tip of a stem: the lowest ones are the youngest in the lab, too.
+    fn rosette(&mut self, stem: usize, end: &Bud, long: f32, [count, angle, back]: [f32; 3]) {
+        let lost = self.recipe.number("lost");
+        let first = self.luck() * TAU;
+        let side = cross(end.ahead, end.up);
+        for number in 0..count as u32 {
+            let part = number as f32 / (count - 1.0).max(1.0);
+            let around = first + number as f32 * 2.399_963 + self.even() * 0.15;
+            let angle = angle * mix(0.7, 1.15, part) + self.even() * 0.1;
+            let out = add(scaled(end.up, around.cos()), side, around.sin());
+            let towards = add(scaled(end.ahead, angle.cos()), out, angle.sin());
+            let at = add(end.at, end.ahead, -part * back.min(long * 0.8));
+            let age = part * 0.8 + self.luck() * 0.2;
+            if self.luck() >= lost {
+                let size = mix(0.75, 1.0, step(0.0, 0.4, part));
+                self.leaf(stem, at, [unit(towards), end.ahead], size, age);
+            }
+        }
+    }
+
     fn shoot(&mut self, shoot: &Shoot) {
         let recipe = self.recipe;
         let p = |name| recipe.number(name);
@@ -1033,7 +1058,11 @@ impl Shrub<'_> {
                 };
                 let level = aim[1] * (1.0 - 0.95 * self.flat) + rise * self.flat;
                 let aim = unit([aim[0], level, aim[2]]);
-                let towards = unit(add(aim, SUN, self.sunny * 0.9 * self.luck()));
+                let mut towards = unit(add(aim, SUN, self.sunny * 0.9 * self.luck()));
+                if self.rise > 0.0 {
+                    let up = [self.even() * 0.3, 1.0, self.even() * 0.3];
+                    towards = unit(between(towards, up, self.rise));
+                }
                 let shorter = mix(1.15, 0.55, (along - from) / (1.001 - from));
                 let new = Shoot {
                     from: bud.at,
@@ -1046,6 +1075,10 @@ impl Shrub<'_> {
                 };
                 self.shoot(&new);
             }
+        }
+        if let Some(top) = self.top {
+            self.rosette(stem, &buds[count - 1], long, top);
+            return;
         }
         let bare = p("bare") / 100.0 * if order > 0 { 0.25 / order as f32 } else { 1.0 };
         let [lost, gather, lang] = [p("lost"), p("gather"), p("lang")];
@@ -1093,6 +1126,9 @@ pub fn grow(recipe: &Recipe, seed: u64) -> Grown {
         varied: p("llvar"),
         stalk: p("lstalk") / 1000.0,
         leaflets: recipe.number_or_none("leaflets"),
+        rise: recipe.number_or_none("brise"),
+        top: (recipe.number_or_none("top") > 0.0 && p("bare") >= 95.0)
+            .then(|| [p("top"), p("topang").to_radians(), p("toplong") / 100.0]),
         greens: [recipe.color("new"), recipe.color("old")],
         random: Random(seed),
         grown: Grown::default(),
