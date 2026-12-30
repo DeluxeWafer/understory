@@ -69,7 +69,7 @@ const FROND=[
  ['rin','Inner ones rise (degrees)',0,90,1,80],['rout','Outer ones rise (degrees)',-20,90,1,38],
  ['arch','Bend over (degrees)',0,170,1,70],['tipcurl','Tips of fronds curl',-1,1.5,.01,.15,'Below 0 they turn up'],['swing','Bend sideways',0,1,.01,.25],
  ['dead','Dead ones, lying down',0,40,1,5],['fiddle','New ones, still rolled up',0,12,1,0],
- ['fertile','Upright ones with spores',0,20,1,0,'In the middle, longer and with very narrow leaflets, as in deer fern'],
+ ['fertile','Upright ones with spores',0,20,1,0,'In the middle, longer and with very narrow leaflets, as in deer fern. Their stalks have the colour of old stems'],['fpairs','Leaflets on those',.2,1.5,.05,.7,'1 is as many pairs as on the others'],
  ['differ','Plants in a patch differ',0,1,.01,.6,'In unevenness, curl, droop, S-curve, size and number of fronds. The plant in the middle follows the sliders exactly'],
  ['second','Large plants in a patch',0,1,.01,.25,'A second group with 1.9 times as many fronds, while the others have three quarters. With 24 fronds: 45 and 18'],
  ['along','Longer fronds in larger plants',0,1,.01,.45,'0 is the same length for all, 1 is twice as long with twice as many']]],
@@ -167,8 +167,10 @@ const RED={"count":7,"tall":185,"lvar":0.3,"foot":18,"lean":19,"arch":30,"zig":2
 // Ales's dwarf Oregon grape of 2026-12-28.
 const GRAPE={"count":4,"tall":30,"lvar":0.4,"foot":34,"lean":12,"arch":8,"zig":10,"crook":0,"dead":4,"gens":1,"bcount":2,"bfrom":35,"blong":0.48,"bang":48,"s0":11,"s1":6,"node":2.3,"bare":55,"around":0.05,"gather":0.3,"flat":0.42,"sag":0,"tilt":4,"dense":0,"sunny":0,"lost":0.05,"llong":6.2,"llvar":0.2,"lwid":0.61,"base":0.36,"tip":0.71,"teeth":0,"tcount":30,"fold":0.16,"curl":1.16,"wave":0.15,"groove":1,"gloss":0.64,"vein":1,"lstalk":0,"lang":62,"light":0.35,"ldrop":0,"leaflets":11,"gap":3.8,"petiole":8.5,"rachis":38,"spread":76,"lobes":3,"odd":1.7,"deep":0.13,"point":0.25,"spine":0.7,"ragged":0.29,"aim":22,"ruffle":0.01,"rvary":0.41,"veins":5.5,"crowd":0,"sweep":0.29,"swap":0.46,"reach":0.58,"wander":0.69,"thin":0.18,"saddle":-0.18,"belly":-0.49,"bulge":0,"bvary":0.27,"drip":0,"waves":5.5,"wavesize":0.58,"rim":0.08,"border":0,"fruit":0,"fsize":8,"lfvary":1.5,"front":0.35,"aimtip":18,"tipcol":0.45},GC={"new":"#587439","old":"#24452a","under":"#8ca07a","vein":"#7f9a5c","dead":"#70422e","twig":"#7c5a36","wood":"#5e4c3c","fruit":"#2c2440","edge":"#c2b04a"};
 // ---- First versions by Claude, from docs/UNDERGROWTH_SPECIES.md and docs/GROUND_PLANTS.md. Ales has not changed them yet.
-const LADY={...JOE,count:16,long:78,foot:7,rin:76,rout:36,arch:52,tipcurl:.2,dead:2,fiddle:2,stalk:20,wide:26,pairs:26,low:.85,high:1.7,rthick:3,scales:.35,lang:72,ldrop:.12,twist:.08,uneven:.14,scurve:.1,sickle:.12,cant:8,lwid:.42,base:.3,tip:.8,teeth:.3,tcount:7,curl:.4,groove:.2,gloss:.12,vein:.3,ear:0,sori:0,twice:11,twide:.42,second:.15},LADY_C={...JC,new:'#93b750',old:'#5c8a35',vein:'#b9c98a',twig:'#8a8a4a',wood:'#5a4030'};
-const DEER={...JOE,count:20,long:40,foot:4,rin:42,rout:10,arch:34,tipcurl:.1,dead:4,fiddle:1,stalk:12,wide:15,pairs:46,low:.9,high:2,rthick:2.2,scales:.2,lang:80,ldrop:-.1,twist:.05,uneven:.08,scurve:.15,sickle:.35,cant:4,lwid:.3,base:.05,tip:.5,teeth:0,curl:.15,groove:.3,gloss:.4,ear:0,sori:0,fertile:5,second:.1},DEER_C={...JC,new:'#5f8f3c',old:'#26501f',vein:'#8aa35a',twig:'#4a3226',wood:'#33231c'};
+// Ales's lady fern of 2026-12-29.
+const LADY={"count":28,"long":78,"lvar":0.3,"stem":0,"sthick":8,"foot":7,"rin":76,"rout":36,"arch":68,"tipcurl":0.09,"swing":0.28,"dead":2,"fiddle":2,"fertile":0,"differ":0.6,"second":0.15,"along":0.45,"crowns":1,"apart":22,"half":0,"stalk":16,"wide":26,"pairs":22,"pack":0.65,"low":0.44,"high":1.7,"rthick":3,"scales":0.35,"twice":9,"twide":0.42,"tang":98,"tpack":0.45,"lang":85,"ldrop":0.12,"twist":0.21,"lost":0.01,"uneven":0.14,"uvary":0.7,"uage":0.5,"scurve":0.1,"sickle":0.12,"cant":8,"lwid":0.62,"base":0.07,"tip":0.35,"teeth":0.07,"tcount":7,"fold":-0.37,"curl":0.01,"wave":0.15,"groove":0,"gloss":0.12,"vein":0.84,"ear":0,"sori":0},LADY_C={"new":"#72b356","old":"#2b732d","under":"#7a9a66","vein":"#b9c98a","dead":"#6b4a32","twig":"#8a8a4a","wood":"#5a4030","fruit":"#2c2440","edge":"#c2b04a"};
+// Ales's deer fern of 2026-12-29. Ales asked for fewer leaflets on fronds with spores: how many fewer is Claude's guess.
+const DEER={"count":20,"long":40,"lvar":0.3,"stem":0,"sthick":8,"foot":4,"rin":42,"rout":10,"arch":34,"tipcurl":0.1,"swing":0.28,"dead":4,"fiddle":1,"fertile":5,"fpairs":0.7,"differ":0.6,"second":0.1,"along":0.45,"crowns":1,"apart":22,"half":0,"stalk":12,"wide":15,"pairs":46,"pack":0.7,"low":0.58,"high":1.5,"rthick":2.2,"scales":0.2,"twice":0,"twide":0.45,"tang":66,"tpack":0,"lang":98,"ldrop":-0.1,"twist":0,"lost":0,"uneven":0.01,"uvary":0.7,"uage":0.5,"scurve":0.15,"sickle":0.35,"cant":4,"lwid":0.25,"base":0.05,"tip":0.37,"teeth":0,"tcount":24,"fold":-0.31,"curl":0.48,"wave":0.46,"groove":0,"gloss":0.55,"vein":0.14,"ear":0.71,"sori":0},DEER_C={"new":"#5f8f3c","old":"#26501f","under":"#7a9a66","vein":"#8aa35a","dead":"#6b4a32","twig":"#60a94c","wood":"#33231c","fruit":"#2c2440","edge":"#c2b04a"};
 const OVAL={...HUCK,count:8,tall:125,foot:40,bcount:8,node:2,llong:3.8,lwid:.62,base:.5,tip:.42,curl:.25,waves:.6,wavesize:.12,drip:0,fruit:.12},OVAL_C={...HC,new:'#6f9350',old:'#4f7a4a',under:'#a9bda4',twig:'#9a7440',fruit:'#2f3558'};
 const RHODY={count:5,tall:165,lvar:.4,foot:45,lean:24,arch:16,zig:4,crook:.5,dead:1,gens:2,bcount:4,bfrom:38,blong:.45,bang:46,s0:24,s1:4.5,node:5,bare:95,top:11,topang:72,toplong:4.5,lost:.05,llong:12.5,llvar:.3,lwid:.34,base:.62,tip:.62,teeth:0,fold:.12,curl:.35,groove:.4,gloss:.4,vein:.6,lstalk:14,light:.3,ldrop:.3,veins:10,crowd:.3,sweep:.25,swap:.4,reach:.8,wander:.6,thin:.35,saddle:.1,belly:.35,bulge:.3,bvary:.6,drip:.1,waves:.8,wavesize:.25,rim:.35},RHODY_C={new:'#5f8440',old:'#2c4f2a',under:'#9a9462',vein:'#a3ad6a',dead:'#6b4a32',twig:'#6f7a40',wood:'#7a5a48',fruit:'#2c2440',edge:'#c2b04a'};
 const DEVIL={count:4,tall:185,lvar:.4,foot:80,lean:24,arch:-12,zig:8,crook:.6,dead:1,gens:1,bcount:1,bfrom:45,blong:.4,bang:46,s0:26,s1:13,node:6,bare:95,top:8,topang:66,toplong:12,lost:.04,llong:15,llvar:.4,lwid:1,base:.4,tip:.8,teeth:0,fold:.06,curl:.35,groove:.5,gloss:.2,vein:.7,lstalk:10,hold:14,light:.85,ldrop:.1,palm:7,span:325,cut:.24,hpoint:.85,lead:.5,hteeth:.55,htcount:5,veins:5,crowd:.5,sweep:.4,swap:.4,reach:.95,wander:.6,thin:.3,saddle:.2,belly:.5,bulge:.7,bvary:.6,waves:2,wavesize:.6,spines:.9,splong:9,cluster:0,clong:12,fsize:6},DEVIL_C={new:'#7fa648',old:'#4f7f36',under:'#8fae6a',vein:'#b2c67c',dead:'#6b4a32',twig:'#a58a52',wood:'#8a7450',fruit:'#c22a1c',edge:'#c2b04a'};
@@ -234,10 +236,10 @@ const KINDS=[
  ['Tall, in shade',{...GRAPE,tall:42,count:3,leaflets:15,rachis:50},GC]],
  [['height','Height (cm)',10,60],['length','Length of a leaf (cm)',25,45],['leaflets','Leaflets',7,21],['leaf','Leaflets (cm)',5,7.5]]],
 ['lady_fern','Lady fern',FROND,'Wet ground. Light yellow-green, soft fronds of 20 to 90 cm, narrow at both ends, and each leaflet is a small frond itself. Dies back in winter.',[
- ['Usual',LADY,LADY_C],['Young',{...LADY,count:7,long:34,pairs:18,twice:7,dead:0,rthick:1.8,foot:3},LADY_C],['Large, by a stream',{...LADY,count:24,long:88,pairs:30,wide:27,rout:46,arch:62,foot:12,rthick:4},LADY_C],['Dying back',{...LADY,count:9,dead:16},{...LADY_C,new:'#b3a04a',old:'#94783a',dead:'#8a6238'}]],
+ ['Usual',LADY,LADY_C,'lady_fern'],['Young',{...LADY,count:7,long:34,pairs:15,twice:6,dead:0,rthick:1.8,foot:3},LADY_C],['Large, by a stream',{...LADY,count:40,long:88,pairs:25,wide:27,rout:46,foot:12,rthick:4},LADY_C],['Dying back',{...LADY,count:12,dead:18},{...LADY_C,new:'#b3a04a',old:'#94783a',dead:'#8a6238'}]],
  [['length','Length of a frond (cm)',20,90],['width','Width of a frond (cm)',5,25]]],
 ['deer_fern','Deer fern',FROND,'Two kinds of fronds in one tuft: leafy ones that lie out flat, and thin, upright ones with spores in the middle. Leaflets sit on the stem with their whole base. Evergreen, on wet ground in old forest.',[
- ['Usual',DEER,DEER_C],['Without spores',{...DEER,fertile:0},DEER_C],['Young',{...DEER,count:9,long:22,fertile:0,pairs:30,dead:1,rthick:1.4},DEER_C],['Large',{...DEER,count:34,long:62,fertile:9,pairs:58,foot:7,rthick:3},DEER_C]],
+ ['Usual',DEER,DEER_C,'deer_fern'],['Without spores',{...DEER,fertile:0},DEER_C],['Young',{...DEER,count:9,long:22,fertile:0,pairs:32,dead:1,rthick:1.4},DEER_C],['Large',{...DEER,count:34,long:62,fertile:9,pairs:58,foot:7,rthick:3},DEER_C]],
  [['length','Length of a frond (cm)',20,100],['leaf','Leaflets (cm)',1,5.5]]],
 ['oval_huckleberry','Oval-leaf huckleberry',SHRUB,'0.4 to 4 m, lower in shade. Blunt oval leaves of 2.5 to 5 cm, hardly toothed and pale below, on angled twigs. Loses its leaves. Built on the thinleaf huckleberry.',[
  ['Usual',OVAL,OVAL_C],['Low, in shade',{...OVAL,tall:62,count:6,flat:.6,light:.9,llong:4.4,s0:5,bcount:6},{...OVAL_C,new:'#55804a',old:'#3f6a42'}],['Tall',{...OVAL,tall:260,count:9,s0:18,node:2.6,bcount:10,bfrom:35,foot:60},OVAL_C],['With berries',{...OVAL,fruit:.45},OVAL_C]],
@@ -517,7 +519,7 @@ function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
  const shade=.84+.32*luck(id,8),age=luck(id,9);
  const green=mix3(c.new,c.old,kind==2?0:.35+.65*age).map(x=>x*shade),dry=c.dead.map(x=>x*shade),color=kind==1?dry:green;
  // The stalk is brown below and green further up.
- tube(path.map((h,j)=>({...h,c:kind==1?dry.map(x=>x*.7):mix3(c.wood,mix3(c.twig,green,.5),smooth(0,.4,j/steps)).map(x=>x*.9)})),5);
+ tube(path.map((h,j)=>({...h,c:kind==1?dry.map(x=>x*.7):p.spores?c.wood.map(x=>x*.9):mix3(c.wood,mix3(c.twig,green,.5),smooth(0,.4,j/steps)).map(x=>x*.9)})),5);
  if(p.scales>0)for(let i=0,all=Math.round(p.scales*(kind==2?260:130)*long/.7);i<all;i++){
   const t=Math.pow(luck(id,4000+i*3),1.4)*(kind==2?1:p.stalk/100*1.25),w=place(t),f=luck(id,4001+i*3)*6.283,s=cross(w.d,w.u),out=add(times(w.u,Math.cos(f)),s,Math.sin(f));
   leaf({base:.3,tip:1.4,curl:.4,wave:0,fold:.2,ear:0},add(w.at,out,w.r*.8),unit(add(w.d,out,.7)),out,.004+.006*luck(id,4002+i*3),.0022,mix3(c.wood,c.dead,luck(id,4002+i*3)),id+i,2,0,2);
@@ -579,7 +581,7 @@ function crown(s,c,at0,seen,away,isPiece){
   frond(p,c,add(top,[Math.cos(a)*foot,p.stem?-luck(id,6)*.03:0,Math.sin(a)*foot]),a,kind==2?1.4:rise,long,id,kind,seen)};
  for(let i=0;i<p.count;i++)one(i,p.count,0);
  // Those with spores stand in the middle. They are left out of the averages.
- for(let i=0;i<p.fertile;i++){const id=hash(s.seed,i*7+30011),a=i*GOLD+even(id,1)*.5;frond({...p,arch:p.arch*.22,tipcurl:0,lwid:p.lwid*.35,wide:p.wide*.8,twice:0},c,add(top,[Math.cos(a)*p.foot/900,0,Math.sin(a)*p.foot/900]),a,(80+even(id,2)*7)*RAD,p.long/100*(1.25+.2*even(id,3)),id,0,tally())}
+ for(let i=0;i<p.fertile;i++){const id=hash(s.seed,i*7+30011),a=i*GOLD+even(id,1)*.5;frond({...p,arch:p.arch*.22,tipcurl:0,lwid:p.lwid*.35,wide:p.wide*.8,twice:0,pairs:Math.max(3,Math.round(p.pairs*p.fpairs)),spores:1},c,add(top,[Math.cos(a)*p.foot/900,0,Math.sin(a)*p.foot/900]),a,(80+even(id,2)*7)*RAD,p.long/100*(1.25+.2*even(id,3)),id,0,tally())}
  for(let i=0;i<p.dead;i++)one(i,p.dead,1);
  for(let i=0;i<p.fiddle;i++)one(i,p.fiddle,2);
 }
@@ -1053,6 +1055,7 @@ if(test){
   // Small leaves that point forward reach further out along their leaflet.
   const far=tang=>{const{l}=get('lady_fern',{tang,uneven:0,scales:0},'leaf'),q=l.filter(q=>q[11]==1);return q.reduce((a,x)=>a+Math.abs(x[2]),0)/q.length},[g0,g1,g2]=[30,66,120].map(far);
   is(g0>g1*1.02&&g1>g2*1.02,'small leaves point the wrong way, '+[g0,g1,g2]);
+  is(get('deer_fern',{fertile:5,fpairs:1}).g.triangles>get('deer_fern',{fertile:5,fpairs:.5}).g.triangles*1.05,'fronds with spores do not have fewer leaflets');
   const f=get('deer_fern',{fertile:5}),f0=get('deer_fern',{fertile:0});is(f.f.height>f0.f.height*1.5&&f.f.length==f0.f.length,'fronds with spores do not stand up');
  }
  // Own recipes, in a place for tests, so that Ales's own stay as they are.

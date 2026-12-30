@@ -2245,3 +2245,16 @@ Tests: a new part in the lab's own check: recipes come back as they were, stay w
 Known issues: the browser keeps the recipes, for one browser and one address. The page opened as a file and through a local web server have separate lists, and clearing the browser's data deletes them. "Undo" still forgets everything on a reload.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-29: Lady fern and deer fern, from the plant lab into the game (feat/lady-fern)
+What changed: Both ferns grow in the game from Ales's recipes.
+- **Lady fern** is new. It stands on wet ground up to about 1,700 m, in groups along streams. Its leaflets are divided again, and the picture shows every small leaf.
+- **Deer fern** replaces the old model in the same places. Leafy fronds have green stalks and lie out flat. Upright fronds with spores have very dark brown stalks, and 0.7 times as many leaflets. Leaflets roll down towards their edges and tip in the normal map, as far as "V-shaped groove" and "Curled down" in the recipe say.
+- **In the lab,** both recipes are the first starting points. A new slider, "Leaflets on those", sets how many leaflets fronds with spores have.
+Why: Ales sent both recipes and asked for dark stalks, fewer leaflets and the rolled leaflets. That "a bit less leaflets" means the fronds with spores, and 0.7, are Claude's reading.
+How: `ferns.rs` in the baker now knows three kinds of fern. Both fronds of deer fern share one picture, side by side, so it needs one place among the pictures and not two. The small picture of deer fern is painted four times as tall and then made smaller, because leaflets of two pixels lost or gained too much of their size.
+Measured: reference PC, 1920 x 1080, before and after with the same cameras. At 2328, 8306, among many lady ferns: foliage 2.10 to 2.33 of 4.0 ms with "Real sun" shadows, and 1.66 to 1.82 with fast ones. Shadows 1.13 to 1.18 of 2.5 ms, culling 0.35 to 0.37 of 0.5. Render prep 0.82 and 0.80 of 1.0 ms, no real change. In "Low forest" nothing changed by more than 0.01 ms. `floor.trees` grew from 33.5 to 38.0 MB. No Deck estimate was made.
+Tests: new: small fronds on lady fern, two kinds of fronds on deer fern with the right stalks and rounded leaflets, and lady fern on wet ground (26 per hectare on average, 734 on wet ground, 13 elsewhere). The hash of the floor changed on purpose. Without lady ferns it is the old one, so nothing else moved.
+Known issues: how common lady fern is is a guess. It looks a little blue beside other plants. It doesn't die back in winter, because there are no seasons yet.
+Concepts: none new; the rolled edge is a normal map
+Unsafe / new dependencies: none

@@ -27,6 +27,8 @@ pub fn bake() -> Species {
             sprays::large_pictures(),
             grape::large_pictures(),
             huckleberry::large_pictures(),
+            ferns::lady_pictures(),
+            ferns::deer_pictures(),
         ]
         .concat(),
         bark_size: ferns::LARGE,
@@ -189,6 +191,7 @@ fn named_shapes() -> Vec<(u8, TreeShape)> {
     shapes.extend(forms.map(|(kind, recipe)| (kind, sprays::red_huckleberry(recipe, 105))));
     let forms = [(kind::SUN_HUCKLEBERRY, 1), (kind::SHADE_HUCKLEBERRY, 2)];
     shapes.extend(forms.map(|(kind, form)| (kind, huckleberry::huckleberry(form, 66))));
+    shapes.push((kind::LADY_FERN, ferns::fern(&ferns::LADY, 106)));
     shapes.extend(ground_plants::shapes());
     shapes
 }
@@ -1896,6 +1899,8 @@ mod tests {
             (ferns(kind::GIANT_FERN), "sword_fern_giant"),
             (ferns(kind::HALF_FERN), "sword_fern_half"),
             (ferns(kind::UNEVEN_FERN), "sword_fern_uneven"),
+            (ferns::LADY.0, "lady_fern"),
+            (ferns::DEER.0, "deer_fern"),
             (shrubs::USUAL.0, "salal"),
             (salals(kind::SALAL_THICKET), "salal_thicket"),
             (salals(kind::SMALL_SALAL), "salal_small"),
@@ -1930,7 +1935,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 72);
+        assert_eq!(shapes.len(), 73);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

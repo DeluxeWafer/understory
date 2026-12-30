@@ -21,7 +21,7 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 Start from `main`, with a new branch.
 
 **Next, in the order Ales chose (2026-12-29):**
-1. **Ground plants:** more undergrowth from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs` and `huckleberry.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 72 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too.
+1. **Ground plants:** more undergrowth from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs` and `huckleberry.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 73 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too.
 2. **Ground debris,** together with the new look of the bare ground: soil and muck that follow the ground maps, without moss and needles. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
 3. **Pacific silver fir,** whose old branches stand out most now. The renderer has no room for a third species with shared branches yet: [why](TREES.md#the-next-species-with-lab-twigs).
 4. Later: one layer of dirt on everything ([GROUND.md](GROUND.md#planned-a-bit-of-dirt-on-everything)), and proper rocks and rivers, which Ales looks forward to.
@@ -128,6 +128,8 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] **Walking and low plants:** do heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
 - [ ] **Sword ferns:** are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
 - [ ] **Sharp ferns:** crouch beside one. Do you still see polygons? Walk back to about 15 m: does the change to the simpler fern show? How strong the groove is: `leans` in `paint` in `tools/baker/src/ferns.rs`. If you like it, the other plants can get the same.
+- [ ] **Lady fern:** 2336, 8306 or 11292, 8284. Is its green too blue beside the other plants? Are there enough on wet ground, and too many anywhere? How many: the last line of `PLANTS` in `crates/game/src/floor.rs`.
+- [ ] **Deer fern:** 14308, 3764. Do its leaflets roll down enough, and are the stalks with spores dark enough? "Leaflets on those" in the lab (0.7) is Claude's guess for "a bit less".
 - [ ] **Salal:** 6825, 6828 for a sunny patch, 11256, 3737 for big thickets. Cards are only deep inside those: are any still visible? Are there too many or too few thickets (4% of all plants)? Do the edges of leaves catch the light, and are the waves calm enough?
 - [ ] **Oregon grape:** 7008, 8315 or 2264, 6714. Do leaves look right, also on upright stems? Four numbers are Claude's: more lobes and sweep towards the tip, yellow points, and how much the number of leaflets differs.
 - [ ] **Red huckleberry:** 14270, 6719 for one on the ground, 14304, 11202 for one on a log. Do the sheets sag and tilt enough (second recipe: "Sheets sag" 21, "Sheets tilt differently" 16)? Is the green right in shade? Are there too many or too few?
@@ -209,7 +211,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 - Salal grows towards a sun that is 41° high (`SUN` in the baker's `shrubs.rs`), but the renderer's is 32° high. The direction is the same. Changing it means baking `floor.trees` again.
 - Tops of small trees that sway sideways still smear a little with smooth edges.
 - The ground is still matt, while leaves, wood and stones reflect the sky.
-- Low plants on slopes float a little, and queencup beadlily and deer fern look stiff: see `GROUND_PLANTS.md`.
+- Low plants on slopes float a little, and queencup beadlily looks stiff: see `GROUND_PLANTS.md`.
 - A finer picture of moss on stones: its strands are too large up close.
 - Logs and rubble by the age of the stand.
 - Red alder's last height from 1,080 to about 1,000 m. This changes the world.

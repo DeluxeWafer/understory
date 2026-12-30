@@ -18,7 +18,7 @@ Sizes without another number come from Dyrness and Acker [1]. "Drawn" is what th
 | Oregon oxalis, *Oxalis oregana* | Leaflets up to 4.5 cm wide, three hearts to a leaf. Stalks 3 to 20 cm | Scaly rhizomes: carpets | Leaves 7 to 9 cm wide in two layers, 5 to 15 cm up. Two models |
 | Cutleaf goldthread, *Coptis laciniata* | Below 20 cm. Three leaflets of 2 to 5 cm, each cut into three and toothed. Evergreen | Thin rhizomes: loose patches | Leaves 7 to 11 cm wide in groups of three, shining, 4 to 12 cm up |
 | Inside-out flower, *Vancouveria hexandra* | 20 to 40 cm. Leaves of nine or more leaflets, each with three blunt lobes [3] | Rhizomes. Wiry stalks: an airy layer that one can see through | Leaves 17 to 24 cm wide, 12 to 32 cm up |
-| Deer fern, *Struthiopteris (Blechnum) spicant* | Fronds without spores 20 to 100 cm, 35 to 70 pairs of leaflets of 1 to 5.5 cm. Those with spores are longer, with very narrow leaflets | One tuft. The first kind lies out flat, the second stands up in the middle [4] | 21 fronds of 30 to 52 cm lying out, 5 of 45 to 65 cm upright |
+| Deer fern, *Struthiopteris (Blechnum) spicant* | Fronds without spores 20 to 100 cm, 35 to 70 pairs of leaflets of 1 to 5.5 cm. Those with spores are longer, with very narrow leaflets | One tuft. The first kind lies out flat, the second stands up in the middle [4] | From Ales's recipe: 20 fronds of about 40 cm lying out, 5 of about 50 cm upright, with fewer and very narrow leaflets on dark brown stalks |
 | Foamflower or coolwort, *Tiarella trifoliata* and *unifoliata* | Leaves 1.5 to 7 cm long and up to 9 cm wide (12 for the second kind), on stalks two to three times as long | Leaves from the ground around short rootstocks: small clumps | 18 clumps of six leaves, 7 to 11 cm wide. Half have three leaflets, half have five lobes |
 | Western trillium, *Trillium ovatum* | 10 to 40 cm tall. Three leaves of 5 to 15 cm, often as wide as long | Hardly spreads, mostly from seed: alone or a few together | Three stems of 13, 22 and 29 cm |
 | Prince's pine, *Chimaphila umbellata* | 10 to 30 cm. Leathery leaves 3 to 7 cm long and 0.5 to 2.5 cm wide, sharp teeth, in whorls | Rhizomes, slowly: scattered stems | 40 stems of 9 to 23 cm with one to three whorls, dark and shining |
@@ -60,7 +60,6 @@ Dyrness and Acker [1] name the plant associations in which each species has most
 
 - **Flat on slopes.** A model tilts along one direction only, and isn't bent. On steep ground, one side of a patch or of a beargrass tussock floats a little, and the other goes into the soil.
 - **Ends of patches.** Low plants fade out 30 to 40 m away. The ground there is bare. The tall ones (beargrass, Solomon's seal, deer fern) could be seen from further.
-- **Deer fern** looks a little stiff, and its narrow leaflets blur into a smooth blade from 3 m on.
 - **Queencup beadlily** leaves look thick, as if made of rubber, and a bit too bright.
 - **All leaves are perfect:** no holes, no brown edges, no old leaves, no wet shine.
 - **Light doesn't come through leaves**, so patches in the sun look a bit solid.

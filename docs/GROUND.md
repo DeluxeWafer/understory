@@ -189,7 +189,7 @@ Ales, 2026-12-25: plain rocks that make no sense are a pet peeve. A rock has to 
 
 **Decided on 2026-12-29:** the stones in `main` are good enough as placeholders, and so is their rule for moss (see "Rock and rubble"). When proper formations are built, **the set of shapes grows slightly.** Until then, `feat/rock-kinds` isn't merged. It stays as a source: it has six kinds of rock from the geological map, their pictures, and a file of recipes.
 
-**Room for models:** the floor uses 72 of 84. The branch has 44 models of rock where `main` has 9, which would make 107. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` and measure what that costs. More than 128 is impossible.
+**Room for models:** the floor uses 73 of 84. The branch has 44 models of rock where `main` has 9, which would make 107. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` and measure what that costs. More than 128 is impossible.
 
 **Seen in the area by Ales:** rocks come in a wide range of sizes, and most have some soil and dead leaves piled up on the uphill side.
 

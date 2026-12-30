@@ -44,6 +44,7 @@ pub enum Picture {
     // From ferns.rs again.
     UnevenFern,
     RedHuckleberry,
+    LadyFern,
 }
 
 pub fn all() -> Vec<Image> {
@@ -66,6 +67,7 @@ pub fn all() -> Vec<Image> {
     images.extend(ground_plants::pictures());
     images.push(ferns::picture(&ferns::FORMS[6], 701));
     images.push(sprays::picture());
+    images.push(ferns::picture(&ferns::LADY, 702));
     images
 }
 
@@ -412,7 +414,7 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::RedHuckleberry as usize + 1);
+        assert_eq!(images.len(), Picture::LadyFern as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;

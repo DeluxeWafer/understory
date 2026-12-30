@@ -13,6 +13,7 @@ use std::f32::consts::TAU;
 use render::{TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
+    ferns,
     floor::{Ribbon, both, scaled, tube},
     floor_images::{Color, Painter, Picture, Point, step, varied},
     tree_images::{Image, SIDE, mix},
@@ -35,7 +36,7 @@ pub fn shapes() -> Vec<(u8, TreeShape)> {
         (kind::MORE_OXALIS, oxalis(106)),
         (kind::GOLDTHREAD, herb(107, &GOLDTHREAD)),
         (kind::INSIDE_OUT, herb(108, &INSIDE_OUT)),
-        (kind::DEER_FERN, deer_fern(109)),
+        (kind::DEER_FERN, ferns::fern(&ferns::DEER, 109)),
         (kind::FOAMFLOWER, herb(110, &FOAMFLOWER)),
         (kind::TRILLIUM, trillium(111)),
         (kind::PRINCES_PINE, princes_pine(112)),
@@ -59,7 +60,7 @@ pub fn pictures() -> Vec<Image> {
         vanilla_leaf_picture(),
         goldthread_picture(),
         inside_out_picture(),
-        deer_fern_picture(),
+        ferns::deer_picture(),
         foamflower_picture(),
         trillium_picture(),
         princes_pine_picture(),
@@ -524,51 +525,6 @@ fn bent(mesh: &mut TreeMesh, ribbon: &Ribbon, cell: Cell, pieces: u32) {
 
 fn shaded(random: &mut Random, low: f32, high: f32) -> [u8; 3] {
     scaled(PLAIN, random.between(low, high)).map(|part| part.min(255.0) as u8)
-}
-
-/// One tuft. Leaves without spores lie out flat around it, 20 to 55 cm long, and a few
-/// narrow ones with spores stand up in the middle.
-fn deer_fern(seed: u64) -> TreeShape {
-    const FLAT: u32 = 21;
-    const UPRIGHT: u32 = 5;
-    both(|mesh, detailed| {
-        let mut random = Random(seed);
-        for number in 0..FLAT + UPRIGHT {
-            let is_upright = number >= FLAT;
-            let part = number as f32 / FLAT as f32;
-            let heading = number as f32 * 2.399_963 + random.between(-0.25, 0.25);
-            let foot = random.between(0.01, 0.035);
-            // The outer ones lie on the ground.
-            let rise = mix(0.35, 1.05, part) + random.between(-0.1, 0.1);
-            let long = random.between(0.3, 0.52);
-            let color = shaded(&mut random, 0.86, 1.05);
-            let mut ribbon = Ribbon {
-                from: [heading.cos() * foot, 0.0, heading.sin() * foot],
-                heading,
-                rise,
-                bend: rise + random.between(0.0, 0.25),
-                long,
-                wide: long * 0.2,
-                picture: Picture::DeerFern,
-                color,
-                sky: mix(0.8, 1.0, part),
-            };
-            if is_upright {
-                ribbon.rise = random.between(1.25, 1.45);
-                ribbon.bend = random.between(0.1, 0.4);
-                ribbon.long = random.between(0.45, 0.65);
-                ribbon.wide = 0.075;
-            }
-            if !detailed {
-                if number % 2 == 1 {
-                    continue;
-                }
-                ribbon.wide *= 1.4;
-            }
-            let cell = column(u32::from(is_upright), 2);
-            bent(mesh, &ribbon, cell, if detailed { 5 } else { 2 });
-        }
-    })
 }
 
 /// Three broad leaves of 5 to 15 cm at the top of a bare stem of 10 to 40 cm. It hardly
@@ -1227,46 +1183,6 @@ fn inside_out_picture() -> Image {
                 }
             }
         }
-    })
-}
-
-/// Left a leaf without spores: 35 to 70 pairs of leaflets that touch each other, longest in
-/// the middle. Right one with spores, with thin leaflets far apart.
-fn deer_fern_picture() -> Image {
-    let green = [60.0, 89.0, 43.0];
-    drawn(860, green, &HALVES, |canvas, random, number| {
-        // The cell is twice as tall as wide.
-        let is_upright = number == 1;
-        let pairs = if is_upright { 30 } else { 38 };
-        let start = if is_upright { 0.5 } else { 0.16 };
-        for pair in 0..pairs {
-            let part = (pair as f32 + 0.5) / pairs as f32;
-            let y = mix(start, 1.96, part);
-            let shape = (part * 3.2 + 0.12).min(1.0).powf(0.8) * (1.0 - part).powf(0.55);
-            for side in [-1.0, 1.0] {
-                let color = varied(green, random).map(|part| part * mix(0.92, 1.1, y / 2.0));
-                let long = 0.47 * shape * random.between(0.95, 1.0);
-                canvas.blade(&Blade {
-                    from: [0.5, y],
-                    angle: side * (1.4 - 0.45 * part),
-                    long: long.max(0.03),
-                    wide: if is_upright { 0.02 } else { 0.035 },
-                    widest: 0.2,
-                    ends: [0.2, 0.5],
-                    veins: Veins::None,
-                    color: if is_upright {
-                        color.map(|part| part * 0.86)
-                    } else {
-                        color
-                    },
-                    shine: 0.1,
-                    ..BLADE
-                });
-            }
-        }
-        // Its stalk is purple-brown.
-        canvas.line([0.5, 0.0], [0.5, start + 0.4], 0.024, [86.0, 58.0, 44.0]);
-        canvas.line([0.5, start + 0.3], [0.5, 1.95], 0.016, [92.0, 96.0, 50.0]);
     })
 }
 

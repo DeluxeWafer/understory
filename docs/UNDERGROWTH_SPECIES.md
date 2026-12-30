@@ -139,11 +139,11 @@ None has flowers, fruit, holes or brown edges.
 2. **Sword fern:** lobes, stalk and length. It covers the most ground.
 3. **Vine maple** as arching thickets, once the branch lab can make its leaves.
 4. **Rhododendron:** leaves around the tip.
-5. **New:** red huckleberry for logs and stumps, then devil's club and lady fern for wet ground.
+5. **New:** red huckleberry for logs and stumps, then devil's club for wet ground. Lady fern is in the game since 2026-12-29.
 
 ## The plant lab
 
-Open `tools/plant_lab/index.html` in a browser. It grows 25 species from numbers, and every number has a slider. **The game has five of them from here:** sword fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape. The other 20 are in the lab since 2026-12-28 with first recipes by Claude, made from the sizes on this page and in [GROUND_PLANTS.md](GROUND_PLANTS.md). Ales has not judged them yet. The game still has its older models of those, or none.
+Open `tools/plant_lab/index.html` in a browser. It grows 25 species from numbers, and every number has a slider. **The game has seven of them from here:** sword fern, lady fern, deer fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape. The others are in the lab since 2026-12-28 with first recipes by Claude, made from the sizes on this page and in [GROUND_PLANTS.md](GROUND_PLANTS.md). Ales has not judged them yet. The game still has its older models of those, or none.
 
 - **What it has that the game lacks:** woody stems that bend at every leaf, branches, the lobe on fern leaflets, a scaly stalk, a stem below Oregon grape, pale undersides, berries, and new fern fronds that are still rolled up.
 - **Sword ferns differ a lot, though all are one species** (Ales, 2026-12-27, from real ones): leaflets have an S-curve, turn about their own axis so that the upper side faces the tip of the frond, and have a slight V-shaped groove. Fronds are even or very uneven, some are curled, some perked up, and some droop with a strong S. The lab has sliders and starting points for each. "Plants in a patch differ" spreads them around the recipe. That unevenness grows with a frond's age is Ales's guess, and has its own slider.

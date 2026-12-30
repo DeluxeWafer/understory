@@ -1,4 +1,4 @@
-//! Sword ferns for the game, from the recipes of the plant lab in `tools/plant_lab/recipes`.
+//! Sword ferns, lady ferns and deer ferns for the game, from the recipes of the plant lab in `tools/plant_lab/recipes`.
 //! The lab draws every leaflet. Here a frond is one bent strip with a picture of its
 //! leaflets, which is drawn from the same numbers. What is random has the same strength as in
 //! the lab, but not the same luck.
@@ -30,6 +30,9 @@ macro_rules! recipe {
 
 pub const AVERAGE: Recipe = recipe!("");
 pub const SMALL: Recipe = recipe!("_small");
+/// The two that aren't sword ferns.
+pub const LADY: Recipe = Recipe(include_str!("../../plant_lab/recipes/lady_fern.json"));
+pub const DEER: Recipe = Recipe(include_str!("../../plant_lab/recipes/deer_fern.json"));
 /// In the order of `kind::YOUNG_FERN` and the others in the game's floor.rs.
 pub const FORMS: [Recipe; 7] = [
     recipe!("_young"),
@@ -98,18 +101,64 @@ pub(crate) fn root(color: Color) -> Color {
 /// How many pixels wide and tall the pictures for close ferns are: 0.3 mm of a frond each.
 /// Those of shrubs.rs are as large.
 pub const LARGE: [usize; 2] = [512, 2048];
+/// Which of the large pictures it is: they come after those of huckleberry.
+const LADY_FROND: u8 = GROWN_BARK + 14;
+/// Fronds without spores in its left half, and those with spores in its right half.
+const DEER_FRONDS: u8 = GROWN_BARK + 16;
 
 /// A frond as [`paint`] makes it, for ferns that are not close.
 pub fn picture(recipe: &Recipe, seed: u64) -> Image {
-    let [picture, _] = paint(recipe, seed, [SIDE; 2], 1.0);
+    let [picture, _] = paint(recipe, seed, [SIDE; 2], 1.0, false);
     picture
+}
+
+/// Both kinds of fronds of a deer fern beside each other.
+fn deer(size: [usize; 2], shaded: f32) -> [Image; 2] {
+    let half = [size[0] / 2, size[1]];
+    let [leafy, spores] =
+        [false, true].map(|spores| paint(&DEER, 703 + u64::from(spores), half, shaded, spores));
+    [0, 1].map(|which| {
+        let rows = leafy[which]
+            .chunks(half[0])
+            .zip(spores[which].chunks(half[0]));
+        rows.flat_map(|(left, right)| [left, right].concat())
+            .collect()
+    })
+}
+
+/// Its leaflets are only a few pixels wide, so this is painted taller and then made smaller:
+/// it has to cover as much as the large one.
+pub fn deer_picture() -> Image {
+    const TIMES: usize = 4;
+    let [tall, _] = deer([SIDE, SIDE * TIMES], 1.0);
+    let small = (0..SIDE * SIDE).map(|index| {
+        let first = index / SIDE * TIMES * SIDE + index % SIDE;
+        let all = [0, 1, 2, 3].map(|row| tall[first + row * SIDE]);
+        let solid = || all.iter().filter(|pixel| pixel[3] > 127);
+        let count = solid().count();
+        if count == 0 {
+            return all[0];
+        }
+        let [red, green, blue] = [0, 1, 2].map(|part| {
+            let sum: usize = solid().map(|pixel| usize::from(pixel[part])).sum();
+            (sum / count) as u8
+        });
+        // Half and half goes to every other pixel.
+        let is_solid = count * 2 > TIMES || (count * 2 == TIMES && index % 2 == 0);
+        [red, green, blue, if is_solid { 255 } else { 0 }]
+    });
+    small.collect()
+}
+
+pub fn deer_pictures() -> Vec<Image> {
+    deer(LARGE, 0.4).into()
 }
 
 /// For close ferns: the same two fronds, each with its normal map.
 pub fn large_pictures() -> Vec<Image> {
     let kinds = [(&AVERAGE, 700), (&FORMS[6], 701)];
     // The normal map does most of the light and shade.
-    let pictures = kinds.map(|(recipe, seed)| paint(recipe, seed, LARGE, 0.4));
+    let pictures = kinds.map(|(recipe, seed)| paint(recipe, seed, LARGE, 0.4, false));
     pictures.into_iter().flatten().collect()
 }
 
@@ -120,7 +169,8 @@ pub fn large_pictures() -> Vec<Image> {
 /// The lab's `spacing` is the same.
 struct Spacing {
     pack: f32,
-    high: f32,
+    /// For [`leaflet_size`].
+    shrinks: [f32; 2],
     /// How many leaflets are below each of the places, which are evenly apart.
     below: Vec<f32>,
 }
@@ -128,10 +178,10 @@ struct Spacing {
 impl Spacing {
     const PLACES: usize = 200;
 
-    fn new(pack: f32, high: f32) -> Self {
+    fn new(pack: f32, shrinks: [f32; 2]) -> Self {
         let mut spacing = Self {
             pack,
-            high,
+            shrinks,
             below: vec![0.0],
         };
         let mut sum = 0.0;
@@ -144,7 +194,7 @@ impl Spacing {
 
     fn density(&self, along: f32) -> f32 {
         if self.pack > 0.0 {
-            leaflet_size(along, self.high)
+            leaflet_size(along, self.shrinks)
                 .max(0.2)
                 .powf(-1.5 * self.pack)
         } else {
@@ -173,16 +223,238 @@ impl Spacing {
     }
 }
 
-/// How leaflets shrink towards the tip of a frond, from 1 to 0.
-fn leaflet_size(along: f32, high: f32) -> f32 {
-    (1.0 - along.powf(high)).max(0.0).powf(0.85)
+/// How leaflets shrink towards the tip of a frond, from 1 to 0. The first power says how late
+/// they begin to, and the second how blunt the tip is.
+fn leaflet_size(along: f32, [late, blunt]: [f32; 2]) -> f32 {
+    (1.0 - along.powf(late)).max(0.0).powf(blunt)
+}
+
+/// One leaflet in a picture. Everything is in lengths of the frond.
+struct Leaf {
+    from: [f32; 2],
+    /// Where what it grows on points, and which side of that it grows towards.
+    axes: [[f32; 2]; 2],
+    /// Between both.
+    angle: f32,
+    long: f32,
+    /// Of its width.
+    half: f32,
+    /// How steeply it hangs, and how far it is turned about its own length.
+    hang: f32,
+    cant: f32,
+    light: f32,
+    /// How far up the frond it is, from 0 to 1.
+    along: f32,
+}
+
+impl Leaf {
+    /// Where it points, and what is across it: that side faces the tip of what it grows on.
+    fn directions(&self, angle: f32) -> [[f32; 2]; 2] {
+        let [tip, out] = self.axes;
+        let (sin, cos) = angle.sin_cos();
+        [
+            [0, 1].map(|axis| tip[axis] * cos + out[axis] * sin),
+            [0, 1].map(|axis| tip[axis] * sin - out[axis] * cos),
+        ]
+    }
+}
+
+/// Paints one pixel: where, its colour and how the surface lies there.
+type Dot<'a> = dyn FnMut([f32; 2], Color, [f32; 2]) + 'a;
+
+/// What all leaflets of a frond have in common.
+struct LeafletLook {
+    fresh: Color,
+    vein: Color,
+    shaded: f32,
+    /// Of the picture, and how wide it is in lengths of the frond.
+    pixels: [f32; 2],
+    wide: f32,
+    /// The slider for the base and for the tip.
+    outline: [f32; 2],
+    /// How deep and how many.
+    teeth: [f32; 2],
+    ear: f32,
+    groove: f32,
+    /// How far both halves stand up, or hang below 0, and how far the tip hangs.
+    fold: f32,
+    curl: f32,
+    scurve: f32,
+    sickle: f32,
+    rib: f32,
+}
+
+impl LeafletLook {
+    /// How many steps are needed along this length, so that no gaps are left.
+    fn steps(&self, long: f32) -> usize {
+        let fine = (self.pixels[0] / self.wide).max(self.pixels[1]);
+        (long * fine * 1.6).ceil().max(4.0) as usize
+    }
+
+    fn paint(&self, leaf: &Leaf, dot: &mut Dot) {
+        let [base, tip] = self.outline;
+        let outline = |t: f32| t.powf(base) * (1.0 - t).powf(tip);
+        let widest = outline(base / (base + tip));
+        let &Leaf {
+            long,
+            half,
+            hang,
+            cant,
+            light,
+            along,
+            ..
+        } = leaf;
+        let mut place = leaf.from;
+        let mut angle = leaf.angle;
+        let steps = self.steps(long);
+        let across = (half * self.pixels[1] * 2.2).ceil().max(2.0) as i32;
+        for index in 0..steps {
+            let t = (index as f32 + 0.5) / steps as f32;
+            let [ahead, beside] = leaf.directions(angle);
+            let tooth = 1.0 - self.teeth[0] * (t * self.teeth[1]).fract();
+            let half_here = half * outline(t.clamp(0.015, 0.99)) / widest * tooth;
+            let ear = self.ear * half * 0.84 * (1.0 - step(0.08, 0.26, t));
+            for v in -across..=across {
+                let v = v as f32 / across as f32;
+                let far = v * (half_here + if v > 0.0 { ear } else { 0.0 });
+                let groove = v.signum() * (1.0 - 0.5 * v.abs());
+                let groove = 1.0 + 0.34 * self.shaded * self.groove * groove;
+                let wave = 1.0 + 0.16 * self.shaded * self.scurve * (TAU * t).cos();
+                let inner = mix(0.62, 1.0, step(0.0, 0.22, t));
+                let rib = self.rib * 0.7 * (1.0 - step(0.03, 0.2, v.abs())) * (1.0 - t);
+                // In the shade of the next one, which also keeps them apart to the eye.
+                let groove = groove * mix(1.0, 0.45, step(0.35, 1.0, -v));
+                let color = [0, 1, 2].map(|part| {
+                    let green = self.fresh[part] * light * groove * wave * mix(0.94, 1.12, along);
+                    mix(green, self.vein[part], rib) * inner
+                });
+                // The upper side faces the tip of the frond, both halves face the rib,
+                // and the edges roll down.
+                let leans = cant.tan().clamp(-0.9, 0.9)
+                    - 1.1 * self.groove * (v * 6.0).clamp(-1.0, 1.0)
+                    - 0.9 * self.fold * v.signum() * mix(0.4, 1.8, v.abs())
+                    + 0.5 * v.signum() * step(0.7, 1.0, v.abs());
+                // The S-curve, and thin veins that run forwards from the rib.
+                let veins = ((t * self.teeth[1] - v.abs() * 0.8) * TAU).sin();
+                let rises = hang.clamp(-0.6, 0.6)
+                    + (self.curl * 0.9 * t).tan()
+                    + 0.45 * self.scurve * (TAU * t).cos()
+                    - 0.3 * self.rib * veins;
+                dot(
+                    [place[0] + beside[0] * far, place[1] + beside[1] * far],
+                    color,
+                    [0, 1].map(|axis| beside[axis] * leans + ahead[axis] * rises),
+                );
+            }
+            for (place, ahead) in place.iter_mut().zip(ahead) {
+                *place += ahead * long / steps as f32;
+            }
+            angle -= self.sickle * 0.9 / steps as f32;
+        }
+    }
+}
+
+/// Leaflets that are small fronds themselves, as in lady fern: `twice` in the lab's page.
+struct SmallLeaves {
+    pairs: usize,
+    spacing: Spacing,
+    /// Of a leaflet's length, and of their own.
+    long: f32,
+    wide: f32,
+    /// In radians.
+    angle: f32,
+    /// The length of a frond in metres.
+    metres: f32,
+    /// How wide one pixel is.
+    pixel: f32,
+}
+
+impl SmallLeaves {
+    const SHRINKS: [f32; 2] = [1.0, 0.7];
+
+    fn new(recipe: &Recipe, pixels: [f32; 2]) -> Option<Self> {
+        let twice = recipe.number_or_none("twice");
+        (twice > 0.0).then(|| {
+            let p = |name| recipe.number(name);
+            let spacing = Spacing::new(p("tpack"), Self::SHRINKS);
+            Self {
+                pairs: (twice * spacing.more()).round().max(3.0) as usize,
+                spacing,
+                long: p("twide") * 0.5,
+                wide: p("lwid").max(0.35),
+                angle: p("tang").to_radians(),
+                metres: p("long") / 100.0,
+                pixel: p("wide") / 100.0 / pixels[0],
+            }
+        })
+    }
+
+    fn paint(&self, leaflet: &Leaf, look: &LeafletLook, random: &mut Random, dot: &mut Dot) {
+        let [ahead, beside] = leaflet.directions(leaflet.angle);
+        let at = |t: f32| [0, 1].map(|axis| leaflet.from[axis] + ahead[axis] * leaflet.long * t);
+        // The thin stalk of the leaflet.
+        let thick = (0.0007 / self.metres).min(leaflet.long * 0.008);
+        let color = [0, 1, 2]
+            .map(|part| mix(look.fresh[part], look.vein[part], 0.35) * leaflet.light * 0.95);
+        let steps = look.steps(leaflet.long);
+        for index in 0..steps {
+            let t = index as f32 / steps as f32;
+            let half = (thick * mix(1.0, 0.4, t)).max(0.6 * self.pixel);
+            for part in [-1.0, -0.5, 0.0, 0.5, 1.0f32] {
+                let place = [0, 1].map(|axis| at(t)[axis] + beside[axis] * half * part);
+                dot(place, color, beside.map(|axis| axis * part));
+            }
+        }
+        for number in 0..self.pairs {
+            for side in [-1.0f32, 1.0] {
+                let even_place = (number as f32 + 0.5 + side * 0.12) / (self.pairs as f32 + 0.3);
+                let [t, gap] = self.spacing.at(even_place);
+                let size = leaflet_size(t, Self::SHRINKS) * random.between(0.9, 1.1);
+                let long = leaflet.long * self.long * size;
+                // As in the lab, those below 0.8 mm are left out.
+                if long * self.metres < 0.0008 {
+                    continue;
+                }
+                let room = leaflet.long / self.pairs as f32 * 1.05 * gap;
+                look.paint(
+                    &Leaf {
+                        from: at(t),
+                        axes: [ahead, beside.map(|part| part * side)],
+                        angle: self.angle - (22.0 * t).to_radians(),
+                        long,
+                        half: (long * self.wide).min(room) / 2.0,
+                        hang: leaflet.hang * 0.5 + 0.08 * even(random),
+                        cant: leaflet.cant,
+                        light: leaflet.light * random.between(0.94, 1.06),
+                        along: leaflet.along,
+                    },
+                    dot,
+                );
+            }
+        }
+    }
+}
+
+/// The same for lady fern, whose picture comes after those of all other plants.
+pub fn lady_pictures() -> Vec<Image> {
+    paint(&LADY, 702, LARGE, 0.4, false).into()
 }
 
 /// A frond from its stalk at the top of the picture to its tip, and how its surface lies: see
 /// [`slope_pixel`]. The picture is as wide as the frond. It has the colour of the youngest
-/// leaves, and models make that darker. `shaded` is how much light and shade it shows.
-fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2] {
-    let p = |name| recipe.number(name);
+/// leaves, and models make that darker. `shaded` is how much light and shade it shows, and
+/// `spores` whether it is one of the thin, upright fronds of a deer fern.
+fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32, spores: bool) -> [Image; 2] {
+    let p = |name| {
+        let change = match name {
+            "wide" if spores => SPORES_WIDE,
+            "lwid" if spores => 0.35,
+            "pairs" if spores => recipe.number("fpairs"),
+            "long" if spores => SPORES_LONG,
+            _ => 1.0,
+        };
+        recipe.number(name) * change
+    };
     let fresh = recipe.green(0.0);
     let [red, green, blue] = root(fresh).map(|part| part as u8);
     let mut picture = vec![[red, green, blue, 0]; size[0] * size[1]];
@@ -203,13 +475,30 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
     };
     let stalk = p("stalk") / 100.0;
     let leafy = 1.0 - stalk;
-    let spacing = Spacing::new(recipe.number_or_none("pack"), p("high"));
+    let shrinks = [p("high"), 0.85];
+    let spacing = Spacing::new(recipe.number_or_none("pack"), shrinks);
     let pairs = (p("pairs") * spacing.more()).round() as usize;
     let rough = p("uneven");
     let [vein, wood, dry] = ["vein", "wood", "dead"].map(|name| recipe.color(name));
-    let [base, tip] = [p("base"), p("tip")];
-    let outline = |t: f32| t.powf(base) * (1.0 - t).powf(tip);
-    let widest = outline(base / (base + tip));
+    let small = SmallLeaves::new(recipe, pixels);
+    let is_sword = Fern::of(recipe) == Fern::Sword;
+    let look = LeafletLook {
+        fresh,
+        vein,
+        shaded,
+        pixels,
+        wide,
+        outline: [p("base"), p("tip")],
+        teeth: [p("teeth"), p("tcount")],
+        ear: p("ear"),
+        groove: p("groove"),
+        // The pictures of sword ferns leave both out.
+        fold: if is_sword { 0.0 } else { p("fold") },
+        curl: if is_sword { 0.0 } else { p("curl") },
+        scurve: p("scurve"),
+        sickle: p("sickle"),
+        rib: p("vein"),
+    };
     let lean = p("lang").to_radians();
     for number in 0..pairs {
         for side in [-1.0f32, 1.0] {
@@ -219,7 +508,7 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
             let even_place = (number as f32 + 0.5 + side * 0.14) / (pairs as f32 + 0.2);
             let [along, gap] = spacing.at(even_place);
             let low = mix(1.0 - p("low"), 1.0, step(0.0, 0.3, along));
-            let size = low * leaflet_size(along, p("high"));
+            let size = low * leaflet_size(along, shrinks);
             let size = size * random.between(0.93, 1.05) * (1.0 - rough * random.between(0.0, 0.4));
             // Those that hang or stand up look shorter, and turned ones narrower.
             let hang = p("ldrop") * 0.6 + 0.75 * rough * even(&mut random);
@@ -230,61 +519,29 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
             let half = half * cant.cos().abs().max(0.35);
             let long = (long * hang.atan().cos()).max(0.003);
             let spread = (4.0 + 30.0 * rough) * even(&mut random);
-            let mut angle = lean - (34.0 * along.powi(3) - spread).to_radians();
             // Which way it faces decides how much light it catches.
             let light =
                 random.between(0.86, 1.1) * mix(1.0, 0.72 + 0.28 * cant.cos(), 0.8 * shaded);
-            let mut place = [side * 0.001, stalk + leafy * along];
-            // More steps than there are pixels, so that no gaps are left.
-            let steps = (long * (pixels[0] / wide).max(pixels[1]) * 1.6)
-                .ceil()
-                .max(4.0) as usize;
-            let across = (half * pixels[1] * 2.2).ceil().max(2.0) as i32;
-            for index in 0..steps {
-                let t = (index as f32 + 0.5) / steps as f32;
-                let ahead = [side * angle.sin(), angle.cos()];
-                // Towards the tip of the frond, across the leaflet.
-                let beside = [-side * angle.cos(), angle.sin()];
-                let tooth = 1.0 - p("teeth") * (t * p("tcount")).fract();
-                let half_here = half * outline(t.clamp(0.015, 0.99)) / widest * tooth;
-                let ear = p("ear") * half * 0.84 * (1.0 - step(0.08, 0.26, t));
-                for v in -across..=across {
-                    let v = v as f32 / across as f32;
-                    let far = v * (half_here + if v > 0.0 { ear } else { 0.0 });
-                    let groove = v.signum() * (1.0 - 0.5 * v.abs());
-                    let groove = 1.0 + 0.34 * shaded * p("groove") * groove;
-                    let wave = 1.0 + 0.16 * shaded * p("scurve") * (TAU * t).cos();
-                    let inner = mix(0.62, 1.0, step(0.0, 0.22, t));
-                    let rib = p("vein") * 0.7 * (1.0 - step(0.03, 0.2, v.abs())) * (1.0 - t);
-                    // In the shade of the next one, which also keeps them apart to the eye.
-                    let groove = groove * mix(1.0, 0.45, step(0.35, 1.0, -v));
-                    let color = [0, 1, 2].map(|part| {
-                        let green = fresh[part] * light * groove * wave * mix(0.94, 1.12, along);
-                        mix(green, vein[part], rib) * inner
-                    });
-                    // The upper side faces the tip of the frond, both halves face the rib,
-                    // and the edges roll down.
-                    let leans = cant.tan().clamp(-0.9, 0.9)
-                        - 1.1 * p("groove") * (v * 6.0).clamp(-1.0, 1.0)
-                        + 0.5 * v.signum() * step(0.7, 1.0, v.abs());
-                    // The S-curve, and thin veins that run forwards from the rib.
-                    let veins = ((t * p("tcount") - v.abs() * 0.8) * TAU).sin();
-                    let rises = hang.clamp(-0.6, 0.6) + 0.45 * p("scurve") * (TAU * t).cos()
-                        - 0.3 * p("vein") * veins;
-                    dot(
-                        [place[0] + beside[0] * far, place[1] + beside[1] * far],
-                        color,
-                        [0, 1].map(|axis| beside[axis] * leans + ahead[axis] * rises),
-                    );
-                }
-                for (place, ahead) in place.iter_mut().zip(ahead) {
-                    *place += ahead * long / steps as f32;
-                }
-                angle -= p("sickle") * 0.9 / steps as f32;
+            let leaf = Leaf {
+                from: [side * 0.001, stalk + leafy * along],
+                axes: [[0.0, 1.0], [side, 0.0]],
+                angle: lean - (34.0 * along.powi(3) - spread).to_radians(),
+                long,
+                half,
+                hang,
+                cant,
+                light,
+                along,
+            };
+            match &small {
+                Some(small) => small.paint(&leaf, &look, &mut random, &mut dot),
+                None => look.paint(&leaf, &mut dot),
             }
         }
     }
-    // The stalk: brown and scaly below, greener and thinner further up.
+    // The stalk: brown and scaly below, greener and thinner further up. Below spores all of it
+    // is brown.
+    let young = if is_sword { vein } else { recipe.color("twig") };
     let thick = p("rthick") / 1000.0 / (p("long") / 100.0);
     for row in 0..size[1] * 2 {
         let y = row as f32 / (size[1] * 2) as f32;
@@ -295,11 +552,8 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
             let light = 1.15 - 0.5 * part.abs();
             let color = [0, 1, 2]
                 .map(|index| {
-                    mix(
-                        wood[index],
-                        mix(vein[index], fresh[index], 0.5),
-                        step(0.0, 0.4, y),
-                    )
+                    let green = if spores { 0.0 } else { step(0.0, 0.4, y) };
+                    mix(wood[index], mix(young[index], fresh[index], 0.5), green)
                 })
                 .map(|part| part * light);
             dot([part * half, y], color, [part * 1.2, 0.0]);
@@ -328,6 +582,30 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
     [picture, slopes]
 }
 
+/// How much longer fronds with spores are than others, and how wide for their length.
+const SPORES_LONG: f32 = 1.25;
+const SPORES_WIDE: f32 = 0.8;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fern {
+    Sword,
+    Lady,
+    Deer,
+}
+
+impl Fern {
+    /// Each has something in its recipe that the others don't.
+    fn of(recipe: &Recipe) -> Self {
+        if recipe.number_or_none("twice") > 0.0 {
+            Self::Lady
+        } else if recipe.number_or_none("fertile") > 0.0 {
+            Self::Deer
+        } else {
+            Self::Sword
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum State {
     Alive,
@@ -335,6 +613,8 @@ enum State {
     Dead,
     /// Still rolled up.
     New,
+    /// Alive too, but thin and upright.
+    Spores,
 }
 
 struct Frond {
@@ -357,6 +637,7 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
     let rough = p("uneven") * mix(1.0, own, p("uvary")) * (1.0 + p("uage") * (age * 2.0 - 1.0));
     let arch = p("arch").to_radians();
     let angle = |t: f32| match state {
+        State::Spores => frond.rise - 0.22 * arch * t.powf(1.35),
         State::Alive => {
             let curl = p("tipcurl") * 2.2 * step(0.45, 1.0, t).powf(1.5);
             frond.rise - arch * t.powf(1.35) - curl
@@ -370,7 +651,10 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
         let (sin, cos) = (frond.heading + swing * t * 1.1).sin_cos();
         [out * cos, up, out * sin]
     };
+    let fern = Fern::of(recipe);
     let pieces = match (state, near) {
+        // One of many low plants, whose fronds hardly bend.
+        (State::Alive | State::Dead | State::Spores, true) if fern == Fern::Deer => 6,
         (State::New, _) | (_, true) => 12,
         (_, false) => 2,
     };
@@ -378,7 +662,7 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
     let fresh = root(recipe.green(0.0));
     let shade = random.between(0.92, 1.0);
     let color = match state {
-        State::Alive => root(recipe.green(age)),
+        State::Alive | State::Spores => root(recipe.green(age)),
         State::Dead => root(recipe.color("dead")),
         State::New => root(recipe.color("vein")),
     };
@@ -386,12 +670,17 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
     let color = [0, 1, 2].map(|part| (color[part] / fresh[part] * 255.0 * shade).min(255.0) as u8);
     let wide = match (state, near) {
         (State::New, _) => frond.long * 0.045,
+        (State::Spores, _) => frond.long * p("wide") / 100.0 * SPORES_WIDE,
         (_, true) => frond.long * p("wide") / 100.0,
         // Half of them are missing.
         (_, false) => frond.long * p("wide") / 100.0 * 1.5,
     };
     let is_uneven = rough > 0.32 || state == State::Dead;
     let material = match (near, is_uneven) {
+        (true, _) if fern == Fern::Lady => LADY_FROND,
+        (false, _) if fern == Fern::Lady => Picture::LadyFern as u8,
+        (true, _) if fern == Fern::Deer => DEER_FRONDS,
+        (false, _) if fern == Fern::Deer => Picture::DeerFern as u8,
         // After each large picture comes its normal map.
         (true, _) => GROWN_BARK + if is_uneven { 2 } else { 0 },
         (false, true) => Picture::UnevenFern as u8,
@@ -400,6 +689,12 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
     // Perked up like an open book, or hanging on both sides.
     let lift = wide * (0.1 - 0.32 * p("ldrop") + 0.25 * rough * even(random));
     let roll = even(random) * (0.12 + 0.6 * rough) + even(random) * p("twist") * 0.5;
+    // Which part of the picture it shows, a little inside, so that no neighbour shows.
+    let [middle, reach] = match (fern, state) {
+        (Fern::Deer, State::Spores) => [0.75, 0.247],
+        (Fern::Deer, _) => [0.25, 0.247],
+        _ => [0.5, 0.5],
+    };
     let first = mesh.vertices.len() as u32;
     let mut place = frond.from;
     for index in 0..=STEPS {
@@ -434,7 +729,7 @@ fn frond(mesh: &mut TreeMesh, recipe: &Recipe, frond: &Frond, random: &mut Rando
                 open_sky: mix(0.4, if state == State::Dead { 0.5 } else { 1.0 }, t.sqrt()),
                 color,
                 material,
-                uv: [0.5 + side * 0.5, t * 0.998],
+                uv: [middle + side * reach, t * 0.998],
                 along_branch: t * frond.long * 2.0,
                 moment: (frond.heading / TAU).rem_euclid(1.0),
             });
@@ -466,12 +761,13 @@ pub fn fern(recipe: &Recipe, seed: u64) -> TreeShape {
                 (State::Alive, alive),
                 (State::Dead, p("dead") as u32),
                 (State::New, if near { p("fiddle") as u32 } else { 0 }),
+                (State::Spores, recipe.number_or_none("fertile") as u32),
             ];
             for (state, count) in groups {
                 for number in 0..count {
                     let part = (number as f32 + 0.5) / count as f32;
                     let mut heading = number as f32 * 2.399_963 + even(&mut random) * 0.35;
-                    heading += [0.0, 1.0, 2.0][state as usize];
+                    heading += [0.0, 1.0, 2.0, 0.0][state as usize];
                     if p("half") > 0.0 {
                         heading -= (heading / TAU).round() * TAU;
                         heading *= 1.0 - 0.52 * p("half");
@@ -485,7 +781,17 @@ pub fn fern(recipe: &Recipe, seed: u64) -> TreeShape {
                         let towards = (-(heading - away).cos()).max(0.0);
                         rise = mix(rise, rise.max(80f32.to_radians()), 0.75 * towards);
                     }
-                    let foot = p("foot") / 200.0 * part.sqrt();
+                    let [mut foot, mut long] = [p("foot") / 200.0 * part.sqrt(), long];
+                    match state {
+                        State::New => [rise, long] = [1.4, long * 0.85],
+                        // In the middle, and nearly upright.
+                        State::Spores => {
+                            rise = (80.0 + even(&mut random) * 7.0).to_radians();
+                            foot = p("foot") / 900.0;
+                            long *= SPORES_LONG;
+                        }
+                        State::Alive | State::Dead => {}
+                    }
                     let new = Frond {
                         from: add(
                             middle,
@@ -493,8 +799,8 @@ pub fn fern(recipe: &Recipe, seed: u64) -> TreeShape {
                             1.0,
                         ),
                         heading,
-                        rise: if state == State::New { 1.4 } else { rise },
-                        long: long * if state == State::New { 0.85 } else { 1.0 },
+                        rise,
+                        long,
                         state,
                     };
                     // The same luck for both meshes.
@@ -525,7 +831,10 @@ mod tests {
     }
 
     fn all() -> impl Iterator<Item = &'static Recipe> {
-        [&AVERAGE, &SMALL].into_iter().chain(&FORMS)
+        [&AVERAGE, &SMALL]
+            .into_iter()
+            .chain(&FORMS)
+            .chain([&LADY, &DEER])
     }
 
     #[test]
@@ -547,9 +856,9 @@ mod tests {
     #[test]
     fn leaflets_can_be_denser_at_either_end() {
         // Recipes without the slider stay exactly as they were.
-        assert_eq!(Spacing::new(0.0, 2.6).at(0.3), [0.3, 1.0]);
+        assert_eq!(Spacing::new(0.0, [2.6, 0.85]).at(0.3), [0.3, 1.0]);
         for pack in [-1.0, -0.4, 0.4, 1.0] {
-            let spacing = Spacing::new(pack, 2.6);
+            let spacing = Spacing::new(pack, [2.6, 0.85]);
             let places: Vec<_> = (0..=100).map(|n| spacing.at(n as f32 / 100.0)).collect();
             assert!(places[0][0].abs() < 1e-4 && (places[100][0] - 1.0).abs() < 1e-4);
             assert!(places.windows(2).all(|two| two[1][0] > two[0][0]));
@@ -559,29 +868,31 @@ mod tests {
         }
         // Gaps compared with the size of leaflets, near the tip and near the base.
         let [even, same, dense, base] = [0.0, 2.0 / 3.0, 1.0, -1.0].map(|pack| {
-            let spacing = Spacing::new(pack, 2.6);
+            let spacing = Spacing::new(pack, [2.6, 0.85]);
             let [tip, base] = [0.85, 0.1].map(|place| {
                 // The leaflet closest to this place.
                 let all = (0..=1000).map(|n| spacing.at(n as f32 / 1000.0));
                 let far = |at: &[f32; 2]| (at[0] - place).abs();
                 let [along, gap] = all.min_by(|a, b| far(a).total_cmp(&far(b))).unwrap();
-                gap / leaflet_size(along, 2.6)
+                gap / leaflet_size(along, [2.6, 0.85])
             });
             tip / base
         });
         println!("{even:.2} {same:.2} {dense:.2} {base:.2}");
         assert!(even > 1.5 && (same - 1.0).abs() < 0.01 && dense < 0.8 && base > even);
         // The base keeps its distance when leaflets are added, and none are added there.
-        let spacing = Spacing::new(1.0, 2.6);
+        let spacing = Spacing::new(1.0, [2.6, 0.85]);
         assert!(spacing.more() > 1.5);
         assert!((spacing.at(0.0)[1] / spacing.more() - 1.0).abs() < 0.01);
-        assert_eq!(Spacing::new(-1.0, 2.6).more(), 1.0);
+        assert_eq!(Spacing::new(-1.0, [2.6, 0.85]).more(), 1.0);
     }
 
     /// As high as the same plants in the lab, in centimetres, or nearly.
     #[test]
     fn ferns_are_as_high_as_in_the_lab() {
-        let expected = [51.0, 43.0, 25.0, 62.0, 69.0, 52.0, 165.0, 22.0, 43.0];
+        let expected = [
+            51.0, 43.0, 25.0, 62.0, 69.0, 52.0, 165.0, 22.0, 43.0, 58.0, 55.0,
+        ];
         for (recipe, expected) in all().zip(expected) {
             let shape = fern(recipe, 60);
             let [near, far] = [0, 1].map(|mesh| shape.meshes[mesh].indices.len() / 3);
@@ -613,11 +924,13 @@ mod tests {
             let solid = image.iter().filter(|pixel| pixel[3] > 127).count();
             solid as f32 / image.len() as f32
         };
-        let large = large_pictures();
-        assert_eq!(large.len(), 4);
+        let large = [large_pictures(), lady_pictures(), deer_pictures()].concat();
+        assert_eq!(large.len(), 8);
         for (large, small) in [
             (&large[0], picture(&AVERAGE, 700)),
             (&large[2], picture(&FORMS[6], 701)),
+            (&large[4], picture(&LADY, 702)),
+            (&large[6], deer_picture()),
         ] {
             let [large, small] = [covered(large), covered(&small)];
             println!("{large:.3} of the large picture, {small:.3} of the small one");
@@ -629,6 +942,67 @@ mod tests {
         assert!(leans.clone().any(|pixel| pixel[1] < 100));
         assert!(leans.clone().any(|pixel| pixel[1] > 156));
         assert!(cut_off.count() * 50 < leans.count());
+    }
+
+    /// Only sub-leaflets have their own pairs, and more of them where the slider asks for it.
+    #[test]
+    fn leaflets_of_lady_fern_are_small_fronds() {
+        assert!(SmallLeaves::new(&AVERAGE, [512.0, 2048.0]).is_none());
+        let small = SmallLeaves::new(&LADY, [512.0, 2048.0]).expect("it is divided twice");
+        assert!(small.pairs > LADY.number("twice") as usize);
+        // Cut into many small leaves, a row of pixels goes in and out of leaves often.
+        let edges = |image: &Image, side: usize| {
+            let rows = image.chunks(side);
+            let changes = |row: &[[u8; 4]]| {
+                let pairs = row.windows(2);
+                pairs
+                    .filter(|two| (two[0][3] > 127) != (two[1][3] > 127))
+                    .count()
+            };
+            rows.map(changes).sum::<usize>() / (image.len() / side)
+        };
+        let [lady, sword] = [(&LADY, 702), (&AVERAGE, 700)]
+            .map(|(recipe, seed)| edges(&picture(recipe, seed), SIDE));
+        println!("{lady} edges in a row, and {sword} of sword fern");
+        assert!(lady > sword * 3 / 2);
+    }
+
+    /// Ales wants very dark stalks below spores, green ones on the other fronds, and leaflets
+    /// that roll down towards their edges.
+    #[test]
+    fn deer_ferns_have_two_kinds_of_fronds() {
+        let [picture, slopes] = deer(LARGE, 0.4);
+        let row = LARGE[1] * 7 / 10 * LARGE[0];
+        let [leafy, spores] = [1, 3].map(|quarter| picture[row + LARGE[0] * quarter / 4]);
+        println!("stalks: {leafy:?} and {spores:?}");
+        assert!(leafy[1] > leafy[0] && leafy[1] > 130);
+        assert!(spores[..3].iter().all(|part| *part < 135) && spores[0] > spores[1]);
+        // Of the right side of leafy fronds, whose leaflets lie across the picture: each one
+        // faces the stalk's foot at its lower edge and the tip at its upper one.
+        let (mut turns, mut all) = (0, 0);
+        for column in (150..210).step_by(5) {
+            let pixel = |y: usize| y * LARGE[0] + column;
+            let mut from = None;
+            for y in LARGE[1] / 4..LARGE[1] * 3 / 4 {
+                let is_leaf = picture[pixel(y)][3] > 127;
+                match (is_leaf, from) {
+                    (true, None) => from = Some(y),
+                    (false, Some(start)) if y - start > 12 => {
+                        let [low, high] = [start + 2, y - 3].map(|y| slopes[pixel(y)][1]);
+                        turns += usize::from(low.abs_diff(high) > 40);
+                        all += 1;
+                        from = None;
+                    }
+                    (false, _) => from = None,
+                    _ => {}
+                }
+            }
+        }
+        println!("{turns} of {all} leaflets are rounded");
+        assert!(all > 50 && turns * 10 > all * 8);
+        let mesh = &fern(&DEER, 109).meshes[0];
+        let right = mesh.vertices.iter().filter(|vertex| vertex.uv[0] > 0.5);
+        assert_eq!(right.count(), DEER.number("fertile") as usize * 7 * 3);
     }
 
     #[test]

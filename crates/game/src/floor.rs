@@ -114,9 +114,11 @@ pub mod kind {
     pub const HUCKLEBERRIES: u8 = RED_HUCKLEBERRIES + 2;
     pub const SUN_HUCKLEBERRY: u8 = HUCKLEBERRIES;
     pub const SHADE_HUCKLEBERRY: u8 = HUCKLEBERRIES + 1;
+    /// From the plant lab, like the sword ferns, but on wet ground.
+    pub const LADY_FERN: u8 = HUCKLEBERRIES + 2;
     /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
     /// each of the first three.
-    pub const LOW_PLANTS: u8 = HUCKLEBERRIES + 2;
+    pub const LOW_PLANTS: u8 = LADY_FERN + 1;
     pub const TWINFLOWER: u8 = LOW_PLANTS;
     pub const BUNCHBERRY: u8 = LOW_PLANTS + 2;
     pub const VANILLA_LEAF: u8 = LOW_PLANTS + 4;
@@ -151,7 +153,7 @@ struct Plant {
 
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
 /// their forms, and `covers` is the average of those. `Planter::salal` does it for salal.
-const PLANTS: [Plant; 8] = [
+const PLANTS: [Plant; 9] = [
     Plant {
         kind: kind::LARGE_FERN,
         layer: Layer::Herbs,
@@ -218,6 +220,15 @@ const PLANTS: [Plant; 8] = [
         height: [-1, 0, 900, 1250],
         wetness: [20, 70, 200, 245],
     },
+    // On wet ground, up to where snow lies long. How many there are is a guess.
+    Plant {
+        kind: kind::LADY_FERN,
+        layer: Layer::Herbs,
+        covers: 170,
+        cover: 260,
+        height: [-1, 0, 1300, 1700],
+        wetness: [165, 215, 254, 255],
+    },
 ];
 
 /// The average colours of the leaves of [`PLANTS`], as `render::leaf_color` finds them in the
@@ -231,6 +242,7 @@ const COLORS: [[u8; 3]; PLANTS.len()] = [
     [68, 94, 48],
     [40, 73, 51],
     [64, 107, 45],
+    [47, 96, 40],
 ];
 /// The same for all low plants together.
 const LOW_COLOR: [u8; 3] = [61, 85, 41];
@@ -2007,7 +2019,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x408F_69F4_77A8_DBBB;
+    const EXPECTED_HASH: u64 = 0x3B69_7A7A_4B87_0461;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2197,6 +2209,46 @@ mod tests {
             (covers / planned - 1.0).abs() < 0.15,
             "{covers}, not {planned}"
         );
+    }
+
+    /// Many on wet ground, hardly any elsewhere, and none so high up that snow lies long.
+    #[test]
+    fn lady_fern_grows_on_wet_ground() {
+        let (map, ground, _) = land();
+        let found = on_each(|place, things| {
+            let mut found = [[0; 2]; 2];
+            for x in -5..5 {
+                for z in -5..5 {
+                    let [x, z] = [place[0] / 16 + x, place[1] / 16 + z].map(|at| at as usize);
+                    let wetness = ground.patches()[z * ground.side() + x].wetness;
+                    if wetness != OPEN_WATER {
+                        found[usize::from(wetness >= 200)][1] += 1;
+                    }
+                }
+            }
+            for fern in things.iter().filter(|thing| thing.model == kind::LADY_FERN) {
+                let [x, z] = fern.at.map(|at| at as usize / sim::PATCH as usize);
+                let wetness = ground.patches()[z * ground.side() + x].wetness;
+                found[usize::from(wetness >= 200)][0] += 1;
+                let foot = WorldPosition::from_metres(0, 0.0, 0);
+                let foot = map.height_at(&foot.translated([fern.at[0], 0.0, fern.at[1]]));
+                assert!(foot < 1710.0, "{foot}");
+            }
+            found
+        });
+        let sum = |wet: usize, which: usize| {
+            found.iter().map(|found| found[wet][which]).sum::<usize>() as f64
+        };
+        let hectares = area() / 10_000.0;
+        let all = (sum(0, 0) + sum(1, 0)) / 100.0 / hectares;
+        // For each hectare of dry and of wet ground.
+        let share = sum(1, 1) / (sum(0, 1) + sum(1, 1));
+        let [dry, wet] = [(0, 1.0 - share), (1, share)]
+            .map(|(wet, share)| sum(wet, 0) / 100.0 / hectares / share);
+        println!(
+            "{all:.0} for each hectare: {dry:.0} on dry and {wet:.0} on wet, {share:.3} of all"
+        );
+        assert!(wet > 100.0 && wet > dry * 10.0, "{dry} {wet}");
     }
 
     /// All forms grow somewhere, thickets are rare, and `covers` in `PLANTS` is about what
