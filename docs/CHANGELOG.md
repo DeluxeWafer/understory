@@ -2321,3 +2321,13 @@ Tests: new: each low plant is as high and wide as in the lab, give or take a thi
 Known issues: a card of vine maple has a little more than half of the leaf area of the lab, because leaves on a twig cover each other. Leaflets of inside-out flower overlap into a "C", as in the lab. Trailing blackberry and violet are hard to see. No flowers or fruit. Vine maple stands alone and makes no thickets.
 Concepts: none new (overdraw explained again)
 Unsafe / new dependencies: none
+
+## 2026-12-30: Darker, slightly bluer low plants (feat/usual-plants)
+What changed: the leaves of the 14 low plants, from twinflower to beargrass, are about 30% darker and a little bluer. Ferns, shrubs, vine maple and moss stay as they were.
+Why: Ales walked through and asked for it. Apart from that, he finds the low plants sufficient for now.
+How: red x 0.68, green x 0.70 and blue x 0.82, on the colour numbers in the recipes and in the lab, for young and old leaves, undersides and veins. So the lab shows what the game has. The two average colours that the game uses for the ground far away (`COLORS` for oxalis, and `LOW_COLOR`) follow the new models.
+Measured: reference PC, 1920 x 1080, before and after, the first minute of the shadow benchmark with the forest floor: foliage 3.42 and 3.42 ms with fast shadows, 3.92 and 3.93 with real sun (4.0), shadows 1.65 and 1.66 (2.5), terrain 0.74 and 0.74 (1.0), culling 0.40 and 0.40 (0.5), render prep 0.82 and 0.82 (1.0). GPU memory is the same, 613 MB. No Deck estimate was made. In pictures, bunchberry in the shade is 25% darker on screen, together with the other plants there.
+Tests: the test that compares far colours with the models found the difference, as it should, and passes with the new ones. No test was changed.
+Known issues: other forms in the lab with colours of their own, such as "Autumn" and "New leaves", keep them.
+Concepts: albedo
+Unsafe / new dependencies: none

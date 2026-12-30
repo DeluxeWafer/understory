@@ -14,14 +14,14 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
 - **Reference PC:** foliage is within its budget at the full 1920 x 1080 with Better, 3.91 of 4.0 ms at worst, at the densest place with oval-leaf huckleberries (14341, 3826). CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
-- **Everything is in `main`,** except `feat/usual-plants` (with `feat/devils-club` and `feat/devils-club-veins` inside it), which waits for Ales's merge, and `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
+- **Everything is in `main`,** also `feat/usual-plants` since 2026-12-30, except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
 
 ## For a new session
 
 Start from `main`, with a new branch.
 
 **Next, in the order Ales chose (2026-12-29):**
-1. **Ground plants:** every species of the plant lab is in the game since 2026-12-29. **Vine maple** has Ales's recipe. **The 14 low plants** have the lab's "Usual" ones, which are Claude's first versions: Ales wants a botanist to look at them. A better recipe replaces the file in `tools/plant_lab/recipes`, and then `baker floor` makes the models again, without new code. Berries and flowers are missing. `shrubs.rs`, `sprays.rs`, `grape.rs`, `huckleberry.rs`, `rhododendron.rs` and `devils_club.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 76 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too. No recipe is waiting.
+1. **Ground plants:** every species of the plant lab is in the game since 2026-12-29. **Vine maple** has Ales's recipe. **The 14 low plants** have the lab's "Usual" ones, which are Claude's first versions: Ales walked through on 2026-12-30, had them made 30% darker and a little bluer, and finds them sufficient for now. He wants a botanist to look at them. A better recipe replaces the file in `tools/plant_lab/recipes`, and then `baker floor` makes the models again, without new code. Berries and flowers are missing. `shrubs.rs`, `sprays.rs`, `grape.rs`, `huckleberry.rs`, `rhododendron.rs` and `devils_club.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 76 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too. No recipe is waiting.
 2. **Ground debris,** together with the new look of the bare ground: soil and muck that follow the ground maps, without moss and needles. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
 3. **Pacific silver fir,** whose old branches stand out most now. The renderer has no room for a third species with shared branches yet: [why](TREES.md#the-next-species-with-lab-twigs).
 4. Later: one layer of dirt on everything ([GROUND.md](GROUND.md#planned-a-bit-of-dirt-on-everything)), and proper rocks and rivers, which Ales looks forward to.
@@ -152,7 +152,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] Go to (11752, 4546) and look north, or to (14776, 3166). Are the leaves, their veins and the spines like in the lab? Stand close to a leaf and look across it: it should bend smoothly.
 - [ ] Is it common enough? It grows only on the wettest 2% of the ground, about 530 plants for each hectare there, and in thickets at the best springs. All of that is a guess.
 
-**Vine maple and low plants** (`feat/usual-plants`; bake `floor.trees` again after merging)
+**Vine maple and low plants** (on another PC, bake `floor.trees` again)
 - [ ] **Vine maple:** go to (12350, 2582) and look north. Does it have the shape that you made in the lab? The game has two plants of your recipe, 2.6 and 3.8 m high. More recipes would give more variety.
 - [ ] **Low plants, unchecked recipes:** bunchberry (4041, 1350), vanilla leaf (5097, 2742), foamflower (12651, 7560), Solomon's seal (11655, 13242), beadlily (3081, 4416), twinflower (13143, 9576), prince's pine (7929, 4386), trillium (7695, 10101), beargrass (11769, 13800), inside-out flower (2775, 10026). A botanist should look first at inside-out flower, whose leaflets overlap into a "C", in the lab as well.
 
