@@ -2293,11 +2293,11 @@ Concepts: dendritic, distance field
 Unsafe / new dependencies: none
 
 ## 2026-12-29: Small side lobes for devil's club in the plant lab (feat/devils-club-veins)
-What changed: a lobe can have two small side lobes, 0.75 of the way to its tip. Two larger veins lead to their tips. Four new sliders in "Hands and fans": on how many lobes, where, how large, and how thick their veins are. The front lobe always comes first, then the next one on each side, and so on. At first they came by chance, which Ales corrected on the same day. Devil's club has them on three lobes, other plants on none.
+What changed: lobes can have small side lobes, 0.75 of the way to their tips: two on the front lobe, and one on every other, on the side away from the front. Larger veins lead to their tips. Four new sliders in "Hands and fans": on how many lobes, where, how large, and how thick their veins are. The front lobe always comes first, then the next one on each side, and so on. At first they came by chance, which Ales corrected on the same day. Devil's club has them on three lobes, other plants on none.
 Why: Ales saw this on real devil's club.
-How: the outline of a lobe gets a point on each side, with a notch towards the large tip, and the mesh has corners exactly there. The two veins are drawn before all others, so those keep away from them. Only lobes that can have small ones get the larger veins. With a number like 3.5, a lobe that goes without still has them, because leaves share their nets.
+How: the outline of a lobe gets a point for each small one, with a notch towards the large tip, and the mesh has corners exactly there. The larger veins are drawn before all others, so those keep away from them. Only lobes that can have small ones get the larger veins. With a number like 3.5, a lobe that goes without still has them, because leaves share their nets.
 Measured: not measured. Only the lab changed, not the game.
-Tests: in the lab's own check: five lobes with small ones have exactly 15 tips, at the place that the slider says, for three places. They are on the front lobe and those next to it, for five settings with eight leaves each. Two more settings in the check that veins don't cross or leave their lobe.
-Known issues: both small lobes of a pair come together, never only one.
+Tests: in the lab's own check: five lobes with small ones have exactly 11 tips, at the place that the slider says, for three places. They are on the front lobe and those next to it, on the right side, for five settings with eight leaves each. Two more settings in the check that veins don't cross or leave their lobe.
+Known issues: none.
 Concepts: none new
 Unsafe / new dependencies: none
