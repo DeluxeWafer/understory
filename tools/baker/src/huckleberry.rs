@@ -1,5 +1,6 @@
 //! Thinleaf huckleberry for the game, from the recipes of the plant lab: one for most places,
-//! one for full sun and one for deep shade. It grows as salal does, in shrubs.rs. Its leaves of
+//! one for full sun and one for deep shade. Oval-leaf huckleberry is close enough to be a fourth
+//! form of it, but is larger and has one more generation of twigs. Both grow as salal does, in shrubs.rs. Its leaves of
 //! about 3.5 cm are in two rows along thin twigs. Close to the camera each one is a shape of
 //! its own: two triangles, folded along the middle, with the tip as low as in the lab. From further away, a card is a whole twig.
 
@@ -19,23 +20,34 @@ use crate::{
     trees::{Vector, add, cross, length, unit},
 };
 
-/// The usual one, then in the order of `kind::HUCKLEBERRIES` in the game's floor.rs.
-pub const FORMS: [Recipe; 3] = [
+/// The usual one, then in the order of `kind::HUCKLEBERRIES` in the game's floor.rs. The last
+/// one is the other species.
+pub const FORMS: [Recipe; 4] = [
     Recipe(include_str!("../../plant_lab/recipes/huckleberry.json")),
     Recipe(include_str!("../../plant_lab/recipes/huckleberry_sun.json")),
     Recipe(include_str!(
         "../../plant_lab/recipes/huckleberry_shade.json"
+    )),
+    Recipe(include_str!(
+        "../../plant_lab/recipes/oval_huckleberry.json"
     )),
 ];
 
 /// Which of the large pictures it is: they come after that of Oregon grape.
 const LEAVES: u8 = GROWN_BARK + 12;
 /// How many leaves are above each other in it, and where those of each form begin and end.
-const TILES: usize = 8;
-const OF_FORM: [[usize; 2]; 3] = [[0, 4], [4, 6], [6, 8]];
+const TILES: usize = 10;
+const OF_FORM: [[usize; 2]; FORMS.len()] = [[0, 4], [4, 6], [6, 8], [8, 10]];
 /// How many twigs are beside each other in the picture for far ones, and those of each form.
-const TWIGS: usize = 4;
-const TWIGS_OF_FORM: [[usize; 2]; 3] = [[0, 2], [2, 3], [3, 4]];
+const TWIGS: usize = 5;
+const TWIGS_OF_FORM: [[usize; 2]; FORMS.len()] = [[0, 2], [2, 3], [3, 4], [4, 5]];
+/// Of the many smallest twigs of oval-leaf huckleberry, far ones have one of four, and so much
+/// longer and wider that there is about as much leaf.
+const FEWER: usize = 4;
+const LARGER: f32 = 2.45;
+/// Close ones have two of three leaves there, larger by the root of 1.5: as much leaf again.
+const THIRD: usize = 3;
+const THIRD_LARGER: f32 = 1.225;
 
 /// The lightest colour of any leaf, as in shrubs.rs.
 fn fresh() -> Color {
@@ -63,23 +75,24 @@ fn twig(recipe: &Recipe) -> [f32; 2] {
 
 // ---------------------------------------------------------------- pictures
 
-/// For close ones: eight leaves, and the normal map.
+/// For close ones: ten leaves, and the normal map.
 pub fn large_pictures() -> Vec<Image> {
     let mut canvas = Canvas::new(LARGE, 0.4, &FORMS[0], fresh());
-    let side = LARGE[1] / TILES;
+    // Not a whole number of pixels, so each begins where its corners expect it.
+    let side = LARGE[1] as f32 / TILES as f32;
     for (form, [first, _]) in OF_FORM.into_iter().enumerate() {
         let looks = looks(form);
         let frame = Diamond::around(&looks);
-        let down = side as f32 / (frame.ends[1] - frame.ends[0]);
+        let down = side / (frame.ends[1] - frame.ends[0]);
         for (number, look) in looks.iter().enumerate() {
-            let top = (first + number) * side;
+            let top = (first + number) as f32 * side;
             let spot = Spot {
-                from: [LARGE[0] as f32 / 2.0, top as f32 - frame.ends[0] * down],
+                from: [LARGE[0] as f32 / 2.0, top - frame.ends[0] * down],
                 angle: 0.0,
                 scale: [LARGE[0] as f32 / 2.0 / frame.half, down],
                 light: 1.0,
                 tilt: [0.0; 2],
-                rows: [top, top + side],
+                rows: [top, top + side].map(|row| row.round() as usize),
             };
             canvas.leaf(look, &spot);
         }
@@ -199,6 +212,14 @@ fn card(
         whole.ends = ends.map(|end| add(end, out, -whole.wide));
         whole.wide *= 2.0;
         whole.across = [middle - edge, edge * 2.0];
+        if stem.order > 2 {
+            // Larger around its middle.
+            let more = (LARGER - 1.0) / 2.0;
+            let along = add(whole.ends[1], whole.ends[0], -1.0);
+            whole.ends = [(whole.ends[0], -more), (whole.ends[1], more)]
+                .map(|(end, by)| add(add(end, along, by), out, -whole.wide * more));
+            whole.wide *= LARGER;
+        }
         whole.add(mesh);
     }
 }
@@ -227,7 +248,9 @@ pub fn huckleberry(form: usize, seed: u64) -> TreeShape {
             let (pieces, sides) = match (near, stem.order) {
                 (true, 0) => (4, 4),
                 (true, 1) => (2, 3),
-                (true, _) => (1, 3),
+                (true, 2) => (1, 3),
+                // A millimetre thick, and there are a thousand.
+                (true, _) => (1, 2),
                 (false, 0) => (2, 3),
                 _ => (0, 0),
             };
@@ -238,7 +261,8 @@ pub fn huckleberry(form: usize, seed: u64) -> TreeShape {
                     .collect();
                 tube(mesh, &path, sides, wood(recipe, stem));
             }
-            if let (false, Some(first)) = (near, first[number]) {
+            let is_left_out = stem.order > 2 && !number.is_multiple_of(FEWER);
+            if let (false, false, Some(first)) = (near, is_left_out, first[number]) {
                 let (color, count) = sums[number];
                 let color = tint(color.map(|part| part / count), print.fresh);
                 card(
@@ -256,7 +280,15 @@ pub fn huckleberry(form: usize, seed: u64) -> TreeShape {
         }
         let [from, to] = OF_FORM[form];
         let (saddle, curl, fold, varied) = (p("saddle"), p("curl"), p("fold"), p("bvary"));
-        for leaf in &grown.leaves {
+        for (number, leaf) in grown.leaves.iter().enumerate() {
+            // Thinleaf huckleberry has fewer leaves, and keeps all of them.
+            let is_small_twig = grown.stems[leaf.stem].order > 2;
+            if is_small_twig && number % THIRD == 0 {
+                continue;
+            }
+            let mut leaf = leaf.clone();
+            leaf.long *= if is_small_twig { THIRD_LARGER } else { 1.0 };
+            let leaf = &leaf;
             let saddle = saddle * (1.0 + 0.8 * varied * even(&mut random));
             let bends = Bends {
                 saddle,
@@ -276,10 +308,8 @@ mod tests {
     /// Sizes are in centimetres, the average of twelve plants in the lab.
     #[test]
     fn it_is_as_large_as_in_the_lab_and_cheap() {
-        for (form, [lab_high, lab_wide]) in [[82.0, 161.0], [71.0, 131.0], [74.0, 232.0]]
-            .into_iter()
-            .enumerate()
-        {
+        let sizes = [[82.0, 161.0], [71.0, 131.0], [74.0, 232.0], [124.0, 206.0]];
+        for (form, [lab_high, lab_wide]) in sizes.into_iter().enumerate() {
             let shape = huckleberry(form, 66);
             let leaves = grow(&FORMS[form], 66).leaves.len();
             let [near, far] = [0, 1].map(|mesh| shape.meshes[mesh].indices.len() / 3);
@@ -289,7 +319,12 @@ mod tests {
             );
             assert!((high / lab_high - 1.0).abs() < 0.2, "{high}");
             assert!((wide / lab_wide - 1.0).abs() < 0.25, "{wide}");
-            assert!(near < 9_000 && far < 1_100, "{near} {far}");
+            let most = if form == 3 {
+                [19_000, 1_500]
+            } else {
+                [9_000, 1_100]
+            };
+            assert!(near < most[0] && far < most[1], "{near} {far}");
         }
     }
 

@@ -57,6 +57,7 @@ Two sources say how much of the ground is below plants. One survey of old Dougla
 | Oregon oxalis | A low carpet | Moist ground | Moist, best below 650 m, none above 950 |
 | Pacific rhododendron | 1 to 5 m, leaves 8 to 20 cm | Ridges with thin, rocky soil; open and tree-like in shade | Dry, 550 to 1,250 m |
 | Red huckleberry | 1.2 to 3 m | Up to about 1,200 m near Mount Hood; often on dead wood | Medium, best below 900 m, none above 1,250; also on rotten logs |
+| Oval-leaf huckleberry | 0.4 to 4 m; in the game about 1.4 m | From the sea to the tree line, most common at middle heights | Moist, best from 650 to 1,300 m |
 | Huckleberry | 30 to 120 cm; in the game about 60 to 90 cm | High ground (thinleaf huckleberry) | 800 to 1,650 m |
 
 Sizes and heights come from the Forest Service's plant reviews [9]. The upper limits in the game are lower than the highest finds on purpose, because plants get rare long before they stop. How they are divided by wetness is a judgement.
@@ -189,7 +190,7 @@ Ales, 2026-12-25: plain rocks that make no sense are a pet peeve. A rock has to 
 
 **Decided on 2026-12-29:** the stones in `main` are good enough as placeholders, and so is their rule for moss (see "Rock and rubble"). When proper formations are built, **the set of shapes grows slightly.** Until then, `feat/rock-kinds` isn't merged. It stays as a source: it has six kinds of rock from the geological map, their pictures, and a file of recipes.
 
-**Room for models:** the floor uses 73 of 84. The branch has 44 models of rock where `main` has 9, which would make 107. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` and measure what that costs. More than 128 is impossible.
+**Room for models:** the floor uses 74 of 84. The branch has 44 models of rock where `main` has 9, which would make 107. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` and measure what that costs. More than 128 is impossible.
 
 **Seen in the area by Ales:** rocks come in a wide range of sizes, and most have some soil and dead leaves piled up on the uphill side.
 

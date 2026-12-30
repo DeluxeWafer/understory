@@ -128,7 +128,7 @@ None has flowers, fruit, holes or brown edges.
 | Plant | What is known of its shape | Where |
 | --- | --- | --- |
 | Red huckleberry, *Vaccinium parvifolium* | 1.2 to 3 m. Leaves 1.3 to 3.8 cm, very thin, smooth edge. Bright green, angled twigs [15]. Loses its leaves | General knowledge: often on rotten stumps and logs. **In the game since 2026-12-28.** On the west slope of the Cascades near Mount Hood from the lowest places up to Government Camp, about 1,200 m [19] |
-| Oval-leaf huckleberry, *Vaccinium ovalifolium* | 0.4 to 4 m, lower in shade. Blunt oval leaves of 2.5 to 5 cm, hardly toothed, pale below. Angled twigs [16]. Loses its leaves | Not looked up |
+| Oval-leaf huckleberry, *Vaccinium ovalifolium* | 0.4 to 4 m, lower in shade. Blunt oval leaves of 2.5 to 5 cm, hardly toothed, pale below. Angled twigs [16]. Loses its leaves | From sea level to the tree line, most common at middle heights [16, summary only]. **In the game since 2026-12-29** |
 | Devil's club, *Oplopanax horridus* | 1 to 3 m, few branches. Spines on stems and on the veins of leaves. Leaves with 5 to 7 lobes, 10 to 35 cm wide [17]. Loses its leaves | Wet ground, streams |
 | Lady fern, *Athyrium filix-femina* | Fronds 20 to 90 cm long and 5 to 25 wide, divided two or three times, narrow at both ends, light yellow-green [18]. Dies back in winter | General knowledge: wet ground |
 | Mushrooms | Not looked up | |
@@ -143,7 +143,7 @@ None has flowers, fruit, holes or brown edges.
 
 ## The plant lab
 
-Open `tools/plant_lab/index.html` in a browser. It grows 25 species from numbers, and every number has a slider. **The game has seven of them from here:** sword fern, lady fern, deer fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape. The others are in the lab since 2026-12-28 with first recipes by Claude, made from the sizes on this page and in [GROUND_PLANTS.md](GROUND_PLANTS.md). Ales has not judged them yet. The game still has its older models of those, or none.
+Open `tools/plant_lab/index.html` in a browser. It grows 25 species from numbers, and every number has a slider. **The game has eight of them from here:** oval-leaf huckleberry, sword fern, lady fern, deer fern, salal, thinleaf huckleberry, red huckleberry and dwarf Oregon grape. The others are in the lab since 2026-12-28 with first recipes by Claude, made from the sizes on this page and in [GROUND_PLANTS.md](GROUND_PLANTS.md). Ales has not judged them yet. The game still has its older models of those, or none.
 
 - **What it has that the game lacks:** woody stems that bend at every leaf, branches, the lobe on fern leaflets, a scaly stalk, a stem below Oregon grape, pale undersides, berries, and new fern fronds that are still rolled up.
 - **Sword ferns differ a lot, though all are one species** (Ales, 2026-12-27, from real ones): leaflets have an S-curve, turn about their own axis so that the upper side faces the tip of the frond, and have a slight V-shaped groove. Fronds are even or very uneven, some are curled, some perked up, and some droop with a strong S. The lab has sliders and starting points for each. "Plants in a patch differ" spreads them around the recipe. That unevenness grows with a frond's age is Ales's guess, and has its own slider.

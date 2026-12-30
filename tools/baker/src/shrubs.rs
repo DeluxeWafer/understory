@@ -692,6 +692,7 @@ impl Frame {
 
 // ---------------------------------------------------------------- growing
 
+#[derive(Clone)]
 pub struct Leaf {
     pub at: Vector,
     pub towards: Vector,

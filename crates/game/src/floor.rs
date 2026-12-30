@@ -110,12 +110,14 @@ pub mod kind {
     pub const RED_HUCKLEBERRY: u8 = RED_HUCKLEBERRIES;
     /// Only on logs, and gone as soon as those are.
     pub const YOUNG_RED_HUCKLEBERRY: u8 = RED_HUCKLEBERRIES + 1;
-    /// Two more forms of [`HUCKLEBERRY`], in the order of `FORMS` in the baker's huckleberry.rs.
+    /// Two more forms of [`HUCKLEBERRY`], and another species, in the order of `FORMS` in the baker's huckleberry.rs.
     pub const HUCKLEBERRIES: u8 = RED_HUCKLEBERRIES + 2;
     pub const SUN_HUCKLEBERRY: u8 = HUCKLEBERRIES;
     pub const SHADE_HUCKLEBERRY: u8 = HUCKLEBERRIES + 1;
+    /// Oval-leaf huckleberry.
+    pub const OVAL_HUCKLEBERRY: u8 = HUCKLEBERRIES + 2;
     /// From the plant lab, like the sword ferns, but on wet ground.
-    pub const LADY_FERN: u8 = HUCKLEBERRIES + 2;
+    pub const LADY_FERN: u8 = HUCKLEBERRIES + 3;
     /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
     /// each of the first three.
     pub const LOW_PLANTS: u8 = LADY_FERN + 1;
@@ -153,7 +155,7 @@ struct Plant {
 
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
 /// their forms, and `covers` is the average of those. `Planter::salal` does it for salal.
-const PLANTS: [Plant; 9] = [
+const PLANTS: [Plant; 10] = [
     Plant {
         kind: kind::LARGE_FERN,
         layer: Layer::Herbs,
@@ -229,6 +231,17 @@ const PLANTS: [Plant; 9] = [
         height: [-1, 0, 1300, 1700],
         wetness: [165, 215, 254, 255],
     },
+    // Oval-leaf huckleberry grows from the coast to the highest forests, and mostly at middle
+    // heights: see docs/UNDERGROWTH_SPECIES.md. That it is on moist ground, below the thinleaf
+    // huckleberry, and how many there are, are guesses.
+    Plant {
+        kind: kind::OVAL_HUCKLEBERRY,
+        layer: Layer::Shrubs,
+        covers: 195,
+        cover: 90,
+        height: [250, 650, 1300, 1650],
+        wetness: [110, 160, 235, 255],
+    },
 ];
 
 /// The average colours of the leaves of [`PLANTS`], as `render::leaf_color` finds them in the
@@ -243,6 +256,7 @@ const COLORS: [[u8; 3]; PLANTS.len()] = [
     [40, 73, 51],
     [64, 107, 45],
     [47, 96, 40],
+    [66, 105, 61],
 ];
 /// The same for all low plants together.
 const LOW_COLOR: [u8; 3] = [61, 85, 41];
@@ -2019,7 +2033,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x3B69_7A7A_4B87_0461;
+    const EXPECTED_HASH: u64 = 0xD6C9_90E5_1693_CA36;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2209,6 +2223,26 @@ mod tests {
             (covers / planned - 1.0).abs() < 0.15,
             "{covers}, not {planned}"
         );
+    }
+
+    /// It is common enough to be found, and only grows at middle heights.
+    #[test]
+    fn oval_leaf_huckleberry_grows_at_middle_heights() {
+        let (map, ..) = land();
+        let heights = on_each(|_, things| {
+            let bushes = (things.iter()).filter(|thing| thing.model == kind::OVAL_HUCKLEBERRY);
+            let foot = WorldPosition::from_metres(0, 0.0, 0);
+            bushes
+                .map(|bush| map.height_at(&foot.translated([bush.at[0], 0.0, bush.at[1]])))
+                .collect::<Vec<_>>()
+        });
+        let heights = heights.concat();
+        let hectares = area() / 10_000.0 * places().count() as f64;
+        let mean = heights.iter().sum::<f32>() / heights.len() as f32;
+        let each = heights.len() as f64 / hectares;
+        println!("{each:.0} for each hectare, {mean:.0} m high on average");
+        assert!((5.0..60.0).contains(&each));
+        assert!(heights.iter().all(|high| (240.0..1660.0).contains(high)));
     }
 
     /// Many on wet ground, hardly any elsewhere, and none so high up that snow lies long.

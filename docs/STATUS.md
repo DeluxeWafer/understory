@@ -12,7 +12,7 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
-- **Reference PC:** foliage is within its budget at the full 1920 x 1080 with Better, 3.74 of 4.0 ms at worst in ten views. CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
+- **Reference PC:** foliage is within its budget at the full 1920 x 1080 with Better, 3.91 of 4.0 ms at worst, at the densest place with oval-leaf huckleberries (14341, 3826). CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
 - **Everything is in `main`,** except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
 
@@ -21,8 +21,7 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 Start from `main`, with a new branch.
 
 **Next, in the order Ales chose (2026-12-29):**
-1. **Ground plants:** more undergrowth from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs` and `huckleberry.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 73 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too. Ales's recipes for these are waiting in `tools/plant_lab/recipes/`:
-   - **Oval-leaf huckleberry** (`oval_huckleberry.json`).
+1. **Ground plants:** more undergrowth from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs` and `huckleberry.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 74 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too. Ales's recipes for these are waiting in `tools/plant_lab/recipes/`:
    - **Rhododendron** (`rhododendron.json`), which replaces the old model. The recipe is the base (Ales, 2026-12-29): plants should differ a lot with how fertile the ground is, and so should how many there are, up to thickets that one can hardly get through.
    - **Salal** needs a few large, connected patches (Ales, 2026-12-29). That is about where it grows: the thickets of today are single plants. Do it together with the rhododendron.
 2. **Ground debris,** together with the new look of the bare ground: soil and muck that follow the ground maps, without moss and needles. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
@@ -132,6 +131,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] **Sword ferns:** are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
 - [ ] **Sharp ferns:** crouch beside one. Do you still see polygons? Walk back to about 15 m: does the change to the simpler fern show? How strong the groove is: `leans` in `paint` in `tools/baker/src/ferns.rs`. If you like it, the other plants can get the same.
 - [ ] **Lady fern:** 2336, 8306 or 11292, 8284. Is its green too blue beside the other plants? Are there enough on wet ground, and too many anywhere? How many: the last line of `PLANTS` in `crates/game/src/floor.rs`.
+- [ ] **Oval-leaf huckleberry:** 14380, 11350 or 8289, 11294. Is the bush full enough, and are there too many or too few? Where it grows is the last entry of `PLANTS` in `crates/game/src/floor.rs`. The foliage budget has hardly any room left at its densest places.
 - [ ] **Deer fern:** 14308, 3764. Do its leaflets roll down enough, and are the stalks with spores dark enough? "Leaflets on those" in the lab (0.7) is Claude's guess for "a bit less".
 - [ ] **Salal:** 6825, 6828 for a sunny patch, 11256, 3737 for big thickets. Cards are only deep inside those: are any still visible? Are there too many or too few thickets (4% of all plants)? Do the edges of leaves catch the light, and are the waves calm enough?
 - [ ] **Oregon grape:** 7008, 8315 or 2264, 6714. Do leaves look right, also on upright stems? Four numbers are Claude's: more lobes and sweep towards the tip, yellow points, and how much the number of leaflets differs.

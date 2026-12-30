@@ -2258,3 +2258,13 @@ Tests: new: small fronds on lady fern, two kinds of fronds on deer fern with the
 Known issues: how common lady fern is is a guess. It looks a little blue beside other plants. It doesn't die back in winter, because there are no seasons yet.
 Concepts: none new; the rolled edge is a normal map
 Unsafe / new dependencies: none
+
+## 2026-12-29: Oval-leaf huckleberry, from the plant lab into the game (feat/oval-huckleberry)
+What changed: A new bush of about 1.4 m, from Ales's recipe, on moist ground at middle heights. It is the first starting point of its plant in the lab.
+Why: Ales sent the recipe.
+How: It is a fourth form in `huckleberry.rs`, because the thinleaf huckleberry has the same way of growing. It has about 7,400 leaves, nearly three times as many. So close bushes have two of three leaves on the smallest twigs, each 1.22 times as long, which is as much leaf. Far ones have one of four of the smallest twigs, larger. The large picture now has ten leaves above each other instead of eight.
+Measured: reference PC, 1920 x 1080, with and without this bush, at the place with the most of them within 4 m (14341, 3826). With "Better": foliage 3.64 to 3.91 of 4.0 ms, shadows 2.14 to 2.28 of 2.5, culling 0.40 of 0.5, render prep 0.82 to 0.84 of 1.0. **With "Best", foliage is over budget there: 5.06 ms, and it was over before, 4.73.** At a place with fewer trees (9771, 5367): foliage 2.59 to 2.75, shadows 1.59 to 1.72. The first version had all leaves and was more common, and took 4.05 ms with "Better".
+Tests: new: bushes grow only at middle heights, and there are enough of them. The tests for size, leaf area, shine and recipes include this bush. The floor's hash changed on purpose.
+Known issues: how common it is and that it likes moist ground are guesses. No berries yet, although the recipe has some. Only "Usual" is in the game, not the low form for shade.
+Concepts: none
+Unsafe / new dependencies: none

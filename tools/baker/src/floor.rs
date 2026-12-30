@@ -189,7 +189,11 @@ fn named_shapes() -> Vec<(u8, TreeShape)> {
     // Both are about as high as the average plant in the lab with this one.
     let forms = (kind::RED_HUCKLEBERRIES..).zip(&sprays::FORMS);
     shapes.extend(forms.map(|(kind, recipe)| (kind, sprays::red_huckleberry(recipe, 105))));
-    let forms = [(kind::SUN_HUCKLEBERRY, 1), (kind::SHADE_HUCKLEBERRY, 2)];
+    let forms = [
+        (kind::SUN_HUCKLEBERRY, 1),
+        (kind::SHADE_HUCKLEBERRY, 2),
+        (kind::OVAL_HUCKLEBERRY, 3),
+    ];
     shapes.extend(forms.map(|(kind, form)| (kind, huckleberry::huckleberry(form, 66))));
     shapes.push((kind::LADY_FERN, ferns::fern(&ferns::LADY, 106)));
     shapes.extend(ground_plants::shapes());
@@ -1911,6 +1915,7 @@ mod tests {
             (huckleberry::FORMS[0].0, "huckleberry"),
             (blue(kind::SUN_HUCKLEBERRY), "huckleberry_sun"),
             (blue(kind::SHADE_HUCKLEBERRY), "huckleberry_shade"),
+            (blue(kind::OVAL_HUCKLEBERRY), "oval_huckleberry"),
         ];
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../plant_lab/recipes");
         for (recipe, name) in all {
@@ -1935,7 +1940,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 73);
+        assert_eq!(shapes.len(), 74);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());
