@@ -2236,3 +2236,12 @@ Tests: 533. The baker's test and the lab's own check of this branch now compare 
 Known issues: with both sliders at 1, "Large, by a stream" has more triangles than the lab can show, and it says so below the picture.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-29: Keep your own recipes in the plant lab (feat/leaflet-density)
+What changed: "Keep this" at the top of the plant lab keeps the plant under a name. It gets a card before the starting points, with a cross to delete it. "Usual", "Original" and reloading the page leave these recipes alone. Using a name again asks for a second press, and deleting asks first. The text above "Recipe" now says that "Use this" is for pasted recipes.
+Why: Ales lost a recipe with one click on "Usual".
+Measured: Only the lab changed, so no frame times.
+Tests: a new part in the lab's own check: recipes come back as they were, stay with their plant, only the right one is deleted, and a list that can't be read is never written over. It uses a place of its own, so real recipes stay as they are. By hand, in the browser: keep, click "Usual", reload, load, undo, replace and delete. No Rust code changed.
+Known issues: the browser keeps the recipes, for one browser and one address. The page opened as a file and through a local web server have separate lists, and clearing the browser's data deletes them. "Undo" still forgets everything on a reload.
+Concepts: none
+Unsafe / new dependencies: none

@@ -22,6 +22,9 @@ button.go{background:var(--bud);border-color:var(--bud);color:#2a1006;font-weigh
 #bar{height:8px;border:2px solid #fff;border-top:0;margin-bottom:2px;width:100px}#cm{font-weight:700}
 #shelf{grid-area:shelf;display:flex;gap:8px;overflow-x:auto;padding:10px 16px;background:var(--deep)}
 #shelf button{flex:none;width:124px;padding:0 4px 5px;overflow:hidden;font-size:14px;line-height:1.2;display:flex;flex-direction:column;gap:4px;align-items:center}#shelf canvas{width:122px;height:78px}
+#mine,#given{display:flex;gap:8px;flex:none}#mine:empty{display:none}#shelf .own{position:relative;flex:none}#shelf .own>button:first-child{border-color:var(--new)}
+#shelf .own>button+button{position:absolute;top:2px;right:2px;width:30px;min-height:30px;padding:0;font-size:20px;line-height:26px;display:block}
+#keepdlg input{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 12px;width:100%}
 #side{grid-area:side;overflow-y:auto;border-left:1px solid var(--line)}
 details{border-bottom:1px solid var(--line)}summary{padding:12px 16px;font-weight:700;font-size:18px;cursor:pointer}
 .body{padding:0 16px 14px}.body p{margin:4px 0 8px;color:var(--soft);font-size:14px}
@@ -36,11 +39,12 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 </style></head><body>
 <header><h1>Plant lab</h1>
 <label>Plant <select id="kind"></select></label><button id="original">Original</button>
-<button id="undo">Undo</button><button id="redo">Redo</button><button id="dice">Surprise me</button><button id="other">Another one</button><button id="recipe">Recipe</button><p id="about"></p></header>
+<button id="undo">Undo</button><button id="redo">Redo</button><button id="dice">Surprise me</button><button id="other">Another one</button><button id="recipe">Recipe</button><button id="keep" class="go">Keep this</button><p id="about"></p></header>
 <main id="stage"><canvas id="view" tabindex="0" aria-label="The plant. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
 <div id="views"></div><div id="foot"><div id="bar"></div><span id="cm"></span></div><div id="oops" hidden></div></main>
-<section id="shelf" aria-label="Starting points"></section><aside id="side"></aside>
-<dialog id="dlg"><h2>Recipe</h2><p>All the numbers behind this plant. Copy it to send or keep it, or paste one here and use it.</p><textarea id="text" spellcheck="false" aria-label="Recipe"></textarea><div class="btns"><button id="copy">Copy</button><button id="use" class="go">Use this</button><button id="close">Close</button></div><p id="said" role="status"></p></dialog>
+<section id="shelf" aria-label="Your recipes and starting points"><div id="mine"></div><div id="given"></div></section><aside id="side"></aside>
+<dialog id="dlg"><h2>Recipe</h2><p>All the numbers behind this plant. Copy it to send it. To see another one, paste it here in place of this one, then press "Use this". "Keep this" at the top of the page keeps a plant.</p><textarea id="text" spellcheck="false" aria-label="Recipe"></textarea><div class="btns"><button id="copy">Copy</button><button id="use" class="go">Use this</button><button id="close">Close</button></div><p id="said" role="status"></p></dialog>
+<dialog id="keepdlg"><form id="keepform"><h2>Keep this plant</h2><p>It gets a card below the picture, before the starting points, and stays there until you delete it.</p><label>Name <input id="name" maxlength="40" autocomplete="off" required></label><div class="btns"><button id="keepit" class="go">Keep</button><button id="notkeep" type="button">Close</button></div><p id="keepsaid" role="status"></p></form></dialog>
 <script>
 {
 const $=i=>document.getElementById(i),root=document.documentElement;
@@ -857,16 +861,33 @@ function panel(){
  const b=part('Colours',99),box=document.createElement('div');box.className='colors';b.append(box);for(const[id,name]of COLORS){const l=document.createElement('label'),i=document.createElement('input');i.type='color';i.value=now.c[id];i.oninput=()=>{remember();now.c[id]=i.value;soon()};l.append(i,name);box.append(l)}
  const later=part('Not here yet',99);for(const t of NOT_YET){const p=document.createElement('p');p.textContent=t;later.append(p)}
 }
-function shelf(){
- const box=$('shelf');box.textContent='';const w=canvas.width,h=canvas.height;canvas.width=366;canvas.height=234;
- KINDS[kind][4].forEach(([name],i)=>{const s=start(kind,i),g=load(grow(kind,s,'plant'));paint(s,g,fitted(g,366/234,'plant'),366,234);
-  const b=document.createElement('button'),c=document.createElement('canvas');c.width=366;c.height=234;c.getContext('2d').drawImage(canvas,0,0);b.append(c,name);b.onclick=()=>{last=0;remember();now=start(kind,i);after()};box.append(b)});
+/// Ales's own recipes, for each plant in the order they were kept. They have a place of their own, so nothing
+/// but "Keep this" and the cross on their card changes them. Always read anew, because two tabs may be open.
+let KEPT='plant lab kept',from='';
+const mine=()=>{const all=JSON.parse(localStorage.getItem(KEPT)||'[]');if(!Array.isArray(all))throw Error('not a list');return all};
+const own=()=>{try{return mine().filter(r=>r?.plant==KINDS[kind][0]&&r.name)}catch{return[]}};
+const isSame=(a,name)=>a.plant==KINDS[kind][0]&&a.name==name;
+/// Both throw if the browser doesn't let the page keep anything, or if what is there can't be read.
+function keepAs(name){const all=mine(),r={plant:KINDS[kind][0],name,...clone(now)},at=all.findIndex(a=>isSame(a,name));if(at<0)all.push(r);else all[at]=r;localStorage.setItem(KEPT,JSON.stringify(all))}
+const forget=name=>localStorage.setItem(KEPT,JSON.stringify(mine().filter(a=>!isSame(a,name))));
+/// Small pictures of plants, each a button that shows its plant. This uses the large canvas: show the plant again afterwards.
+function cards(box,all){
+ box.textContent='';const w=canvas.width,h=canvas.height;canvas.width=366;canvas.height=234;
+ for(const{name,s,isOwn}of all){const g=load(grow(kind,s,'plant'));paint(s,g,fitted(g,366/234,'plant'),366,234);
+  const b=document.createElement('button'),c=document.createElement('canvas');c.width=366;c.height=234;c.getContext('2d').drawImage(canvas,0,0);b.append(c,name);b.onclick=()=>{last=0;remember();now=clone(s);from=isOwn?name:'';after()};
+  if(!isOwn){box.append(b);continue}
+  const d=document.createElement('div'),x=document.createElement('button');d.className='own';x.textContent='\u00d7';x.title=`Delete "${name}"`;x.setAttribute('aria-label',x.title);
+  x.onclick=()=>{if(!confirm(`Delete your recipe "${name}"? This can't be undone.`))return;try{forget(name)}catch{alert('The browser did not let the lab delete it.')}if(from==name)from='';ownCards()};d.append(b,x);box.append(d)}
  canvas.width=w;canvas.height=h;
 }
+const shelfOwn=()=>cards($('mine'),own().map(r=>({name:r.name,s:checked(kind,r),isOwn:true})));
+const ownCards=()=>{shelfOwn();rebuild(false)};
+function shelf(){shelfOwn();cards($('given'),KINDS[kind][4].map(([name],i)=>({name,s:start(kind,i)})))}
+addEventListener('storage',e=>{if(e.key==KEPT)ownCards()});
 const after=(isNew=true)=>{panel();rebuild(isNew);keep();buttons()};
-function choose(k){kind=k;now=checked(k,stored[KINDS[k][0]]);past=[];next=[];$('kind').value=k;$('about').textContent=KINDS[k][3];$('side').textContent='';shelf();grown=null;after()}
+function choose(k){kind=k;from='';now=checked(k,stored[KINDS[k][0]]);past=[];next=[];$('kind').value=k;$('about').textContent=KINDS[k][3];$('side').textContent='';shelf();grown=null;after()}
 for(const[name,is]of[['Ferns',k=>k[2]==FROND],['Shrubs',k=>[SHRUB,THICK,SMALLTREE].includes(k[2])],['Low plants',k=>k[2]==HERB||k[2]==GRASS]]){const g=document.createElement('optgroup');g.label=name;KINDS.forEach((k,i)=>is(k)&&g.append(new Option(k[1],i)));$('kind').add(g)}$('kind').onchange=()=>choose(+$('kind').value);
-$('original').onclick=()=>{last=0;remember();now=start(kind);after()};
+$('original').onclick=()=>{last=0;remember();now=start(kind);from='';after()};
 $('undo').onclick=()=>{next.push(now);now=past.pop();last=0;after(false)};$('redo').onclick=()=>{past.push(now);now=next.pop();last=0;after(false)};
 $('other').onclick=()=>{last=0;remember();now.seed=Math.floor(Math.random()*99999);after(false)};
 $('dice').onclick=()=>{last=0;remember();for(const g of KINDS[kind][2])for(const d of g[2])if(Math.random()<.4&&!['stem','fruit','fiddle','dead','sori','lost'].includes(d[0]))now.p[d[0]]=clamp(Math.round((now.p[d[0]]*(1+(Math.random()-.5)*.6)+(d[3]-d[2])*(Math.random()-.5)*.06)/d[4])*d[4],d[2],d[3]);now.seed=Math.floor(Math.random()*99999);after()};
@@ -878,6 +899,14 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('text').va
 $('use').onclick=()=>{let r;try{r=JSON.parse($('text').value)}catch{$('said').textContent='This is not a whole recipe. It has to begin with { and end with }.';return}
  const k=KINDS.findIndex(x=>x[0]==r?.plant);if(k<0){$('said').textContent='This recipe doesn\'t say which plant it is for.';return}
  if(k!=kind){stored[KINDS[k][0]]=checked(k,r);choose(k)}else{last=0;remember();now=checked(k,r);after()}$('dlg').close()};
+// Keeping under a name that is there already needs a second press.
+let isSure='';
+$('keep').onclick=()=>{const names=own().map(r=>r.name);let n=1;while(names.includes('My recipe '+n))n++;$('name').value=from||'My recipe '+n;isSure='';$('keepit').textContent='Keep';$('keepsaid').textContent='';$('keepdlg').showModal();$('name').select()};
+$('notkeep').onclick=()=>$('keepdlg').close();$('name').oninput=()=>{isSure='';$('keepit').textContent='Keep';$('keepsaid').textContent=''};
+$('keepform').onsubmit=e=>{e.preventDefault();const name=$('name').value.trim();if(!name)return;
+ if(isSure!=name&&own().some(r=>r.name==name)){isSure=name;$('keepit').textContent='Replace it';$('keepsaid').textContent=`You already have "${name}". Press again to replace it, or change the name.`;return}
+ try{keepAs(name)}catch{$('keepsaid').textContent='The browser did not let the lab keep it. Copy it from "Recipe" instead.';return}
+ from=name;$('keepdlg').close();ownCards();$('shelf').scrollLeft=0};
 const zoom=f=>{cam.far=clamp(cam.far*f,.04,30);draw()},turn=(x,y)=>{cam.yaw-=x;cam.pitch=clamp(cam.pitch+y,-.05,1.55);draw()};
 const held=new Map();let apart=0;
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);held.set(e.pointerId,[e.clientX,e.clientY]);apart=0};
@@ -1026,6 +1055,16 @@ if(test){
   is(g0>g1*1.02&&g1>g2*1.02,'small leaves point the wrong way, '+[g0,g1,g2]);
   const f=get('deer_fern',{fertile:5}),f0=get('deer_fern',{fertile:0});is(f.f.height>f0.f.height*1.5&&f.f.length==f0.f.length,'fronds with spores do not stand up');
  }
+ // Own recipes, in a place for tests, so that Ales's own stay as they are.
+ if(part==1){const place=KEPT,before=[kind,now];KEPT='plant lab test';try{
+  localStorage.removeItem(KEPT);kind=0;now=start(0);now.p.count=17;keepAs('a');now=start(0);keepAs('b');now.p.count=9;keepAs('b');
+  const count=n=>checked(0,own().find(r=>r.name==n)).p.count;
+  if(own().length!=2||count('a')!=17||count('b')!=9)wrong.push('own recipes are not kept as they were');
+  kind=1;if(own().length)wrong.push('own recipes show at the wrong plant');now=start(1);keepAs('a');forget('a');kind=0;
+  if(own().map(r=>r.name)+''!='a,b')wrong.push('deleting takes the wrong recipe');
+  localStorage.setItem(KEPT,'broken');let isRefused=false;try{keepAs('c')}catch{isRefused=true}
+  if(!isRefused||localStorage.getItem(KEPT)!='broken')wrong.push('writes over recipes that it cannot read');
+ }catch(e){wrong.push('own recipes: '+e)}finally{try{localStorage.removeItem(KEPT)}catch{}KEPT=place;[kind,now]=before}}
  if(ids.size!=KINDS.length)wrong.push('two plants with one name');
  // The game's models come from these files, so they have to be what the lab shows.
  const files=KINDS.flatMap((k,i)=>k[4].map((f,n)=>[f[3],i,n])).filter(f=>f[0]&&location.protocol!='file:');
