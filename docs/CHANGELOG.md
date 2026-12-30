@@ -2360,3 +2360,19 @@ Tests: the lab's check looks at places 3 mm apart along every rod, without using
 Known issues: twigs don't bend or break, so the storm pile is airy, with tips up to about 1 m. With hundreds of 3D sticks some stay in the air, and the table says so.
 Concepts: rigid body, position-based dynamics
 Unsafe / new dependencies: none
+
+## 2026-12-30: The lab's ground in the game, as a prototype (feat/lab-ground)
+What changed: `--lab-ground`, or a checkbox under "Foliage and debris", replaces the bare ground and its dead wood with the five places of the ground lab, each for flat, medium and steep ground. **It is off by default, and the usual ground is unchanged.** Stones, boulders, logs, leaning branches and plants stay as they were. The lab has a new slider for the slope: sticks roll downhill, and litter gets thinner and collects uphill of things.
+Why: Ales asked to walk through all of them before anything is tuned.
+How: `tools/ground_lab/export.ps1` has headless Chrome save the 15 patches, and `baker ground` makes pictures of the soil and models of the 3D sticks. The game chooses a place for every metre from the ground maps, the slope, large trunks and the map of fallen wood. The shader shows each metre as a cell with crooked edges and its own part of a picture, turned downhill, so nothing repeats. Alternatives: repeating each picture and hiding the repeats would have been cheaper, but slopes need turned pictures anyway. Drawing the real heights would need many more triangles.
+Fixed on the way: storm piles covered 27% of the sample at first, now 12%. Mounds of litter around sticks that are not in the picture looked like brown ovals; the export leaves them out.
+Measured: reference PC, 1920 x 1080, quality benchmark, usual ground and then the lab's.
+- Terrain (budget 1.0 ms) with "Better": 0.49 to 0.72, 0.73 to 0.97, 0.68 to 0.88, 0.71 to 0.80 (young firs, low forest, stream, young hemlock). With "Best" it is **over budget**: at worst 1.03 to 1.30. The usual ground is over there, too.
+- Foliage (4.0 ms) with "Better": 3.43 to 3.52 at worst, 0.12 more at most. At the densest place (14341, 3826), read from the graph in the game with vsync on, two of four views are **over budget with both grounds**: 4.37 and 4.36, 4.68 and 4.73. That is more than the 3.91 of `STATUS.md`, which was measured in another way.
+- Shadows at most 0.05 more. Culling and render prep the same within 0.02. 31 MB more video memory for the pictures.
+- The Deck was not measured or estimated.
+- Parity test: 13 of 126 fail with each ground, all of the known kinds: nine without shadows, the others about one hidden person or, with the usual ground, one right at its limit.
+Tests: the same cells from two places, only dead wood is replaced, all 15 kinds occur in the world and none covers more than 40%, a file read back is the same, average colours, the shader's sizes, a pile and a heap from a small patch. The lab's own check passes for all five places, now with a slope as well.
+Known issues: which place lies where, and from which slopes, is Claude's guess. Large stones, wet shine and real depth are missing. Both files have to be made on each PC, because they are not in the repository.
+Concepts: mosaic of the ground, height blend
+Unsafe / new dependencies: none. The baker now also uses our own crate `jobs`.

@@ -166,7 +166,7 @@ All of these numbers are guesses, to be judged by eye.
 
 ## The ground lab
 
-`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. **The game doesn't use it yet, and all of its numbers and colours are Claude's guesses** until Ales has judged them. Needles and moss are missing on purpose.
+`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. **The game can show it as a prototype, see [below](#the-labs-ground-in-the-game-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Needles and moss are missing on purpose.
 
 **How it is made.** As in the game's pictures, thousands of pieces fall on a map of heights and come to rest on what lies there. Sticks from 15 mm on (a slider) are real 3D shapes, and thinner ones are part of the surface. "Show 3D sticks" colours the first kind. The game has to make the same division, because few models are free and foliage has hardly any budget left.
 
@@ -181,9 +181,45 @@ Limits: twigs are stiff and never break, so a storm pile is airy, with tips up t
 - Muck fills the deepest hollows up to one level.
 - Everything repeats every 2 m without a seam, except with a trunk or a log.
 
+**Slope** (a slider, 0 to 45 degrees): on a slope the 3D sticks roll and slide downhill while they fall, litter gets thinner and washes out, and what is left collects uphill of sticks and lumps. The lower edge of the picture is downhill.
+
 **What it can't show:** where each kind of ground lies on the map, and what it costs.
 
-**To solve when it comes into the game:** 3D sticks should come as finished piles, saved from the lab or a tool, and not be simulated by every player's machine. That is cheaper, and everyone gets the same pile. Also, heights of up to 45 cm need the blanket's mesh, but its points are 25 cm apart, and those of the lab 2 mm. So the blanket can take the depth and the mounds, a picture the thin sticks, and models the thick ones. Five places with two pictures each would take 40 MB, calculated from today's 8 MB for one.
+## The lab's ground in the game (a prototype)
+
+Since 2026-12-30, on `feat/lab-ground`, for a walk through it. **It is off by default.** `--lab-ground` starts with it, and the checkbox "Ground from the lab (prototype)" under "Foliage and debris" changes between it and the usual ground.
+
+**What there is:** the five places on three slopes each, made in the lab at 0, 23 and 38 degrees: 15 pictures of the soil with everything thin, and 12 piles of the 3D sticks, as models. The pile is the one of the same patch in the lab, but in the game it lies elsewhere than in the picture. The foot of a trunk has no piles, because the lab leaves hardly any thick sticks there. Storm piles lie on a heap of litter, except on steep ground.
+
+**Which place is where:**
+
+| Place | Where | Numbers in `floor/lab_ground.rs` |
+| --- | --- | --- |
+| Foot of a large trunk | Up to 56 cm from the bark of a thick trunk | `FOOT` |
+| Storm pile | Where the map of fallen wood says that most came down | `STORM` |
+| Wet hollow | More and more from wetness 150 to 215, and beside streams | `shares` |
+| Dry ridge | More and more where it is dry, or where rock is close below | `shares` |
+| Under old firs | Everywhere else | |
+
+Medium ground begins at 15 degrees and steep ground at 30, some metres earlier or later (`STEEPER`, `VARIED`). Above about 55 degrees the bare rock shows, as before. All of these are guesses.
+
+**How they blend, and why nothing repeats.** The ground is a mosaic of cells about 1 m wide with crooked edges. Each cell shows its own part of a picture 2 m wide, turned so that its downhill side points down the real slope, or turned at random where it is flat. Where two cells meet, the higher of the two shows: sticks of one reach over the soil of the other. Two places mix by having some cells of each, so a dry ridge breaks up into single patches and doesn't end at a line. From 40 to 54 m away the pictures fade into average colours, one for every 16 m of the world.
+
+**What it replaces:** the pictures of soil and twigs, single twigs, carpets of twigs, litter and piles of branches. **What stays as it was:** stones, boulders, logs, leaning and fallen branches and mounds. The lab has only small stones yet. Until it has large ones, it can't replace those.
+
+**Not there yet:** wet ground doesn't shine. The ground is a flat picture with light and shade in it, so litter 10 cm deep looks deep only from above. Players' PCs don't simulate anything: the piles are finished models.
+
+**To make the files again** after a change in the lab (about a minute and a half in total; both files are made and not in the repository):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/ground_lab/export.ps1
+```
+
+```powershell
+cargo run --release -p baker ground assets/experiments/ground_lab assets/experiments
+```
+
+**Memory:** 31 MB for the 15 pictures. This document said before that five places with two pictures each would take 40 MB from 8 MB for one. That was wrong: it would be 80. These pictures are smaller because they are compressed, with 2 mm for each pixel.
 
 ## Planned: a bit of dirt on everything
 

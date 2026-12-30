@@ -6,14 +6,17 @@
 //! that every computer rounds the same way. How much there is of everything comes from
 //! measurements in old forests of the western Cascades: see docs/GROUND.md.
 
+pub mod lab_ground;
+
 use std::{sync::Arc, time::Instant};
 
 use debug_ui::egui;
 use ecs::WorldPosition;
 use jobs::{Pool, Task};
+use lab_ground::Lab;
 use render::{
-    Blanket, Foot, Forest, ForestData, GroundPlants, Materials, Species, Tree, TreeModel, Wind,
-    pictures, tilt,
+    Blanket, Foot, Forest, ForestData, GroundPlants, Materials, Mosaic, Species, Tree, TreeModel,
+    Wind, pictures, tilt,
 };
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
@@ -503,6 +506,22 @@ struct Site<'a> {
     height: i32,
     /// Of 45 degrees, in parts of `ALL`.
     steep: i32,
+    /// Which way that is: how much the ground rises to the east and south.
+    rise: [i32; 2],
+}
+
+impl<'a> Site<'a> {
+    /// `rise` is how much higher the ground is to the east and south, `metres` further on.
+    fn new(patch: &'a Patch, height: i32, rise: [f32; 2], metres: i32) -> Self {
+        let rise = rise.map(|rise| (rise * 100.0) as i32);
+        let [east, south] = rise;
+        Self {
+            patch,
+            height,
+            steep: (east * east + south * south).isqrt() * ALL / (100 * metres),
+            rise,
+        }
+    }
 }
 
 /// Trunks in squares of 16 m, so that those close to a place are found quickly.
@@ -620,6 +639,23 @@ fn grow_with(
         all.append(&mut planter.things);
     }
     (all, planter.litter)
+}
+
+/// The same with the ground of the lab, and the cells of its mosaic.
+fn grow_lab(
+    map: &HeightMap,
+    ground: &GroundMaps,
+    undergrowth: &Undergrowth,
+    around: [i32; 2],
+) -> (Vec<Tree>, Vec<[u8; 4]>) {
+    let (things, _) = grow_with(map, ground, undergrowth, around, false);
+    let from = around.map(|at| (at - REACH).div_euclid(16) * 16);
+    let to = around.map(|at| (at + REACH).div_euclid(16) * 16 + 15);
+    let mut planter = Planter::new(map, ground, undergrowth, from, to);
+    planter.things = things;
+    let near = squares(ground, around, LOW_REACH).map(|(corner, _)| corner);
+    let cells = planter.show_lab(near, around);
+    (planter.things, cells)
 }
 
 /// The corners of all squares of 16 m that `reach` metres around a place touch, and how far
@@ -771,6 +807,7 @@ pub fn from_afar(
                 patch,
                 height: map.height_at(&place) as i32,
                 steep: 0,
+                rise: [0; 2],
             };
             // Of 100,000: `share` is how many of them grow on 1000 square metres.
             let covers: [i32; PLANTS.len()] = std::array::from_fn(|number| {
@@ -905,16 +942,10 @@ impl<'a> Planter<'a> {
             self.height([x + 2.0, z]) - self.height([x - 2.0, z]),
             self.height([x, z + 2.0]) - self.height([x, z - 2.0]),
         ];
-        // In centimetres, on 4 m.
-        let [east, south] = [east, south].map(|rise| (rise * 100.0) as i32);
-        let steep = (east * east + south * south).isqrt() * ALL / 400;
         let place = WorldPosition::from_metres(x as i32, 0.0, z as i32);
         let [px, pz] = [x as usize, z as usize].map(|at| at / sim::PATCH as usize);
-        Site {
-            patch: &self.ground.patches()[pz * self.ground.side() + px],
-            height: self.map.height_at(&place) as i32,
-            steep,
-        }
+        let patch = &self.ground.patches()[pz * self.ground.side() + px];
+        Site::new(patch, self.map.height_at(&place) as i32, [east, south], 4)
     }
 
     /// Whether a trunk is closer than this, in sixteenths of a metre.
@@ -1780,11 +1811,16 @@ const WIND_BELOW: f32 = 0.2;
 /// The floor around the camera, which follows it.
 #[derive(Default)]
 pub struct Floor {
-    /// The models, without any things. `None` until the file has been read.
-    models: Option<Arc<ForestData>>,
+    /// The models, without any things: usual ones, and those with the lab's piles. `None` until
+    /// the file has been read.
+    models: [Option<Arc<ForestData>>; 2],
     data: Option<ForestData>,
     /// Belongs to `data`.
     litter: Option<Litter>,
+    /// The lab's pictures, once they have been read.
+    lab: Option<Arc<Lab>>,
+    /// Belongs to `data`, and is only there with the ground of the lab.
+    cells: Option<Vec<[u8; 4]>>,
     /// Where the camera was when `data` was planted.
     around: [i32; 2],
     task: Option<Task<Result<Planted, String>>>,
@@ -1793,6 +1829,8 @@ pub struct Floor {
     pub is_shown: bool,
     /// Whether there is a blanket of litter. A prototype.
     pub has_litter: bool,
+    /// Whether to show the ground of the lab instead. Another prototype.
+    pub has_lab: bool,
     /// How much of the trees' wind moves these plants, from 0 to 1.
     wind: f32,
     /// Why there is none.
@@ -1803,6 +1841,7 @@ struct Planted {
     models: Arc<ForestData>,
     data: ForestData,
     litter: Option<Litter>,
+    lab: Option<(Arc<Lab>, Vec<[u8; 4]>)>,
     around: [i32; 2],
 }
 
@@ -1815,6 +1854,7 @@ impl Floor {
     pub fn from_options() -> Self {
         Self {
             has_litter: std::env::args().any(|option| option == LITTER_OPTION),
+            has_lab: std::env::args().any(|option| option == lab_ground::OPTION),
             wind: WIND_BELOW,
             ..Self::default()
         }
@@ -1823,7 +1863,7 @@ impl Floor {
     /// Whether what is there now belongs to where `update` was last called.
     pub fn is_ready(&self) -> bool {
         !self.is_shown
-            || (self.data.is_some() && self.task.is_none() && !self.is_other_litter_wanted())
+            || (self.data.is_some() && self.task.is_none() && !self.is_other_ground_wanted())
     }
 
     /// Plants a new one if the camera has moved. Call every frame.
@@ -1832,9 +1872,12 @@ impl Floor {
             self.task = None;
             match planted {
                 Ok(planted) => {
-                    self.models = Some(planted.models);
+                    self.models[usize::from(planted.lab.is_some())] = Some(planted.models);
                     self.data = Some(planted.data);
                     self.litter = planted.litter;
+                    let (lab, cells) = planted.lab.unzip();
+                    self.lab = lab.or(self.lab.take());
+                    self.cells = cells;
                     self.around = planted.around;
                     self.version += 1;
                 }
@@ -1851,19 +1894,30 @@ impl Floor {
         let here = [x, z].map(|at| at as i32);
         let away = [0, 1].map(|axis| (here[axis] - self.around[axis]) as f32);
         let is_close = away[0].hypot(away[1]) < MOVED;
-        if self.data.is_some() && is_close && !self.is_other_litter_wanted() {
+        if self.data.is_some() && is_close && !self.is_other_ground_wanted() {
             return;
         }
         let (map, ground) = (land.map.clone(), land.patches.clone());
-        let (undergrowth, models) = (land.undergrowth.clone(), self.models.clone());
-        let has_litter = self.has_litter;
+        let (has_litter, has_lab) = (self.has_litter && !self.has_lab, self.has_lab);
+        let undergrowth = land.undergrowth.clone();
+        let (models, lab) = (self.models[usize::from(has_lab)].clone(), self.lab.clone());
         self.task = Some(pool.start(move || {
             let models = match models {
                 Some(models) => models,
-                None => Arc::new(load(pool)?),
+                None => Arc::new(load(pool, has_lab)?),
+            };
+            let lab = match lab {
+                None if has_lab => Some(Lab::load(&map, &ground, pool)?),
+                lab => lab.filter(|_| has_lab),
             };
             let start = Instant::now();
-            let (mut things, litter) = grow_with(&map, &ground, &undergrowth, here, has_litter);
+            let (mut things, litter, lab) = if let Some(lab) = lab {
+                let (things, cells) = grow_lab(&map, &ground, &undergrowth, here);
+                (things, None, Some((lab, cells)))
+            } else {
+                let (things, litter) = grow_with(&map, &ground, &undergrowth, here, has_litter);
+                (things, litter, None)
+            };
             let near = things.len();
             things.extend(grow_far(&map, &ground, &undergrowth, here));
             let milliseconds = start.elapsed().as_millis();
@@ -1874,13 +1928,21 @@ impl Floor {
                 models,
                 data,
                 litter,
+                lab,
                 around: here,
             })
         }));
     }
 
-    fn is_other_litter_wanted(&self) -> bool {
-        self.has_litter != self.litter.is_some()
+    fn is_other_ground_wanted(&self) -> bool {
+        self.has_lab != self.cells.is_some()
+            || (self.has_litter && !self.has_lab) != self.litter.is_some()
+    }
+
+    /// The pictures of the lab's ground, also while everything on it is hidden.
+    pub fn mosaic(&self) -> Option<Mosaic<'_>> {
+        let cells = self.cells.as_ref().filter(|_| self.has_lab)?;
+        Some(self.lab.as_ref()?.mosaic(cells, self.version))
     }
 
     pub fn blanket(&self) -> Option<Blanket<'_>> {
@@ -1918,9 +1980,17 @@ pub fn controls(ui: &mut egui::Ui, floor: &mut Floor) {
         floor.error = None;
     }
     ui.checkbox(&mut floor.has_litter, "Blanket of litter (prototype)");
+    if (ui.checkbox(&mut floor.has_lab, "Ground from the lab (prototype)")).changed() {
+        floor.error = None;
+    }
     if let Some(error) = &floor.error {
         ui.label(format!("Can't read their file: {error}. Run this once:"));
         ui.monospace(COMMAND);
+        if floor.has_lab {
+            for command in lab_ground::COMMANDS {
+                ui.monospace(command);
+            }
+        }
     }
 }
 
@@ -1930,11 +2000,14 @@ pub fn wind_control(ui: &mut egui::Ui, floor: &mut Floor) {
     ui.add(slider.text("part of it at the ground"));
 }
 
-fn load(pool: &Pool) -> Result<ForestData, String> {
+fn load(pool: &Pool, has_lab: bool) -> Result<ForestData, String> {
     let file = read_experiment(FILE).map_err(|error| error.to_string())?;
-    let species = Species::read(&file)?;
+    let mut species = Species::read(&file)?;
     if species.shapes.len() != kind::COUNT {
         return Err("it is from another version of the baker".to_owned());
+    }
+    if has_lab {
+        species.shapes = lab_ground::with_piles(species.shapes)?;
     }
     let materials = Materials {
         images: &species.images,
@@ -1972,7 +2045,7 @@ mod tests {
         assert!((x.hypot(z) - 0.02).abs() < 1e-6);
     }
 
-    fn land() -> &'static (HeightMap, GroundMaps, Undergrowth) {
+    pub(super) fn land() -> &'static (HeightMap, GroundMaps, Undergrowth) {
         static LAND: OnceLock<(HeightMap, GroundMaps, Undergrowth)> = OnceLock::new();
         LAND.get_or_init(|| {
             let map = world::make(jobs::background());

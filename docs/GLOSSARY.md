@@ -193,3 +193,5 @@ Terms are added the first time they come up in a change.
 - **Displaced mesh:** a flat grid whose corners are moved up or down by a height map. It can show bumps and mounds, but nothing that hangs over: each place has only one height, so a stick in the air would be a wall down to the ground.
 - **Rigid body:** a thing in a physics simulation that moves and turns, but never bends. A fallen branch in the ground lab is one, with all its side twigs.
 - **Position-based dynamics:** a kind of physics that first moves everything, then pushes apart what overlaps, and only then works out the speeds. It is simple and hard to make explode, which suits piles that only have to come to rest.
+- **Mosaic (of the ground):** cells about 1 m wide with crooked edges, each showing its own part of a picture, turned its own way. Because no two neighbours show the same part, the eye finds no repeat although there are only 15 pictures.
+- **Height blend:** a way to mix two pictures of ground. Instead of making both half transparent, the higher one wins at each pixel, so stones or sticks of one stand out of the soil of the other.

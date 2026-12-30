@@ -10,6 +10,7 @@ mod floor;
 mod floor_images;
 mod geology;
 mod grape;
+mod ground_lab;
 mod ground_plants;
 mod growth;
 mod huckleberry;
@@ -106,6 +107,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("Done. Now start the game, and press F1, then \"Foliage and debris\".");
             return Ok(());
         }
+        ["ground", from, folder] => {
+            let (pictures, piles) = ground_lab::bake(from)?;
+            fs::write(format!("{folder}/{}", game::LAB_GROUND_FILES[0]), pictures)?;
+            fs::write(format!("{folder}/{}", game::LAB_GROUND_FILES[1]), piles)?;
+            println!("Done. Now start the game, and open \"Foliage and debris\" in its menu.");
+            return Ok(());
+        }
         ["bark", folder] => {
             bark::export(folder)?;
             println!("Done. Look at all.tga first. White and black are in heights.txt.");
@@ -131,7 +139,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                  or: baker branches <folder> [many] [douglas_firs] [western_hemlocks]\n\
                  or: baker images <folder>\n\
                  or: baker bark <folder>\n\
-                 or: baker floor <folder>"
+                 or: baker floor <folder>\n\
+                 or: baker ground <files of the ground lab> <folder>"
                     .into(),
             );
         }

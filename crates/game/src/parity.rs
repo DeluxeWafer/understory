@@ -538,6 +538,7 @@ impl App for Test {
                 ground_pictures: self.ground_pictures.get(),
                 floor: self.floor.for_renderer(wind),
                 blanket: self.floor.blanket(),
+                mosaic: self.floor.mosaic(),
                 shadows: shadows::WAYS[setting.shadows].2,
                 // Only changes the light, and is off by default.
                 mist: None,

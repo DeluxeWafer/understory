@@ -7,5 +7,6 @@ publish.workspace = true
 
 [dependencies]
 game = { path = "../../crates/game" }
+jobs.workspace = true
 render.workspace = true
 sim.workspace = true

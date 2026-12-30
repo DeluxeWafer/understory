@@ -167,6 +167,97 @@ fn detail(picture: i32, look: Look, seen: f32) -> Detail {
     return result;
 }
 
+// A mosaic of pictures instead of the two above, if there is one: see mosaic.rs. Its cells are
+// whole metres of the pattern of the ground, and all are 1 x 1 if there is none.
+@group(3) @binding(3) var mosaic_colors: texture_2d_array<f32>;
+@group(3) @binding(4) var mosaic_slopes: texture_2d_array<f32>;
+// For each cell the number of its picture, which way is downhill, and where its middle is.
+@group(3) @binding(5) var mosaic_cells: texture_2d<u32>;
+// The square root of average colours, for the whole world.
+@group(3) @binding(6) var mosaic_far: texture_2d<f32>;
+
+// These three must match mosaic.rs.
+const MOSAIC_PICTURE = 2.0;
+const MOSAIC_LAST = 127;
+// From here on the average colours take over, and here only those are left.
+const MOSAIC_ENDS = vec2f(40.0, 54.0);
+// How wide the strip is where two cells lie over each other, in metres.
+const MOSAIC_EDGE = 0.34;
+
+struct Tile {
+    // Its square metre, and its middle from the place that is looked at.
+    square: vec2i,
+    middle: vec2f,
+    look: vec4u,
+    away: f32,
+}
+
+// A picture as a cell shows it: turned until its lower side points downhill, and at another
+// place in every cell.
+fn tile_detail(tile: Tile, right: vec2f, down: vec2f) -> Detail {
+    let angle = f32(tile.look.y) / 256.0 * 6.2831853;
+    let downhill = vec2f(cos(angle), -sin(angle));
+    let across = vec2f(downhill.y, -downhill.x);
+    // What is along both in the picture.
+    let turn = transpose(mat2x2f(across, downhill)) * (1.0 / MOSAIC_PICTURE);
+    let other = vec2f(luck(tile.square), luck(tile.square + vec2i(0, 4096)));
+    let at = turn * -tile.middle + other;
+    let picture = i32(tile.look.x);
+    let color = textureSampleGrad(mosaic_colors, ground_sampler, at, picture, turn * right, turn * down);
+    let slope = textureSampleGrad(mosaic_slopes, ground_sampler, at, picture, turn * right, turn * down).xy;
+    let rise = (slope * 255.0 - 128.0) / 127.0 * STEEPEST;
+    return Detail(color.rgb * color.rgb, color.a, across * rise.x + downhill * rise.y);
+}
+
+// What the mosaic shows at a place on the pattern of the ground.
+fn mosaic(place: vec2f, right: vec2f, down: vec2f) -> Floor {
+    let position = place - on_floor(vec3f());
+    let metres = f32(view.last_index) * view.spacing;
+    let at = (vec2f(view.camera_index) * view.spacing + view.camera_past + position) / metres;
+    let far = textureSampleLevel(mosaic_far, ground_sampler, at, 0.0).rgb;
+    var result = Floor(far * far, vec2f());
+    let ends = smoothstep(MOSAIC_ENDS.x, MOSAIC_ENDS.y, length(position));
+    if ends >= 1.0 {
+        return result;
+    }
+    // Ragged, or edges would be straight lines.
+    let ragged = place + (vec2f(bumps(place, 4.0).x, bumps(place + 17.0, 4.0).x) - 0.5) * 0.35;
+    let square = floor(ragged);
+    let part = ragged - square;
+    var first: Tile;
+    var second: Tile;
+    first.away = 9.0;
+    second.away = 9.0;
+    for (var index = 0; index < 9; index++) {
+        let beside = vec2i(index % 3, index / 3) - 1;
+        var tile: Tile;
+        tile.square = (vec2i(square) + beside) & vec2i(1023);
+        tile.look = textureLoad(mosaic_cells, tile.square & vec2i(MOSAIC_LAST), 0);
+        let middle = vec2f(beside) + (vec2f(tile.look.zw) + 0.5) / 256.0;
+        tile.away = length(middle - part);
+        // The picture itself isn't ragged.
+        tile.middle = middle + square - place;
+        if tile.away < first.away {
+            second = first;
+            first = tile;
+        } else if tile.away < second.away {
+            second = tile;
+        }
+    }
+    var seen = tile_detail(first, right, down);
+    // Halfway between two middles, it is a matter of what is higher.
+    let share = 0.5 - (second.away - first.away) / MOSAIC_EDGE * 0.5;
+    if share > 0.0 {
+        let other = tile_detail(second, right, down);
+        let top = on_top(share, seen.height, other.height);
+        seen.color = mix(seen.color, other.color, top);
+        seen.slope = mix(seen.slope, other.slope, top);
+    }
+    result.color = mix(seen.color, result.color, ends);
+    result.slope = seen.slope * (1.0 - ends);
+    return result;
+}
+
 // Soil. All plants are things of their own. `place` is in metres, and `right` and `down` are
 // how far the next pixels are from there: bumps that are too small for them are left out before
 // they flicker. `fallen` is how much more has fallen here than elsewhere, from 0 to 1. `wood` is
@@ -194,7 +285,12 @@ fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: 
     // As the sampler sees it: long pixels are cut into up to 4 pieces.
     let piece = max(min(sides.x, sides.y), pixel / STRETCHED);
     let seen = 1.0 - smoothstep(PICTURES_END.x, PICTURES_END.y, piece);
-    if seen > 0.0 {
+    let has_mosaic = textureDimensions(mosaic_cells).x > 1u;
+    if has_mosaic {
+        let shown = mosaic(place, right, down);
+        soil = shown.color;
+        slope = shown.slope;
+    } else if seen > 0.0 {
         let blur = pow(max(piece / BLUR_FROM, 1.0), BLUR_FASTER - 1.0) / PICTURE;
         let patch_at = wide.x * 7.0 + middle.x * 4.0;
         let number = i32(floor(patch_at));
@@ -215,12 +311,12 @@ fn forest_floor(place: vec2f, right: vec2f, down: vec2f, normal: vec3f, fallen: 
             slope = mix(slope, dead.slope, hidden);
         }
     }
-    let ground = mix(soil, twigs_and_bark, hidden);
+    let ground = select(mix(soil, twigs_and_bark, hidden), soil, has_mosaic);
     // Twigs of 12 to 25 cm lie on everything.
     var twigs = vec2f(0.0);
     // The picture of dead twigs has its own.
     let seen_twigs = (1.0 - smoothstep(0.005, 0.012, pixel)) * (1.0 - wood);
-    if seen_twigs > 0.0 {
+    if seen_twigs > 0.0 && !has_mosaic {
         twigs = strewn(place + 3.0, 4.0, 2, vec2f(0.38, 0.018));
         twigs.y *= seen_twigs;
     }

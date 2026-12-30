@@ -14,6 +14,7 @@ use crate::{
     ground_pictures::{GroundPictures, GroundTextures},
     heights::Ground,
     mist::{Mist, MistImage, MistRenderer},
+    mosaic::Mosaic,
     shadows::{ShadowMaps, Shadows},
     sky::{SkyLight, SkyRenderer, from_all_sides, sky_on_ground},
     smooth::{self, History, Smoother},
@@ -72,6 +73,8 @@ pub struct Scene<'a> {
     /// What the ground looks like close to the camera. `None` until they have been made:
     /// it has only its colours then.
     pub ground_pictures: Option<&'a GroundPictures>,
+    /// Shown instead of those, around the camera and further away. A prototype.
+    pub mosaic: Option<Mosaic<'a>>,
     /// Only drawn together with the ground.
     pub forest: Option<Forest<'a>>,
     /// Trees below those of `forest`, which are only there around the camera, because nobody
@@ -266,6 +269,7 @@ impl SceneRenderer {
             .unwrap_or(frame.width as f32 / frame.height as f32);
         let view = self.view(frame.queue, scene, aspect, size);
         (self.ground).load(frame.device, frame.queue, scene.ground_pictures);
+        (self.ground).show_mosaic(frame.device, frame.queue, scene.mosaic);
         let now = Now {
             size,
             aspect,

@@ -31,6 +31,9 @@ mod trees;
 mod undergrowth;
 mod world;
 
+pub use floor::lab_ground::{
+    FILES as LAB_GROUND_FILES, HEAPS as LAB_GROUND_HEAPS, PILES as LAB_GROUND_PILES,
+};
 /// For the baker, so that it wears down the same rock that the game shows.
 pub use floor::{
     LEDGES, LOG_METRES, LOG_TOPS, LOW_TALLEST, MOUND_TRUNKS, WOOD_METRES, kind as floor_kind,
@@ -164,6 +167,7 @@ impl App for Game {
             ground_pictures: self.ground_pictures.get(),
             floor: (self.floor).for_renderer(self.trees.wind()),
             blanket: self.floor.blanket(),
+            mosaic: self.floor.mosaic(),
             shadows: self.shadows.for_renderer(),
             mist: self.mist.for_renderer(),
             exposure: self.exposure.for_renderer(),
@@ -301,6 +305,11 @@ fn pack() -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether an option only says what the ground looks like, so that the game itself starts.
+fn is_for_ground(option: &str) -> bool {
+    [floor::LITTER_OPTION, floor::lab_ground::OPTION].contains(&option)
+}
+
 /// Runs the game, or the benchmark if that was asked for.
 pub fn run() -> Result<(), Error> {
     // Our own messages at `info`, everyone else's at `warn`. Set the RUST_LOG
@@ -309,7 +318,7 @@ pub fn run() -> Result<(), Error> {
     env_logger::Builder::from_env(filter).init();
 
     let first = std::env::args().nth(1);
-    if let Some(argument) = first.filter(|option| option != floor::LITTER_OPTION) {
+    if let Some(argument) = first.filter(|option| !is_for_ground(option)) {
         if let Some(kind) = Kind::from_option(&argument) {
             return benchmark::run(kind);
         }
@@ -322,7 +331,8 @@ pub fn run() -> Result<(), Error> {
                 return Err("the options are --benchmark, --tree-benchmark, \
                             --shadow-benchmark, --branch-benchmark, --quality-benchmark, \
                             --laptop-test, --parity-test, \
-                            --sites and --pack, and --litter alone or after a test"
+                            --sites and --pack, and --litter or --lab-ground alone or after a \
+                            test"
                     .into());
             }
         }

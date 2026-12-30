@@ -851,6 +851,9 @@ impl App for Benchmark {
             blanket: (step.trees)
                 .filter(|(way, _)| has_floor(way))
                 .and_then(|_| self.floor.blanket()),
+            mosaic: (step.trees)
+                .filter(|(way, _)| has_floor(way))
+                .and_then(|_| self.floor.mosaic()),
             mist: step.trees.and_then(|(way, _)| {
                 let height = self.views.get(step.view)?.position.metres()[1] as f32;
                 matches!(way, Way::WithMist { .. }).then(|| mist::morning(height))

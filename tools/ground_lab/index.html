@@ -58,6 +58,8 @@ const GROUPS=[
   ['crumb','Largest crumbs (mm)',2,30,.5,12],['crumbs','How crumbly',0,1,.01,.6],['stones','Small stones among the crumbs',0,.5,.01,.04],
   ['lumps','Lumps and hollows (cm)',0,15,.1,3],['across','Lumps along 2 m',1,8,1,3],
   ['muck','Muck in the hollows',0,.7,.01,0,'How much of the soil it covers, starting in the deepest places']]],
+ ['Slope',[
+  ['slope','How steep (degrees)',0,45,1,0,'Downhill is towards the front. Sticks slide until something holds them. Fine litter washes away, except uphill of what is in its way. How much is a guess']]],
  ['Sticks: how many',[
   ['t0','Up to 6 mm thick',0,400,1,60,'Metres of wood on each square metre, for this one and the next three'],
   ['t1','6 to 25 mm',0,60,.1,6],['t2','25 to 76 mm',0,12,.05,.9],['t3','76 to 229 mm',0,3,.05,0]]],
@@ -197,8 +199,8 @@ function push(a,b,p,q,n,far){
  const h=Math.min(slip/(ease(a,u,v,w,i,j,l)+ease(b,e,f,g,i,j,l)),RUB*k);shove(a,u,v,w,i,j,l,h);shove(b,e,f,g,i,j,l,-h);
 }
 /// Lets `bodies` come to rest on each other, on `fixed` ones and on the ground. `sink` is how deep a stick may lie in soft
-/// litter, as a share of its thickness. `trunk` says how thick a living trunk is at a height, and `foot` where it stands.
-function tumble(bodies,fixed,ground,sink,trunk,foot,most,enough){
+/// litter, as a share of its thickness. `down` is how steep the patch is. `trunk` says how thick a living trunk is at a height, and `foot` where it stands.
+function tumble(bodies,fixed,ground,sink,trunk,foot,most,enough,down){
  if(!bodies.length)return{overlap:0,drift:0,steps:0,jam:null};
  const all=[...bodies,...fixed],cell=WIDE/GRID,floor=(x,z)=>read(ground,x-cell/2,z-cell/2),spots=bodies.map(b=>[...b.at.map((_,i)=>[i,i,0]),...b.rods.flatMap(([i,j])=>{const n=Math.floor(Math.hypot(...add(b.at[j],b.at[i],-1))/.025);return Array.from({length:n},(_,k)=>[i,j,(k+1)/(n+1)])})]);
  const highest=ground.reduce((a,b)=>Math.max(a,b),-9),reach=trunk?trunk(0)+.1:0;
@@ -231,11 +233,11 @@ function tumble(bodies,fixed,ground,sink,trunk,foot,most,enough){
  // Until no middle moves more than 4 mm in a quarter of a second. Some branches go on rolling slowly around their own
  // length for much longer, which nobody can see in a still picture. With very many sticks it ends earlier, after a certain amount of work and not of
  // time, so that the same recipe always gives the same pile.
- const steps=most;let drift=1,mark=null,n=0;
+ const steps=most,pull=9.81*Math.cos(down)*STEP,slide=9.81*Math.sin(down)*STEP;let drift=1,mark=null,n=0;
  for(;n<steps&&work<enough;n++){find();if(n%90==0){if(mark)drift=Math.max(...bodies.map((b,i)=>Math.hypot(...add(b.mid,mark[i],-1))));mark=bodies.map(b=>b.mid);if(n>400&&drift<.004)break}
   // Everything slows down more and more, or a pile would creep for a long time.
   const drag=1-STEP*mix(1.5,25,smooth(300,1500,n));
-  for(const b of bodies){b.v[1]-=9.81*STEP;const a=Math.hypot(...b.v),w=Math.hypot(...b.w)*b.reach;b.dx=b.v.map(v=>v*drag*(a>FASTEST?FASTEST/a:1)*STEP);b.dw=b.w.map(v=>v*drag*(w>FASTEST?FASTEST/w:1)*STEP)}
+  for(const b of bodies){b.v[1]-=pull;b.v[2]+=slide;const a=Math.hypot(...b.v),w=Math.hypot(...b.w)*b.reach;b.dx=b.v.map(v=>v*drag*(a>FASTEST?FASTEST/a:1)*STEP);b.dw=b.w.map(v=>v*drag*(w>FASTEST?FASTEST/w:1)*STEP)}
   part(.001);part(.001);go()}
  // What still overlaps a little is moved apart without weight.
  let overlap=1;for(let i=0;i<(work<enough?400:120)&&overlap>.0002;i++){find();overlap=part(.002);go()}
@@ -246,9 +248,12 @@ const CLASSES=[[.0015,.006],[.006,.025],[.025,.076],[.076,.229]],classOf=d=>d<=.
 const piles=new Map();
 // Soil takes longest and most sliders don't change it, so the last one is kept.
 let soilKey='',soilH,soilC;
+/// How much of the loose litter a slope has lost, from 0 to 1. What stays there is thinner and stonier. All guesses.
+const washed=slope=>smooth(8,45,slope);
+function onSlope(p){const l=washed(p.slope);if(!l)return p;const k=v=>1-v*l;return{...p,depth:p.depth*k(.85),t0:p.t0*k(.7),t1:p.t1*k(.5),t2:p.t2*k(.35),t3:p.t3*k(.35),flakes:p.flakes*k(.6),scales:p.scales*k(.8),cones:p.cones*k(.8),stones:mix(p.stones,.5,l*.7),crumb:p.crumb+8*l,muck:p.muck*k(1),damp:p.damp*k(.35)}}
 /// With `isQuick`, 3D sticks fall only for a moment. That is enough while a slider moves.
 function grow(s,side,isQuick=false){
- const T0=performance.now(),p=s.p,c={};for(const[id]of COLORS)c[id]=rgb(s.c[id]);
+ const T0=performance.now(),p=onSlope(s.p),lost=washed(p.slope),c={};for(const[id]of COLORS)c[id]=rgb(s.c[id]);
  if(N!=side||!H){N=side;H=new Float32Array(N*N);C=new Uint32Array(N*N);T=new Float32Array(N*N)}
  np=nc=0;const seed=s.seed*101,px=N/WIDE,R=p.trunk/2,foot=[WIDE/2,0];
  // How much of the usual litter a place gets: patches, the heap in the middle, and little near a trunk.
@@ -272,13 +277,13 @@ function grow(s,side,isQuick=false){
  }else{H.set(soilH);C.set(soilC)}
  // ---- the old litter: its thickness is a surface, not a heap of sticks
  const wetness=mix(1,.6,p.damp),old=mix3(c.rot,c.bark,.25),fine=bumps(24,3,seed+6),r6=chance(seed+7);
- if(p.depth>0)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+.5)/px,z=(j+.5)/px,d=p.depth/100*share(x,z)*open(x,z),n=r6();if(d<.0005)continue;const k=j*N+i,f=read(fine,x,z);H[k]+=d*(.75+.5*f)+n*Math.min(.003,d*.3);
+ if(p.depth>0)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+.5)/px,z=(j+.5)/px,held=lost?mix(1,clamp((height(soilH,x,z+.03)-height(soilH,x,z))*90,0,3),lost):1,d=p.depth/100*share(x,z)*open(x,z)*held,n=r6();if(d<.0005)continue;const k=j*N+i,f=read(fine,x,z);H[k]+=d*(.75+.5*f)+n*Math.min(.003,d*.3);
   if(n<smooth(.001,.02,d))C[k]=pack(old,wetness*(.55+.6*f+.35*n),p.damp*.3)}
  T.set(H);const before=H.slice();
  // ---- the log, and litter against it
  const wood=mix3(c.bare,c.bark,.3),sticks=[],begun=[],metres=[0,0,0,0];
  /// Litter climbs up on something round, as high as `over` says, and no more than 45 cm.
- const mound=(a,b,ra,rb)=>{if(p.over<=0)return;const wide=(ra+rb)*1.6+.02,x0=a[0],z0=a[2],dx=b[0]-x0,dz=b[2]-z0,l=dx*dx+dz*dz||1e-9;
+ const mound=(a,b,ra,rb)=>{if(p.over<=0)return;const wide=(ra+rb)*1.6+.02;if(lost){const up=[0,0,-wide*.6*lost];a=add(a,up);b=add(b,up)}const x0=a[0],z0=a[2],dx=b[0]-x0,dz=b[2]-z0,l=dx*dx+dz*dz||1e-9;
   for(let j=Math.floor((Math.min(z0,b[2])-wide)*px);j<=(Math.max(z0,b[2])+wide)*px;j++)for(let i=Math.floor((Math.min(x0,b[0])-wide)*px);i<=(Math.max(x0,b[0])+wide)*px;i++){
    const x=(i+.5)/px,z=(j+.5)/px,t=clamp(((x-x0)*dx+(z-z0)*dz)/l,0,1),d=Math.hypot(x-x0-dx*t,z-z0-dz*t);if(d>wide)continue;const k=index(i,j),x1=(x%WIDE+WIDE)%WIDE,z1=(z%WIDE+WIDE)%WIDE;
    const top=a[1]+(b[1]-a[1])*t+mix(ra,rb,t),up=Math.min(.45,top-ground[k])*p.over*smooth(wide,0,d)*(.6+.8*read(fine,x,z))*open(x1,z1)*mix(1,share(x1,z1),.6);if(up<=.001)continue;
@@ -350,7 +355,7 @@ function grow(s,side,isQuick=false){
   // Colours, bark and wetness move nothing, so a pile that is known already is not dropped again.
   const begin=fresh,{damp,bark,crust,...rest0}=p,key=JSON.stringify([s.seed,N,isQuick,settled.length,rest0]),known=piles.get(key);let how;
   if(known){how=known.how;fresh=fresh.filter((_,i)=>known.at[i]);bodies=bodies.filter((_,i)=>known.at[i]);const at=known.at.filter(Boolean);bodies.forEach((b,i)=>{b.at=at[i].map(v=>v.slice())})}
-  else{const all=bodies;for(let tries=0;tries<8;tries++){const last=how;how=tumble(bodies,lying,ground,(1-p.loose)*.8,trunk,foot,tries?0:isQuick?300:2400,ENOUGH[+isQuick]);
+  else{const all=bodies;for(let tries=0;tries<8;tries++){const last=how;how=tumble(bodies,lying,ground,(1-p.loose)*.8,trunk,foot,tries?0:isQuick?300:2400,ENOUGH[+isQuick],p.slope*RAD);
     if(last)how.drift=last.drift;
     // Two sticks can be wedged through each other for good. Then the lighter one falls again, after the others.
     if(how.overlap<=.0005||!how.jam)break;const i=bodies.indexOf(how.jam);bodies=bodies.filter((_,k)=>k!=i);fresh=fresh.filter((_,k)=>k!=i)}
@@ -358,8 +363,8 @@ function grow(s,side,isQuick=false){
   settled.push(how);const gone=begin.filter(f=>!fresh.includes(f));if(again>3)for(const f of gone)measure(f.parts,-1);
   fresh.forEach((s,i)=>{const b=bodies[i];b.light=b.roll=b.tip=0;lying.push(b);let n=0;for(const q of s.parts){q.at=b.at.slice(n,n+q.at.length);n+=q.at.length}
    const at=s.parts[0].at,m=at[at.length>>1],r=chance(s.luck),{wet,hasBark,look,isWet}=dressed(r,at,s.isRotten,m[1]-s.d/2-height(before,m[0],m[2]),s.d);
-   s.parts.forEach((q,k)=>{for(let i=1;i<q.at.length;i++)piece(T,q.at[i-1],q.at[i],q.r[i-1],q.r[i]);
-    tube(q.at.map((v,i)=>({at:v,r:q.r[i],c:k?look[q.on].map(v=>v*.92):look[i],kind:hasBark(k?q.on:i)?1:0})),k?5:s.d>.05?14:s.d>.025?10:7,isWet,q.snapped,r,wood.map(v=>v*(wet?.55:.95)))});
+   s.parts.forEach((q,k)=>{q.look=q.at.map((_,i)=>k?look[q.on].map(v=>v*.92):look[i]);q.isBark=q.at.map((_,i)=>hasBark(k?q.on:i));for(let i=1;i<q.at.length;i++)piece(T,q.at[i-1],q.at[i],q.r[i-1],q.r[i]);
+    tube(q.at.map((v,i)=>({at:v,r:q.r[i],c:q.look[i],kind:+q.isBark[i]})),k?5:s.d>.05?14:s.d>.025?10:7,isWet,q.snapped,r,wood.map(v=>v*(wet?.55:.95)))});
    sticks.push({at,d:s.d,long:s.long,parts:s.parts})});
   if(again<=3)fall(gone,again+1)};
  let fresh=[];const drop=(id,want,isSolid,from)=>{const r=chance(seed+30+id*7+(isSolid?3:0)+(from>0?1:0)),[lo,hi]=CLASSES[id];for(let tries=0;tries<60000&&metres[id]<want*WIDE*WIDE&&np<MOST;tries++){
@@ -612,7 +617,20 @@ function clipping(g){
    rods.forEach((others,j)=>{if(j==i)return;for(const o of others){const cx=(o.a[0]+o.b[0])/2,cz=(o.a[2]+o.b[2])/2,X=x-beside(x,cx)-o.a[0],Y=y-o.a[1],Z=z-beside(z,cz)-o.a[2],u=o.b[0]-o.a[0],v=o.b[1]-o.a[1],w=o.b[2]-o.a[2],s=clamp((X*u+Y*v+Z*w)/(u*u+v*v+w*w),0,1),d=(X-u*s)**2+(Y-v*s)**2+(Z-w*s)**2,l=r+mix(o.ra,o.rb,s);if(d<l*l&&l-Math.sqrt(d)>.0005)out.push([Math.min(i,j),Math.max(i,j),l-Math.sqrt(d)])}})}}});
  const pairs=new Set(out.map(q=>q[0]+' '+q[1]));return{pairs:pairs.size,worst:out.reduce((a,q)=>Math.max(a,q[2]),0)}}
 // For the check below, and to look at numbers in the console.
-window.lab={clipping,piles,KINDS,PARAMS,start,checked,grow,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),recipe:i=>JSON.stringify({place:KINDS[i][0],...start(i)}),get made(){return made},get heights(){return H}};
+window.lab={clipping,onSlope,piles,KINDS,PARAMS,start,checked,grow,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),recipe:i=>JSON.stringify({place:KINDS[i][0],...start(i)}),get made(){return made},get heights(){return H}};
+// With #export=2,1 at the end of the address, the page writes the third place on the second of these slopes into itself, for
+// tools/ground_lab/export.ps1. In the game the sticks lie elsewhere than in the picture, so there are no mounds over them. It
+// has how many numbers follow, points along a side, heights, colours, and all 3D sticks.
+const SLOPES=[0,23,38];
+/// A trunk stands at one place, so its ground can't repeat. This is only the ground right at it.
+const RING={trunk:0,depth:1,t0:22,t1:1.6,t2:.12,flakes:330,uneven:.7};
+if(/^#export=\d,\d$/.test(location.hash)){
+ const[k,l]=location.hash.slice(8).split(',').map(Number),s=start(k);if(s.p.trunk)Object.assign(s.p,RING);s.p.slope=SLOPES[l];s.p.over=0;const g=grow(s,1024),out=[];
+ for(const q of g.sticks){out.push(q.parts.length);for(const o of q.parts){out.push(o.at.length,+o.snapped[0],+o.snapped[1]);o.at.forEach((v,i)=>out.push(...v,o.r[i],...o.look[i],+o.isBark[i]))}}
+ let soil=0;for(const v of soilH)soil+=v/soilH.length;
+ const all=new Uint8Array(16+N*N*8+out.length*4);new Uint32Array(all.buffer,0,3).set([N,g.sticks.length,out.length]);new Float32Array(all.buffer,12,1)[0]=soil;all.set(new Uint8Array(H.buffer),16);all.set(new Uint8Array(C.buffer),16+N*N*4);all.set(new Uint8Array(new Float32Array(out).buffer),16+N*N*8);
+ let text='';for(let i=0;i<all.length;i+=24576)text+=btoa(String.fromCharCode(...all.subarray(i,i+24576)));document.body.textContent='';const pre=document.createElement('pre');pre.textContent='<<'+text+'>>';document.body.append(pre);root.dataset.pairs=clipping(g).pairs+' '+g.facts.isFalling+' '+g.facts.solid+' '+g.facts.triangles;
+}
 // With #check at the end of the address, the page tests itself. The answer is in data-check. This takes minutes;
 // #check=0 to #check=4 test one place each, so they can run at the same time.
 if(/^#check(=\d)?$/.test(location.hash)){
@@ -642,6 +660,8 @@ if(/^#check(=\d)?$/.test(location.hash)){
   if(canCopy(s))for(const along of[1,N]){const across=N+1-along,steps=Array.from({length:N},(_,m)=>{let v=0;const q=(m+N-1)%N;for(let k=0;k<N;k++)v+=Math.abs(H[k*across+m*along]-H[k*across+q*along]);return v});is(steps[0]<=Math.max(...steps.slice(1)),at+'a seam at the edge')}
   const fine=get(i,{},1024).facts;is(Math.abs(fine.deep-g.facts.deep)<Math.max(.6,g.facts.deep*.2),at+`${g.facts.deep.toFixed(1)} cm deep, but ${fine.deep.toFixed(1)} in fine detail`);
   const more=get(i,{depth:Math.min(45,p.depth+10)}).facts;is(more.deep>g.facts.deep+1,at+'the depth does nothing');
+  // Steep ground keeps less litter. Sticks lie still there too, and still not in each other.
+  {const g=get(i,{slope:38}),c=clipping(g);is(g.facts.deep<fine.deep*.8,at+'a slope keeps all litter');is(!c.pairs&&!g.facts.isFalling,at+'on a slope: '+c.pairs+' pairs overlap, or some still slide')}
   get(i,{damp:0});const dry=bright();get(i,{damp:1});is(bright()<dry*.8,at+'wet ground is not darker');
   // Where 3D begins changes how sticks are drawn, and not how much wood there is.
   const few=get(i,{solid:40}).facts,many=get(i,{solid:6}).facts;is(many.solid>few.solid&&Math.abs(many.m1-few.m1)<Math.max(1.3,few.m1*.2),at+'3D changes the amount of wood');

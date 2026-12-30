@@ -5,6 +5,33 @@
 //! Such a block stores two colours, and for each pixel one of four steps
 //! between them. That fits most small pieces of an image well.
 
+/// Smaller and smaller averages, starting with the image itself. Those of `lights` are of
+/// light and not of its square roots, or the ground would get darker with the distance.
+pub(crate) fn levels(image: &[[u8; 4]], side: usize, lights: usize) -> Vec<Vec<[u8; 4]>> {
+    let mut result = vec![image.to_vec()];
+    // The smallest is one block.
+    for level in 1..side.ilog2() - 1 {
+        let finer = &result[level as usize - 1];
+        let wide = side >> (level - 1);
+        let half = wide / 2;
+        let average = |index: usize| {
+            let corner = index / half * 2 * wide + index % half * 2;
+            let four = [corner, corner + 1, corner + wide, corner + wide + 1];
+            std::array::from_fn(|part| {
+                let parts = four.map(|at| u32::from(finer[at][part]));
+                if part < lights {
+                    let sum: u32 = parts.iter().map(|part| part * part).sum();
+                    ((sum as f32 / 4.0).sqrt() + 0.5) as u8
+                } else {
+                    ((parts.iter().sum::<u32>() + 2) / 4) as u8
+                }
+            })
+        };
+        result.push((0..half * half).map(average).collect());
+    }
+    result
+}
+
 /// How the pixels of an image are stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Blocks {

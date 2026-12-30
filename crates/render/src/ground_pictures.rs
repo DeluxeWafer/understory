@@ -3,7 +3,8 @@
 use jobs::Pool;
 
 use crate::{
-    compress::Blocks,
+    compress::{Blocks, levels},
+    mosaic::{Mosaic, MosaicTextures},
     resources::{Images, send_image, texture},
 };
 
@@ -66,33 +67,6 @@ impl GroundImage {
     }
 }
 
-/// Smaller and smaller averages, starting with the image itself. Those of `lights` are of
-/// light and not of its square roots, or the ground would get darker with the distance.
-fn levels(image: &[[u8; 4]], side: usize, lights: usize) -> Vec<Vec<[u8; 4]>> {
-    let mut result = vec![image.to_vec()];
-    // The smallest is one block.
-    for level in 1..side.ilog2() - 1 {
-        let finer = &result[level as usize - 1];
-        let wide = side >> (level - 1);
-        let half = wide / 2;
-        let average = |index: usize| {
-            let corner = index / half * 2 * wide + index % half * 2;
-            let four = [corner, corner + 1, corner + wide, corner + wide + 1];
-            std::array::from_fn(|part| {
-                let parts = four.map(|at| u32::from(finer[at][part]));
-                if part < lights {
-                    let sum: u32 = parts.iter().map(|part| part * part).sum();
-                    ((sum as f32 / 4.0).sqrt() + 0.5) as u8
-                } else {
-                    ((parts.iter().sum::<u32>() + 2) / 4) as u8
-                }
-            })
-        };
-        result.push((0..half * half).map(average).collect());
-    }
-    result
-}
-
 /// Everything that ground.wgsl shows close to the camera, as the GPU wants it.
 pub struct GroundPictures {
     /// Colours with heights, and slopes.
@@ -153,6 +127,11 @@ pub(crate) struct GroundTextures {
     /// Shows nothing special until all pictures are there.
     bind_group: wgpu::BindGroup,
     loading: Loading,
+    /// What `bind_group` was made of.
+    shown: [wgpu::Texture; 2],
+    no_mosaic: MosaicTextures,
+    mosaic: Option<MosaicTextures>,
+    shows_mosaic: bool,
 }
 
 enum Loading {
@@ -171,14 +150,28 @@ impl GroundTextures {
             multisampled: false,
         };
         let sampler_type = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
+        let flat_type = |sample_type| wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        };
+        let types = [
+            texture_type,
+            texture_type,
+            sampler_type,
+            // The mosaic: colours, slopes, cells, and what it looks like from afar.
+            texture_type,
+            texture_type,
+            flat_type(wgpu::TextureSampleType::Uint),
+            flat_type(wgpu::TextureSampleType::Float { filterable: true }),
+        ];
         let mut binding = 0..;
-        let entries =
-            [texture_type, texture_type, sampler_type].map(|ty| wgpu::BindGroupLayoutEntry {
-                binding: binding.next().unwrap_or(0),
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty,
-                count: None,
-            });
+        let entries = types.map(|ty| wgpu::BindGroupLayoutEntry {
+            binding: binding.next().unwrap_or(0),
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty,
+            count: None,
+        });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("pictures of the ground"),
             entries: &entries,
@@ -208,11 +201,16 @@ impl GroundTextures {
             }
             texture
         });
+        let no_mosaic = MosaicTextures::none(device);
         Self {
-            bind_group: bind(device, &layout, &sampler, &plain),
+            bind_group: bind(device, &layout, &sampler, &plain, &no_mosaic),
             layout,
             sampler,
             loading: Loading::Waiting,
+            shown: plain,
+            no_mosaic,
+            mosaic: None,
+            shows_mosaic: false,
         }
     }
 
@@ -253,9 +251,35 @@ impl GroundTextures {
         send_image(queue, &textures[kind], &images[kind], layer, level);
         *sent += 1;
         if *sent == images.len() * KINDS * count {
-            self.bind_group = bind(device, &self.layout, &self.sampler, textures);
+            self.shown = textures.clone();
             self.loading = Loading::Done;
+            self.bind_again(device);
         }
+    }
+
+    /// Shows a mosaic as soon as all of it is on the GPU, or none. Its pictures stay there, so
+    /// that changing between both is quick.
+    pub fn show_mosaic(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        mosaic: Option<Mosaic>,
+    ) {
+        let is_ready = mosaic.is_some_and(|mosaic| {
+            (self.mosaic)
+                .get_or_insert_with(|| MosaicTextures::new(device, queue, &mosaic))
+                .load(queue, &mosaic)
+        });
+        if is_ready != self.shows_mosaic {
+            self.shows_mosaic = is_ready;
+            self.bind_again(device);
+        }
+    }
+
+    fn bind_again(&mut self, device: &wgpu::Device) {
+        let mosaic = self.mosaic.as_ref().filter(|_| self.shows_mosaic);
+        let mosaic = mosaic.unwrap_or(&self.no_mosaic);
+        self.bind_group = bind(device, &self.layout, &self.sampler, &self.shown, mosaic);
     }
 }
 
@@ -264,17 +288,32 @@ fn bind(
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
     textures: &[wgpu::Texture; 2],
+    mosaic: &MosaicTextures,
 ) -> wgpu::BindGroup {
-    let views = textures.each_ref().map(|texture| {
+    let view = |texture: &wgpu::Texture, dimension| {
         texture.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            dimension: Some(dimension),
             ..Default::default()
         })
-    });
+    };
+    let many = wgpu::TextureViewDimension::D2Array;
+    let one = wgpu::TextureViewDimension::D2;
+    let views = textures.each_ref().map(|texture| view(texture, many));
+    let [colors, slopes, cells, far] = mosaic.textures();
+    let others = [
+        view(colors, many),
+        view(slopes, many),
+        view(cells, one),
+        view(far, one),
+    ];
     let resources = [
         wgpu::BindingResource::TextureView(&views[0]),
         wgpu::BindingResource::TextureView(&views[1]),
         wgpu::BindingResource::Sampler(sampler),
+        wgpu::BindingResource::TextureView(&others[0]),
+        wgpu::BindingResource::TextureView(&others[1]),
+        wgpu::BindingResource::TextureView(&others[2]),
+        wgpu::BindingResource::TextureView(&others[3]),
     ];
     let mut binding = 0..;
     let entries = resources.map(|resource| wgpu::BindGroupEntry {
