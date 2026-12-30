@@ -21,7 +21,10 @@ Updated on 2026-12-29. Read it after `CLAUDE.md`. **This is the one list of what
 Start from `main`, with a new branch.
 
 **Next, in the order Ales chose (2026-12-29):**
-1. **Ground plants:** more undergrowth from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs` and `huckleberry.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 73 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too.
+1. **Ground plants:** more undergrowth from the plant lab, each only after Ales sends its recipe. Berries are missing. `shrubs.rs`, `sprays.rs`, `grape.rs` and `huckleberry.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 73 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too. Ales's recipes for these are waiting in `tools/plant_lab/recipes/`:
+   - **Oval-leaf huckleberry** (`oval_huckleberry.json`).
+   - **Rhododendron** (`rhododendron.json`), which replaces the old model. The recipe is the base (Ales, 2026-12-29): plants should differ a lot with how fertile the ground is, and so should how many there are, up to thickets that one can hardly get through.
+   - **Salal** needs a few large, connected patches (Ales, 2026-12-29). That is about where it grows: the thickets of today are single plants. Do it together with the rhododendron.
 2. **Ground debris,** together with the new look of the bare ground: soil and muck that follow the ground maps, without moss and needles. See [GROUND.md](GROUND.md#planned-ground-that-follows-the-ground-maps).
 3. **Pacific silver fir,** whose old branches stand out most now. The renderer has no room for a third species with shared branches yet: [why](TREES.md#the-next-species-with-lab-twigs).
 4. Later: one layer of dirt on everything ([GROUND.md](GROUND.md#planned-a-bit-of-dirt-on-everything)), and proper rocks and rivers, which Ales looks forward to.
@@ -234,6 +237,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 - Single needles as real shapes on twigs within about 30 cm of the camera, only with Best (Ales, 2026-12-29). Best is meant to be the prettiest, and may go beyond what the reference PC can do. Start with one Douglas-fir twig.
 - Building and digging are for P6, but have rules to keep in mind now: see [DESIGN.md](DESIGN.md#building-and-digging).
 - Game trails and clear, level ground, made once from the map. There is a prototype picture: `C:\dev\understory-maps\trails-preview.png`.
+- Flowers on rhododendrons, once there are seasons (Ales, 2026-12-29).
 - Snowfall, if it can be clean and cheap.
 - One quality number that gives faster PCs the clearest picture. "Pixels may appear" is a start.
 
