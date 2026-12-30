@@ -2197,3 +2197,12 @@ Why: Building comes in P6, and these decisions would be forgotten until then.
 Measured: Nothing to measure; no code changed.
 Concepts: none
 Unsafe / new dependencies: none
+
+## 2026-12-29: Leaflets of ferns closer together at one end (feat/leaflet-density)
+What changed: The plant lab has a new slider for all ferns, "Leaflets closer together towards the tip", under "Frond". Above 0 leaflets are closer together towards the tip, below 0 towards the base. At either end of the slider, one end of the frond has 6 times the density of the other. The number of pairs and the outline of the frond stay the same. Where leaflets are close together, they get narrower if they would overlap too much. The baker's sword ferns follow the same number, called `pack` in a recipe. "Leaflets in all" in the lab's table now counts every leaflet of a fern; before, it left out those near the base and the tip.
+Why: Ales asked for it.
+Measured: Nothing in the game changed, because all recipes have 0 there, so no frame times were measured. At 0 all 20 forms of sword, deer and lady fern have the same corners as before, compared by hash.
+Tests: 533, before 532. New: the baker's leaflets keep their order and their ends, with the right density. The lab's own check has a new part for every fern, and only its known remark is left: "Average: Fronds is 24".
+Known issues: in the game all sword ferns share two pictures of fronds, from the recipes "Average" and "Very uneven". The slider shows there only if one of these two changes. The baker has no code for lady fern and doesn't read a recipe for deer fern.
+Concepts: exponential function
+Unsafe / new dependencies: none

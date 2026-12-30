@@ -144,6 +144,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] **Light shafts:** the checkbox under "Lighting", with shadows on. Look towards the sun. Try 1000 m of visibility.
 
 **In the labs** (open the page in a browser and pick a species at the top; changes stay in that browser until you save a file)
+- [ ] **Leaflets closer together towards the tip or the base** (`feat/leaflet-density`): the new slider under "Frond" in the plant lab, 0 in all recipes. Is a factor of 6 between the two ends enough? It is in `spaced`, in the lab and in `ferns.rs`.
 - [ ] **Plants,** `tools/plant_lab/index.html`: go through the 20 new ones, whose recipes are Claude's first versions. Change what is wrong and send the text from "Recipe". What the lab can't do yet is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md#the-plant-lab).
 - [ ] **Trees and bark,** `tools/twig_lab/index.html` and `tools/texture_lab/index.html`. Limits: trees of at most 12 m, and no redcedar, red alder or vine maple in the branch lab.
 

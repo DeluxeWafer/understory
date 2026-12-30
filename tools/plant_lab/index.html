@@ -74,7 +74,8 @@ const FROND=[
  ['half','Only on one side',0,1,.01,0,'1 is a half fern, as on mossy trunks and rocks. A piece of trunk shows behind it']]],
 ['Frond','',[
  ['stalk','Bare stalk (% of the length)',0,50,1,18],['wide','Width (% of the length)',5,90,1,17],
- ['pairs','Pairs of leaflets',3,70,1,42],['low','Narrow at its base',0,1,.01,.25],['high','Narrows towards the tip',.5,6,.1,2.6,'Small numbers make a triangle, large ones a strap'],
+ ['pairs','Pairs of leaflets',3,70,1,42],['pack','Leaflets closer together towards the tip',-1,1,.01,0,'Below 0 they are closer towards the base. At either end of the slider, one end of the frond has 6 times the density of the other. The number of pairs stays the same'],
+ ['low','Narrow at its base',0,1,.01,.25],['high','Narrows towards the tip',.5,6,.1,2.6,'Small numbers make a triangle, large ones a strap'],
  ['rthick','Thickness of the stalk (mm)',1,10,.1,3.4],['scales','Brown scales on the stalk',0,1,.01,.7],
  ['twice','Divided again (small pairs on each)',0,20,1,0,'0 is off. Each leaflet turns into a small frond, as in lady fern'],['twide','Width of the small ones',.1,1,.01,.45],
  ['lang','Angle of leaflets',20,100,1,82],['ldrop','Leaflets hang',-1,1.5,.01,.05,'Below 0 they are perked up'],
@@ -476,6 +477,10 @@ function berry(at,r,col){
 // ---------------------------------------------------------------- growing
 /// What gets measured while a plant grows. Lengths in metres.
 const tally=()=>({count:0,length:[],width:[],leaf:[],leafwidth:[],leaflets:[],whole:[],stems:0});
+/// Where a leaflet sits when `u` of all leaflets are below it, and how far apart they are there: 1 is
+/// the even distance. Density changes by the same factor over every centimetre, 6 times in all at `pack` 1.
+/// `spaced` in the baker's ferns.rs does the same.
+const spaced=(u,pack)=>{const k=pack*Math.log(6);if(Math.abs(k)<1e-4)return[u,1];const all=Math.exp(k)-1,t=Math.log(1+u*all)/k;return[t,all/(k*Math.exp(k*t))]};
 /// `kind`: 0 alive, 1 dead and lying down, 2 still rolled up.
 function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
  const steps=22,h=[Math.cos(heading),0,Math.sin(heading)],flat=[-h[2],0,h[0]];
@@ -503,7 +508,7 @@ function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
  const rough=p.uneven*mix(1,2.4*Math.pow(luck(id,12),1.6),p.uvary)*(1+p.uage*(age*2-1))*(kind==2?0:1);
  const n=p.pairs,few=n<15,half=long*p.wide/200;let leaflets=0;
  for(let i=0;i<n;i++)for(const s of[-1,1]){
-  const k=i*2+(s>0),t=(i+.5+s*.14*(few?0:1))/(n+(few?.35:.2)),w=place(1-blade+blade*t);
+  const k=i*2+(s>0),[t,gap]=spaced((i+.5+s*.14*(few?0:1))/(n+(few?.35:.2)),p.pack),w=place(1-blade+blade*t);
   if(luck(id,100+k)<p.lost*(kind==1?4:1)+(kind==1?.15:0))continue;
   const size=mix(1-p.low,1,smooth(0,.3,t))*Math.pow(1-Math.pow(t,p.high),.85)*(kind==2?.16:1)*(.93+.14*luck(id,300+k))*(1-rough*.45*luck(id,1300+k));
   const len=Math.max(.002,half/Math.max(.35,Math.sin(p.lang*RAD))*size);
@@ -511,7 +516,7 @@ function frond(p,c,at,heading,rise,long,id,kind,seen,isPiece){
   let dir=unit(add(times(w.d,Math.cos(ang)),out,Math.sin(ang)));dir=unit(add(dir,w.u,-p.ldrop*.6-(kind==1?.5:0)+.18*p.twist*even(id,700+k)+.75*rough*even(id,1500+k)));
   const cant=kind==2?0:(p.cant+even(id,1700+k)*70*rough)*RAD,facing=square(add(times(w.u,Math.cos(cant)),w.d,Math.sin(cant)),dir);
   const up=turned(facing,dir,(s*.9+even(id,900+k)*.5)*p.twist*-1),v=.9+.2*luck(id,1100+k);
-  const width=Math.min(len*p.lwid,few?1:long*blade/n*1.7);
+  const width=Math.min(len*p.lwid,few?1:long*blade/n*1.7*gap);
   if(p.twice>0&&kind!=2&&len>.006){twice(p,add(w.at,out,w.r),dir,up,len,mix3(color,kind==1?c.dead:c.new,.25*t).map(x=>x*v),hash(id,k),kind==1?2:1,w.d,isPiece);leaflets++;if(!kind&&t>.2&&t<.7)seen.leaf.push(len),seen.leafwidth.push(width);continue}
   leaf(p,add(w.at,out,w.r),dir,up,len,width,mix3(color,kind==1?c.dead:c.new,.25*t).map(x=>x*v),hash(id,k),kind==1?2:1,p.ear>0?-s:0,isPiece?16:8,{s:p.scurve*(1+rough*even(id,1900+k)),sickle:p.sickle*(1+rough*even(id,2100+k)),toward:w.d});leaflets++;
   if(!kind&&t>.2&&t<.7)seen.leaf.push(len),seen.leafwidth.push(width);
@@ -697,7 +702,7 @@ function grow(k,s,view){
  const low=[1e9,1e9,1e9],high=[-1e9,-1e9,-1e9];
  for(let i=0;i<np;i++)for(let j=0;j<3;j++){const x=points[i*ROOM+j];if(x<low[j])low[j]=x;if(x>high[j])high[j]=x}
  const mean=l=>l.length?l.reduce((a,b)=>a+b,0)/l.length:0,cm=l=>mean(l)*100;
- return{low,high,triangles:nc/3,isFull,facts:{count:seen.count,height:high[1]*100,spread:Math.max(high[0]-low[0],high[2]-low[2])*100,length:cm(seen.length),width:cm(seen.width),leaf:cm(seen.leaf),leafwidth:cm(seen.leafwidth),leaves:seen.leaf.length,leaflets:mean(seen.leaflets),whole:cm(seen.whole),stalk:s.p.stalk,lstalk:s.p.lstalk}};
+ return{low,high,triangles:nc/3,isFull,facts:{count:seen.count,height:high[1]*100,spread:Math.max(high[0]-low[0],high[2]-low[2])*100,length:cm(seen.length),width:cm(seen.width),leaf:cm(seen.leaf),leafwidth:cm(seen.leafwidth),leaves:isFrond?seen.leaflets.reduce((a,b)=>a+b,0):seen.leaf.length,leaflets:mean(seen.leaflets),whole:cm(seen.whole),stalk:s.p.stalk,lstalk:s.p.lstalk}};
 }
 // ---------------------------------------------------------------- drawing
 const canvas=$('view'),gl=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});
@@ -972,6 +977,11 @@ if(test){
    // A single frond grows along x, so upper sides that face its tip point there.
    const ahead=cant=>{const s=start(i);Object.assign(s.p,{cant,uneven:0,twist:0,stem:0,scales:0});grow(i,s,'leaf');let sum=0,n=0;for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)sum+=points[j*ROOM+3],n++;return sum/n};
    if(!(ahead(40)>ahead(0)+.2&&ahead(-40)<ahead(0)-.2))wrong.push(k[0]+': leaflets tilt the wrong way');
+   // Every leaflet has as many corners, so their middle moves with the leaflets. Whole ones only.
+   const middle=pack=>{const s=start(i);Object.assign(s.p,{pack,twice:0,uneven:0,stem:0,scales:0});const n=grow(i,s,'leaf').facts.leaflets;let sum=0,all=0;for(let j=0;j<np;j++)if(points[j*ROOM+11]==1)sum+=points[j*ROOM],all++;return[sum/all/s.p.long*100,all,n]};
+   const[a,b,c]=[-1,0,1].map(middle);
+   if(!(a[0]<b[0]-.04&&c[0]>b[0]+.04))wrong.push(k[0]+': leaflets are not closer at the right end, '+[a[0],b[0],c[0]]);
+   if(a[1]!=b[1]||c[1]!=b[1])wrong.push(k[0]+': the number of leaflets changes with their distance');
   }
  });
  // The special ways to grow, each on the first plant that uses it.

@@ -113,6 +113,19 @@ pub fn large_pictures() -> Vec<Image> {
     pictures.into_iter().flatten().collect()
 }
 
+/// Where a leaflet sits when the part `even` of all leaflets is below it, and how far apart
+/// they are there: 1 is the even distance. The lab's page has the same function. `pack` is
+/// from -1, dense at the base, to 1, dense at the tip.
+fn spaced(even: f32, pack: f32) -> [f32; 2] {
+    let grows = pack * 6.0f32.ln();
+    if grows.abs() < 1e-4 {
+        return [even, 1.0];
+    }
+    let all = grows.exp() - 1.0;
+    let along = (1.0 + even * all).ln() / grows;
+    [along, all / (grows * (grows * along).exp())]
+}
+
 /// A frond from its stalk at the top of the picture to its tip, and how its surface lies: see
 /// [`slope_pixel`]. The picture is as wide as the frond. It has the colour of the youngest
 /// leaves, and models make that darker. `shaded` is how much light and shade it shows.
@@ -139,6 +152,7 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
     let stalk = p("stalk") / 100.0;
     let leafy = 1.0 - stalk;
     let pairs = p("pairs") as usize;
+    let pack = recipe.number_or_none("pack");
     let rough = p("uneven");
     let [vein, wood, dry] = ["vein", "wood", "dead"].map(|name| recipe.color(name));
     let [base, tip] = [p("base"), p("tip")];
@@ -150,7 +164,8 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
             if random.between(0.0, 1.0) < p("lost") {
                 continue;
             }
-            let along = (number as f32 + 0.5 + side * 0.14) / (pairs as f32 + 0.2);
+            let even_place = (number as f32 + 0.5 + side * 0.14) / (pairs as f32 + 0.2);
+            let [along, gap] = spaced(even_place, pack);
             let low = mix(1.0 - p("low"), 1.0, step(0.0, 0.3, along));
             let size = low * (1.0 - along.powf(p("high"))).max(0.0).powf(0.85);
             let size = size * random.between(0.93, 1.05) * (1.0 - rough * random.between(0.0, 0.4));
@@ -159,7 +174,7 @@ fn paint(recipe: &Recipe, seed: u64, size: [usize; 2], shaded: f32) -> [Image; 2
             let cant = p("cant") + even(&mut random) * 70.0 * rough;
             let cant = cant.to_radians();
             let long = wide * 0.485 / lean.sin().max(0.35) * size;
-            let half = (long * p("lwid")).min(leafy / pairs as f32 * 1.4) / 2.0;
+            let half = (long * p("lwid")).min(leafy / pairs as f32 * 1.4 * gap) / 2.0;
             let half = half * cant.cos().abs().max(0.35);
             let long = (long * hang.atan().cos()).max(0.003);
             let spread = (4.0 + 30.0 * rough) * even(&mut random);
@@ -475,6 +490,24 @@ mod tests {
         // Ales's average fern.
         assert_eq!(AVERAGE.number("count"), 24.0);
         assert_eq!(AVERAGE.number("long"), 70.0);
+    }
+
+    /// The number of leaflets stays, and only where they sit changes.
+    #[test]
+    fn leaflets_can_be_denser_at_either_end() {
+        // Recipes without the slider stay exactly as they were.
+        assert_eq!(spaced(0.3, 0.0), [0.3, 1.0]);
+        for pack in [-1.0, -0.4, 0.4, 1.0] {
+            let places: Vec<_> = (0..=100).map(|n| spaced(n as f32 / 100.0, pack)).collect();
+            assert!(places[0][0].abs() < 1e-5 && (places[100][0] - 1.0).abs() < 1e-5);
+            assert!(places.windows(2).all(|two| two[1][0] > two[0][0]));
+            // Six times the density at one end, with the slider at its end.
+            let ratio = places[0][1] / places[100][1];
+            assert!((ratio / 6.0f32.powf(pack) - 1.0).abs() < 1e-3, "{ratio}");
+            // The distance that it reports is the real one.
+            let real = (places[51][0] - places[49][0]) / 0.02;
+            assert!((real / places[50][1] - 1.0).abs() < 0.01);
+        }
     }
 
     /// As high as the same plants in the lab, in centimetres, or nearly.
