@@ -9,7 +9,7 @@ use std::f32::consts::{PI, TAU};
 use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
 
 use crate::{
-    ferns,
+    devils_club, ferns,
     floor_images::{self, Picture},
     grape, ground_plants, huckleberry, rhododendron, shrubs, sprays,
     tree_images::{SIDE, mix},
@@ -30,6 +30,7 @@ pub fn bake() -> Species {
             ferns::lady_pictures(),
             ferns::deer_pictures(),
             rhododendron::large_pictures(),
+            devils_club::large_pictures(),
         ]
         .concat(),
         bark_size: ferns::LARGE,
@@ -198,6 +199,10 @@ fn named_shapes() -> Vec<(u8, TreeShape)> {
     shapes.extend(forms.map(|(kind, form)| (kind, huckleberry::huckleberry(form, 66))));
     shapes.push((kind::LADY_FERN, ferns::fern(&ferns::LADY, 106)));
     shapes.push((kind::RHODODENDRON_THICKET, rhododendron::rhododendron(1)));
+    shapes.push((
+        kind::DEVILS_CLUB,
+        devils_club::devils_club(devils_club::SEED),
+    ));
     shapes.extend(ground_plants::shapes());
     shapes
 }
@@ -1866,6 +1871,7 @@ mod tests {
             (blue(kind::OVAL_HUCKLEBERRY), "oval_huckleberry"),
             (rhododendron::FORMS[0].0, "rhododendron"),
             (rhododendron::FORMS[1].0, "rhododendron_thicket"),
+            (devils_club::USUAL.0, "devils_club"),
         ];
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../plant_lab/recipes");
         for (recipe, name) in all {
@@ -1890,7 +1896,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 75);
+        assert_eq!(shapes.len(), 76);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

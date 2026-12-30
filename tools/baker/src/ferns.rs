@@ -62,6 +62,12 @@ impl Recipe {
         (text.parse()).unwrap_or_else(|_| panic!("{name:?} is {text:?} in a recipe"))
     }
 
+    /// With all digits, for what has to be exactly as in the lab.
+    pub(crate) fn exact(&self, name: &str) -> f64 {
+        let text = self.text("p", name);
+        (text.parse()).unwrap_or_else(|_| panic!("{name:?} is {text:?} in a recipe"))
+    }
+
     /// The same, or 0 where a recipe is older than the slider.
     pub(crate) fn number_or_none(&self, name: &str) -> f32 {
         if self.0.contains(&format!("\"{name}\":")) {

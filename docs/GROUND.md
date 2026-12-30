@@ -64,7 +64,7 @@ Sizes and heights come from the Forest Service's plant reviews [9]. The upper li
 
 What each of these looks like, and what is wrong with our models, is in [UNDERGROWTH_SPECIES.md](UNDERGROWTH_SPECIES.md).
 
-**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), devil's club at streams, and mushrooms.
+**Missing:** vine maple as real thickets (it covers a lot, but the game has it as a rare tree), and mushrooms.
 
 ### From far away
 
@@ -190,7 +190,7 @@ Ales, 2026-12-25: plain rocks that make no sense are a pet peeve. A rock has to 
 
 **Decided on 2026-12-29:** the stones in `main` are good enough as placeholders, and so is their rule for moss (see "Rock and rubble"). When proper formations are built, **the set of shapes grows slightly.** Until then, `feat/rock-kinds` isn't merged. It stays as a source: it has six kinds of rock from the geological map, their pictures, and a file of recipes.
 
-**Room for models:** the floor uses 75 of 84. The branch has 44 models of rock where `main` has 9, which would make 107. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` and measure what that costs. More than 128 is impossible.
+**Room for models:** the floor uses 76 of 84. The branch has 44 models of rock where `main` has 9, which would make 107. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` and measure what that costs. More than 128 is impossible.
 
 **Seen in the area by Ales:** rocks come in a wide range of sizes, and most have some soil and dead leaves piled up on the uphill side.
 

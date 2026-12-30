@@ -2,6 +2,7 @@
 //! `terrain.rs`, its rock, see `geology.rs`, and its trees, see `species.rs` and `trees.rs`.
 
 mod bark;
+mod devils_club;
 mod epiphytes;
 mod evolve;
 mod ferns;
@@ -21,6 +22,7 @@ mod sprays;
 mod terrain;
 mod tree_images;
 mod trees;
+mod veins;
 
 use std::{error::Error, fs};
 

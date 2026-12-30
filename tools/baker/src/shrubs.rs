@@ -694,7 +694,9 @@ impl Frame {
 
 #[derive(Clone)]
 pub struct Leaf {
+    /// Where it begins, at the end of its stalk, and where that grows out of the stem.
     pub at: Vector,
+    pub foot: Vector,
     pub towards: Vector,
     pub up: Vector,
     pub long: f32,
@@ -843,6 +845,7 @@ impl Shrub<'_> {
         let color = blend(color, PALE, PALER * lit).map(|part| part * shade);
         self.grown.leaves.push(Leaf {
             at: add(at, towards, self.stalk * size),
+            foot: at,
             towards,
             up,
             long,
@@ -915,6 +918,7 @@ impl Shrub<'_> {
             let light = 0.94 + 0.12 * shrub.luck();
             shrub.grown.leaves.push(Leaf {
                 at: add(at, towards, shrub.stalk * size),
+                foot: at,
                 towards,
                 up: square(add(up, any, 0.2), towards),
                 long: shrub.long * size * part * own,
@@ -1124,7 +1128,7 @@ pub fn grow(recipe: &Recipe, seed: u64) -> Grown {
         hangs: p("ldrop"),
         long: p("llong") / 100.0,
         varied: p("llvar"),
-        stalk: p("lstalk") / 1000.0,
+        stalk: p("lstalk") / 1000.0 + recipe.number_or_none("hold") / 100.0,
         leaflets: recipe.number_or_none("leaflets"),
         rise: recipe.number_or_none("brise"),
         top: (recipe.number_or_none("top") > 0.0 && p("bare") >= 95.0)
@@ -1154,7 +1158,12 @@ pub fn grow(recipe: &Recipe, seed: u64) -> Grown {
         });
     }
     let mut grown = shrub.grown;
-    find_layers(&mut grown.leaves, p("lwid"));
+    // Leaves like a hand cover twice as much as one that is as wide as long.
+    let is_hand = recipe.number_or_none("palm") > 1.0;
+    find_layers(
+        &mut grown.leaves,
+        p("lwid") * if is_hand { 2.0 } else { 1.0 },
+    );
     grown
 }
 

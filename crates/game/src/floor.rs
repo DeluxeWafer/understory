@@ -120,9 +120,11 @@ pub mod kind {
     pub const LADY_FERN: u8 = HUCKLEBERRIES + 3;
     /// A large, dense form of [`RHODODENDRON`].
     pub const RHODODENDRON_THICKET: u8 = LADY_FERN + 1;
+    /// From the plant lab, too: thick stems full of spines, on wet ground.
+    pub const DEVILS_CLUB: u8 = RHODODENDRON_THICKET + 1;
     /// All low plants from the baker's ground_plants.rs begin here, and are in its order. Two
     /// each of the first three.
-    pub const LOW_PLANTS: u8 = RHODODENDRON_THICKET + 1;
+    pub const LOW_PLANTS: u8 = DEVILS_CLUB + 1;
     pub const TWINFLOWER: u8 = LOW_PLANTS;
     pub const BUNCHBERRY: u8 = LOW_PLANTS + 2;
     pub const VANILLA_LEAF: u8 = LOW_PLANTS + 4;
@@ -171,7 +173,7 @@ struct Thickets {
 
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
 /// their forms, and `covers` is the average of those. `Planter::salal` does it for salal.
-const PLANTS: [Plant; 10] = [
+const PLANTS: [Plant; 11] = [
     Plant {
         kind: kind::LARGE_FERN,
         layer: Layer::Herbs,
@@ -276,6 +278,17 @@ const PLANTS: [Plant; 10] = [
         wetness: [110, 160, 235, 255],
         thickets: None,
     },
+    // At springs and streams, up to the middle of the mountains. Only the wettest ground has any.
+    // How many there are is a guess. It is the last one, so all others stay where they were.
+    Plant {
+        kind: kind::DEVILS_CLUB,
+        layer: Layer::Shrubs,
+        covers: 120,
+        cover: 400,
+        height: [-1, 0, 1050, 1450],
+        wetness: [180, 225, 254, 255],
+        thickets: None,
+    },
 ];
 
 /// The average colours of the leaves of [`PLANTS`], as `render::leaf_color` finds them in the
@@ -291,6 +304,7 @@ const COLORS: [[u8; 3]; PLANTS.len()] = [
     [64, 107, 45],
     [47, 96, 40],
     [66, 105, 61],
+    [58, 103, 31],
 ];
 /// The same for all low plants together.
 const LOW_COLOR: [u8; 3] = [61, 85, 41];
@@ -2169,7 +2183,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0xD279_E161_9F06_DB07;
+    const EXPECTED_HASH: u64 = 0x5574_12EB_4413_C7FC;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2383,42 +2397,53 @@ mod tests {
 
     /// Many on wet ground, hardly any elsewhere, and none so high up that snow lies long.
     #[test]
-    fn lady_fern_grows_on_wet_ground() {
+    fn some_plants_grow_on_wet_ground() {
+        // With their highest place, and how many there are at least for each wet hectare.
+        const KINDS: [(u8, f32, f64); 2] = [
+            (kind::LADY_FERN, 1710.0, 100.0),
+            (kind::DEVILS_CLUB, 1460.0, 100.0),
+        ];
         let (map, ground, _) = land();
+        let wetness = |x: i32, z: i32| {
+            let [x, z] = [x, z].map(|at| at as usize);
+            ground.patches()[z * ground.side() + x].wetness
+        };
+        // How many patches are dry and wet, and how many of each kind grow there.
         let found = on_each(|place, things| {
-            let mut found = [[0; 2]; 2];
-            for x in -5..5 {
-                for z in -5..5 {
-                    let [x, z] = [place[0] / 16 + x, place[1] / 16 + z].map(|at| at as usize);
-                    let wetness = ground.patches()[z * ground.side() + x].wetness;
-                    if wetness != OPEN_WATER {
-                        found[usize::from(wetness >= 200)][1] += 1;
-                    }
+            let mut found = [[0; 2]; 1 + KINDS.len()];
+            for index in 0..100 {
+                let at = [index % 10 - 5, index / 10 - 5];
+                let wetness = wetness(place[0] / 16 + at[0], place[1] / 16 + at[1]);
+                if wetness != OPEN_WATER {
+                    found[0][usize::from(wetness >= 200)] += 1;
                 }
             }
-            for fern in things.iter().filter(|thing| thing.model == kind::LADY_FERN) {
-                let [x, z] = fern.at.map(|at| at as usize / sim::PATCH as usize);
-                let wetness = ground.patches()[z * ground.side() + x].wetness;
-                found[usize::from(wetness >= 200)][0] += 1;
-                let foot = WorldPosition::from_metres(0, 0.0, 0);
-                let foot = map.height_at(&foot.translated([fern.at[0], 0.0, fern.at[1]]));
-                assert!(foot < 1710.0, "{foot}");
+            for (number, (kind, highest, _)) in KINDS.iter().enumerate() {
+                for plant in things.iter().filter(|thing| thing.model == *kind) {
+                    let [x, z] = plant.at.map(|at| at as i32 / sim::PATCH);
+                    found[number + 1][usize::from(wetness(x, z) >= 200)] += 1;
+                    let foot = WorldPosition::from_metres(0, 0.0, 0);
+                    let foot = map.height_at(&foot.translated([plant.at[0], 0.0, plant.at[1]]));
+                    assert!(foot < *highest, "{foot}");
+                }
             }
             found
         });
-        let sum = |wet: usize, which: usize| {
-            found.iter().map(|found| found[wet][which]).sum::<usize>() as f64
-        };
-        let hectares = area() / 10_000.0;
-        let all = (sum(0, 0) + sum(1, 0)) / 100.0 / hectares;
-        // For each hectare of dry and of wet ground.
-        let share = sum(1, 1) / (sum(0, 1) + sum(1, 1));
-        let [dry, wet] = [(0, 1.0 - share), (1, share)]
-            .map(|(wet, share)| sum(wet, 0) / 100.0 / hectares / share);
-        println!(
-            "{all:.0} for each hectare: {dry:.0} on dry and {wet:.0} on wet, {share:.3} of all"
-        );
-        assert!(wet > 100.0 && wet > dry * 10.0, "{dry} {wet}");
+        let sums: [[f64; 2]; 1 + KINDS.len()] = std::array::from_fn(|what| {
+            [0, 1].map(|wet| found.iter().map(|found| found[what][wet]).sum::<usize>() as f64)
+        });
+        let hectares = area() / 10_000.0 * 100.0;
+        let share = sums[0][1] / (sums[0][0] + sums[0][1]);
+        println!("{share:.3} of all ground is wet");
+        for ((_, _, least), count) in KINDS.into_iter().zip(&sums[1..]) {
+            let all = (count[0] + count[1]) / hectares;
+            let [dry, wet] = [
+                count[0] / hectares / (1.0 - share),
+                count[1] / hectares / share,
+            ];
+            println!("{all:.0} for each hectare: {dry:.0} on dry and {wet:.0} on wet");
+            assert!(wet > least && wet > dry * 10.0, "{dry} {wet}");
+        }
     }
 
     /// All forms grow somewhere, thickets are rare, and `covers` in `PLANTS` is about what

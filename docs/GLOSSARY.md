@@ -187,3 +187,4 @@ Terms are added the first time they come up in a change.
 - **Module:** a named part of a crate, usually one file. Modules sort code and decide what is private. Unlike crates, they may use each other in a circle, so keeping them in layers is up to us.
 - **Visibility:** who may use an item. Without a word in front, only its own module and those inside it. `pub(crate)` is for the whole crate, and `pub` for whoever can reach the module. `pub use` passes an item on under another path, so it can move to another file without anybody outside noticing.
 - **Refactoring:** changing how code is arranged without changing what it does.
+- **Mirrored texture coordinates:** using the same picture a second time, flipped. A leaf whose two halves are alike needs only one half in the picture, so each pixel shows half as much and is twice as sharp. The renderer has to know about the flip, or bumps would be lit from the wrong side.
