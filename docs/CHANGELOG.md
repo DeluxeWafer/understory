@@ -2291,3 +2291,13 @@ Tests: in the lab's own check, for eight settings with extreme sliders: no veins
 Known issues: the game can't show these nets yet; the baker has to learn to grow them. Teeth along the edge don't have a vein each. On leaves with "Lobes" (holly, Oregon grape), veins follow the smooth leaf that the lobes are cut from.
 Concepts: dendritic, distance field
 Unsafe / new dependencies: none
+
+## 2026-12-29: Small side lobes for devil's club in the plant lab (feat/devils-club-veins)
+What changed: a lobe can have two small side lobes, 0.75 of the way to its tip. Two larger veins lead to their tips. Five new sliders in "Hands and fans": how often, where, how large, how much more on the middle lobes, and how thick their veins are. Devil's club has them on up to three of four lobes, other plants on none.
+Why: Ales saw this on real devil's club.
+How: the outline of a lobe gets a point on each side, with a notch towards the large tip, and the mesh has corners exactly there. The two veins are drawn before all others, so those keep away from them. Every lobe has the larger veins, also where the small lobes are missing, because leaves share their nets.
+Measured: not measured. Only the lab changed, not the game.
+Tests: in the lab's own check: five lobes with small ones have exactly 15 tips, at the place that the slider says, for three places. Two more settings in the check that veins don't cross or leave their lobe.
+Known issues: both small lobes of a pair come together, never only one.
+Concepts: none new
+Unsafe / new dependencies: none

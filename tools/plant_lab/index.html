@@ -129,6 +129,8 @@ const SHRUB=[
  ['palm','Lobes from one point',0,13,1,0,'0 and 1 are off. 2 make a heart, 3 to 5 a fan, 7 to 9 a hand. The length above is that of the middle lobe'],
  ['span','They fill (degrees)',40,350,1,300,'350 is a round leaf'],['cut','How deep between them',0,.95,.01,.35],['hpoint','How pointed they are',0,2,.01,.8,'0 is round'],
  ['lead','Outer ones shorter',0,.9,.01,.3],['hteeth','Teeth on them',0,1,.01,0],['htcount','Teeth on each half of a lobe',1,10,1,3],
+ ['shoulders','Two small side lobes on a lobe (how often)',0,1,.01,0,'0 is never, 1 on every lobe. With "Octaves of branches", two larger veins lead there, also on lobes without them'],
+ ['shat','Where (part of the way to the tip)',.4,.95,.01,.75],['shsize','How large',0,1,.01,.5],['shmid','Mostly on the middle lobes',0,1,.01,.5],['shvein','Their veins are thicker',1,2.5,.05,1.5],
  ['fingers','Leaflets from one point',1,9,1,1,'3 as in clover. The length above is that of one leaflet then'],['fspread','Angle between them (degrees)',15,130,1,70],
  ['fstalk','Their stalks (part of their length)',0,2,.01,.08],['fmid','Middle one larger',-.5,1,.01,0],['again','Each divided once more',0,1,1,0,'9 leaflets instead of 3']]],
 ['Lobes','Points along the edge, with scooped curves between them, as in holly.',[
@@ -180,7 +182,7 @@ const OVAL={"count":8,"tall":125,"lvar":0.45,"foot":40,"lean":27,"arch":18,"zig"
 // Ales's rhododendron of 2026-12-29. The numbers of the thicket are Claude's.
 const RHODY={"count":5,"tall":165,"lvar":0.4,"foot":45,"lean":24,"arch":16,"zig":4,"crook":0.8,"dead":1,"creep":0,"blade":0,"gens":2,"bcount":4,"bfrom":38,"blong":0.65,"bang":46,"s0":24,"s1":4.5,"brise":0.12,"spines":0,"splong":6,"node":5,"bare":95,"around":0.12,"gather":0,"flat":0,"sag":0,"tilt":0,"dense":0,"sunny":0.6,"lost":0.05,"whorl":1,"top":11,"topang":72,"toplong":4.5,"llong":12.5,"llvar":0.3,"lwid":0.34,"base":0.62,"tip":0.62,"teeth":0,"tcount":30,"fold":0.12,"curl":0.35,"wave":0.15,"groove":0.4,"gloss":0.4,"vein":0.6,"lstalk":14,"lang":62,"light":0.9,"ldrop":0.3,"leaflets":1,"lfvary":0,"gap":3.5,"petiole":5,"rachis":35,"spread":72,"hold":0,"palm":0,"span":300,"cut":0.35,"hpoint":0.8,"lead":0.3,"hteeth":0,"htcount":3,"fingers":1,"fspread":70,"fstalk":0.08,"fmid":0,"again":0,"lobes":0,"odd":0,"deep":0.3,"point":0.7,"spine":0,"front":0,"ragged":0,"aim":30,"aimtip":0,"tipcol":0,"ruffle":0.6,"rvary":0.5,"veins":10,"crowd":0.3,"sweep":0.25,"swap":0.4,"reach":0.8,"wander":0.6,"thin":0.35,"saddle":0.1,"belly":0.35,"bulge":0.3,"bvary":0.6,"drip":0.1,"waves":0.8,"wavesize":0.25,"rim":0.35,"border":0,"fruit":0,"fsize":8,"cluster":0,"clong":1},RHODY_C={"new":"#2c4f2a","old":"#2c4f2a","under":"#9a9462","vein":"#a3ad6a","dead":"#6b4a32","twig":"#6f7a40","wood":"#7a5a48","fruit":"#2c2440","edge":"#c2b04a"};
 const RHODY_THICK={...RHODY,count:10,tall:235,lvar:0.5,foot:130,lean:30,bcount:6,bfrom:22,blong:0.55,s0:32,dead:3};
-const DEVIL={count:4,tall:185,lvar:.4,foot:80,lean:24,arch:-12,zig:8,crook:.6,dead:1,gens:1,bcount:1,bfrom:45,blong:.4,bang:46,s0:26,s1:13,node:6,bare:95,top:8,topang:66,toplong:12,lost:.04,llong:15,llvar:.4,lwid:1,base:.4,tip:.8,teeth:0,fold:.06,curl:.35,groove:.5,gloss:.2,vein:.85,lstalk:10,hold:14,light:.85,ldrop:.1,palm:7,span:325,cut:.24,hpoint:.85,lead:.5,hteeth:.55,htcount:5,veins:5,crowd:.5,sweep:.4,swap:.4,reach:.95,wander:.6,thin:.3,saddle:.2,belly:.5,bulge:.7,octaves:3,bvary:.6,waves:2,wavesize:.6,spines:.9,splong:9,cluster:0,clong:12,fsize:6},DEVIL_C={new:'#7fa648',old:'#4f7f36',under:'#8fae6a',vein:'#b2c67c',dead:'#6b4a32',twig:'#a58a52',wood:'#8a7450',fruit:'#c22a1c',edge:'#c2b04a'};
+const DEVIL={count:4,tall:185,lvar:.4,foot:80,lean:24,arch:-12,zig:8,crook:.6,dead:1,gens:1,bcount:1,bfrom:45,blong:.4,bang:46,s0:26,s1:13,node:6,bare:95,top:8,topang:66,toplong:12,lost:.04,llong:15,llvar:.4,lwid:1,base:.4,tip:.8,teeth:0,fold:.06,curl:.35,groove:.5,gloss:.2,vein:.85,lstalk:10,hold:14,light:.85,ldrop:.1,palm:7,span:325,cut:.24,hpoint:.85,lead:.5,hteeth:.55,htcount:5,shoulders:.75,shat:.75,shsize:.5,shmid:.5,shvein:1.6,veins:5,crowd:.5,sweep:.4,swap:.4,reach:.95,wander:.6,thin:.3,saddle:.2,belly:.5,bulge:.7,octaves:3,bvary:.6,waves:2,wavesize:.6,spines:.9,splong:9,cluster:0,clong:12,fsize:6},DEVIL_C={new:'#7fa648',old:'#4f7f36',under:'#8fae6a',vein:'#b2c67c',dead:'#6b4a32',twig:'#a58a52',wood:'#8a7450',fruit:'#c22a1c',edge:'#c2b04a'};
 const VINE={count:4,tall:520,lvar:.4,foot:60,lean:36,arch:52,zig:6,crook:.35,dead:1,gens:2,bcount:9,bfrom:22,blong:.32,bang:55,s0:55,s1:1.6,node:10,bare:45,whorl:2,around:0,gather:.1,flat:.7,sag:14,tilt:14,lost:.1,llong:4.4,llvar:.35,lwid:1,base:.4,tip:.8,teeth:0,fold:.05,curl:.25,groove:.35,gloss:.12,vein:.6,lstalk:0,hold:3.2,lang:65,light:.9,ldrop:.15,palm:9,span:325,cut:.3,hpoint:.9,lead:.42,hteeth:.55,htcount:2,veins:4,crowd:.4,sweep:.4,reach:.9,wander:.5,thin:.3,saddle:.15,belly:.2,bulge:.3,octaves:3,waves:1.5,wavesize:.4},VINE_C={new:'#8fb548',old:'#5d8f38',under:'#9db878',vein:'#b5c983',dead:'#8a5a34',twig:'#7f9440',wood:'#7d7f62',fruit:'#a3402c',edge:'#c2b04a'};
 // Low plants: most have one stalk for each leaf or ring of leaves, from creeping stems below the ground.
 const LOW={count:40,tall:15,lvar:.5,foot:100,lean:14,arch:12,zig:0,crook:.3,dead:0,gens:0,bcount:0,s0:2,s1:1.2,node:3,bare:95,around:0,lost:0,llong:5,llvar:.3,lwid:.6,base:.5,tip:.6,teeth:0,fold:.08,curl:.25,groove:.3,gloss:.15,vein:.6,lstalk:0,lang:65,light:.9,ldrop:.1,veins:4,crowd:.4,sweep:.4,reach:.85,wander:.5,saddle:.1,belly:.25,bulge:.3,waves:1,wavesize:.3,drip:0,top:1,topang:85,toplong:0,span:300},LOW_C={new:'#7fa648',old:'#4a7a34',under:'#93b07a',vein:'#a9c178',dead:'#6b4a32',twig:'#8a8a52',wood:'#7a5a40',fruit:'#c22a1c',edge:'#c2b04a'};
@@ -453,19 +455,28 @@ function lobedLeaf(p,at,dir,up,side,len,wid,col,edge,id,cols,{saddle,belly,look,
  }
 }
 /// The outline of a hand of length `len`: half the angle of a lobe, the number of the middle one, how long
-/// each is, and `reach(i,x)`, how far out lobe `i` goes from its one side, `x` = -1, to its other, 1.
+/// each is, and `reach(i,x)`, how far out lobe `i` goes from its one side, `x` = -1, to its other, 1. `far` is the
+/// same with small side lobes, whose tips are at x = `at(i,side)`, with side -1 or 1, and `columns` are places to cut it at.
 function hand(p,len,differ){
  const n=p.palm,h=p.span*RAD/n/2,c=(n-1)/2,L=Array.from({length:n},(_,i)=>len*(1-p.lead*Math.pow(Math.abs(i-c)/Math.max(1,c),1.4))*(1+differ(i)*.07)),bay=i=>i<0?L[0]*(1-p.cut)*.85:i>=n-1?L[n-1]*(1-p.cut)*.85:Math.min(L[i],L[i+1])*(1-p.cut);
- const reach=(i,x)=>{const a=Math.abs(x),V=bay(x<0?i-1:i),l=L[i],f=a*h,line=Math.max(V,l*V*Math.sin(h)/(l*Math.sin(f)+V*Math.sin(h-f))),round=V+(l-V)*Math.sqrt(Math.max(0,1-a*a));
+ const plain=(i,x)=>{const a=Math.abs(x),V=bay(x<0?i-1:i),l=L[i],f=a*h,line=Math.max(V,l*V*Math.sin(h)/(l*Math.sin(f)+V*Math.sin(h-f))),round=V+(l-V)*Math.sqrt(Math.max(0,1-a*a));
   return p.hpoint<=1?mix(round,line,p.hpoint):line-(p.hpoint-1)*.55*(line-V)*(1-(line-V)/Math.max(1e-9,l-V))};
- return{h,c,L,reach};
+ // Where the edge is as far along the lobe as the small lobes should be.
+ const at=(i,side)=>{let x=.25;while(x<.8&&plain(i,x*side)*Math.cos(x*h)>L[i]*p.shat)x+=.01;return x*side},broad=x=>Math.min(.26,x*.48,1-x);
+ // Each is a point, with a small notch on the side of the large tip.
+ const reach=(i,x,has)=>{const r=plain(i,x);if(!has)return r;const t=Math.abs(at(i,x<0?-1:1)),u=(Math.abs(x)-t)/broad(t);return r+L[i]*p.shsize*.24*(u>=0?Math.max(0,1-u):u>-1?1+1.35*u:Math.min(0,-.35*(2+u)))};
+ // The even places between -1 and 1, with whether each is between two teeth, and the corners of small lobes.
+ const columns=(i,half,isNotch,has)=>{const all=[];for(let k=-half;k<=half;k++)all.push([k/half,isNotch(k)]);if(!has)return all;
+  const own=[-1,1].flatMap(side=>{const t=at(i,side),w=broad(Math.abs(t));return[t-w,t,t+w]}).map(x=>[Math.max(-1,Math.min(1,x)),false]);
+  return[...all.filter(([x])=>Math.abs(x)==1||own.every(([o])=>Math.abs(o-x)>.3/half)),...own.filter(([x])=>Math.abs(x)<.999)].sort((a,b)=>a[0]-b[0])};
+ return{h,c,L,reach,at,columns};
 }
 /// Different nets of veins for the same lobe or leaf, so that leaves are not copies.
 const NETS=p=>p.palm>1?p.palm>4?2:4:6;
 /// What veins may fill, as a closed line. It is as long as the lobe or leaf, which is 1, and begins at its foot.
 function veinRoom(p,lobe){
  const o=[];
- if(p.palm>1){const{h,L,reach}=hand(p,1,()=>0),teeth=1-.1*p.hteeth;o.push([0,0]);for(let k=-16;k<=16;k++){const f=h*k/16,r=reach(lobe,k/16)/L[lobe]*teeth*p.reach;o.push([r*Math.cos(f),r*Math.sin(f)])}return o}
+ if(p.palm>1){const{h,L,reach,columns}=hand(p,1,()=>0),teeth=1-.1*p.hteeth,has=p.shoulders>0&&p.shsize>0;o.push([0,0]);for(const[x]of columns(lobe,16,()=>false,has)){const f=h*x,r=reach(lobe,x,has)/L[lobe]*teeth*p.reach;o.push([r*Math.cos(f),r*Math.sin(f)])}return o}
  const half=t=>p.lwid/2*outline(p,t)*(1-p.drip*.85*smooth(.56,.93,t))*p.reach;
  for(let k=0;k<=24;k++){const t=.004+.98*k/24;o.push([t,-half(t)])}for(let k=24;k>=0;k--){const t=.004+.98*k/24;o.push([t,half(t)])}return o;
 }
@@ -490,6 +501,13 @@ function veinNet(p,lobe,net){
    if(wall(x,y)[0]<clear||nearest(x,y,clear,q=>q==from||paths[q].from==from&&paths[q].side!=side)[0]<clear)return;
    const ahead=Math.atan2(b[1]-a[1],b[0]-a[0]),angle=ahead+side*(p.vang+(k>1?8:0)+even(id,me*3+50)*9*p.wander)*RAD;
    const v={octave:k,from,side,at:[[x,y]],angle,ahead,d:[Math.cos(angle),Math.sin(angle)],gone:0};paths.push(v);growing.push([v,me])};
+  // Two larger veins to the tips of the small side lobes. They are there first, so all others keep away from them.
+  if(k==1&&p.palm>1&&p.shoulders>0){const{h,L,reach,at}=hand(p,1,()=>0);
+   for(const side of[-1,1]){const x0=at(lobe,side),f=x0*h*side,r=reach(lobe,x0,p.shsize>0)/L[lobe]*(1-.1*p.hteeth)*p.reach*.985,tip=[r*Math.cos(f),r*Math.sin(f)],angle=p.vang*(1-p.sweep*.35)*RAD,wish=Math.max(.06,tip[0]-tip[1]/Math.tan(angle)+even(id,side+30)*.03*p.wander);
+    // Straight across, it could leave the leaf at the notch. Then it begins further back.
+    for(let x=wish;x>.03;x-=.02){const q=x/.97*50,i=Math.min(49,Math.floor(q)),from=[x,mix(main.at[i][1],main.at[i+1][1],q-i)],to=[tip[0],tip[1]*side],dx=to[0]-from[0],dy=to[1]-from[1],bow=.1*side,mid=[(from[0]+to[0])/2-dy*bow,(from[1]+to[1])/2+dx*bow],at=Array.from({length:25},(_,j)=>{const t=j/24,u=1-t;return[0,1].map(n=>u*u*from[n]+2*u*t*mid[n]+t*t*to[n])});
+     if(at.some((q,j)=>wall(q[0],q[1])[0]<(j<22?.004:1e-6)))continue;
+     for(let j=1;j<25;j++)put(at[j-1],at[j],paths.length);paths.push({octave:1,from:0,side,isLarge:true,at});break}}}
   if(k==1){const l=long(main.at),early=luck(id,3)<.5?-1:1;
    for(let i=1;i<=n;i++)for(const side of[-1,1]){const q=i+(side==early?p.swap*.5:0)+even(id,i*2+side+20)*.22*p.wander;begin(0,l,(1-Math.pow(clamp(1-(q-.7)/(n+.7)),1+p.crowd))*l.at(-1),side)}}
   else for(let from=0;from<older;from++){const l=long(paths[from].at),early=luck(id,from+300)<.5?-1:1;
@@ -509,7 +527,7 @@ function veinNet(p,lobe,net){
  }
  const thick=p.thin*.018;
  for(const v of paths){const l=long(v.at),all=l.at(-1)||1;let w=thick*Math.pow(.75*2.2/p.vfine,v.octave);
-  if(v.from>=0){const a=paths[v.from].at;let near=a[0],best=9;for(const q of a){const d=Math.hypot(q[0]-v.at[0][0],q[1]-v.at[0][1]);if(d<best)best=d,near=q}w=Math.min(w,near[2]*.8)}
+  if(v.from>=0){const a=paths[v.from].at;let near=a[0],best=9;for(const q of a){const d=Math.hypot(q[0]-v.at[0][0],q[1]-v.at[0][1]);if(d<best)best=d,near=q}w=Math.min(v.isLarge?w*p.shvein:w,near[2]*(v.isLarge?.95:.8))}
   v.at.forEach((q,i)=>q[2]=w*(1-(v.octave?.55:.8)*l[i]/all))}
  return paths.filter(v=>v.at.length>1);
 }
@@ -518,14 +536,15 @@ function veinNet(p,lobe,net){
 function palmLeaf(p,at,dir,up,len,col,id,detail){
  if(np>MOST){isFull=true;return 0}
  up=square(up,dir);const side=cross(dir,up),n=p.palm,teeth=p.hteeth>0?detail?p.htcount:Math.min(2,p.htcount):0,half=Math.max(detail>1?10:detail?4:2,teeth*2),rows=detail>1?12:detail?3:2;
- const own=(k,i)=>even(id,600+k*20+i),{h,c,L,reach}=hand(p,len,i=>own(0,i));
+ const own=(k,i)=>even(id,600+k*20+i),{h,c,L,reach,columns}=hand(p,len,i=>own(0,i));
  const turn=luck(id,640)*6.283,phase=luck(id,641)*6.283,wave=p.wavesize*(p.waves>0?.07:0);let wide=0;
  for(let i=0;i<n;i++){
   const middle=(i-c)*2*h,first=np,look=[p.bulge*(1+own(1,i)*.8*p.bvary),Math.floor(p.veins+luck(id,661+i))+.005+luck(id,681+i)*.985,p.octaves?i:Math.floor(p.veins+luck(id,701+i))];
   // How high the leaf is, from how far out and in which direction.
   const high=(r,f)=>{const q=r/len,g=Math.abs(f)/h,w=middle+f;return-p.curl*.4*len*q*q+r*Math.sin(Math.abs(f))*p.fold+p.belly*.1*r*Math.sin(Math.PI*Math.min(1,g))+p.saddle*.16*len*q*q*Math.cos(2*w)+wave*len*q*q*(Math.sin(w*5+turn)+.6*Math.sin(w*11+phase))};
-  for(let k=-half;k<=half;k++){
-   const x=k/half,f=x*h,isBay=teeth&&k%2&&Math.abs(k)<half,R=Math.max(len*.01,reach(i,x)*(isBay?1-.16*p.hteeth:1)),w=middle+f,cw=Math.cos(w),sw=Math.sin(w);
+  const has=p.shsize>0&&luck(id,721+i)<p.shoulders*(1-p.shmid*Math.abs(i-c)/Math.max(1,c)),cuts=columns(i,half,k=>teeth&&k%2&&Math.abs(k)<half,has);
+  for(const[x,isBay]of cuts){
+   const f=x*h,R=Math.max(len*.01,reach(i,x,has)*(isBay?1-.16*p.hteeth:1)),w=middle+f,cw=Math.cos(w),sw=Math.sin(w);
    for(let j=0;j<=rows;j++){
     const r=R*(j/rows),e=len*.02,s=Math.max(r,len*.04),dr=(high(s+e,f)-high(s-e,f))/(2*e),df=(high(s,f+.04)-high(s,f-.04))/(.08*s);
     const q=add(add(add(at,dir,r*cw),side,r*sw),up,high(r,f)),flat=add(times(dir,cw),side,sw),round=add(times(dir,-sw),side,cw);
@@ -533,7 +552,7 @@ function palmLeaf(p,at,dir,up,len,col,id,detail){
     wide=Math.max(wide,Math.abs(r*sw));
    }
   }
-  for(let k=0;k<half*2;k++)for(let j=0;j<rows;j++){const a=first+k*(rows+1)+j,b=a+rows+1;if(j)face(a,b,a+1);face(b,b+1,a+1)}
+  for(let k=0;k<cuts.length-1;k++)for(let j=0;j<rows;j++){const a=first+k*(rows+1)+j,b=a+rows+1;if(j)face(a,b,a+1);face(b,b+1,a+1)}
  }
  return wide*2;
 }
@@ -882,7 +901,7 @@ const noNet={map:gl.createTexture(),wide:1};gl.bindTexture(gl.TEXTURE_2D_ARRAY,n
 /// The pictures for a recipe. The last few are kept, so only sliders that change veins draw them again.
 function netsFor(p){
  if(!(p.octaves>0))return noNet;
- const key=['palm','span','cut','hpoint','lead','hteeth','lwid','base','tip','drip','veins','crowd','sweep','swap','reach','wander','thin','octaves','vfine','vang','vroom'].map(k=>p[k]).join(),had=nets.get(key);
+ const key=['palm','span','cut','hpoint','lead','hteeth','lwid','base','tip','drip','veins','crowd','sweep','swap','reach','wander','thin','octaves','vfine','vang','vroom','shoulders','shat','shsize','shvein'].map(k=>p[k]).join(),had=nets.get(key);
  if(had){nets.delete(key);nets.set(key,had);return had}
  const lobes=p.palm>1?p.palm:1,many=NETS(p),map=gl.createTexture(),wide=Math.max(...Array.from({length:lobes},(_,i)=>Math.max(...veinRoom(p,i).map(q=>Math.abs(q[1])))))/p.reach*1.08;
  gl.bindTexture(gl.TEXTURE_2D_ARRAY,map);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,8,hasFloats?gl.RGBA16F:gl.RGBA8,NET,NET,lobes*many);
@@ -1138,7 +1157,9 @@ if(test){
  // The special ways to grow, each on the first plant that uses it.
  if(part==1){const at=id=>KINDS.findIndex(k=>k[0]==id),get=(id,more={},view='plant')=>{const i=at(id),s=start(i);Object.assign(s.p,more);const g=grow(i,s,view),l=[];for(let j=0;j<np;j++)l.push([...points.subarray(j*ROOM,(j+1)*ROOM)]);return{f:g.facts,g,l}},is=(ok,what)=>{if(!ok)wrong.push(what)};
   // Lobes of a hand: with outer edges of all wedges in order, each lobe is one peak.
-  for(const palm of[2,3,5,9]){const{l}=get('devils_club',{palm,cut:.4,lead:0,hteeth:0,curl:0,saddle:0,waves:0,belly:0,fold:0,lstalk:0,hold:0},'leaf'),c=l[0],edge=l.filter(q=>q[11]==1&&q[17]==0).map(q=>Math.hypot(q[0]-c[0],q[2]-c[2]));let n=0;for(let j=1;j+1<edge.length;j++)if(edge[j]>edge[j-1]*1.0001&&edge[j]>edge[j+1]*1.0001)n++;is(n==palm,'hand: '+n+' lobes instead of '+palm)}
+  for(const palm of[2,3,5,9]){const{l}=get('devils_club',{palm,shoulders:0,cut:.4,lead:0,hteeth:0,curl:0,saddle:0,waves:0,belly:0,fold:0,lstalk:0,hold:0},'leaf'),c=l[0],edge=l.filter(q=>q[11]==1&&q[17]==0).map(q=>Math.hypot(q[0]-c[0],q[2]-c[2]));let n=0;for(let j=1;j+1<edge.length;j++)if(edge[j]>edge[j-1]*1.0001&&edge[j]>edge[j+1]*1.0001)n++;is(n==palm,'hand: '+n+' lobes instead of '+palm)}
+  // With small side lobes, each lobe is three peaks, and those are where the slider says.
+  for(const shat of[.65,.75,.85]){const{l}=get('devils_club',{palm:5,shoulders:1,shmid:0,shat,shsize:.6,cut:.45,lead:0,hteeth:0,curl:0,saddle:0,waves:0,belly:0,fold:0,lstalk:0,hold:0},'leaf'),c=l[0],e=l.filter(q=>q[11]==1&&q[17]==0),far=e.map(q=>Math.hypot(q[0]-c[0],q[2]-c[2])),along=[];for(let j=1;j+1<far.length;j++)if(far[j]>far[j-1]*1.0001&&far[j]>far[j+1]*1.0001)along.push(e[j][15]);const small=along.filter(x=>x<.99);is(along.length==15&&small.length==10&&small.every(x=>x>shat-.03&&x<shat+.2),'small side lobes: '+along.map(x=>x.toFixed(2)))}
   is(get('trillium',{count:4}).f.leaves==12,'trillium does not have three leaves');
   is(get('oxalis',{count:5}).f.leaves==15&&get('inside_out',{count:5}).f.leaves==45,'leaflets from one point: wrong number');
   const one=get('twinflower',{lost:0,whorl:1}).f.leaves,two=get('twinflower',{lost:0,whorl:2}).f.leaves;is(two>one*1.8&&two<=one*2,'no pairs of leaves, '+one+' and '+two);
@@ -1146,14 +1167,14 @@ if(test){
   const mean=brise=>{const y=get('twinflower',{blong:.3,brise}).l.filter(q=>q[11]==1).map(q=>q[1]);return y.reduce((a,b)=>a+b,0)/y.length};is(mean(1)>mean(0)*1.25,'branches do not stand up');
   // Veins never cross, stay in their room, and have as many octaves as asked for. Whatever the sliders say.
   const crossing=(a,b,c,d)=>{const o=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);return o(a,b,c)*o(a,b,d)<0&&o(c,d,a)*o(c,d,b)<0};
-  for(const[id,more]of[['devils_club',{}],['devils_club',{vroom:0,wander:1.5,veins:8}],['devils_club',{vroom:1,vang:85,sweep:0,octaves:2}],['devils_club',{palm:3,vang:20,sweep:.7,swap:0,octaves:2}],['vine_maple',{}],['salal',{octaves:3}],['huckleberry',{octaves:2,vfine:1.4}],['rhododendron',{octaves:3}]]){
+  for(const[id,more]of[['devils_club',{}],['devils_club',{vroom:0,wander:1.5,veins:8}],['devils_club',{vroom:1,vang:85,sweep:0,octaves:2}],['devils_club',{palm:3,vang:20,sweep:.7,swap:0,octaves:2}],['devils_club',{shoulders:0}],['devils_club',{shoulders:1,shat:.5,shsize:1,octaves:2}],['vine_maple',{}],['salal',{octaves:3}],['huckleberry',{octaves:2,vfine:1.4}],['rhododendron',{octaves:3}]]){
    const i=at(id);if(i<0){wrong.push('no plant '+id);continue}
    const p={...start(i).p,...more},name='veins of '+id+' '+JSON.stringify(more);
    for(let lobe=0;lobe<(p.palm>1?Math.ceil(p.palm/2):1);lobe++){const net=veinNet(p,lobe,lobe%NETS(p)),room=veinRoom(p,lobe),lines=net.flatMap((v,k)=>v.at.slice(1).map((b,j)=>[v.at[j],b,k,j])),isIn=q=>{let o=false;room.forEach((a,j)=>{const b=room[(j+1)%room.length];if((a[1]>q[1])!=(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])o=!o});return o};
     // The first piece of a vein begins on another one, so it may touch that.
     let many=0;for(let a=0;a<lines.length;a++)for(let b=a+1;b<lines.length;b++)if(lines[a][2]!=lines[b][2]&&lines[a][3]&&lines[b][3]&&Math.abs(lines[a][0][0]-lines[b][0][0])<.05&&crossing(lines[a][0],lines[a][1],lines[b][0],lines[b][1]))many++;
     is(!many,name+': '+many+' cross');is(net.every(v=>!v.octave||v.at.every(isIn)),name+': some leave the leaf');
-    is(new Set(net.map(v=>v.octave)).size==p.octaves+1,name+': wrong number of octaves');is(JSON.stringify(net)==JSON.stringify(veinNet(p,lobe,lobe%NETS(p))),name+': not the same twice')}}
+    is(net.filter(v=>v.isLarge).length==(p.palm>1&&p.shoulders>0?2:0),name+': not two larger veins');is(new Set(net.map(v=>v.octave)).size==p.octaves+1,name+': wrong number of octaves');is(JSON.stringify(net)==JSON.stringify(veinNet(p,lobe,lobe%NETS(p))),name+': not the same twice')}}
   // Every layer has its picture. In the corner behind the leaf, all veins are far away.
   {const p=start(at('devils_club')).p,net=netsFor(p),read=gl.createFramebuffer(),q=new Float32Array(NET*4);gl.bindFramebuffer(gl.FRAMEBUFFER,read);
    for(let i=0;i<p.palm*NETS(p);i++){gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,net.map,0,i);if(hasFloats){gl.readPixels(0,NET/2,NET,1,gl.RGBA,gl.FLOAT,q);is(q[NET*2]<.02,'layer '+i+' has no main vein');gl.readPixels(0,0,NET,1,gl.RGBA,gl.FLOAT,q);is(Math.abs(q[0]-FAR)<.001&&Math.abs(q[2]-FAR)<.001,'layer '+i+' is not empty in its corner')}}
