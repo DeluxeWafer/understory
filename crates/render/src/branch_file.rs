@@ -82,13 +82,13 @@ pub struct BranchedTree {
     /// the materials of its species.
     pub model: Option<TreeMesh>,
     pub places: Vec<Place>,
-    /// What grows on its wood, in the order of [`Tuft::from`].
+    /// What grows on its wood, in the order of [`Tuft::order`].
     pub tufts: Vec<Tuft>,
     /// The whole tree from all around.
     pub far: Pictures,
 }
 
-/// Something that grows on the wood of a tree where it is damp enough, on one card. All
+/// Something that grows on the wood of a tree where it is damp or high enough, on one card. All
 /// places are on the tree. The same model does for dry and for wet places, because every
 /// tree draws only the tufts that suit its own: see [`crate::Forest::tufts`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -99,8 +99,10 @@ pub struct Tuft {
     pub picture: usize,
     /// To its other side, as long as it is in the dampest places.
     pub along: [f32; 3],
-    /// How damp a place has to be for it, from 0 to 1.
+    /// How damp a place has to be for it, from 0 to 1. Or how high above the sea, if it
+    /// `needs_height`: between the two of [`crate::Forest::high`].
     pub from: f32,
+    pub needs_height: bool,
     /// Across it, as wide as it is.
     pub across: [f32; 3],
     /// How much of the sky's light reaches it.
@@ -119,6 +121,12 @@ pub struct Tuft {
 }
 
 impl Tuft {
+    /// The order of the tufts of a tree, and what the file and the shaders have instead of
+    /// `from`. All that need height come first, with numbers below 0.
+    pub fn order(&self) -> f32 {
+        self.from - if self.needs_height { 2.0 } else { 0.0 }
+    }
+
     /// As the file has it, and the shaders.
     pub(crate) fn row(&self) -> [f32; 16] {
         let ([x, y, z], [a, b, c], [d, e, f]) = (self.at, self.along, self.across);
@@ -130,7 +138,7 @@ impl Tuft {
             a,
             b,
             c,
-            self.from,
+            self.order(),
             d,
             e,
             f,
@@ -153,7 +161,8 @@ impl Tuft {
             at: three(0),
             picture: row[3].max(0.0) as usize,
             along: three(4),
-            from: row[7],
+            from: if row[7] < 0.0 { row[7] + 2.0 } else { row[7] },
+            needs_height: row[7] < 0.0,
             across: three(8),
             light: row[11],
             out: row[12],
@@ -834,7 +843,7 @@ impl BranchedTrees {
         let sizes = |tree: &BranchedTree| tree.height > 0.0 && tree.radius > 0.0;
         let in_order = |tree: &BranchedTree| {
             (tree.tufts.iter()).all(|tuft| tuft.picture < self.sprays.len())
-                && tree.tufts.is_sorted_by(|a, b| a.from <= b.from)
+                && tree.tufts.is_sorted_by(|a, b| a.order() <= b.order())
         };
         if !self.trees.iter().all(in_order) {
             return Err("the tufts on a tree are not in order, or have no picture");

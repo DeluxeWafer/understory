@@ -1,10 +1,14 @@
-//! How damp the air is, for the moss and lichen on trees: see docs/EPIPHYTES.md.
+//! How damp the air is, for the moss and leafy lichen on trees: see docs/EPIPHYTES.md.
 
 use ecs::WorldPosition;
 use sim::{GroundMaps, OPEN_WATER, PATCH, SOAKED};
 
 /// What half of the map's trees have or less.
 pub const TYPICAL: f32 = 0.4;
+
+/// Hanging lichen follows how high a place is above the sea instead. It leads among all
+/// lichens from 950 m on, in forests from 470 to 1,470 m. The two ends are rounded.
+pub const HANGING: [f32; 2] = [450.0, 1450.0];
 
 /// Beside a stream it is damp all summer, whatever the ground is like. A guess.
 const BESIDE_WATER: f32 = 0.85;

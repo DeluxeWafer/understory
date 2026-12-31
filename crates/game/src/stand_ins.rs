@@ -108,6 +108,7 @@ impl StandIns {
             near_metres: [0.0; 2],
             branch_change: None,
             tufts: -1.0,
+            high: [0.0, 1.0],
             wind: Wind::default(),
             are_trees: true,
             picture_metres: &[],

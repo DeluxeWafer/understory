@@ -277,6 +277,8 @@ fn spray_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) -
 // A tuft needs at least so many pixels to be visible at all, and twice as many to be there
 // completely. What is smaller only costs time, and shimmers.
 const TUFT_PIXELS = 7.0;
+// Hanging lichen is high up, and seen against the sky.
+const HANGING_PIXELS = 2.5;
 // How much damper it has to be than where a tuft begins to grow, until it has its full size.
 const TUFT_GROWS = 0.35;
 
@@ -289,7 +291,10 @@ fn tuft_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) ->
     let across = rows[row + 2];
     let look = rows[row + 3];
     let tree = trees[entry.x];
-    let more = bitcast<f32>(entry.y) - along.w;
+    // Below 0 if it needs height and not damp air: see `Tuft::order`.
+    let needs_height = along.w < 0.0;
+    let height = saturate((tree.place.y - settings.high.x) / (settings.high.y - settings.high.x));
+    let more = select(bitcast<f32>(entry.y) - along.w, height - along.w - 2.0, needs_height);
     if more < 0.0 {
         return nothing();
     }
@@ -300,7 +305,8 @@ fn tuft_vertex(@builtin(vertex_index) vertex: u32, @location(0) entry: vec2u) ->
     let angle = turn(tree) / 256.0 * TURN;
     let place = relative_place(tree) + turned(start.xyz, angle) * size;
     let far = max(length(place), 0.1);
-    let share = min(long * forest.pixels / (far * TUFT_PIXELS) - 1.0,
+    let least = select(TUFT_PIXELS, HANGING_PIXELS, needs_height);
+    let share = min(long * forest.pixels / (far * least) - 1.0,
         (TUFTS_END - far) / (TUFTS_END * 0.2));
     if share <= 0.0 {
         return nothing();

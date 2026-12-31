@@ -77,7 +77,8 @@ const GROUPS=[
  ['Other bits',[
   ['flakes','Flakes of bark on a square metre',0,600,5,60],['fsize','Largest flakes (cm)',1,15,.1,3],
   ['scales','Scales of cones on a square metre',0,600,5,25],['cones','Whole cones on a square metre',0,40,.5,2],['clong','Length of cones (cm)',2,10,.1,6.5],
-  ['redrot','Crumbs of rotten wood',0,1,.01,.05]]],
+  ['redrot','Crumbs of rotten wood',0,1,.01,.05],
+  ['strands','Fallen tufts of hanging lichen on a square metre',0,30,.5,1.5,'Pale green threads that the wind has torn off high up']]],
  ['Piling',[
   ['depth','Depth where it is deepest (cm)',0,45,.5,4],['uneven','Uneven',0,1,.01,.5,'0 is a blanket, 1 has bare places in it'],
   ['heap','Heaped in the middle',0,1,.01,0],['loose','Loose',0,1,.01,.7,'0 is pressed flat by many winters, 1 is stiff sticks that bridge gaps'],
@@ -86,14 +87,14 @@ const GROUPS=[
  ['What the game would draw',[
   ['solid','In 3D from this thickness (mm)',6,40,1,15,'Thinner sticks are part of the surface, which costs little. "Show 3D sticks" colours the others.']]]];
 const PARAMS=GROUPS.flatMap(g=>g[1]);
-const COLORS=[['dry','Soil, dry','#503c2b'],['wet','Soil, wet','#36281d'],['muck','Muck','#261f1a'],['bark','Bark','#3f3026'],['bare','Bare wood, dry','#75624c'],['grey','Bare wood, wet','#51473c'],['rot','Rotten wood','#4a3428'],['red','Red rotten wood','#6b321d'],['needle','Needles','#8c6238'],['deep','Deep soil','#38271b'],['flake','Flakes of bark','#5e432f'],['cone','Cones','#7d5c42']];
+const COLORS=[['dry','Soil, dry','#503c2b'],['wet','Soil, wet','#36281d'],['muck','Muck','#261f1a'],['bark','Bark','#3f3026'],['bare','Bare wood, dry','#75624c'],['grey','Bare wood, wet','#51473c'],['rot','Rotten wood','#4a3428'],['red','Red rotten wood','#633524'],['needle','Needles','#8c6238'],['deep','Deep soil','#38271b'],['flake','Flakes of bark','#5e432f'],['cone','Cones','#7d5c42'],['hair','Hanging lichen','#857f66']];
 // id, name, numbers that differ, about it. All of them are Claude's guesses until Ales has judged them.
 const KINDS=[
- ['old_firs','Under old firs',{seed:3,damp:.42,crumb:10,lumps:3.5,needles:42,redwood:.45,holes:.08,t0:110,t1:15,t2:1.6,t3:.12,forks:2.4,bark:.5,rot:.35,flakes:170,fsize:5,scales:90,cones:6,depth:7,uneven:.45,over:.55,loose:.65,redrot:.15},'Mostly needles, with patches of red rotten wood, and twigs, flakes of bark and cones from the crowns above.'],
+ ['old_firs','Under old firs',{seed:3,damp:.42,crumb:10,lumps:3.5,needles:42,redwood:.45,holes:.08,t0:110,t1:15,t2:1.6,t3:.12,forks:2.4,bark:.5,rot:.35,flakes:170,fsize:5,scales:90,cones:6,depth:7,uneven:.45,over:.55,loose:.65,redrot:.15,strands:3},'Mostly needles, with patches of red rotten wood, and twigs, flakes of bark and cones from the crowns above.'],
  ['dry_ridge','Dry ridge',{seed:5,damp:.08,crumb:16,crumbs:.75,stones:.2,lumps:2.5,across:4,needles:24,redwood:.15,holes:.12,t0:60,t1:7,t2:.7,crook:.5,bark:.25,rot:.08,crust:.25,flakes:50,scales:45,cones:4,depth:2.5,uneven:.7,loose:.8,over:.25},'Thin, stony soil with fewer needles. Sticks lose their bark and turn grey-brown.'],
  ['wet_hollow','Wet hollow with muck',{seed:8,damp:.95,crumb:8,crumbs:.4,stones:.01,lumps:8,across:2,muck:.42,needles:14,redwood:.5,holes:.2,t0:65,t1:8,t2:1.3,t3:.1,bark:.3,rot:.7,flakes:40,scales:20,cones:1.5,depth:3,uneven:.85,loose:.35,over:.3,redrot:.25},'Black muck in the hollows, and dark, soaked, half rotten wood between them.'],
  ['trunk_foot','Foot of a large trunk',{seed:4,damp:.3,crumb:12,lumps:2.5,needles:32,redwood:.35,holes:.12,t0:70,t1:6,t2:.4,bark:.6,rot:.15,flakes:230,fsize:9,scales:80,cones:4,depth:5,uneven:.4,trunk:1.3,ring:65,over:.4},'Plain brown soil around the trunk with a few twigs and shed bark. The litter begins further out.'],
- ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,needles:32,redwood:.3,holes:.03,t0:180,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55},'Broken branches from one storm, lying across each other as they fell.']];
+ ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,needles:32,redwood:.3,holes:.03,t0:180,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55,strands:5},'Broken branches from one storm, lying across each other as they fell.']];
 const NOT_YET=['Plants. They have a lab of their own.','Dead leaves of vine maple and alder.','Large rocks and formations.','Where each kind of ground lies on the map: the game decides that from its maps of water, soil and trees.','What it costs: only the game can measure that.'];
 const start=k=>{const own=KINDS[k][2],s={seed:own.seed,p:{},c:{}};for(const d of PARAMS)s.p[d[0]]=own[d[0]]??d[5];for(const c of COLORS)s.c[c[0]]=own.c?.[c[0]]??c[2];return s};
 // ---------------------------------------------------------------- helpers
@@ -411,6 +412,9 @@ function grow(s,side,isQuick=false){
  everywhere(p.cones,seed+64,(r,x,z)=>{const a=p.clong/200*r.in(.8,1.1),b=a*r.in(.4,.48),l=r.in(.75,1.25);lay(x,z,r()*6.3,a,b,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{
    // Egg-shaped, with scales in two spirals that cross.
    const e=v/(1-.25*u),d=u*u+e*e;if(d>=1)return;const w=Math.asin(clamp(e/Math.sqrt(1-u*u),-1,1)),i=u*5.5+w*1.3,j=u*5.5-w*1.3,f=Math.max(Math.abs(i-Math.round(i)),Math.abs(j-Math.round(j)))*2;o[0]=b*(1.75*Math.sqrt(1-d)+.16*(1-f));o[1]=l*(1.25-.85*f*f)})});
+ // Hanging lichen that has come down: a few threads from one place, all bent the same way.
+ everywhere(p.strands,seed+65,(r,x,z)=>{const w=r()*6.3,curl=r.in(-1,1);for(let n=0,many=4+r()*9|0;n<many;n++){let a=w+r.in(-.55,.55),u=x+r.in(-.008,.008),v=z+r.in(-.008,.008);const l=r.in(.03,.13)/8,light=r.in(.7,1.15),bend=curl*.2+r.in(-.12,.12);
+   for(let i=0;i<8;i++){a+=bend+r.in(-.3,.3);const e=u+Math.cos(a)*l,f=v+Math.sin(a)*l;piece(H,[u,height(H,u,v)+.0006,v],[e,height(H,e,f)+.0006,f],.0008,.0006,c.hair,p.damp*.3,light);u=e;v=f}}});
  // The last painted twigs, and then the other 3D sticks on top of everything.
  drop(0,p.t0,false,2);
  {let k=0;for(;k<N*N;k++)if(H[k]>T[k])T[k]=H[k]}

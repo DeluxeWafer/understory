@@ -15,6 +15,9 @@ pub const MOSAIC_PICTURE: f32 = 2.0;
 /// How many cells there are along each side of the square around the camera, each 1 m wide. A
 /// power of two that fits into the 1024 m after which places repeat. Must match ground.wgsl.
 pub const MOSAIC_SIDE: usize = 128;
+/// Which picture shows bare soil, for where the blanket is thin. After all those that cells
+/// show. Must match ground.wgsl.
+pub const SOIL_PICTURE: usize = 15;
 /// The steepest slope that a picture can hold. Must match `STEEPEST` in ground.wgsl.
 const STEEPEST: f32 = 2.0;
 /// The first bytes of a file, with a version at the end.
@@ -325,6 +328,7 @@ mod tests {
     #[test]
     fn the_shader_has_the_same_sizes() {
         let number = |name| crate::tests::constant(include_str!("ground.wgsl"), name);
+        assert_eq!(number("SOIL_PICTURE"), SOIL_PICTURE as f32);
         assert_eq!(number("MOSAIC_PICTURE"), MOSAIC_PICTURE);
         let shader = include_str!("ground.wgsl");
         let line = format!("const MOSAIC_LAST = {};", MOSAIC_SIDE - 1);

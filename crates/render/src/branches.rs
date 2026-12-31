@@ -119,11 +119,15 @@ struct BranchShapes {
     /// See `call_of`. None of them knows yet where its list begins.
     empty_draws: Vec<[u32; DRAW_BYTES / 4]>,
     has_sprays: bool,
-    /// For every model: how damp each of its tufts needs it, in that order.
+    /// For every model: how damp each of its tufts needs it, in that order. Below 0 for those
+    /// that need height instead, see [`crate::Tuft::order`].
     tufts: Vec<Vec<f32>>,
     /// All settings but those in `BranchChange`, and those that depend on the trees.
     settings: [f32; SETTINGS_BYTES / 4],
 }
+
+/// How branches change, pixels per metre, how damp it is, and [`crate::Forest::high`].
+type Sent = (BranchChange, f32, f32, [f32; 2]);
 
 /// Bytes for every branch in a list.
 const ENTRY_BYTES: u64 = 8;
@@ -203,7 +207,7 @@ impl BranchData {
             empty_draws,
             has_sprays: !shared.sprays.is_empty(),
             tufts: (shared.trees.iter())
-                .map(|tree| tree.tufts.iter().map(|tuft| tuft.from).collect())
+                .map(|tree| tree.tufts.iter().map(crate::Tuft::order).collect())
                 .collect(),
             settings: fixed_settings(shared, &kinds, &pieces, outlines.len(), models, small_first),
         };
@@ -342,7 +346,8 @@ impl BranchData {
     }
 
     /// How many of a model's tufts grow on its dampest tree. They are in that order, so the
-    /// rest never gets to the GPU.
+    /// rest never gets to the GPU. Those that need height always do: only the shader knows
+    /// how high a tree stands.
     fn tufts_on(&self, model: usize, damp: f32) -> usize {
         let needs = &self.shapes.tufts[model];
         let most = how_damp(damp, self.dampest[model]);
@@ -354,6 +359,7 @@ impl BranchData {
         change: BranchChange,
         pixels_per_metre: f32,
         damp: f32,
+        high: [f32; 2],
         lists: &Lists,
     ) -> [u8; SETTINGS_BYTES] {
         let mut settings = self.settings;
@@ -381,6 +387,7 @@ impl BranchData {
         settings[20..22].copy_from_slice(&sprays);
         settings[27] = damp;
         settings[32] = change.crowded;
+        settings[34..36].copy_from_slice(&high);
         let mut bytes = [0; SETTINGS_BYTES];
         for (place, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(settings) {
             *place = number.to_le_bytes();
@@ -804,7 +811,7 @@ pub(crate) struct PlantedBranches {
     /// Whether there is anything to draw, for every stage of every kind.
     has_any: Vec<[bool; STAGES]>,
     /// What the settings on the GPU were made for. Sending them takes longer than making them.
-    sent: Cell<Option<(BranchChange, f32, f32)>>,
+    sent: Cell<Option<Sent>>,
 }
 
 impl PlantedBranches {
@@ -820,9 +827,10 @@ impl PlantedBranches {
         change: BranchChange,
         pixels_per_metre: f32,
         damp: f32,
+        high: [f32; 2],
     ) {
         // Most frames, and the other eyes of this one, want the same.
-        let wanted = Some((change, pixels_per_metre, damp));
+        let wanted = Some((change, pixels_per_metre, damp, high));
         if self.sent.replace(wanted) == wanted {
             return;
         }
@@ -833,7 +841,7 @@ impl PlantedBranches {
             ..change
         };
         for (buffer, (change, damp)) in self.settings.iter().zip([(change, damp), (whole, -1.0)]) {
-            let settings = data.settings(change, pixels_per_metre, damp, &self.lists);
+            let settings = data.settings(change, pixels_per_metre, damp, high, &self.lists);
             queue.write_buffer(buffer, 0, &settings);
         }
         for model in 0..self.lists.tufts.len() {
@@ -1434,7 +1442,7 @@ mod tests {
         let whole = (lists.whole.end - lists.whole.start) / ENTRY_BYTES;
         assert_eq!(whole, 2 * 3 + u64::from(MOST_TREES));
         let settings = |lists: &Lists| -> Vec<u32> {
-            whole_numbers(&data.settings(data.change(), 1.0, 0.5, lists))
+            whole_numbers(&data.settings(data.change(), 1.0, 0.5, [0.0, 1.0], lists))
         };
         let places = settings(&lists);
         assert_eq!(places[30], 0);
@@ -1563,7 +1571,7 @@ mod tests {
         assert_eq!(whole_numbers(&data.kinds[KIND_BYTES + 48..][..8]), [3, 0]);
         // Trees without sprays keep their groups.
         let far = |data: &BranchData| {
-            let bytes = data.settings(data.change(), 1.0, 0.5, &data.lists(true));
+            let bytes = data.settings(data.change(), 1.0, 0.5, [0.0, 1.0], &data.lists(true));
             f32::from_le_bytes(bytes.as_chunks().0[20])
         };
         assert_eq!(far(&data), data.shapes.change.sprays[0]);
@@ -1584,11 +1592,11 @@ mod tests {
                 pixels,
                 ..data.change()
             };
-            let bytes = data.settings(change, 1000.0, 0.5, &data.lists(true));
+            let bytes = data.settings(change, 1000.0, 0.5, [0.0, 1.0], &data.lists(true));
             f32::from_le_bytes(bytes.as_chunks().0[0])
         };
         assert_eq!(scale(500.0), 2000.0);
-        let bytes = data.settings(data.change(), 1000.0, 0.5, &data.lists(true));
+        let bytes = data.settings(data.change(), 1000.0, 0.5, [0.0, 1.0], &data.lists(true));
         assert_eq!(bytes.as_chunks().0[32], data.change().crowded.to_le_bytes());
         // The distance is the root of this.
         assert_eq!(scale(125.0), 8000.0);

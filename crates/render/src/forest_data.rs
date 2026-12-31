@@ -62,6 +62,9 @@ pub struct Forest<'a> {
     /// none at all. Trees can stand in damper or drier places than this: see
     /// [`ForestData::with_branches`].
     pub tufts: f32,
+    /// Between how many metres above the sea other tufts begin and all of them grow: those
+    /// that [`crate::Tuft::needs_height`]. Two different numbers.
+    pub high: [f32; 2],
     pub wind: Wind,
     /// If not, they are things on the ground: only their leaves move in the wind, and
     /// [`Tree::pull`] comes from [`crate::tilt`].

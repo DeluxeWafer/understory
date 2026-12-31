@@ -1023,7 +1023,7 @@ impl<'a> Planter<'a> {
                 stays: dry * (1.0 - steep) * (1.0 - bare * 0.4),
             }
         };
-        // Bark and litter pile up against thick trunks, mostly uphill, where they are in the way.
+        // Bark and litter pile up against thick trunks.
         let at_trunks = (self.trunks.squares.iter().flatten())
             .filter(|trunk| trunk.radius >= THIN_TRUNK)
             .filter(|trunk| {
@@ -1033,19 +1033,22 @@ impl<'a> Planter<'a> {
             .map(|trunk| {
                 let at = trunk.at.map(|at| at as f32 / 16.0);
                 let radius = trunk.radius as f32 / 100.0;
-                let [east, south] = self.site(at).rise.map(|rise| rise as f32 / 400.0);
-                let steep = east.hypot(south);
-                let uphill = radius * 0.5 * (steep * 2.0).min(1.0) / steep.max(1e-3);
                 Obstacle {
-                    ends: [[at[0] + east * uphill, at[1] + south * uphill]; 2],
+                    ends: [at; 2],
                     // Roots spread out far below what counts as the trunk.
                     radius: radius * 1.6,
                     height: (0.12 + 0.33 * radius).min(0.45),
                     stays_visible: false,
+                    rise: self.uphill(at),
                 }
             });
         obstacles.extend(at_trunks);
         Litter::new(first, wide, SEED + 30, place, &obstacles)
+    }
+
+    /// How many metres the ground rises at a place for each metre along x and z.
+    fn uphill(&self, at: [f32; 2]) -> [f32; 2] {
+        self.site(at).rise.map(|rise| rise as f32 / 400.0)
     }
 
     /// What litter collects on.
@@ -1059,6 +1062,7 @@ impl<'a> Planter<'a> {
                 radius: body.radius,
                 height: height.clamp(0.02, 0.3),
                 stays_visible: thing.model > kind::MOSSY_STONE,
+                rise: self.uphill(thing.at),
             });
         }
         let decay = |first: u8| LOG_TOPS[usize::from(thing.model - first).min(4)] / 2.0;
@@ -1087,6 +1091,7 @@ impl<'a> Planter<'a> {
             // Thick logs stay visible. Thin ones and branches only show in places.
             height: (radius * 2.0 * height * if is_log { 0.6 } else { 1.0 }).min(0.45),
             stays_visible: is_log && radius > THIN_LOG,
+            rise: self.uphill(thing.at),
         })
     }
 
@@ -1945,6 +1950,7 @@ impl Floor {
             picture_metres: &PICTURES,
             branch_change: None,
             tufts: -1.0,
+            high: [0.0, 1.0],
             wind: Wind {
                 towards: wind.towards.map(|part| part * self.wind),
                 ..wind

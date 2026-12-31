@@ -545,7 +545,7 @@ impl Trees {
         if let (Some(branches), Some(data)) = (&planted.branches, &data.branches) {
             let change = forest.branch_change.unwrap_or(data.change());
             let pixels = camera.view.pixels_per_metre(1080);
-            branches.start(queue, data, change, pixels, forest.tufts);
+            branches.start(queue, data, change, pixels, forest.tufts, forest.high);
         }
     }
 

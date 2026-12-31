@@ -1,8 +1,9 @@
 //! Moss and lichen on the limbs of old trees. What was measured, and what is a guess, is in
 //! docs/EPIPHYTES.md.
 //!
-//! Each possible tuft gets one number: how damp a place has to be for it to grow there. The
-//! game draws those that suit the place of a tree. So one model does for the whole map.
+//! Each possible tuft gets one number: how damp a place has to be for it to grow there, or for
+//! hanging lichen, how high above the sea. The game draws those that suit the place of a tree. So
+//! one model does for the whole map.
 
 use render::Tuft;
 
@@ -106,32 +107,37 @@ fn above(at: f32, middle: f32, spread: f32) -> f32 {
 }
 
 impl Kinds {
+    /// Hanging lichen grows in every old forest, and more of it further up in the mountains.
+    /// Everything else follows how damp a place is.
+    fn needs_height(self) -> bool {
+        matches!(self, Self::WitchsHair | Self::Horsehair)
+    }
+
     /// How much of it there is, from 0 to 1, at a part of the height of a canopy, and in a
-    /// place that is `damp` from 0 to 1.
-    fn share(self, high: f32, damp: f32) -> f32 {
+    /// `place` from 0 to 1: how damp it is, or how high above the sea.
+    fn share(self, high: f32, place: f32) -> f32 {
         // The limits are those of the Wind River forest. Zones move up where it is wetter.
         let metres = |metres: f32| metres / CANOPY;
-        let higher = damp - 0.5;
+        let higher = place - 0.5;
         match self {
-            Self::WitchsHair => {
-                damp.powi(3) * above(high, metres(22.0) + 0.2 * higher, metres(11.0))
-            }
-            Self::Horsehair => (0.12 + 0.5 * damp) * above(high, metres(36.0), metres(7.0)),
-            Self::Moss => damp.powi(5) * above(-high, -metres(28.0) - 0.3 * higher, metres(6.0)),
+            Self::WitchsHair => (0.35 + 0.65 * place) * mix(LOW_HAIR, 1.0, hair_zone(high)),
+            Self::Horsehair => (0.12 + 0.5 * place) * above(high, metres(36.0), metres(7.0)),
+            Self::Moss => place.powi(5) * above(-high, -metres(28.0) - 0.3 * higher, metres(6.0)),
             Self::Lettuce => {
-                damp.powi(4)
+                place.powi(4)
                     * above(high, metres(9.0), metres(6.0))
                     * above(-high, -metres(34.0) - 0.6 * higher, metres(6.0))
             }
         }
     }
 
-    /// How damp it has to be there for the luckiest `luck` of all places, if anywhere.
+    /// How damp, or how high above the sea, it has to be there for the luckiest `luck` of all
+    /// places, if anywhere.
     fn needs(self, high: f32, luck: f32) -> Option<f32> {
         const STEPS: u32 = 50;
         (0..=STEPS)
             .map(|step| step as f32 / STEPS as f32)
-            .find(|damp| self.share(high, *damp) > luck)
+            .find(|place| self.share(high, *place) > luck)
     }
 
     /// Compared to a tree of 400 years.
@@ -153,6 +159,16 @@ impl Kinds {
         };
         1.0 - (-years / usual).exp()
     }
+}
+
+/// Dead branches far below the crown have this part of the witch's hair that is up there, and
+/// it is this much shorter. Both are guesses.
+const LOW_HAIR: f32 = 0.25;
+const SHORT: f32 = 0.35;
+
+/// How much a part of the height of a canopy belongs to hair lichens, from 0 to 1.
+fn hair_zone(high: f32) -> f32 {
+    above(high, 22.0 / CANOPY, 11.0 / CANOPY)
 }
 
 /// How long something is that grows by `yearly` for `years`, and breaks off at a chance that
@@ -202,7 +218,7 @@ pub fn grow(tree: &Tree, limbs: &[Limb], first_picture: usize) -> Vec<Tuft> {
             on.moss(mossy, &mut random, &mut tufts);
         }
     }
-    tufts.sort_by(|a, b| a.from.total_cmp(&b.from));
+    tufts.sort_by(|a, b| a.order().total_cmp(&b.order()));
     tufts
 }
 
@@ -241,7 +257,7 @@ impl Piece<'_> {
         away < self.tree.trunk_radius(place[1].max(0.0)) + 0.04
     }
 
-    /// `luck` decides whether something grows here, and how damp it has to be for that.
+    /// `luck` decides whether something grows here, and how damp or high it has to be for that.
     fn needs(&self, kind: Kinds, place: Vector, bare: f32, luck: f32) -> Option<f32> {
         let chance = kind.on_tree(self.years) * kind.settled(bare);
         if self.is_inside(place) || luck >= chance {
@@ -290,7 +306,8 @@ impl Piece<'_> {
                 // Wind breaks them off sooner where more of the sky is open.
                 let sheltered = 1.0 - self.tree.open_sky(place);
                 let (long, picture) = if kind == Kinds::WitchsHair {
-                    let usual = mix(0.14, 0.34, sheltered);
+                    let zone = hair_zone(place[1] / self.tree.height);
+                    let usual = mix(0.14, 0.34, sheltered) * mix(SHORT, 1.0, zone);
                     let long = grown(&mut inner, 0.02, usual, bare).min(1.1);
                     (long, HAIR[(inner.bits() % 2) as usize])
                 } else {
@@ -311,6 +328,9 @@ impl Piece<'_> {
                     along: [0.0, -long - radius, 0.0],
                     across: across.map(|part| part * wide),
                     bright,
+                    needs_height: kind.needs_height(),
+                    // Light comes through thin strands from all sides.
+                    light: self.tree.open_sky(start).max(0.8),
                     ..self.tuft(start, place, picture, from)
                 });
             }
@@ -404,8 +424,9 @@ impl Piece<'_> {
 /// Everything there is a picture of. They hang from the first row of pixels.
 pub fn pictures() -> Vec<Image> {
     vec![
-        hair(700, [142.0, 150.0, 104.0], 80),
-        hair(701, [136.0, 146.0, 96.0], 60),
+        // Pale yellowish green, which stands out from needles even in the shade.
+        hair(700, [186.0, 194.0, 146.0], 170),
+        hair(701, [178.0, 188.0, 136.0], 130),
         hair(702, [66.0, 50.0, 38.0], 80),
         moss([0.42, 0.72]),
         moss([0.95, 1.1]),
@@ -560,12 +581,49 @@ mod tests {
             let [typical, wet] = [0.4, 1.0].map(|damp| average(kind, [0.2, 0.7], damp));
             assert!(typical < 0.05 * wet, "{kind:?} {typical} {wet}");
         }
-        // Whoever is there in a dry place is also there in a wetter one.
-        for luck in [0.01, 0.1, 0.4] {
-            let needs = Kinds::WitchsHair.needs(0.6, luck);
-            assert!(needs < Kinds::WitchsHair.needs(0.6, luck * 1.5) || luck > 0.3);
+        // Whoever is there in a dry place is also there in a wetter one, or in a low forest and a
+        // higher one. A third of the hanging lichen grows everywhere.
+        for (kind, high, lucks) in [
+            (Kinds::Moss, 0.3, [0.01, 0.1, 0.4]),
+            (Kinds::WitchsHair, 0.6, [0.35, 0.45, 0.55]),
+        ] {
+            for luck in lucks {
+                assert!(
+                    kind.needs(high, luck) < kind.needs(high, luck * 1.5),
+                    "{kind:?} {luck}"
+                );
+            }
         }
+        assert_eq!(Kinds::WitchsHair.needs(0.6, 0.1), Some(0.0));
         assert_eq!(Kinds::Lettuce.needs(0.5, 1.0), None);
+    }
+
+    #[test]
+    fn hanging_lichen_grows_in_every_old_forest_and_most_of_it_high_up() {
+        let hair = |zone, place| average(Kinds::WitchsHair, zone, place);
+        let [low, top] = [[0.0, 0.33], [0.66, 1.0]];
+        // In the lowest forests too, and more in the mountains.
+        assert!(hair(top, 0.0) > 0.3 && hair(top, 1.0) > 2.0 * hair(top, 0.0));
+        // Some of it on dead branches far down.
+        assert!(hair(low, 0.5) > 0.2 * hair(top, 0.5));
+        let old = on(5);
+        let long = |is_low: bool| {
+            let strands = old.iter().filter(|tuft| HAIR.contains(&tuft.picture));
+            let height = KINDS[0].trees[5].height;
+            let there = strands.filter(|tuft| (tuft.at[1] < height * 0.3) == is_low);
+            let all: Vec<f32> = there.map(|tuft| -tuft.along[1]).collect();
+            assert!(all.len() > 20, "{is_low} {}", all.len());
+            all.iter().sum::<f32>() / all.len() as f32
+        };
+        assert!(
+            long(true) < 0.8 * long(false),
+            "{} {}",
+            long(true),
+            long(false)
+        );
+        for tuft in &old {
+            assert_eq!(tuft.needs_height, tuft.picture <= HORSEHAIR);
+        }
     }
 
     #[test]
@@ -595,7 +653,7 @@ mod tests {
         assert!(on(0).is_empty() && on(1).len() < 20, "{}", on(1).len());
         let old = on(5);
         assert!(old.iter().any(|tuft| tuft.picture == LETTUCE));
-        assert!(old.is_sorted_by(|a, b| a.from <= b.from));
+        assert!(old.is_sorted_by(|a, b| a.order() <= b.order()));
         assert_eq!(old, on(5));
     }
 

@@ -796,15 +796,18 @@ pub fn describe(
         let twigs = count(&|kind| kind.sprays.len().max(kind.groups.len()));
         let wood = count(&|kind| kind.wood.len()) * WOOD_SIDES as usize * 2;
         let model = tree.model.as_ref().map_or(0, |mesh| mesh.indices.len() / 3);
-        let tufts =
-            [0.1, 0.4, 1.0].map(|damp| tree.tufts.partition_point(|tuft| tuft.from <= damp));
+        let tufts = [false, true].map(|height| {
+            let of_kind = || (tree.tufts.iter()).filter(move |tuft| tuft.needs_height == height);
+            [0.1, 0.4, 1.0].map(|place| of_kind().filter(|tuft| tuft.from <= place).count())
+        });
         let seen = whole_pictures(shared, *number, trees[*number]);
         let [size, same] = compare_all(&bare[*number].2, &seen);
         format!(
             "  {:.1} m tall, {} branches, {twigs} twigs, {groups} groups. Triangles: about {} \
              with pictures of twigs, {} as whole branches, {model} of those the trunk. Whole \
              branches cover {size:.2?} times as much as groups, {same:.2?} in the same place. \
-             Tufts of moss and lichen in a dry, a typical and a very wet place: {tufts:?}",
+             Tufts of moss and leafy lichen in a dry, a typical and a very wet place, and of \
+             hanging lichen in a low, a middle and a high one: {tufts:?}",
             tree.height,
             tree.places.len(),
             twigs * 3 + wood + model,

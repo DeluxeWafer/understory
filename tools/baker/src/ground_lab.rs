@@ -1,15 +1,18 @@
 //! Turns what the ground lab exports into files for the game: pictures of all five places on
-//! three slopes, and single sticks that lie on them, as models. `tools/ground_lab/export.ps1` makes what
+//! three slopes and one of bare soil, and single sticks that lie on them, as models. `tools/ground_lab/export.ps1` makes what
 //! this reads.
 
 use std::{error::Error, fs, thread};
 
-use game::{LAB_STICKS, LAB_WOODS, Wood};
-use render::{MOSAIC_PICTURE, MosaicImage, MosaicPictures, Species, TreeMesh, TreeShape};
+use game::{LAB_STICKS, LAB_WOODS, Random, Wood};
+use render::{
+    MOSAIC_PICTURE, MosaicImage, MosaicPictures, SOIL_PICTURE, Species, TreeMesh, TreeShape,
+};
 
 use crate::{
     floor::{scaled, tube},
     floor_images::{self, Picture},
+    soil::Square,
     tree_images::mix,
     trees::{Vector, add, cross, length, unit},
 };
@@ -17,6 +20,10 @@ use crate::{
 /// How many slopes there are of every place, and how many places.
 const SLOPES: usize = 3;
 const PLACES: usize = 5;
+const _: () = assert!(PLACES * SLOPES == SOIL_PICTURE);
+
+/// Linear light of bare soil on average: dark, as deep soil in the shade of trees is. By eye.
+const SOIL: Vector = [0.062, 0.043, 0.028];
 
 /// One piece of a branch: places with half of the thickness.
 struct Part {
@@ -118,17 +125,45 @@ impl Patch {
         1.0 - hidden / AROUND.len() as f32
     }
 
-    fn picture(&self) -> MosaicImage {
-        /// What is left of the light in the deepest gap, and the largest step in
-        /// metres that is still a slope and not the edge of something.
-        const LEAST_SKY: f32 = 0.12;
-        const STEP: f32 = 0.004;
+    /// Bare soil.
+    fn soil(side: usize) -> Self {
+        let square = Square::soil(&mut Random(2), side);
+        let mut soil = Self {
+            side,
+            heights: square.heights.iter().map(|high| high / 1000.0).collect(),
+            colors: square.colors,
+            sticks: Vec::new(),
+        };
+        let shaded = soil.shaded();
+        let much: Vector = std::array::from_fn(|part| {
+            let sum: f64 = shaded.iter().map(|color| f64::from(color[part])).sum();
+            SOIL[part] / (sum / shaded.len() as f64) as f32
+        });
+        for color in &mut soil.colors {
+            *color = std::array::from_fn(|part| color[part] * much[part]);
+        }
+        soil
+    }
+
+    fn pixels(&self) -> impl Iterator<Item = [i32; 2]> + use<> {
         let side = self.side as i32;
-        let pixels = || (0..side).flat_map(|z| (0..side).map(move |x| [x, z]));
-        let colors: Vec<_> = (pixels().zip(&self.colors))
+        (0..side).flat_map(move |z| (0..side).map(move |x| [x, z]))
+    }
+
+    /// Its colours, darker where little of the sky can be seen.
+    fn shaded(&self) -> Vec<Vector> {
+        /// What is left of the light in the deepest gap.
+        const LEAST_SKY: f32 = 0.12;
+        (self.pixels().zip(&self.colors))
             .map(|([x, z], color)| scaled(*color, mix(LEAST_SKY, 1.0, self.sky(x, z))))
-            .collect();
-        let slopes: Vec<_> = pixels()
+            .collect()
+    }
+
+    fn picture(&self) -> MosaicImage {
+        /// The largest step in metres that is still a slope and not the edge of something.
+        const STEP: f32 = 0.004;
+        let colors = self.shaded();
+        let slopes: Vec<_> = (self.pixels())
             .map(|[x, z]| {
                 let here = self.heights[self.index(x, z)];
                 [[1, 0], [0, 1]].map(|[right, down]| {
@@ -327,8 +362,10 @@ pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
         let bytes = fs::read(&file).map_err(|error| format!("{file}: {error}"))?;
         patches.push(Patch::read(&bytes).map_err(|error| format!("{file}: {error}"))?);
     }
+    let sticks: Vec<_> = patches.iter().flat_map(|patch| &patch.sticks).collect();
+    let soil = Patch::soil(patches[0].side);
     let images: Vec<_> = thread::scope(|scope| {
-        let work: Vec<_> = (patches.iter())
+        let work: Vec<_> = (patches.iter().chain([&soil]))
             .map(|patch| scope.spawn(|| patch.picture()))
             .collect();
         (work.into_iter())
@@ -341,7 +378,6 @@ pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
         bare: light_of(&all[Picture::BareWood as usize]),
         bark: light_of(&all[Picture::Bark as usize]),
     };
-    let sticks: Vec<_> = patches.iter().flat_map(|patch| &patch.sticks).collect();
     let shapes: Vec<_> = (chosen(&sticks).into_iter().zip(LAB_WOODS))
         .map(|(number, wood)| single(sticks[number], wood, &lights))
         .collect();
@@ -376,6 +412,18 @@ mod tests {
         }
         words.extend(stick.into_iter().map(f32::to_le_bytes));
         words.concat()
+    }
+
+    #[test]
+    fn soil_is_dark_and_has_no_pale_twigs() {
+        let shaded = Patch::soil(256).shaded();
+        for (part, right) in SOIL.into_iter().enumerate() {
+            let sum: f32 = shaded.iter().map(|color| color[part]).sum();
+            assert!((sum / shaded.len() as f32 / right - 1.0).abs() < 0.01);
+        }
+        // Nothing is far brighter than the rest.
+        let bright = shaded.iter().filter(|color| color[0] > 3.5 * SOIL[0]);
+        assert!(bright.count() < shaded.len() / 500);
     }
 
     #[test]

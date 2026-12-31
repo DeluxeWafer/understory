@@ -8,6 +8,8 @@ struct Corner {
     @location(1) slope: vec2f,
     // How much of the sky its own mounds leave, from 0 to 1.
     @location(2) open: f32,
+    // In metres, before it sinks at its end.
+    @location(3) thickness: f32,
 }
 
 // Must match blanket.rs. Metres between two points, and where the blanket is thickest.
@@ -103,6 +105,7 @@ fn blanket_vertex(@builtin(vertex_index) number: u32, @location(0) origin: vec2i
     corner.position = here.position + vec3f(0.0, here.thickness * left - HIDDEN, 0.0);
     corner.clip = to_clip(corner.position, view);
     corner.slope = here.slope * left;
+    corner.thickness = here.thickness;
     corner.open = 1.0 - min(here.hidden * 2.5, 0.45) * left;
     return corner;
 }
@@ -111,7 +114,7 @@ fn blanket_vertex(@builtin(vertex_index) number: u32, @location(0) origin: vec2i
 fn blanket_fragment(corner: Corner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
     let ground = blanket_floor(on_floor(corner.position), dpdx(corner.position.xz),
-        dpdy(corner.position.xz));
+        dpdy(corner.position.xz), corner.thickness);
     let slope = ground.slope + corner.slope;
     let normal = normalize(wide_normal - vec3f(slope.x, 0.0, slope.y));
     let sun = sun_share(corner.position, wide_normal, 0.0, SMOOTH, corner.clip.xy);

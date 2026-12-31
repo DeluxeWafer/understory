@@ -149,13 +149,15 @@ All of these numbers are guesses, to be judged by eye.
 Ales wants a nearly solid layer of dead twigs over the whole forest: 3 cm at least, and up to 45 cm where it mounds up. It is a mesh a little above the soil that covers 35 m around the camera. Beyond, the ground is brown. `litter.rs` works out how thick it is every 25 cm:
 
 - 4 cm, and more where trees shed more and where storms bring branches down.
-- Mounds over limbs, against logs and rocks, and around thick trunks, mostly uphill. Thick logs always show.
+- Mounds over limbs, against logs and rocks, and around thick trunks. Thick logs always show.
+- **On slopes** litter slides down and stops above whatever lies across: up to half as high again and almost twice as wide there, and nearly nothing right below, for up to 2 m below the widest things. A log that lies straight down the slope holds up nothing. From 3 degrees on, and all of it from 29 degrees on. Loose sticks follow the thickness of the litter, so they collect in the same places.
+- **Thin litter shows soil:** below 5.5 cm crumbs of dark soil come through between the needles, and below 1.2 cm there is only soil. The picture is the one that all ground had until 2026-12-30, without its pale twigs (`soil.rs` in the baker).
 - None in streams, with a ragged edge, and none on slopes steeper than about 53 degrees.
 - 60% of the average height that sticks have above it, so it climbs into piles. Its points are too far apart to wrap single sticks.
 
 All of these numbers are guesses, to be judged by eye.
 
-**Missing:** it casts no shadow, nobody walks on it yet, and in streams nothing has been swept together. Lichen from above isn't there either. **Hanging lichen** is a step of its own, after a decision from Ales (see STATUS.md).
+**Missing:** it casts no shadow, nobody walks on it yet, and in streams nothing has been swept together. A few bleached threads of hanging lichen lie in the pictures.
 
 **Walking, as Ales knows it:** large logs carry you, and are slippery. The layer between them gives way with a crunch, in places up to the thigh, although the false floor was 60 cm above the real one. There are hollows under logs, some with stinging nettles.
 
@@ -182,7 +184,7 @@ Limits: twigs are stiff and never break, so a storm pile is airy, with tips up t
 
 ## The lab's ground in the game (a prototype)
 
-What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 15 pictures for the blanket (five places on three slopes each, made at 0, 23 and 38 degrees), and 14 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
+What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 15 pictures for the blanket (five places on three slopes each, made at 0, 23 and 38 degrees), one of bare soil from the baker, and 14 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
 
 **Which place is where:**
 
@@ -212,7 +214,7 @@ powershell -ExecutionPolicy Bypass -File tools/ground_lab/export.ps1
 cargo run --release -p baker ground assets/experiments/ground_lab assets/experiments
 ```
 
-**Memory:** 31 MB for the 15 pictures. This document said before that five places with two pictures each would take 40 MB from 8 MB for one. That was wrong: it would be 80. These pictures are smaller because they are compressed, with 2 mm for each pixel.
+**Memory:** 34 MB for the 16 pictures. This document said before that five places with two pictures each would take 40 MB from 8 MB for one. That was wrong: it would be 80. These pictures are smaller because they are compressed, with 2 mm for each pixel.
 
 ## Planned: a bit of dirt on everything
 

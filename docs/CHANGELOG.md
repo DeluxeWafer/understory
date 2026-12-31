@@ -2410,3 +2410,21 @@ Tests: new one that sticks reaching up are pale more often. The one for the bake
 Known issues: all amounts and colours are Claude's guesses. `floor.trees`, `ground_lab.mosaic` and `ground_lab.trees` have to be made again on each PC: `baker floor`, `export.ps1`, `baker ground`.
 Concepts: brown rot
 Unsafe / new dependencies: none
+
+## 2026-12-30: Litter on slopes, soil where it is thin, and hanging lichen (feat/lab-ground)
+What changed: With `--lab-ground`, litter and loose sticks collect above logs, rocks and trunks on a slope, and are thin or missing right below. Where litter is thin, dark crumbs of soil show: the old picture of the ground, without its pale twigs. Red rotten wood is a little less red. **In all of the game**, the bellies of trunks on slopes are widest at the ground and not at 1 m. Hanging lichen follows the age of a tree, height in the crown and altitude, and no longer how damp a place is; moss and leafy lichen follow dampness as before.
+Why: Ales asked for all of it, and chose the new rule for lichen.
+How: each obstacle knows which way the ground rises. Whether a point is above or below it is a dot product of two directions, from 1 to -1, so a log that lies straight down the slope holds up nothing. Each tuft of hanging lichen has the altitude that it needs, and the shader compares that with the tree's own, which it already has. The alternative, one more number per tree, would need memory for four million trees.
+Fixed on the way: hanging lichen was drawn before, but dark, thin and hidden below 7 to 14 pixels, so nobody could see it. It is paler and denser, and has a limit of its own.
+Measured: reference PC, 1920 x 1080, quality benchmark with `--lab-ground`, worst average of the scenes, before and after.
+- Terrain (budget 1.0 ms): "Better" 0.87 and 0.90, "Potato" 0.85 and 0.88, "Best" 1.27 and 1.33, **over budget** as before.
+- Foliage (4.0 ms): "Better" 3.23 and 3.26, "Best" 4.29 and 4.30, **over budget** as before.
+- Shadows (2.5 ms) with "Better" 1.48 both.
+- None of these scenes is inside of an old crown. There, 32 m up, the game's graph shows 2.6 to 3.2 for foliage.
+- In the game's graph, single frames reach 2.5 for shadows and 1.5 for render prep, over budget. Such peaks were there before.
+- The Deck was not measured or estimated.
+- Parity test: 15 of 126 fail, as before, all of the known kinds.
+Tests: new ones for litter above and below a log, for soil without pale twigs, and for where hanging lichen grows and how long it is. **One changed because the rule changed:** it said that even the luckiest hanging lichen needs damp air. It now checks the same for moss, and for lichen with altitude. The lab's check found that fallen lichen was green on the ground, so it is bleached now; the check stayed as it was.
+Known issues: the two `_twigs.branches` files are not in this commit, because Ales decides about new versions of them. With the old files, hanging lichen still follows dampness. `ground_lab.mosaic` has to be made again on each PC (`export.ps1`, `baker ground`). All amounts are Claude's guesses.
+Concepts: lee
+Unsafe / new dependencies: none

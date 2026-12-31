@@ -19,6 +19,7 @@ mod leaves;
 mod rhododendron;
 mod shared_branches;
 mod shrubs;
+mod soil;
 mod species;
 mod sprays;
 mod terrain;

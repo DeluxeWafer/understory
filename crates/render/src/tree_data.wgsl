@@ -217,8 +217,8 @@ fn belly(tree: Tree, height: f32, direction: vec2f, tall: f32) -> vec2f {
         return vec2f(0.0);
     }
     let down = downhill(tree);
-    // Widest at 1 m, and nothing left at 3.5 m. Less on small trees.
-    let up = smoothstep(-0.6, 1.0, height) * (1.0 - smoothstep(1.0, 3.5, height));
+    // Widest right at the ground (Ales, 2026-12-30), and nothing left at 3 m. Less on small trees.
+    let up = 1.0 - smoothstep(0.0, 3.0, height);
     // The uphill side follows only a little.
     let side = mix(0.35, 1.0, 0.5 + 0.5 * dot(direction, down));
     return down * foot.x * foot.y * BELLY * up * side * saturate(tall / 20.0);

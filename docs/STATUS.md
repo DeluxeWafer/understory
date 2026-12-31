@@ -66,7 +66,7 @@ These hold up the most work:
 **Forest floor** (background in `GROUND.md`)
 - Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
-- **Hanging lichen:** may it follow the age of a tree, height above the ground and altitude, instead of wetness? Surveys find it in nearly all old forest here, mostly high in the crowns, and little in young forest. Suggestion: long strands high up in old trees, short tufts on dead branches lower down, more towards the high forest, hardly any on young trees, and some fallen strands on the ground. Sources are in `EPIPHYTES.md`.
+- **New twig files:** hanging lichen by age and altitude needs both `_twigs.branches` files baked again (28 and 21 MB). They are ready on Ales's PC. May they be committed?
 - Do logs and boulders block the player? Large ones do, and wet ones are slippery (Ales, 2026-12-27). Small ones: suggested no. They need shapes for physics, and trails need gaps.
 - Today's plants, or evolved ones? Suggested: today's.
 - Pictures of the floor: all plants of `main` stay. May the six pictures of rock from `feat/rock-kinds` wait for the formations? Suggested: yes, because the stones of `main` use only one, and more would cost memory for nothing.
@@ -106,7 +106,7 @@ These hold up the most work:
 - [ ] **Dense stands:** walk through young firs. Do branches change too visibly 2 m away? The slider "detail in the densest stands" in the video settings moves it. In sunlight, long branches look blurry there.
 - [ ] **Flared bases** on slopes and on level ground, and the crooked limbs of the oldest firs.
 - [ ] **Bumps on trunks:** look up along a thick trunk with the sky behind it. Is it uneven enough? `BUMP_TILT` and `BUMP_LONG` in `tools/baker/src/trees.rs`, and `LUMPS` for the small interruptions.
-- [ ] **Bellies and dirt:** on a steep slope, look at a fir of 15 to 25 m from the side. Is the belly at the right height, and large enough? Does the russet climb high enough? `BELLY` in `tree_data.wgsl`, `DIRT_HIGH` and `DIRT` in `trees.wgsl`. Firs with buttresses have none, as Ales has seen on real ones.
+- [ ] **Bellies and dirt:** on a steep slope, look at a fir of 15 to 25 m from the side. It is widest right at the ground since 2026-12-30: is it large enough? Does the russet climb high enough? `BELLY` in `tree_data.wgsl`, `DIRT_HIGH` and `DIRT` in `trees.wgsl`. Firs with buttresses have none, as Ales has seen on real ones.
 - [ ] **Bark of Douglas-fir:** does the pale lichen repeat too visibly, every 8 m?
 - [ ] **Overlapping branches at the trunk:** are they good enough up close?
 - [ ] **Six draft conifers in the game:** F1, "Foliage and debris", "Look at one species", the list beside "From the twig lab". Facts are in `SPECIES.md`.
@@ -158,6 +158,8 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 
 **In the labs** (open the page in a browser and pick a species at the top; changes stay in that browser until you save a file)
 - [ ] **The new look of the floor** (same branch and option as the next one): is the red rich enough, or too much? Are there enough needles? Do dark bare patches look like soil, or like holes? Are there still too many pale sticks? Sliders are in the ground lab ("Needles", "Red rotten wood", "Bare places with deep soil", and the colours); kinds of sticks are `LAB_WOODS` and `PALE` in `crates/game/src/floor/lab_ground.rs`, and those standing up are `STANDING` in `layers.rs`.
+- [ ] **Slopes and thin litter** (`--lab-ground`): look at logs and trunks on a steep slope. Does enough collect above them, and is the ground below bare enough? `ABOVE`, `BELOW` and `SLIDES` in `litter.rs`; `THIN` in `ground.wgsl` says how thin litter is where soil shows.
+- [ ] **Hanging lichen:** fly up into an old crown (needs the new twig files). Enough strands, the right colour? From the ground it is subtle. `HAIR_TUFTS`, `LOW_HAIR` and `pictures` in `epiphytes.rs` need a bake, `HANGING_PIXELS` in `branches.wgsl` does not.
 - [ ] **The forest floor in layers** (branch `feat/lab-ground`): `cargo run --release -p game -- --lab-ground`, and compare with the checkbox under "Foliage and debris". Does anything still go through something else? Do you see repeats? Are there too many or too few sticks and large plants (about 70% are left)? Does the blanket end where it should? Plain brown means that something is still missing there. Good places: 5842, 6944 (old firs), 5874, 7714 and 5907, 7657 (dry ridge), 7253, 6940 (wet hollow), 5217, 8443 (foot of a trunk), 7243, 6948 and 5173, 6950 (storm piles), 6968, 8354 (edge of a stream), 14341, 3826 (densest).
 - [ ] **Sticks with physics** in the ground lab (branch `feat/stick-physics`): do the thick sticks lie naturally? Is the storm pile too airy, about 1 m at its highest tip?
 - [ ] **Ground lab,** `tools/ground_lab/index.html`: does each of the five places look like the real one? All numbers and colours are Claude's guesses. Send the text from "Recipe". Look with "Standing" and "Crouching" too, because that is how players see it.

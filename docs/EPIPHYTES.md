@@ -4,7 +4,7 @@ What was measured in old Douglas-fir forests, and what the baker makes of it (`t
 
 ## The rule
 
-Moss only grows on hard surfaces such as large wood, and large moss and lichen are rare except in very wet places. That is a decision for the game. Real old forests of this area have more than that on average: see "How much".
+Moss only grows on hard surfaces such as large wood, and large moss and leafy lichen are rare except in very wet places. **Hanging lichen is different** (Ales, 2026-12-30): it grows in every old forest, in long strands high up and short tufts on dead branches lower down, more of it the higher a place is above the sea, and hardly any on young trees. Both are decisions for the game. Real old forests of this area have more than that on average: see "How much".
 
 ## How much
 
@@ -31,7 +31,7 @@ Looked up on 2026-12-30, because Ales asked whether beard lichen grows in every 
 - **Altitude matters:** hair lichens are among those that lead from 950 to 1,470 m, those with nitrogen from 470 to 950 m [10].
 - Most of it here is *Alectoria sarmentosa*, witch's hair, and not *Usnea*.
 
-This doesn't fit the rule that large lichen needs very wet places. Ales decides (see STATUS.md).
+So hanging lichen has a rule of its own now: see "The rule".
 
 ## How high up
 
@@ -86,10 +86,17 @@ Each tuft has the least dampness that it needs. How many grow at a dampness *d*,
 | --- | --- | --- |
 | Moss | d⁵ | 1% |
 | Leafy lichen | d⁴ | 3% |
-| *Alectoria* | d³ | 6% |
-| *Bryoria* | 0.12 + 0.5 d | 52% |
 
-Where it is only just damp enough, lichens have 45% of their size. They have all of it where the place is damper by 0.35 than they need. Both are guesses. Moss always has its full size: its pieces have to meet around the limb, and smaller ones leave bare wood between them.
+Hanging lichen follows the altitude *a* instead, from 0 at 450 m to 1 at 1,450 m. Our map goes from 497 to 1,676 m. How steeply it rises is a guess:
+
+| | Rises with | At 950 m |
+| --- | --- | --- |
+| *Alectoria* | 0.35 + 0.65 a | 68% |
+| *Bryoria* | 0.12 + 0.5 a | 37% |
+
+Far below the crown there is a quarter of the *Alectoria* that is up there, and it is about a third as long. Both are guesses. Its strands are pale and get more light than wood does, or nobody could see them between needles. They are drawn from 2.5 pixels on and up to 90 m away, other tufts from 7.
+
+Where it is only just damp or high enough, lichens have 45% of their size. They have all of it where the place is damper by 0.35 than they need. Both are guesses. Moss always has its full size: its pieces have to meet around the limb, and smaller ones leave bare wood between them.
 
 ## Sources
 

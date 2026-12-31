@@ -466,6 +466,7 @@ impl Grown {
             picture_metres: &[],
             branch_change: self.branch_change,
             tufts: damp::TYPICAL,
+            high: damp::HANGING,
             wind: Wind::default(),
             are_trees: true,
             leaf_colors: &self.leaf_colors,

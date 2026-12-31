@@ -37,6 +37,10 @@ const MOST_MOVED: f32 = 1.5;
 const HIGHEST_STICK: f32 = 0.6;
 /// How much of the space between sticks litter fills.
 const FILLED: f32 = 0.6;
+/// Where litter is this thick in metres, there are as many sticks as the lab's place wants. At
+/// most so many of 256 times as many lie where it is thicker.
+const USUALLY_THICK: f32 = 0.09;
+const MOST_GATHERED: i32 = 384;
 /// How many sticks stand up from the litter with one end in it, in parts of `ALL`, and how steep
 /// they are at most.
 const STANDING: i32 = 44;
@@ -550,7 +554,7 @@ impl Planter<'_> {
     ) {
         let stems = self.stems(plants);
         let mut squares: Vec<_> = (corners.iter())
-            .map(|corner| (*corner, self.sticks_in(*corner, cells)))
+            .map(|corner| (*corner, self.sticks_in(*corner, cells, litter)))
             .collect();
         squares.sort_by_key(|(corner, _)| (colour(corner.map(|at| at / 16)), corner[1], corner[0]));
         for class in 0..3 {
@@ -598,7 +602,7 @@ impl Planter<'_> {
     /// The sticks that come down in a square of 16 m, in three classes from thick to thin. How
     /// many depends on the lab's place there and on how much the trees around it shed, and how
     /// thick they are on the thickest of those trees.
-    fn sticks_in(&self, corner: [i32; 2], cells: &[[u8; 4]]) -> [Vec<Stick>; 3] {
+    fn sticks_in(&self, corner: [i32; 2], cells: &[[u8; 4]], litter: &Litter) -> [Vec<Stick>; 3] {
         let near = self.trunks_near(corner);
         let mut all = [const { Vec::new() }; 3];
         for index in 0..256 {
@@ -610,7 +614,7 @@ impl Planter<'_> {
             let fallen = self.fallen(&near, whole, sixteenths);
             // Of 256 for each square metre.
             let many = lab_ground::sticks_for(picture) * fallen.clamp(ALL / 4, ALL * 3 / 2) / ALL;
-            let count = (many + random.below(ALL)) / ALL;
+            let count = (many * MOST_GATHERED / ALL + random.below(ALL)) / ALL;
             if count == 0 || self.site(whole.map(|at| at as f32)).patch.wetness == OPEN_WATER {
                 continue;
             }
@@ -626,6 +630,11 @@ impl Planter<'_> {
             let most = (thickest.unwrap_or(0) * 11 / 10).clamp(15, 85);
             for _ in 0..count {
                 let at = whole.map(|at| at as f32 + random.below(ALL) as f32 / ALL as f32);
+                // They end up where litter does: above what is in the way, and not below it.
+                let gathered = (litter.at(at) / USUALLY_THICK).clamp(0.2, 1.5) * ALL as f32;
+                if random.below(MOST_GATHERED) >= gathered as i32 {
+                    continue;
+                }
                 // Many thin ones and few thick ones.
                 let part = random.below(ALL) * random.below(ALL) / ALL;
                 let thick = 12 + (most - 12) * part / ALL;

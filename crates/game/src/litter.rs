@@ -36,7 +36,19 @@ pub struct Obstacle {
     pub height: f32,
     /// Whether no more than that lies on it, wherever it is.
     pub stays_visible: bool,
+    /// How many metres the ground rises there for each metre along x and z. Litter slides down
+    /// and stops above whatever is in its way.
+    pub rise: [f32; 2],
 }
+
+/// On slopes as steep as the second number, in metres for each metre, all of the numbers
+/// below count, and below the first nothing slides. All of them are guesses, by eye.
+const SLIDES: [f32; 2] = [0.06, 0.55];
+/// How much higher and wider litter lies right above an obstacle than on level ground.
+const ABOVE: [f32; 2] = [0.5, 0.9];
+/// How much of what would lie against it is missing right below, and how much of the
+/// litter that lies everywhere.
+const BELOW: [f32; 2] = [0.9, 0.8];
 
 /// What a place says about its litter, each from 0 to 1 if not said otherwise.
 #[derive(Clone, Copy, Debug)]
@@ -64,15 +76,14 @@ fn smooth(from: f32, to: f32, at: f32) -> f32 {
     part * part * (3.0 - 2.0 * part)
 }
 
-/// How far a place is from a line between two others.
-fn away(at: [f32; 2], [start, end]: [[f32; 2]; 2]) -> f32 {
+/// Which way and how far a place is from a line between two others.
+fn away(at: [f32; 2], [start, end]: [[f32; 2]; 2]) -> [f32; 2] {
     let line = [end[0] - start[0], end[1] - start[1]];
     let from = [at[0] - start[0], at[1] - start[1]];
     let length = line[0] * line[0] + line[1] * line[1];
     let part = (from[0] * line[0] + from[1] * line[1]) / length.max(1e-6);
     let part = part.clamp(0.0, 1.0);
-    let [x, z] = [0, 1].map(|axis| from[axis] - line[axis] * part);
-    (x * x + z * z).sqrt()
+    [0, 1].map(|axis| from[axis] - line[axis] * part)
 }
 
 /// Where a grid of so many metres begins that has a place in its middle.
@@ -101,6 +112,8 @@ impl Litter {
         // What obstacles change, before the rest is known.
         let mut mounds = vec![0.0f32; side * side];
         let mut most = vec![HIGHEST; side * side];
+        // Which part of the usual litter an obstacle keeps away, because it stops further up.
+        let mut missing = vec![0.0f32; side * side];
         let around = |low: [f32; 2], high: [f32; 2]| {
             let step = |axis: usize, at: f32| ((at - first[axis] as f32) * PER_METRE as f32) as i32;
             let range = |axis: usize| {
@@ -118,17 +131,36 @@ impl Litter {
             let [start, end] = obstacle.ends;
             // As steep as loose twigs can lie: about 35 degrees at the steepest.
             let width = 0.3 + 1.6 * obstacle.height;
-            let reach = obstacle.radius + width;
+            let [east, south] = obstacle.rise;
+            let steep = (east * east + south * south).sqrt();
+            let slides = smooth(SLIDES[0], SLIDES[1], steep);
+            let uphill = [east, south].map(|rise| rise / steep.max(1e-3));
+            // What is wide shelters more of the ground below it.
+            let sheltered = 0.4 + 2.2 * obstacle.radius.min(0.8);
+            let reach = obstacle.radius + (width * (1.0 + ABOVE[1])).max(sheltered);
             let low = [0, 1].map(|axis| start[axis].min(end[axis]) - reach);
             let high = [0, 1].map(|axis| start[axis].max(end[axis]) + reach);
             for [x, z] in around(low, high) {
-                let far = away(metres([x, z]), obstacle.ends) - obstacle.radius * 0.7;
-                let mound = &mut mounds[z as usize * side + x as usize];
-                *mound = mound.max(obstacle.height * (1.0 - smooth(0.0, width, far)));
+                let index = z as usize * side + x as usize;
+                let off = away(metres([x, z]), obstacle.ends);
+                let long = (off[0] * off[0] + off[1] * off[1]).sqrt();
+                let far = long - obstacle.radius * 0.7;
+                // From -1 right below it to 1 right above, and 0 on top and on level ground.
+                let above = (off[0] * uphill[0] + off[1] * uphill[1])
+                    / long.max(obstacle.radius).max(0.1)
+                    * slides;
+                let below = (-above).max(0.0);
+                let above = above.max(0.0);
+                let height = obstacle.height * (1.0 + ABOVE[0] * above) * (1.0 - BELOW[0] * below);
+                let width = width * (1.0 + ABOVE[1] * above);
+                let mound = &mut mounds[index];
+                *mound = mound.max(height * (1.0 - smooth(0.0, width, far)));
+                let gone = BELOW[1] * below * (1.0 - smooth(0.0, sheltered, far));
+                missing[index] = missing[index].max(gone);
                 // Also the points next to it, or the triangles between them would hide it.
                 if obstacle.stays_visible && far < obstacle.radius * 0.3 + 0.2 {
-                    let most = &mut most[z as usize * side + x as usize];
-                    *most = most.min(obstacle.height);
+                    let most = &mut most[index];
+                    *most = most.min(obstacle.height * (1.0 + ABOVE[0] * above));
                 }
             }
         }
@@ -152,7 +184,7 @@ impl Litter {
             let lump = lumps.height(first[0] * PER_METRE + x, first[1] * PER_METRE + z);
             // Mostly from 0.5 to 1.5.
             let lump = (1.0 + (lump / STEPS_PER_METRE) as f32 / 150.0).clamp(0.2, 1.8);
-            let flat = LEAST + USUAL * fallen.min(3.0) * lump;
+            let flat = (LEAST + USUAL * fallen.min(3.0) * lump) * (1.0 - missing[index]);
             let mound = mounds[index] * (0.45 + 0.55 * lump).min(1.2);
             // A mound lies on what was there before, but the highest of them slide apart.
             let all = (mound.max(flat) + 0.4 * mound.min(flat)).min(most[index]);
@@ -244,6 +276,7 @@ mod tests {
         radius: 0.25,
         height: 0.25,
         stays_visible: true,
+        rise: [0.0; 2],
     };
 
     fn litter(first: [i32; 2], stays: f32) -> Litter {
@@ -274,6 +307,33 @@ mod tests {
             (0.2..=0.252).contains(&over) && over > beside * 1.5,
             "{over} {beside}"
         );
+    }
+
+    #[test]
+    fn on_a_slope_it_collects_above_a_log_and_is_thin_below() {
+        let place = |_| Place {
+            fallen: 1.0,
+            stays: 1.0,
+        };
+        // Averages along the log at so many metres from it.
+        let beside = |rise: [f32; 2], away: f32| {
+            let log = Obstacle { rise, ..LOG };
+            let litter = Litter::new([0, 0], BLANKET_METRES, 5, place, &[log]);
+            let along = (0..=20).map(|step| litter.at([10.0 + step as f32 * 0.3, 20.0 + away]));
+            along.sum::<f32>() / 21.0
+        };
+        let level = [-0.6, 0.6].map(|away| beside([0.0; 2], away));
+        // The ground rises towards +z.
+        let [below, above] = [-0.6, 0.6].map(|away| beside([0.0, 0.6], away));
+        assert!(above > level[1] * 1.2, "{above} {level:?}");
+        assert!(below < level[0] * 0.5, "{below} {level:?}");
+        // Down the slope it holds up nothing: both sides stay as they are.
+        let sides = [-0.6, 0.6].map(|away| beside([0.6, 0.0], away));
+        for (side, level) in sides.into_iter().zip(level) {
+            assert!((side - level).abs() < 0.02, "{sides:?} {level:?}");
+        }
+        // Far away nothing changes.
+        assert_eq!(beside([0.0, 0.6], -4.0), beside([0.0; 2], -4.0));
     }
 
     #[test]

@@ -57,6 +57,9 @@ struct BranchSettings {
     unsorted: u32,
     // Where trees stand as crowded as they get, branches are never groups further away.
     crowded: f32,
+    // How many metres above the sea those tufts begin that need height, and where all of them
+    // grow.
+    high: vec2f,
     // For every model with branches the first of its places, how many it has, where its list of
     // trees with tufts begins, and its number among all models of the forest.
     places: array<vec4u, 16>,
@@ -135,7 +138,7 @@ fn unpacked(entry: vec2u) -> Entry {
 }
 
 // Metres. No tuft is drawn from further away.
-const TUFTS_END = 60.0;
+const TUFTS_END = 90.0;
 
 fn turn_on_twig(twig: Twig, v: vec3f) -> vec3f {
     return twig.along * v.x + cross(twig.side, twig.along) * v.y + twig.side * v.z;

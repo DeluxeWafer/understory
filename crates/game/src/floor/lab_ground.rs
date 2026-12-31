@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use render::{MOSAIC_SIDE, Mosaic, MosaicPictures, Species, TreeShape};
+use render::{MOSAIC_SIDE, Mosaic, MosaicPictures, SOIL_PICTURE, Species, TreeShape};
 use sim::OPEN_WATER;
 
 use super::{ALL, Planter, SHED_REACH, Site, THIN_TRUNK, kind, luck};
@@ -30,6 +30,8 @@ mod place {
     pub const COUNT: usize = 5;
 }
 const SLOPES: usize = 3;
+// Bare soil comes after all of them.
+const _: () = assert!(place::COUNT * SLOPES == SOIL_PICTURE);
 
 /// The sticks that the lab gives the game, each a model: how long they are in centimetres, and how
 /// thick in millimetres. The baker looks for the lab's stick that is closest to each.
@@ -159,7 +161,7 @@ impl Lab {
         let named = |error: String| format!("{}: {error}", FILES[0]);
         let file = read_experiment(FILES[0]).map_err(|error| named(error.to_string()))?;
         let pictures = MosaicPictures::read(&file).map_err(|error| named(error.into()))?;
-        if pictures.count() != place::COUNT * SLOPES {
+        if pictures.count() != SOIL_PICTURE + 1 {
             return Err(named("other pictures than the game knows".into()));
         }
         Ok(Arc::new(Self { pictures }))

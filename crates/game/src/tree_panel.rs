@@ -156,8 +156,8 @@ pub fn quality_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) {
 
 /// Wind, and how damp the air is.
 pub fn weather_controls(ui: &mut egui::Ui, planted: &mut PlantedTrees) {
-    ui.add(egui::Slider::new(&mut planted.damp, 0.0..=1.0).text("moss and lichen on trees"))
-        .on_hover_text("From dry to very wet air. Only on species with twigs from the lab.");
+    ui.add(egui::Slider::new(&mut planted.damp, 0.0..=1.0).text("moss and leafy lichen on trees"))
+        .on_hover_text("From dry to very wet air. Only on species with twigs from the lab. Hanging lichen follows the altitude instead.");
     ui.add(egui::Slider::new(&mut planted.wind, 0.0..=1.0).text("wind"));
 }
 
