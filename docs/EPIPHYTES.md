@@ -21,6 +21,18 @@ Tonnes per hectare, from three stands (McCune 1993 [1]). The oldest is in the H.
 - **Used:** the share at each age, compared to 400 years, in between on a straight line. Nothing before 50 years is a guess. Moss was lower at 145 years than at 95, which says more about those two stands than about age, so both use the average of 0.12.
 - **Not used:** the total weight. No picture shows grams, so the number of tufts for each metre of limb is a guess, judged by eye.
 
+## Is hanging lichen everywhere?
+
+Looked up on 2026-12-30, because Ales asked whether beard lichen grows in every part of the forest. From abstracts and summaries, not from reading the new papers in full:
+
+- **In nearly all old forest, yes, but mostly high up.** Hair lichens lead in the upper crowns, and *Usnea*, the real beard lichen, is most common near the tops [2]. The table below has hair lichens at 22 m on average.
+- **Age matters most.** All lichens together: about 4.7 tons per hectare in a forest of 510 years, and 0.2 in young ones [9].
+- **Wetness of the place matters little for the total:** 117 stands in the Blue River area had about as much beside streams as on slopes. Beside streams there are more lichens that take nitrogen from the air [10].
+- **Altitude matters:** hair lichens are among those that lead from 950 to 1,470 m, those with nitrogen from 470 to 950 m [10].
+- Most of it here is *Alectoria sarmentosa*, witch's hair, and not *Usnea*.
+
+This doesn't fit the rule that large lichen needs very wet places. Ales decides (see STATUS.md).
+
 ## How high up
 
 From the top down: other lichens, hair lichens, leafy lichens, mosses [1]. Zones move up as a forest gets older or where it is wetter. McCune calls that the similar gradient hypothesis. In a very old, wet forest, leafy lichens reached almost to the tops [2].
@@ -94,3 +106,5 @@ Only the abstract or a summary by a search engine:
 
 7. Rhoades 1977, growth of *Lobaria oregana*. [Page](https://andrewsforest.oregonstate.edu/node/12437)
 8. Peck and Muir 2001, how fast moss mats grow back.
+9. Neitlich 1993, *Lichen abundance and biodiversity along a chronosequence from young managed stands to ancient forest*, thesis, University of Vermont. [PDF](https://andrewsforest.oregonstate.edu/sites/default/files/lter/pubs/pdf/pub1504.pdf)
+10. Berryman and McCune 2006, on lichens, forest management and topography in the Blue River area. [Data](https://andrewsforest.oregonstate.edu/data/datacatalog/SA021)

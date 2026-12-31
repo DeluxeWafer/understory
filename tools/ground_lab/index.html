@@ -51,13 +51,14 @@ const $=i=>document.getElementById(i),root=document.documentElement;
 addEventListener('error',e=>{root.dataset.error=e.message+' @'+e.lineno});
 const oops=t=>{$('oops').hidden=false;$('oops').textContent=t};
 // ---------------------------------------------------------------- settings
-// id, name, from, to, step, start, hint. Moss and needles are missing on purpose (Ales, 2026-12-25 and 2026-12-29).
+// id, name, from, to, step, start, hint. Moss is missing on purpose (Ales, 2026-12-25).
 const GROUPS=[
  ['Soil',[
   ['damp','Wet',0,1,.01,.4,'Darkens soil and wood. Wood high up in a pile stays drier.'],
   ['crumb','Largest crumbs (mm)',2,30,.5,12],['crumbs','How crumbly',0,1,.01,.6],['stones','Small stones among the crumbs',0,.5,.01,.04],
   ['lumps','Lumps and hollows (cm)',0,15,.1,3],['across','Lumps along 2 m',1,8,1,3],
-  ['muck','Muck in the hollows',0,.7,.01,0,'How much of the soil it covers, starting in the deepest places']]],
+  ['muck','Muck in the hollows',0,.7,.01,0,'How much of the soil it covers, starting in the deepest places'],
+  ['holes','Bare places with deep soil',0,.6,.01,.08,'How much of the ground has nearly no litter. The soil there is dark']]],
  ['Slope',[
   ['slope','How steep (degrees)',0,45,1,0,'Downhill is towards the front. Sticks slide until something holds them. Fine litter washes away, except uphill of what is in its way. How much is a guess']]],
  ['Sticks: how many',[
@@ -70,6 +71,9 @@ const GROUPS=[
   ['same','Lying the same way',0,1,.01,0]]],
  ['Sticks: age',[
   ['bark','Bark still on',0,1,.01,.5],['rot','Rotten',0,1,.01,.25,'Dark, soft and lumpy'],['crust','Crusts of pale lichen',0,1,.01,.1,'Only on sticks that are drawn in 3D']]],
+ ['Needles and red wood',[
+  ['needles','Needles (thousands on a square metre)',0,80,.5,32,'Brown ones, 1 to 3 cm long. They lie over most twigs, and thinly where red wood is'],
+  ['redwood','Red rotten wood',0,1,.01,.3,'How much of the litter is wood that has rotted into red crumbs and little blocks']]],
  ['Other bits',[
   ['flakes','Flakes of bark on a square metre',0,600,5,60],['fsize','Largest flakes (cm)',1,15,.1,3],
   ['scales','Scales of cones on a square metre',0,600,5,25],['cones','Whole cones on a square metre',0,40,.5,2],['clong','Length of cones (cm)',2,10,.1,6.5],
@@ -82,14 +86,14 @@ const GROUPS=[
  ['What the game would draw',[
   ['solid','In 3D from this thickness (mm)',6,40,1,15,'Thinner sticks are part of the surface, which costs little. "Show 3D sticks" colours the others.']]]];
 const PARAMS=GROUPS.flatMap(g=>g[1]);
-const COLORS=[['dry','Soil, dry','#665646'],['wet','Soil, wet','#3f342a'],['muck','Muck','#261f1a'],['bark','Bark','#66533f'],['bare','Bare wood, dry','#b3a996'],['grey','Bare wood, wet','#5d5850'],['rot','Rotten wood','#4a3a2e'],['red','Crumbs of rotten wood','#65412c'],['flake','Flakes of bark','#6f5541'],['cone','Cones','#7d5c42']];
+const COLORS=[['dry','Soil, dry','#503c2b'],['wet','Soil, wet','#36281d'],['muck','Muck','#261f1a'],['bark','Bark','#3f3026'],['bare','Bare wood, dry','#75624c'],['grey','Bare wood, wet','#51473c'],['rot','Rotten wood','#4a3428'],['red','Red rotten wood','#6b321d'],['needle','Needles','#8c6238'],['deep','Deep soil','#38271b'],['flake','Flakes of bark','#5e432f'],['cone','Cones','#7d5c42']];
 // id, name, numbers that differ, about it. All of them are Claude's guesses until Ales has judged them.
 const KINDS=[
- ['old_firs','Under old firs',{seed:3,damp:.42,crumb:10,lumps:3.5,t0:190,t1:15,t2:1.6,t3:.12,forks:2.4,bark:.5,rot:.35,flakes:170,fsize:5,scales:90,cones:6,depth:7,uneven:.45,over:.55,loose:.65,redrot:.15},'A nearly solid layer of dead twigs, with flakes of bark and cones from the crowns above.'],
- ['dry_ridge','Dry ridge',{seed:5,damp:.08,crumb:16,crumbs:.75,stones:.2,lumps:2.5,across:4,t0:75,t1:7,t2:.7,crook:.5,bark:.25,rot:.08,crust:.25,flakes:50,scales:45,cones:4,depth:2.5,uneven:.7,loose:.8,over:.25},'Thin, pale, stony soil. Sticks lose their bark and bleach nearly white.'],
- ['wet_hollow','Wet hollow with muck',{seed:8,damp:.95,crumb:8,crumbs:.4,stones:.01,lumps:8,across:2,muck:.42,t0:65,t1:8,t2:1.3,t3:.1,bark:.3,rot:.7,flakes:40,scales:20,cones:1.5,depth:3,uneven:.85,loose:.35,over:.3,redrot:.25},'Black muck in the hollows, and dark, soaked, half rotten wood between them.'],
- ['trunk_foot','Foot of a large trunk',{seed:4,damp:.3,crumb:12,lumps:2.5,t0:85,t1:6,t2:.4,bark:.6,rot:.15,flakes:230,fsize:9,scales:80,cones:4,depth:5,uneven:.4,trunk:1.3,ring:65,over:.4},'Plain brown soil around the trunk with a few twigs and shed bark. The litter begins further out.'],
- ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,t0:260,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55},'Broken branches from one storm, lying across each other as they fell.']];
+ ['old_firs','Under old firs',{seed:3,damp:.42,crumb:10,lumps:3.5,needles:42,redwood:.45,holes:.08,t0:110,t1:15,t2:1.6,t3:.12,forks:2.4,bark:.5,rot:.35,flakes:170,fsize:5,scales:90,cones:6,depth:7,uneven:.45,over:.55,loose:.65,redrot:.15},'Mostly needles, with patches of red rotten wood, and twigs, flakes of bark and cones from the crowns above.'],
+ ['dry_ridge','Dry ridge',{seed:5,damp:.08,crumb:16,crumbs:.75,stones:.2,lumps:2.5,across:4,needles:24,redwood:.15,holes:.12,t0:60,t1:7,t2:.7,crook:.5,bark:.25,rot:.08,crust:.25,flakes:50,scales:45,cones:4,depth:2.5,uneven:.7,loose:.8,over:.25},'Thin, stony soil with fewer needles. Sticks lose their bark and turn grey-brown.'],
+ ['wet_hollow','Wet hollow with muck',{seed:8,damp:.95,crumb:8,crumbs:.4,stones:.01,lumps:8,across:2,muck:.42,needles:14,redwood:.5,holes:.2,t0:65,t1:8,t2:1.3,t3:.1,bark:.3,rot:.7,flakes:40,scales:20,cones:1.5,depth:3,uneven:.85,loose:.35,over:.3,redrot:.25},'Black muck in the hollows, and dark, soaked, half rotten wood between them.'],
+ ['trunk_foot','Foot of a large trunk',{seed:4,damp:.3,crumb:12,lumps:2.5,needles:32,redwood:.35,holes:.12,t0:70,t1:6,t2:.4,bark:.6,rot:.15,flakes:230,fsize:9,scales:80,cones:4,depth:5,uneven:.4,trunk:1.3,ring:65,over:.4},'Plain brown soil around the trunk with a few twigs and shed bark. The litter begins further out.'],
+ ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,needles:32,redwood:.3,holes:.03,t0:180,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55},'Broken branches from one storm, lying across each other as they fell.']];
 const NOT_YET=['Plants. They have a lab of their own.','Dead leaves of vine maple and alder.','Large rocks and formations.','Where each kind of ground lies on the map: the game decides that from its maps of water, soil and trees.','What it costs: only the game can measure that.'];
 const start=k=>{const own=KINDS[k][2],s={seed:own.seed,p:{},c:{}};for(const d of PARAMS)s.p[d[0]]=own[d[0]]??d[5];for(const c of COLORS)s.c[c[0]]=own.c?.[c[0]]??c[2];return s};
 // ---------------------------------------------------------------- helpers
@@ -250,7 +254,7 @@ const piles=new Map();
 let soilKey='',soilH,soilC;
 /// How much of the loose litter a slope has lost, from 0 to 1. What stays there is thinner and stonier. All guesses.
 const washed=slope=>smooth(8,45,slope);
-function onSlope(p){const l=washed(p.slope);if(!l)return p;const k=v=>1-v*l;return{...p,depth:p.depth*k(.85),t0:p.t0*k(.7),t1:p.t1*k(.5),t2:p.t2*k(.35),t3:p.t3*k(.35),flakes:p.flakes*k(.6),scales:p.scales*k(.8),cones:p.cones*k(.8),stones:mix(p.stones,.5,l*.7),crumb:p.crumb+8*l,muck:p.muck*k(1),damp:p.damp*k(.35)}}
+function onSlope(p){const l=washed(p.slope);if(!l)return p;const k=v=>1-v*l;return{...p,depth:p.depth*k(.85),t0:p.t0*k(.7),t1:p.t1*k(.5),t2:p.t2*k(.35),t3:p.t3*k(.35),flakes:p.flakes*k(.6),scales:p.scales*k(.8),cones:p.cones*k(.8),stones:mix(p.stones,.5,l*.7),crumb:p.crumb+8*l,needles:p.needles*k(.2),redwood:p.redwood*k(.4),muck:p.muck*k(1),damp:p.damp*k(.35)}}
 /// With `isQuick`, 3D sticks fall only for a moment. That is enough while a slider moves.
 function grow(s,side,isQuick=false){
  const T0=performance.now(),p=onSlope(s.p),lost=washed(p.slope),c={};for(const[id]of COLORS)c[id]=rgb(s.c[id]);
@@ -259,26 +263,29 @@ function grow(s,side,isQuick=false){
  // How much of the usual litter a place gets: patches, the heap in the middle, and little near a trunk.
  const patch=bumps(3,4,seed+1);{const v=[...patch].sort((a,b)=>a-b),lo=v[v.length*.15|0],hi=v[v.length*.75|0];for(let i=0;i<patch.length;i++)patch[i]=smooth(lo,hi,patch[i])}
  const fromTrunk=(x,z)=>Math.hypot(x-foot[0],z-foot[1])-R,open=(x,z)=>R?smooth(0,Math.max(.01,p.ring/100),fromTrunk(x,z)-.02):1;
- const share=(x,z)=>mix(1,read(patch,x,z),p.uneven)*mix(1,Math.exp(-((x-1)**2+(z-1)**2)/.28),p.heap);
+ /// Patches that cover a certain part of the ground, with soft edges.
+ const patches=(across,part,seed,soft)=>{const f=bumps(across,6,seed);if(part<=0)return f.fill(0);const from=[...f].sort((a,b)=>a-b)[(f.length-1)*(1-part)|0];for(let i=0;i<f.length;i++)f[i]=smooth(from-soft,from+soft,f[i]);return f};
+ const holes=patches(4,p.holes,seed+12,.07),reds=patches(3,p.redwood,seed+13,.13),hole=(x,z)=>read(holes,x,z),red=(x,z)=>read(reds,x,z);
+ const share=(x,z)=>(1-.96*hole(x,z))*mix(1,read(patch,x,z),p.uneven)*mix(1,Math.exp(-((x-1)**2+(z-1)**2)/.28),p.heap);
  // ---- soil
- const key=JSON.stringify([s.seed,N,p.damp,p.crumb,p.crumbs,p.stones,p.lumps,p.across,p.muck,p.trunk,s.c.dry,s.c.wet,s.c.muck]);
+ const key=JSON.stringify([s.seed,N,p.damp,p.crumb,p.crumbs,p.stones,p.lumps,p.across,p.muck,p.trunk,p.holes,s.c.dry,s.c.wet,s.c.muck,s.c.deep]);
  if(key!=soilKey){
-  const lump=bumps(p.across,5,seed+2),tone=bumps(5,5,seed+3),earth=mix3(c.dry,c.wet,p.damp),hue=[0,1,2,3,4,5,6,7].map(i=>pack(earth,.72+i*.08,p.damp*.35));
+  const lump=bumps(p.across,5,seed+2),tone=bumps(5,5,seed+3),earth=mix3(c.dry,c.wet,p.damp),deep=mix3(c.deep,mix3(c.deep,c.wet,.25),1-p.damp),soil=t=>mix3(earth,deep,t),hue=Array.from({length:64},(_,i)=>pack(soil((i>>3)/7),.72+(i&7)*.08,p.damp*.35));
   const high=(x,z)=>(read(lump,x,z)-.5)*p.lumps*.025+(R?.09*Math.exp(-Math.max(0,fromTrunk(x,z))/.22):0);
   const r=chance(seed+4);
-  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,x=(i+.5)/px,z=(j+.5)/px,n=r();H[k]=high(x,z)+n*.0011;C[k]=hue[clamp((read(tone,x,z)*.8+n*.35-.05)*8,0,7)|0]}
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,x=(i+.5)/px,z=(j+.5)/px,n=r();H[k]=high(x,z)+n*.0011;C[k]=hue[clamp((read(tone,x,z)*.8+n*.35-.05)*8,0,7)|0|Math.round(hole(x,z)*7)<<3]}
   // Crumbs, from large to small. Those thinner than a point of the grid are only a rough surface.
   for(let size=p.crumb/2000,n=0;size>.6/px&&n<7;size*=.62,n++){const r=chance(seed+20+n),many=p.crumbs*.55*WIDE*WIDE/(Math.PI*size*size*1.25)*(n?1:.25);
-   for(let q=0;q<many;q++){const x=r()*WIDE,z=r()*WIDE,a=size*r.in(1,1.5),b=size*r.in(.75,1),turn=r()*3.2,light=r.in(.65,1.4),stone=r()<p.stones,edge=r.in(-.5,.5),flat=stone?.8:r.in(.5,.9);
-    lay(x,z,turn,a,b,stone?mix3([.17,.155,.135],[.075,.07,.063],p.damp):earth,p.damp*(stone?.6:.35),(u,v,o)=>{const d=u*u+v*v+edge*u*v;if(d<1){o[0]=b*flat*Math.sqrt(1-d);o[1]=light}})}}
+   for(let q=0;q<many;q++){const x=r()*WIDE,z=r()*WIDE,a=size*r.in(1,1.5),b=size*r.in(.75,1),turn=r()*3.2,light=r.in(.65,1.4),stone=r()<p.stones*(1-.85*hole(x,z)),edge=r.in(-.5,.5),flat=stone?.8:r.in(.5,.9);
+    lay(x,z,turn,a,b,stone?mix3([.12,.105,.088],[.075,.07,.063],p.damp):soil(hole(x,z)),p.damp*(stone?.6:.35),(u,v,o)=>{const d=u*u+v*v+edge*u*v;if(d<1){o[0]=b*flat*Math.sqrt(1-d);o[1]=light}})}}
   if(p.muck>0){const v=Float32Array.from({length:4096},(_,i)=>high((i%64+.5)/32,((i>>6)+.5)/32)).sort(),level=v[p.muck*4095|0],r=chance(seed+5);
-   for(let k=0;k<N*N;k++){const under=level-H[k];if(under>-.003){const t=smooth(-.003,.004,under);H[k]=Math.max(H[k]*(1-t)+t*(level-.0006*r()),H[k]);C[k]=pack(mix3(earth,c.muck,t),.85+.3*read(tone,(k%N)/px,(k/N|0)/px),mix(p.damp*.35,1,t))}}}
+   for(let k=0;k<N*N;k++){const under=level-H[k];if(under>-.003){const t=smooth(-.003,.004,under);H[k]=Math.max(H[k]*(1-t)+t*(level-.0006*r()),H[k]);C[k]=pack(mix3(soil(hole((k%N)/px,(k/N|0)/px)),c.muck,t),.85+.3*read(tone,(k%N)/px,(k/N|0)/px),mix(p.damp*.35,1,t))}}}
   soilKey=key;soilH=H.slice();soilC=C.slice();
  }else{H.set(soilH);C.set(soilC)}
  // ---- the old litter: its thickness is a surface, not a heap of sticks
- const wetness=mix(1,.6,p.damp),old=mix3(c.rot,c.bark,.25),fine=bumps(24,3,seed+6),r6=chance(seed+7);
+ const wetness=mix(1,.6,p.damp),old=mix3(c.rot,c.bark,.25),olds=Array.from({length:16},(_,i)=>mix3(old,c.red,i/15*.9)),litter=(x,z)=>olds[Math.round(red((x%WIDE+WIDE)%WIDE,(z%WIDE+WIDE)%WIDE)*15)],fine=bumps(24,3,seed+6),r6=chance(seed+7);
  if(p.depth>0)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+.5)/px,z=(j+.5)/px,held=lost?mix(1,clamp((height(soilH,x,z+.03)-height(soilH,x,z))*90,0,3),lost):1,d=p.depth/100*share(x,z)*open(x,z)*held,n=r6();if(d<.0005)continue;const k=j*N+i,f=read(fine,x,z);H[k]+=d*(.75+.5*f)+n*Math.min(.003,d*.3);
-  if(n<smooth(.001,.02,d))C[k]=pack(old,wetness*(.55+.6*f+.35*n),p.damp*.3)}
+  if(n<smooth(.001,.02,d))C[k]=pack(litter(x,z),wetness*(.55+.6*f+.35*n),p.damp*.3)}
  T.set(H);const before=H.slice();
  // ---- the log, and litter against it
  const wood=mix3(c.bare,c.bark,.3),sticks=[],begun=[],metres=[0,0,0,0];
@@ -287,7 +294,7 @@ function grow(s,side,isQuick=false){
   for(let j=Math.floor((Math.min(z0,b[2])-wide)*px);j<=(Math.max(z0,b[2])+wide)*px;j++)for(let i=Math.floor((Math.min(x0,b[0])-wide)*px);i<=(Math.max(x0,b[0])+wide)*px;i++){
    const x=(i+.5)/px,z=(j+.5)/px,t=clamp(((x-x0)*dx+(z-z0)*dz)/l,0,1),d=Math.hypot(x-x0-dx*t,z-z0-dz*t);if(d>wide)continue;const k=index(i,j),x1=(x%WIDE+WIDE)%WIDE,z1=(z%WIDE+WIDE)%WIDE;
    const top=a[1]+(b[1]-a[1])*t+mix(ra,rb,t),up=Math.min(.45,top-ground[k])*p.over*smooth(wide,0,d)*(.6+.8*read(fine,x,z))*open(x1,z1)*mix(1,share(x1,z1),.6);if(up<=.001)continue;
-   const y=ground[k]+up;if(y>H[k]){H[k]=y;C[k]=pack(old,wetness*(.6+.6*read(fine,x,z)),p.damp*.3)}}};
+   const y=ground[k]+up;if(y>H[k]){H[k]=y;C[k]=pack(litter(x,z),wetness*(.6+.6*read(fine,x,z)),p.damp*.3)}}};
  let ground=p.over>0?H.slice():H,logs=null;
  if(p.log>0){const r=chance(seed+8),rad=p.log/200,path=[],lift=height(soilH,1,1.02);
   for(let i=0;i<=26;i++){const x=-.3+i*.1;path.push({at:[x,lift+rad*.78+Math.sin(x*2+s.seed)*rad*.08,1.02+(x-1)*.22+Math.sin(x*1.7+s.seed)*.02],r:rad*r.in(.96,1.04),c:mix3(c.bark,c.rot,p.rot*.7).map(v=>v*wetness),kind:r()<p.bark+.2?1:0})}
@@ -380,8 +387,16 @@ function grow(s,side,isQuick=false){
  for(const id of[2,1])if(in3d[id]<1&&in3d[id]>=0&&id<3)drop(id,wants[id]*(in3d[id]*.5+1-in3d[id]),false,0);
  // What the old litter is made of: chips of wood and bark that nobody can tell apart any more.
  const chips=n=>{const r=chance(seed+90+n);if(p.depth>0)for(let i=0;i<9000;i++){const x=r()*WIDE,z=r()*WIDE,k=smooth(0,.02,p.depth/100*share(x,z)*open(x,z));if(r()>k)continue;const a=.003+.013*r()**2,b=a*r.in(.12,.4),l=r.in(.5,1.5),q=r.in(.3,1),e=r.in(-.6,.6);
-   lay(x,z,r()*6.3,a,b,mix3(old,r()<.25?c.bark:c.rot,r()).map(v=>v*wetness),p.damp*.3,(u,v,o)=>{if(u+v*e<q){o[0]=.0008+b*.7*(1-v*v);o[1]=l*(1-.2*v)}})}};
- chips(0);
+   lay(x,z,r()*6.3,a,b,mix3(litter(x,z),r()<red(x,z)?c.red:r()<.25?c.bark:c.rot,r()).map(v=>v*wetness),p.damp*.3,(u,v,o)=>{if(u+v*e<q){o[0]=.0008+b*.7*(1-v*v);o[1]=l*(1-.2*v)}})}};
+ /// Red wood breaks along its rings and across them, into little blocks.
+ const blocks=()=>{const r=chance(seed+93);for(let i=0,n=2400*WIDE*WIDE*p.redwood;i<n;i++){const x=r()*WIDE,z=r()*WIDE;if(r()>red(x,z)*Math.min(1,share(x,z)*1.6)*open(x,z))continue;const a=.002+.011*r()**3,b=a*r.in(.45,.9),l=r.in(.6,1.45),e=r.in(-.25,.25),f=r.in(-.2,.2);
+   lay(x,z,r()*6.3,a,b,mix3(c.red,c.rot,r()*.45).map(v=>v*wetness),p.damp*.3,(u,v,o)=>{if(Math.abs(u+e*v)<.8&&Math.abs(v)<.85){o[0]=b*(.75+f*u);o[1]=l*(.92+.12*Math.sin(v*9))}})}};
+ /// Needles lie flat on whatever is there. `part` is how many of them.
+ const needles=(part,n)=>{const r=chance(seed+95+n);for(let i=0,many=p.needles*1000*WIDE*WIDE*part;i<many;i++){const x=r()*WIDE,z=r()*WIDE,w=r()*6.3,l=r.in(.005,.0135),t=r()*.4,light=r.in(.55,1.4)*wetness,here=r();
+   if(here>(1-.95*hole(x,z))*(1-.72*red(x,z))*mix(1,read(patch,x,z),p.uneven*.5)*mix(.2,1,open(x,z)))continue;
+   const u=Math.cos(w)*l,v=Math.sin(w)*l,y=height(H,x,z),end=k=>[x+u*k,clamp(height(H,x+u*k,z+v*k),y-l*.6,y+l*.6)+.0004,z+v*k];
+   piece(H,end(-1),end(1),.0008,.0006,mix3(c.needle,c.rot,t),p.damp*.3,light)}};
+ chips(0);blocks();needles(.4,0);
  // Other bits fall between the twigs: half of the twigs lie above them.
  drop(0,p.t0*.5,false,0);
  const everywhere=(many,seed,make)=>{const r=chance(seed);for(let i=0,n=Math.round(many*WIDE*WIDE);i<n;i++){let x,z;for(let t=0;t<30;t++){x=r()*WIDE;z=r()*WIDE;if((!R||fromTrunk(x,z)>.03)&&r()<Math.max(.05,share(x,z)))break}make(r,x,z)}};
@@ -392,7 +407,7 @@ function grow(s,side,isQuick=false){
   // Around a trunk, bark lies mostly right below it.
   for(let i=0,n=Math.round(p.flakes*WIDE*WIDE);i<n;i++){let x=r()*WIDE,z=r()*WIDE;if(R&&r()<.6){const w=r.in(.05,Math.PI-.05),d=R+.04+Math.pow(r(),1.7)*.55;x=foot[0]+Math.cos(w)*d;z=foot[1]+Math.sin(w)*d}if(R&&fromTrunk(x,z)<.02)continue;if(!R&&r()>Math.max(.15,share(x,z)))continue;make(x,z)}}
  everywhere(p.scales,seed+63,(r,x,z)=>{const a=r.in(.006,.011),l=r.in(.75,1.3);lay(x,z,r()*6.3,a,a*.9,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{const d=u*u+v*v;if(d<1&&Math.abs(v)<(u>0?1:1+u*.8)){o[0]=.0014+.0018*(1-d);o[1]=l*(.75+.5*d*Math.max(0,u))}})});
- chips(1);drop(0,p.t0*.8,false,1);
+ chips(1);drop(0,p.t0*.8,false,1);needles(.6,1);
  everywhere(p.cones,seed+64,(r,x,z)=>{const a=p.clong/200*r.in(.8,1.1),b=a*r.in(.4,.48),l=r.in(.75,1.25);lay(x,z,r()*6.3,a,b,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{
    // Egg-shaped, with scales in two spirals that cross.
    const e=v/(1-.25*u),d=u*u+e*e;if(d>=1)return;const w=Math.asin(clamp(e/Math.sqrt(1-u*u),-1,1)),i=u*5.5+w*1.3,j=u*5.5-w*1.3,f=Math.max(Math.abs(i-Math.round(i)),Math.abs(j-Math.round(j)))*2;o[0]=b*(1.75*Math.sqrt(1-d)+.16*(1-f));o[1]=l*(1.25-.85*f*f)})});
@@ -669,7 +684,7 @@ if(/^#check(=\d)?$/.test(location.hash)){
    // With many sticks, painted ones too, because few of them would fall there anyway.
    is(get(i,{t1:60,t2:12,solid:6}).begun.every(([x,z])=>Math.hypot(x-1,z)>p.trunk/2),at+'a stick inside the trunk')}
  });
- {const cover=muck=>{get(2,{muck,depth:0,t0:0,t1:0,t2:0,t3:0,flakes:0,scales:0,cones:0,redrot:0});let n=0;for(const c of C)if((c>>>24)>200)n++;return n/C.length};const[a,b]=[cover(.2),cover(.5)];is(a>.1&&a<.35&&b>.38&&b<.65,'muck covers '+a.toFixed(2)+' and '+b.toFixed(2))}
+ {const cover=muck=>{get(2,{muck,depth:0,t0:0,t1:0,t2:0,t3:0,flakes:0,scales:0,cones:0,redrot:0,needles:0,redwood:0});let n=0;for(const c of C)if((c>>>24)>200)n++;return n/C.length};const[a,b]=[cover(.2),cover(.5)];is(a>.1&&a<.35&&b>.38&&b<.65,'muck covers '+a.toFixed(2)+' and '+b.toFixed(2))}
  {const flat=[0,0,0,0,0],[y,rise]=rest([0,1,0,0,2]);is(rest(flat)[0]==0&&Math.abs(y-(1+1/3))<1e-9&&Math.abs(rise-4/3)<1e-9,'a rod does not rest on two points')}
  // Own recipes, in a place for tests, so that Ales's own stay as they are.
  {const place=KEPT,before=[kind,now];KEPT='ground lab test';try{

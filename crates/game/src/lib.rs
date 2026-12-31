@@ -30,7 +30,7 @@ mod trees;
 mod undergrowth;
 mod world;
 
-pub use floor::lab_ground::{FILES as LAB_GROUND_FILES, LAB_STICKS};
+pub use floor::lab_ground::{FILES as LAB_GROUND_FILES, LAB_STICKS, LAB_WOODS, Wood};
 /// For the baker, so that it wears down the same rock that the game shows.
 pub use floor::{
     LEDGES, LOG_METRES, LOG_TOPS, LOW_TALLEST, MOUND_TRUNKS, WOOD_METRES, kind as floor_kind,

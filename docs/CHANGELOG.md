@@ -2394,3 +2394,19 @@ Tests: new ones for the same things from everywhere, far plants in the same plac
 Known issues: about 30% of the large plants have no room and are gone. All numbers are Claude's guesses. Beyond 35 m the ground is plain brown. Hanging lichen is missing: Ales decides first where it may be common.
 Concepts: local rule, relief map
 Unsafe / new dependencies: none
+
+## 2026-12-30: Needles, red rotten wood and dark soil (feat/lab-ground)
+What changed: With `--lab-ground`, the floor is mostly brown needles, with patches of red rotten wood, dark deep soil where it is especially bare, and branches that stand up out of it. Some sticks have dark bark in torn pieces with pale wood between them. Fewer are all pale, and those mostly reach up. The ground lab has sliders for needles, red wood and bare places, and darker, warmer colours for soil, bark and wood. The usual floor looks as before.
+Why: Ales asked for it after walking through the floor in layers. Needles had been taken out on 2026-12-29 by mistake: Ales had taken white sticks painted on the soil for needles.
+How: needles are thrown one by one on the lab's map of heights, like everything else there, so they lie over twigs and in gaps and cost the game nothing more: they are part of the same pictures. Patches are bumps cut off at the height that leaves the wanted share. Torn bark is one new picture (`PatchyBark`), which needs no more triangles. The alternative, bark as a second layer of triangles, would show an edge up close but costs foliage time. A stick that stands up has one end in the litter and must be above everything else, or it tries another direction.
+Fixed on the way: standing sticks began at the soil and not at the litter, so the litter itself was in their way and only 3% of all sticks stood. A thick pale stick could get a far thinner model; the test for thickness found that.
+Measured: reference PC, 1920 x 1080, quality benchmark with `--lab-ground`, worst average of the scenes, before and after.
+- Terrain (budget 1.0 ms): "Better" 0.88 and 0.87, "Potato" 0.86 and 0.85, "Best" 1.28 and 1.27, **over budget** as before.
+- Foliage (4.0 ms): "Better" 3.24 and 3.23, "Best" 4.28 and 4.29, **over budget** as before.
+- Shadows (2.5 ms) 1.48 both, culling (0.5) 0.44 and 0.45, render prep (1.0) 0.83 and 0.84, all with "Better". In the game's graph, single frames reach 2.9 for shadows and 1.1 for render prep, over budget; such peaks were there before.
+- The Deck was not measured or estimated.
+- Parity test: 15 of 126 fail, as before, all of the known kinds. One run in between had 16: a block of light at the lab firs was right at its limit of 15.0.
+Tests: new one that sticks reaching up are pale more often. The one for the baker's sticks also checks the new picture. The lab's own check passes for all five places; its test for muck now also leaves out needles and red wood, like all other debris.
+Known issues: all amounts and colours are Claude's guesses. `floor.trees`, `ground_lab.mosaic` and `ground_lab.trees` have to be made again on each PC: `baker floor`, `export.ps1`, `baker ground`.
+Concepts: brown rot
+Unsafe / new dependencies: none

@@ -197,3 +197,4 @@ Terms are added the first time they come up in a change.
 - **Height blend:** a way to mix two pictures of ground. Instead of making both half transparent, the higher one wins at each pixel, so stones or sticks of one stand out of the soil of the other.
 - **Local rule:** a rule for which only what is close matters. The forest floor uses one for what makes room for what, so the same things stay wherever the camera is, and nobody has to work out the whole world first.
 - **Relief map:** a grid that says how high things reach at every place. A falling stick only asks it how high it is below, and doesn't have to know which log or stick that is.
+- **Brown rot:** a kind of decay in which a fungus eats the pale part of wood and leaves the red-brown rest. It shrinks and cracks into little blocks, and in the end into red crumbs.

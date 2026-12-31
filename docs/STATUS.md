@@ -66,7 +66,7 @@ These hold up the most work:
 **Forest floor** (background in `GROUND.md`)
 - Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
-- **Hanging lichen:** Ales wants more of it on everything, but decided earlier that large lichen is rare outside very wet places. Suggestion: short strands on dead branches nearly everywhere, long ones only where it is wet.
+- **Hanging lichen:** may it follow the age of a tree, height above the ground and altitude, instead of wetness? Surveys find it in nearly all old forest here, mostly high in the crowns, and little in young forest. Suggestion: long strands high up in old trees, short tufts on dead branches lower down, more towards the high forest, hardly any on young trees, and some fallen strands on the ground. Sources are in `EPIPHYTES.md`.
 - Do logs and boulders block the player? Large ones do, and wet ones are slippery (Ales, 2026-12-27). Small ones: suggested no. They need shapes for physics, and trails need gaps.
 - Today's plants, or evolved ones? Suggested: today's.
 - Pictures of the floor: all plants of `main` stay. May the six pictures of rock from `feat/rock-kinds` wait for the formations? Suggested: yes, because the stones of `main` use only one, and more would cost memory for nothing.
@@ -86,7 +86,7 @@ These hold up the most work:
 - The premise and the dates of the scout waves: to be discussed once the technical work is done down to shrubs. The story document has 11 open questions, many rows marked "Suggested", and an empty table of the eight waves. Its first two questions affect the most: what sets the viable vault apart, and what varies about the vaults between games?
 
 **Already decided, and still in force**
-- **`feat/rock-kinds` isn't merged as a whole** (Ales, 2026-12-29). The stones and their rule for moss stay as in `main`, and so do the benchmarks and the menu. The look of its bare ground is preferred, without moss and needles, and comes with finer debris. Its notes are in [GROUND.md](GROUND.md#stone-a-project-of-its-own).
+- **`feat/rock-kinds` isn't merged as a whole** (Ales, 2026-12-29). The stones and their rule for moss stay as in `main`, and so do the benchmarks and the menu. The look of its bare ground is preferred, without moss, and comes with finer debris. Its notes are in [GROUND.md](GROUND.md#stone-a-project-of-its-own).
 - **Quality chooses the shadows:** "Real sun" for Best, "Fast" for Better, "Slow" for Potato (Ales, 2026-12-28). Best may be over the foliage budget of the reference PC (4.57 of 4.0 ms among young firs), because it is meant for faster ones. The budget stays.
 - **Shadows** are always on while testing, unless a test needs them off, such as measuring what they cost.
 - **All strengths of light and shade are 1,** and all shadow maps have 1024 pixels (Ales, 2026-12-28). So are the sky's light and its reflections.
@@ -125,7 +125,6 @@ These hold up the most work:
 Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED` change the world and its [hash](ARCHITECTURE.md#hashes-of-the-world).
 
 **Forest floor.** Turn on "Stones, logs and plants" in the menu under "Foliage and debris". F walks or flies, C crouches, lies down and stands up. Numbers are places in the world.
-- [ ] **Soil without needles:** walk a bit, crouch and look down. Is its colour right, or too light? `SOIL` in `crates/render/src/ground.wgsl`.
 - [ ] **Everything together:** 15 low plants, dead wood as in measured forests, fallen limbs, and moss on stones only where it is wet. Is it enough, or too much?
 - [ ] **Walking and low plants:** do heights and speeds feel right (`Posture` in `crates/game/src/fly_camera.rs`)? Do salal, huckleberry and oxalis look better without hard bright triangles, or is oxalis too pale at a low angle?
 - [ ] **Sword ferns:** are there enough large ones in old, wet forest, and too many anywhere? Are giants (up to 2 m high) rare enough? Do half ferns sit on trunks and rocks, or float? Shares are in `fern` in `crates/game/src/floor.rs`, shapes in the recipes.
@@ -158,6 +157,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] **Low plants, unchecked recipes:** bunchberry (4041, 1350), vanilla leaf (5097, 2742), foamflower (12651, 7560), Solomon's seal (11655, 13242), beadlily (3081, 4416), twinflower (13143, 9576), prince's pine (7929, 4386), trillium (7695, 10101), beargrass (11769, 13800), inside-out flower (2775, 10026). A botanist should look first at inside-out flower, whose leaflets overlap into a "C", in the lab as well.
 
 **In the labs** (open the page in a browser and pick a species at the top; changes stay in that browser until you save a file)
+- [ ] **The new look of the floor** (same branch and option as the next one): is the red rich enough, or too much? Are there enough needles? Do dark bare patches look like soil, or like holes? Are there still too many pale sticks? Sliders are in the ground lab ("Needles", "Red rotten wood", "Bare places with deep soil", and the colours); kinds of sticks are `LAB_WOODS` and `PALE` in `crates/game/src/floor/lab_ground.rs`, and those standing up are `STANDING` in `layers.rs`.
 - [ ] **The forest floor in layers** (branch `feat/lab-ground`): `cargo run --release -p game -- --lab-ground`, and compare with the checkbox under "Foliage and debris". Does anything still go through something else? Do you see repeats? Are there too many or too few sticks and large plants (about 70% are left)? Does the blanket end where it should? Plain brown means that something is still missing there. Good places: 5842, 6944 (old firs), 5874, 7714 and 5907, 7657 (dry ridge), 7253, 6940 (wet hollow), 5217, 8443 (foot of a trunk), 7243, 6948 and 5173, 6950 (storm piles), 6968, 8354 (edge of a stream), 14341, 3826 (densest).
 - [ ] **Sticks with physics** in the ground lab (branch `feat/stick-physics`): do the thick sticks lie naturally? Is the storm pile too airy, about 1 m at its highest tip?
 - [ ] **Ground lab,** `tools/ground_lab/index.html`: does each of the five places look like the real one? All numbers and colours are Claude's guesses. Send the text from "Recipe". Look with "Standing" and "Crouching" too, because that is how players see it.

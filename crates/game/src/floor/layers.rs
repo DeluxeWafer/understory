@@ -37,6 +37,13 @@ const MOST_MOVED: f32 = 1.5;
 const HIGHEST_STICK: f32 = 0.6;
 /// How much of the space between sticks litter fills.
 const FILLED: f32 = 0.6;
+/// How many sticks stand up from the litter with one end in it, in parts of `ALL`, and how steep
+/// they are at most.
+const STANDING: i32 = 44;
+const STEEPEST: f32 = 0.5;
+/// How deep that end is in the litter, how much of the stick is near it, and how high the other
+/// end gets at most. In metres.
+const BURIED: [f32; 3] = [0.04, 0.25, 0.55];
 
 pub(super) struct Layers {
     pub things: Vec<Tree>,
@@ -62,6 +69,8 @@ struct Stick {
     at: [f32; 2],
     model: usize,
     size: i32,
+    /// How steeply it stands up from the litter, or 0 if it lies.
+    stands: f32,
     random: Random,
 }
 
@@ -350,13 +359,14 @@ impl Planter<'_> {
     }
 
     /// Lets something long come to rest at a place, towards one of a few turns. Then it is part of
-    /// what others lie on. `sinks` is how much of the loose litter carries it.
+    /// what others lie on. `sinks` is how much of the loose litter carries it, and `stands` how
+    /// steeply it stands up with one end in the ground, or 0.
     #[expect(clippy::too_many_arguments, reason = "all of it is about one stick")]
     fn come_to_rest(
         &self,
         at: [f32; 2],
         [half, thick]: [f32; 2],
-        sinks: f32,
+        [sinks, stands]: [f32; 2],
         random: &mut Random,
         relief: &mut Relief,
         litter: &Litter,
@@ -388,6 +398,28 @@ impl Planter<'_> {
                     below = ground;
                 }
             }
+            if stands > 0.0 {
+                let there = [at[0] - x * half, at[1] - z * half];
+                let is_soft = (0..=2).all(|part| {
+                    let far = BURIED[1] * part as f32 / 2.0;
+                    relief.at([there[0] + x * far, there[1] + z * far]) < 0.03
+                });
+                let far_end = [at[0] + x * half, at[1] + z * half];
+                let end = self.height(there) + litter.at(there) * sinks - BURIED[0];
+                let slope = (self.height(far_end) - end) / (2.0 * half)
+                    + stands.min(BURIED[2] / (2.0 * half));
+                // Above everything but the litter that its end is in.
+                let is_above = (heights.iter().enumerate()).all(|(index, height)| {
+                    let far = index as f32 * step;
+                    far < BURIED[1] || end + slope * far >= *height
+                });
+                let middle = end + slope * half;
+                if !is_soft || !is_above || slope.abs() > 0.9 {
+                    continue;
+                }
+                self.stamp(relief, at, &body, [middle, slope], thick);
+                return Some((turn, middle, slope));
+            }
             let [middle, rise] = rest(heights);
             let slope = rise / step;
             let hangs: f32 = (heights.iter().enumerate())
@@ -397,19 +429,34 @@ impl Planter<'_> {
             if slope.abs() > 0.9 || middle - below > HIGHEST_STICK || hangs > 0.3 {
                 continue;
             }
-            let wide = thick.max(0.06);
-            let low = [0, 1].map(|axis| body.ends[0][axis].min(body.ends[1][axis]) - wide);
-            let high = [0, 1].map(|axis| body.ends[0][axis].max(body.ends[1][axis]) + wide);
-            relief.put(low, high, |place| {
-                if body.away(place) > wide {
-                    return 0.0;
-                }
-                let far = (place[0] - at[0]) * x + (place[1] - at[1]) * z;
-                middle + slope * far + thick * 0.9 - self.height(place)
-            });
+            self.stamp(relief, at, &body, [middle, slope], thick);
             return Some((turn, middle, slope));
         }
         None
+    }
+
+    /// Makes a stick part of what others lie on.
+    fn stamp(
+        &self,
+        relief: &mut Relief,
+        at: [f32; 2],
+        body: &Body,
+        [middle, slope]: [f32; 2],
+        thick: f32,
+    ) {
+        let wide = thick.max(0.06);
+        let [a, b] = body.ends;
+        let long = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let [x, z] = [0, 1].map(|axis| (b[axis] - a[axis]) / long);
+        let low = [0, 1].map(|axis| a[axis].min(b[axis]) - wide);
+        let high = [0, 1].map(|axis| a[axis].max(b[axis]) + wide);
+        relief.put(low, high, |place| {
+            if body.away(place) > wide {
+                return 0.0;
+            }
+            let far = (place[0] - at[0]) * x + (place[1] - at[1]) * z;
+            middle + slope * far + thick * 0.9 - self.height(place)
+        });
     }
 
     /// Whether a stick would go through a trunk, a rock's side or the stems of a plant.
@@ -463,7 +510,7 @@ impl Planter<'_> {
             let lies = self.come_to_rest(
                 limb.at,
                 [half, thick],
-                0.8,
+                [0.8, 0.0],
                 &mut random,
                 relief,
                 litter,
@@ -524,7 +571,7 @@ impl Planter<'_> {
                     let lies = self.come_to_rest(
                         stick.at,
                         [half, thick],
-                        sinks,
+                        [sinks, stick.stands],
                         &mut stick.random,
                         relief,
                         litter,
@@ -582,7 +629,12 @@ impl Planter<'_> {
                 // Many thin ones and few thick ones.
                 let part = random.below(ALL) * random.below(ALL) / ALL;
                 let thick = 12 + (most - 12) * part / ALL;
-                let model = lab_ground::stick_as_thick_as(thick, &mut random);
+                let stands = if random.below(ALL) < STANDING {
+                    STEEPEST * (0.3 + 0.7 * random.below(ALL) as f32 / ALL as f32)
+                } else {
+                    0.0
+                };
+                let model = lab_ground::stick_as_thick_as(thick, stands > 0.0, &mut random);
                 let size = thick * 255 / LAB_STICKS[model][1] - 128;
                 let class = match thick {
                     35.. => 0,
@@ -593,6 +645,7 @@ impl Planter<'_> {
                     at,
                     model,
                     size: size.clamp(20, 240),
+                    stands,
                     random: Random(random.bits()),
                 });
             }
@@ -794,5 +847,38 @@ mod tests {
         println!("sticks for each square metre: {many:.2?}, {piled} of {all} lie high");
         assert!(many[many.len() - 1] > 2.0 * many[0] && many[many.len() / 2] > 0.2);
         assert!(piled > all / 50);
+    }
+
+    #[test]
+    fn sticks_that_reach_up_are_pale_more_often() {
+        let (map, ground, undergrowth) = land();
+        // Pale ones and all of them, among those that reach up out of the litter, whether they stand
+        // in it or lean on something, and among the others.
+        let mut counts = [[0; 2]; 2];
+        for place in places().step_by(4) {
+            let Layers { things, litter, .. } = grow(map, ground, undergrowth, place);
+            let corners = [-REACH, REACH].map(|far| place.map(|at| at + far));
+            let planter = Planter::new(map, ground, undergrowth, corners[0], corners[1]);
+            for stick in &things {
+                let Some(model) = NUMBERS.iter().position(|number| *number == stick.model) else {
+                    continue;
+                };
+                let half = LAB_STICKS[model][0] as f32 / 200.0 * room::scale(stick);
+                let [x, z] = planter.turns[usize::from(stick.turn) / 4];
+                let slope = super::super::untilt(stick.pull);
+                let above = [-half, half].map(|far| {
+                    let at = [stick.at[0] + x * far, stick.at[1] + z * far];
+                    stick.ground + slope * far - planter.height(at) - litter.at(at)
+                });
+                let stands = above[0] < 0.0 && above[1] > 0.1;
+                let kind = &mut counts[usize::from(!stands)];
+                kind[0] += usize::from(lab_ground::LAB_WOODS[model] == lab_ground::Wood::Pale);
+                kind[1] += 1;
+            }
+        }
+        println!("pale and all sticks, reaching up and others: {counts:?}");
+        let [stand, lie] = counts.map(|[pale, all]| pale as f32 / all as f32);
+        assert!(counts[0][1] > counts[1][1] / 10 && counts[0][1] < counts[1][1] / 2);
+        assert!(stand > 2.5 * lie && lie < 0.1, "{stand} {lie}");
     }
 }

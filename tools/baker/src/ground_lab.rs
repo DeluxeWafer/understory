@@ -4,7 +4,7 @@
 
 use std::{error::Error, fs, thread};
 
-use game::LAB_STICKS;
+use game::{LAB_STICKS, LAB_WOODS, Wood};
 use render::{MOSAIC_PICTURE, MosaicImage, MosaicPictures, Species, TreeMesh, TreeShape};
 
 use crate::{
@@ -18,12 +18,9 @@ use crate::{
 const SLOPES: usize = 3;
 const PLACES: usize = 5;
 
-/// One piece of a branch: places with half of the thickness, colours in linear light, and whether
-/// there is bark.
+/// One piece of a branch: places with half of the thickness.
 struct Part {
     path: Vec<(Vector, f32)>,
-    colors: Vec<Vector>,
-    has_bark: bool,
     snapped: [bool; 2],
 }
 
@@ -67,18 +64,15 @@ impl Patch {
             for _ in 0..next()? as usize {
                 let points = next()? as usize;
                 let snapped = [next()? > 0.0, next()? > 0.0];
-                let (mut path, mut colors, mut bark) = (Vec::new(), Vec::new(), 0);
+                let mut path = Vec::new();
                 for _ in 0..points {
                     path.push(([next()?, next()?, next()?], next()?));
-                    colors.push([next()?, next()?, next()?]);
-                    bark += usize::from(next()? > 0.0);
+                    // Its colour in the lab, and whether there is bark.
+                    for _ in 0..4 {
+                        next()?;
+                    }
                 }
-                parts.push(Part {
-                    path,
-                    colors,
-                    has_bark: bark * 2 > points,
-                    snapped,
-                });
+                parts.push(Part { path, snapped });
             }
             all.push(parts);
         }
@@ -162,9 +156,27 @@ fn light_of(image: &[[u8; 4]]) -> Vector {
     })
 }
 
-struct Woods {
+/// Half as thick as this in metres, wood shows no bark in pieces.
+const THIN: f32 = 0.004;
+
+/// The average light of the pictures of bare wood and of bark.
+struct Lights {
     bare: Vector,
     bark: Vector,
+}
+
+/// What a piece of a stick shows, and the colour to multiply that with. The lab's own colours
+/// are for its picture of the ground: in the game, it matters how a stick lies.
+fn look(wood: Wood, radius: f32, lights: &Lights) -> (Picture, Vector) {
+    const DARK: Vector = [0.062, 0.036, 0.021];
+    const PALE: Vector = [0.235, 0.185, 0.130];
+    let divided = |color: Vector, light: Vector| [0, 1, 2].map(|part| color[part] / light[part]);
+    match wood {
+        Wood::Pale => (Picture::BareWood, divided(PALE, lights.bare)),
+        Wood::Patchy if radius > THIN => (Picture::PatchyBark, [1.0; 3]),
+        Wood::Bark if radius > 2.0 * THIN => (Picture::Bark, divided(DARK, lights.bark)),
+        _ => (Picture::BareWood, divided(DARK, lights.bare)),
+    }
 }
 
 fn dot(a: Vector, b: Vector) -> f32 {
@@ -204,7 +216,7 @@ fn chosen(sticks: &[&Vec<Part>]) -> Vec<usize> {
 }
 
 /// A stick by itself, lying along the x axis on level ground, with its flattest side down.
-fn single(stick: &[Part], woods: &Woods) -> TreeShape {
+fn single(stick: &[Part], wood: Wood, lights: &Lights) -> TreeShape {
     let path = &stick[0].path;
     let (from, to) = (path[0].0, path[path.len() - 1].0);
     let along = unit(add(to, from, -1.0));
@@ -240,18 +252,19 @@ fn single(stick: &[Part], woods: &Woods) -> TreeShape {
     let mut meshes = [TreeMesh::default(), TreeMesh::default()];
     for (number, part) in stick.iter().enumerate() {
         let thickest = part.path.iter().fold(0.0, |most, (_, r)| r.max(most));
+        let look = look(wood, thickest, lights);
         let sides = match thickest {
             0.025.. => 8,
             0.012.. => 6,
             0.004.. => 4,
             _ => 3,
         };
-        add_part(&mut meshes[0], part, woods, sides, 1, lower);
+        add_part(&mut meshes[0], part, look, sides, 1, lower);
         // Further away only what is thick enough to be seen from there.
         if number == 0 {
-            add_part(&mut meshes[1], part, woods, 4, 3, lower);
+            add_part(&mut meshes[1], part, look, 4, 3, lower);
         } else if thickest > 0.005 {
-            add_part(&mut meshes[1], part, woods, 3, 3, lower);
+            add_part(&mut meshes[1], part, look, 3, 3, lower);
         }
     }
     shape(meshes)
@@ -273,18 +286,17 @@ fn shape(meshes: [TreeMesh; 2]) -> TreeShape {
 fn add_part(
     mesh: &mut TreeMesh,
     part: &Part,
-    woods: &Woods,
+    (picture, color): (Picture, Vector),
     sides: u32,
     every: usize,
     lower: impl Fn(Vector) -> Vector,
 ) {
     let last = part.path.len() - 1;
     let kept = (0..=last).filter(|at| at % every == 0 && at + every / 2 < last || *at == last);
-    let (mut path, mut colors) = (Vec::new(), Vec::new());
+    let mut path = Vec::new();
     for at in kept {
         let (place, r) = part.path[at];
         path.push((lower(place), r));
-        colors.push(part.colors[at]);
     }
     // Broken ends are closed by a flat cone. The others are thin enough to need nothing.
     let end = |here: usize, before: usize| {
@@ -295,27 +307,15 @@ fn add_part(
     let [front, back] = [end(0, 1), end(path.len() - 1, path.len() - 2)];
     if part.snapped[1] {
         path.push(back);
-        colors.push(colors[colors.len() - 1]);
     }
     if part.snapped[0] {
         path.insert(0, front);
-        colors.insert(0, colors[0]);
     }
     let first = mesh.vertices.len();
     tube(mesh, &path, sides, [255; 3]);
-    let (picture, light) = if part.has_bark && part.path[last / 2].1 > 0.008 {
-        (Picture::Bark, woods.bark)
-    } else {
-        (Picture::BareWood, woods.bare)
-    };
-    let rings = mesh.vertices[first..].chunks_mut(sides as usize + 1);
-    for (ring, color) in rings.zip(colors) {
-        let color =
-            [0, 1, 2].map(|part| ((color[part] / light[part]).sqrt() * 255.0).min(255.0) as u8);
-        for vertex in ring {
-            vertex.color = color;
-            vertex.material = picture as u8;
-        }
+    for vertex in &mut mesh.vertices[first..] {
+        vertex.color = color.map(|part| (part.sqrt() * 255.0).min(255.0) as u8);
+        vertex.material = picture as u8;
     }
 }
 
@@ -337,13 +337,13 @@ pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     });
     let pictures = MosaicPictures::new(&images, patches[0].side, &jobs::Pool::new("baker", 8));
     let all = floor_images::all();
-    let woods = Woods {
+    let lights = Lights {
         bare: light_of(&all[Picture::BareWood as usize]),
         bark: light_of(&all[Picture::Bark as usize]),
     };
     let sticks: Vec<_> = patches.iter().flat_map(|patch| &patch.sticks).collect();
-    let shapes: Vec<_> = (chosen(&sticks).into_iter())
-        .map(|number| single(sticks[number], &woods))
+    let shapes: Vec<_> = (chosen(&sticks).into_iter().zip(LAB_WOODS))
+        .map(|(number, wood)| single(sticks[number], wood, &lights))
         .collect();
     for shape in &shapes {
         let triangles = shape.meshes.each_ref().map(|mesh| mesh.indices.len() / 3);
@@ -384,11 +384,16 @@ mod tests {
         assert_eq!(patch.sticks.len(), 1);
         let picture = patch.picture();
         assert!(picture.colors.len() == 4096 && picture.colors[40][0] > 90);
-        let woods = Woods {
+        let lights = Lights {
             bare: [0.5; 3],
             bark: [0.5; 3],
         };
-        let shape = single(&patch.sticks[0], &woods);
+        let shape = single(&patch.sticks[0], Wood::Patchy, &lights);
+        let is_patchy = |mesh: &TreeMesh| {
+            let mut corners = mesh.vertices.iter();
+            corners.all(|corner| corner.material == Picture::PatchyBark as u8)
+        };
+        assert!(shape.meshes.iter().all(is_patchy));
         // It lies on the ground, along the x axis, with its middle in the middle.
         let corners = || shape.meshes[0].vertices.iter().map(|v| v.position);
         assert!(corners().all(|[_, y, z]| z.abs() < 0.02 && (-0.001..0.03).contains(&y)));

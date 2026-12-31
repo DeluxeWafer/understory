@@ -46,6 +46,7 @@ pub enum Picture {
     RedHuckleberry,
     LadyFern,
     DevilsClub,
+    PatchyBark,
 }
 
 pub fn all() -> Vec<Image> {
@@ -70,6 +71,7 @@ pub fn all() -> Vec<Image> {
     images.push(sprays::picture());
     images.push(ferns::picture(&ferns::LADY, 702));
     images.push(devils_club::picture());
+    images.push(patchy_bark());
     images
 }
 
@@ -316,6 +318,26 @@ fn bare_wood() -> Image {
     })
 }
 
+/// A branch that has lost part of its bark: dark islands with torn edges, and pale wood between
+/// them. A stick shows a quarter of the width, and 1.6 m from top to bottom.
+fn patchy_bark() -> Image {
+    solid(|[across, along]| {
+        let torn = 0.10 * (rough([across, along], 24, 3, 802) - 0.5);
+        let island = rough([across, along], 9, 3, 800) + torn;
+        let bark = step(0.425, 0.44, island);
+        // The edge of the bark stands up, so there is a dark line beside it.
+        let gap = step(0.40, 0.427, island) * (1.0 - bark);
+        let ridge = bumps([across, along], [72, 40], 803) * 0.6
+            + bumps([across, along], [150, 90], 804) * 0.4;
+        let dark = blend([44.0, 33.0, 25.0], [84.0, 64.0, 49.0], ridge);
+        let fibre = bumps([across, along], [90, 4], 805) * 0.6
+            + bumps([across, along], [200, 9], 806) * 0.4;
+        let pale = blend([98.0, 82.0, 64.0], [148.0, 130.0, 108.0], fibre);
+        let pale = pale.map(|part| part * mix(1.0, 0.5, gap));
+        blend(pale, dark, bark)
+    })
+}
+
 /// Twinflower and others like it: thin stems that creep over the ground, with pairs of round
 /// leaves about 1 cm long. On a card of about 40 cm.
 fn trailing() -> Image {
@@ -393,11 +415,12 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::DevilsClub as usize + 1);
+        assert_eq!(images.len(), Picture::PatchyBark as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;
-            if number < Picture::SwordFern as usize || number == Picture::BareWood as usize {
+            let is_wood = [Picture::BareWood, Picture::PatchyBark].map(|wood| wood as usize);
+            if number < Picture::SwordFern as usize || is_wood.contains(&number) {
                 assert_eq!(share, 1.0, "picture {number}");
             } else {
                 assert!((0.2..0.8).contains(&share), "picture {number}: {share}");

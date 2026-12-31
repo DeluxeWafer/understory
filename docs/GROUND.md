@@ -102,7 +102,7 @@ A low plant is one of 15 species, each where it grows in real forests: see [GROU
 
 ## The bare ground
 
-**The ground is one solid brown, and grey where it is too steep for soil** (Ales, 2026-12-30: the picture of soil "is doing no good", and a solid colour shows where something is still missing). There are no needles (Ales, 2026-12-29), and all green comes from plants and moss that are things of their own. Whatever looks like ground is on top: see [the forest floor in layers](#the-forest-floor-in-layers-a-prototype).
+**The ground is one solid brown, and grey where it is too steep for soil** (Ales, 2026-12-30: the picture of soil "is doing no good", and a solid colour shows where something is still missing). All green comes from plants and moss that are things of their own. Whatever looks like ground is on top: see [the forest floor in layers](#the-forest-floor-in-layers-a-prototype).
 
 Until that day the game made a picture of crumbs of soil and one of dead twigs when it started. They took 3.4 s and 16 MB. The code is in the history before that date (`crates/game/src/ground_pictures.rs`).
 
@@ -116,7 +116,7 @@ Ales, 2026-12-29: **the ground of `feat/rock-kinds` looks better than the one in
 
 - **Dry ground** is lighter, and **wet ground** darker. Water collects in small hollows, and soaked ones have black muck: rotten leaves and wood.
 - **Bare rock** covers as much of a patch as the map says. In `main`, only steepness decides. The branch draws straight cracks (joints) that keep their direction everywhere, as in cooled lava. **Only a placeholder:** all kinds of rock have one colour, it doesn't match the loose stones, and cliffs stretch the pattern.
-- **Moss and needles: leave them out** (Ales, 2026-12-29). The branch has moss on the rock of the ground, and needles on nearly all of the soil.
+- **Moss: leave it out** (Ales, 2026-12-29). The branch has moss on the rock of the ground. It also has needles on nearly all of the soil. Ales wants those after all: see [the look of the floor](#the-look-of-the-floor).
 
 **To solve then:** `main` has other things in the same place, which stay: a map of plants for the colour of far ground, the blanket of litter, and the close picture of soil. That only makes a place brighter or darker than the average, so it may fit over the new colours. **Cost:** on 2026-12-25, terrain took 0.51 to 0.65 of 1.0 ms with it and 0.48 to 0.57 without, on the reference PC with forest, floor and soft shadows. That was before the pictures and the blanket, so it has to be measured again.
 
@@ -127,11 +127,22 @@ Since 2026-12-30, on `feat/lab-ground`. **It is off by default.** `--lab-ground`
 1. **Trees** stay where they are.
 2. **Rocks and logs** go away if they touch a trunk. Of two that cross, the stronger stays: outcrops, then large logs, small logs, what leans on trunks, boulders, stones. What grows on a log goes with it.
 3. **Large plants** move up to 1.5 m to get around trunks, low branches, rocks and logs, or go away. Then of two that are too close, the larger one stays. Thickets may grow through each other. About 70% of the large plants are left.
-4. **Sticks,** first limbs, then from thick to thin. 14 models from the lab, each turned, tilted and scaled. How many depends on what the trees around shed and on the place of the lab, and how thick they are on the thickest trunk within 10 m. Each touches whatever is below on both sides of its middle: litter, logs, rocks, earlier sticks. So piles form by themselves.
+4. **Sticks,** first limbs, then from thick to thin. 14 models from the lab, each turned, tilted and scaled. How many depends on what the trees around shed and on the place of the lab, and how thick they are on the thickest trunk within 10 m. Each touches whatever is below on both sides of its middle: litter, logs, rocks, earlier sticks. So piles form by themselves. About one in six is meant to stand up instead, with one end in the litter, and goes away where it has no room.
 5. **The blanket of litter** lies over the ground, against rocks, trunks and logs, and fills much of the space between sticks. It shows the lab's pictures.
 6. **Low plants** grow on top of the blanket, tilted like it.
 
 **It is the same from everywhere.** A thing only gives way to what is stronger and close, whether that stays in the end or not. So nobody has to know the whole forest, but now and then something goes away for a thing that isn't there either.
+
+### The look of the floor
+
+What Ales asked for on 2026-12-30, after walking through the first version: much of the cover in the rich red of rotten wood, dark patches of deep soil where it is especially bare, a floor of mostly needles, branches sticking out of it, and dark bark on part of some branches. Pale wood is fine, but on fewer branches, and mostly on those that stand up and are off the ground.
+
+- **Needles** are back. They had been taken out on 2026-12-29 by mistake: Ales had taken the white sticks painted on the soil for needles. They are brown, 1 to 3 cm long, and 14,000 to 42,000 are thrown on each square metre. Fewer stay where red wood or bare soil is.
+- **Red rotten wood** covers 15 to 50% of a place, in patches with soft edges, with crumbs and little blocks. Wood rotted by brown rot breaks into blocks like that.
+- **Deep soil:** 3 to 20% of a place has nearly no litter, and the soil there is dark.
+- **Sticks** come in three kinds (`LAB_WOODS`): dark bark all over, bark in torn pieces with pale wood between them, and only pale wood. Of those meant to stand, 59% are to be pale, and 7% of those that lie (`PALE`), unless there is no pale model of that size. In a sample of 25 places, sticks that reach up out of the litter are pale three times as often as others.
+
+All of these numbers are guesses, to be judged by eye.
 
 ### The blanket
 
@@ -144,13 +155,13 @@ Ales wants a nearly solid layer of dead twigs over the whole forest: 3 cm at lea
 
 All of these numbers are guesses, to be judged by eye.
 
-**Missing:** it casts no shadow, nobody walks on it yet, and in streams nothing has been swept together. Bark, needles and lichen from above aren't there either. **Hanging lichen** is a step of its own, after a decision from Ales (see STATUS.md).
+**Missing:** it casts no shadow, nobody walks on it yet, and in streams nothing has been swept together. Lichen from above isn't there either. **Hanging lichen** is a step of its own, after a decision from Ales (see STATUS.md).
 
 **Walking, as Ales knows it:** large logs carry you, and are slippery. The layer between them gives way with a crunch, in places up to the thigh, although the false floor was 60 cm above the real one. There are hollows under logs, some with stinging nettles.
 
 ## The ground lab
 
-`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. **The game can show it as a prototype, see [above](#the-forest-floor-in-layers-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Needles and moss are missing on purpose.
+`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. **The game can show it as a prototype, see [above](#the-forest-floor-in-layers-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Moss is missing on purpose.
 
 **How it is made.** As in the game's pictures, thousands of pieces fall on a map of heights and come to rest on what lies there. Sticks from 15 mm on (a slider) are real 3D shapes, and thinner ones are part of the surface. "Show 3D sticks" colours the first kind. The game has to make the same division, because few models are free and foliage has hardly any budget left.
 

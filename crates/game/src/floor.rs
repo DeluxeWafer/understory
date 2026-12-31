@@ -1990,7 +1990,7 @@ fn load(pool: &Pool, has_lab: bool) -> Result<ForestData, String> {
         return Err("it is from another version of the baker".to_owned());
     }
     if has_lab {
-        species.shapes = lab_ground::with_sticks(species.shapes)?;
+        species.shapes = lab_ground::with_sticks(species.shapes, species.images.len())?;
     }
     let materials = Materials {
         images: &species.images,

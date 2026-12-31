@@ -49,6 +49,25 @@ pub const LAB_STICKS: [[i32; 2]; 14] = [
     [189, 57],
     [189, 62],
 ];
+/// What a stick looks like: dark bark all over, bark in pieces with pale wood between them, or
+/// only pale wood.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wood {
+    Bark,
+    Patchy,
+    Pale,
+}
+/// For each of them. There are pale ones of every thickness, for sticks that stand up.
+pub const LAB_WOODS: [Wood; LAB_STICKS.len()] = {
+    use Wood::{Bark, Pale, Patchy};
+    [
+        Patchy, Pale, Bark, Patchy, Pale, Bark, Patchy, Pale, Patchy, Bark, Pale, Patchy, Bark,
+        Patchy,
+    ]
+};
+/// How many of the sticks that stand up are pale, and of those that lie, in parts of `ALL`. Ales
+/// wants few, and most of them where they are off the ground.
+const PALE: [i32; 2] = [150, 18];
 /// The sticks get the numbers of models that this ground replaces, and then numbers after the
 /// last one.
 pub(super) const NUMBERS: [u8; LAB_STICKS.len()] = {
@@ -112,11 +131,22 @@ pub(super) fn sticks_for(picture: u8) -> i32 {
     STICKS[place] * STAYING[slope] / ALL
 }
 
-/// One of the three models that are closest to a thickness in millimetres.
-pub(super) fn stick_as_thick_as(thick: i32, random: &mut Random) -> usize {
+/// One of the three models that are closest to a thickness in millimetres, with the right wood
+/// if there is one of about that size.
+pub(super) fn stick_as_thick_as(thick: i32, stands: bool, random: &mut Random) -> usize {
+    let is_pale = random.below(ALL) < PALE[usize::from(!stands)];
     let mut all: [usize; LAB_STICKS.len()] = std::array::from_fn(|number| number);
-    all.sort_by_key(|number| ((LAB_STICKS[*number][1] - thick).abs(), *number));
-    all[random.below(3) as usize]
+    let is_wrong = |number: usize| {
+        let model = LAB_STICKS[number][1];
+        let is_near = (model * 6..model * 15).contains(&(thick * 10));
+        !is_near || (LAB_WOODS[number] == Wood::Pale) != is_pale
+    };
+    all.sort_by_key(|number| {
+        let off = (LAB_STICKS[*number][1] - thick).abs();
+        (is_wrong(*number), off, *number)
+    });
+    let right = all.iter().filter(|number| !is_wrong(**number)).count();
+    all[random.below(right.clamp(1, 3) as i32) as usize]
 }
 
 /// What the file with the pictures holds.
@@ -145,13 +175,24 @@ impl Lab {
 }
 
 /// The models of floor.trees with the lab's sticks between them.
-pub(super) fn with_sticks(mut shapes: Vec<TreeShape>) -> Result<Vec<TreeShape>, String> {
+pub(super) fn with_sticks(
+    mut shapes: Vec<TreeShape>,
+    pictures: usize,
+) -> Result<Vec<TreeShape>, String> {
     let named = |error: String| format!("{}: {error}", FILES[1]);
     let file = read_experiment(FILES[1]).map_err(|error| named(error.to_string()))?;
     let sticks = Species::read(&file).map_err(|error| named(error.into()))?;
     let are_right = sticks.shapes.len() == NUMBERS.len()
         && (sticks.shapes.iter().zip(LAB_STICKS))
             .all(|(shape, [long, _])| (shape.radius * 200.0 - long as f32).abs() < 25.0);
+    let mut meshes = sticks.shapes.iter().flat_map(|shape| &shape.meshes);
+    let has_pictures = meshes.all(|mesh| {
+        let mut corners = mesh.vertices.iter();
+        corners.all(|corner| usize::from(corner.material) < pictures)
+    });
+    if !has_pictures {
+        return Err(named("floor.trees is older and lacks a picture".into()));
+    }
     if !are_right {
         return Err(named("other sticks than the game knows".into()));
     }
@@ -276,9 +317,11 @@ mod tests {
         }
         // And there is one for every thickness.
         for thick in [12, 20, 40, 85] {
-            let model = stick_as_thick_as(thick, &mut Random(3));
-            let larger = thick as f32 / LAB_STICKS[model][1] as f32;
-            assert!((0.6..1.5).contains(&larger), "{thick} {larger}");
+            for (stands, luck) in [(false, 3), (false, 4), (true, 5), (true, 6)] {
+                let model = stick_as_thick_as(thick, stands, &mut Random(luck));
+                let larger = thick as f32 / LAB_STICKS[model][1] as f32;
+                assert!((0.6..1.5).contains(&larger), "{thick} {larger}");
+            }
         }
     }
 
