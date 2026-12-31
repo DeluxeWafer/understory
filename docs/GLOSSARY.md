@@ -206,3 +206,5 @@ Terms are added the first time they come up in a change.
 - **Deadlock:** two parts of a program wait for each other, so neither ever goes on. It uses no processor time, which tells it apart from slow work.
 - **Shared conditions:** what a place is like (damp, burned, under which trees), worked out once and read by everything there. Two rules that each work it out for themselves would disagree sooner or later.
 - **Bilinear interpolation:** interpolation between the four corners of a square. The closer a corner, the more it counts. The dampness of the ground is known every 4 m, and this gives it everywhere in between without steps.
+- **Held-back plots (cross-validation):** fit a rule to some of the data, then try it on the rest, which it never saw. Do that in turns, until every plot was held back once. It shows whether a rule learned something true.
+- **Overfitting:** a rule follows the accidents of its few examples so closely that it gets worse on new ones. More freedom to fit always looks better on the data it was fitted to.

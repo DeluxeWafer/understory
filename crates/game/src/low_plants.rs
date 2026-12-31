@@ -47,23 +47,23 @@ const CREEPING: [LowPlant; 13] = [
     LowPlant {
         models: &[kind::TWINFLOWER, kind::TWINFLOWER + 1],
         height: [-1, 0, 650, 1350],
-        wetness: [-1, 20, 110, 190],
+        wetness: [-1, 20, 160, 240],
         sun: 0,
-        share: 100,
+        share: 95,
     },
     LowPlant {
         models: &[kind::PRINCES_PINE],
         height: [0, 300, 1150, 1650],
-        wetness: [-1, 0, 80, 140],
+        wetness: [-1, 0, 90, 200],
         sun: 350,
-        share: 85,
+        share: 78,
     },
     LowPlant {
         models: &[kind::GOLDTHREAD],
         height: [-1, 0, 1000, 1700],
         wetness: [10, 50, 130, 190],
         sun: -800,
-        share: 68,
+        share: 70,
     },
     LowPlant {
         models: &[kind::VIOLET],
@@ -91,14 +91,14 @@ const CREEPING: [LowPlant; 13] = [
     LowPlant {
         models: &[kind::INSIDE_OUT],
         height: [550, 1150, 1650, 1850],
-        wetness: [70, 120, 230, 255],
+        wetness: [-60, 180, 230, 255],
         sun: -350,
-        share: 115,
+        share: 105,
     },
     LowPlant {
         models: &[kind::FOAMFLOWER],
         height: [-1, 200, 1500, 1750],
-        wetness: [80, 130, 240, 255],
+        wetness: [-60, 200, 240, 255],
         sun: -400,
         share: 62,
     },
@@ -107,7 +107,7 @@ const CREEPING: [LowPlant; 13] = [
         height: [100, 600, 1400, 1650],
         wetness: [50, 105, 230, 255],
         sun: -350,
-        share: 72,
+        share: 80,
     },
     // Mostly in the zone of Pacific silver fir, from about 1000 m.
     LowPlant {
@@ -115,14 +115,14 @@ const CREEPING: [LowPlant; 13] = [
         height: [450, 950, 1650, 1900],
         wetness: [40, 90, 220, 255],
         sun: -700,
-        share: 80,
+        share: 83,
     },
     LowPlant {
         models: &[kind::BEADLILY],
         height: [450, 950, 1450, 1650],
         wetness: [30, 80, 200, 250],
         sun: -450,
-        share: 62,
+        share: 72,
     },
     LowPlant {
         models: &[kind::SOLOMONS_SEAL],

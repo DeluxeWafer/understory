@@ -12,7 +12,7 @@ Updated on 2026-12-31. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
-- **Reference PC:** foliage is within its budget in the benchmark with Better, 3.62 of 4.0 ms at worst at 1920 x 1080. **At the densest places it is over:** 4.41 at (14341, 3826), and 4.08 and 4.21 at two others. With the layered floor it was so before the plants of 2026-12-31 too: 4.46, 3.96 and 4.02. With broken logs (`feat/broken-logs`) the densest view is 4.08, and was 4.05 the same hour without them. Why that is less than the 4.41 of earlier is not known. With conditions (`feat/floor-conditions`) it is 4.07, and was 4.04 the same hour without them. CPU render prep is 0.81 to 0.83 of 1.0 ms with Better (in the benchmark 1.03 to 1.04 since the afternoon of 2026-12-31, also with older versions: measure again after a restart of the PC), without wgpu's checks of indirect draw calls.
+- **Reference PC:** foliage is within its budget in the benchmark with Better, 3.62 of 4.0 ms at worst at 1920 x 1080. **At the densest places it is over:** 4.41 at (14341, 3826), and 4.08 and 4.21 at two others. With the layered floor it was so before the plants of 2026-12-31 too: 4.46, 3.96 and 4.02. With broken logs (`feat/broken-logs`) the densest view is 4.08, and was 4.05 the same hour without them. Why that is less than the 4.41 of earlier is not known. With conditions (`feat/floor-conditions`) it is 4.07, and was 4.04 the same hour without them. With seven plants refitted to wet and dry ground (same branch) it is 4.11, and was 4.05. CPU render prep is 0.81 to 0.83 of 1.0 ms with Better (in the benchmark 1.03 to 1.04 since the afternoon of 2026-12-31, also with older versions: measure again after a restart of the PC), without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
 - **Everything is in `main`,** also `feat/lab-ground` with the floor in layers, its new twig files and the plan for the next floor since 2026-12-31, except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
 
@@ -128,6 +128,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 **Conditions of the forest floor** (`feat/floor-conditions`, 2026-12-31). Start with `--lab-ground`, turn on "Stones, logs and plants", and keep "World", "Maps of the ground" open: it says how damp it is, how old the forest is, and which trees shed there.
 - [ ] **Damp and dry, both old forest:** (13320, 4770) and (7240, 4200). Do the moss on stones and sticks, and the ground, fit the place?
 - [ ] **Young, middle and old:** (12940, 7430), (8950, 4200) and (12560, 7430). Large rotten logs among young trees, few logs, and logs of all ages. A weaker fire: (10850, 1160).
+- [ ] **Plants on wet and dry ground,** also on the usual floor: twinflower and Oregon grape should reach further onto moist ground, and foamflower, inside-out flower and devil's club grow on middling ground too, not only in wet hollows.
 - [ ] **Mixes of trees,** only to check the numbers in the menu: alder (6860, 7050), western hemlock (9900, 6100), silver fir (3630, 3060), mountain hemlock (12750, 10090), redcedar (10090, 5530), noble fir (12750, 7050).
 
 **Forest floor.** Turn on "Stones, logs and plants" in the menu under "Foliage and debris". F walks or flies, C crouches, lies down and stands up. Numbers are places in the world.
@@ -240,7 +241,9 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 - Low plants on slopes float a little: see `GROUND_PLANTS.md`.
 - A finer picture of moss on stones: its strands are too large up close.
 - Rubble by the age of the stand. Logs follow it since 2026-12-31, on the floor in layers.
-- Large and low plants could follow the shared dampness of the floor instead of the map's wetness. All of them would have to be fitted to the plots again.
+- Try the rules for plants on a square they never saw, with its own land and real plots: see `GROUND_PLOTS.md`, "Would it work for a new area?". Needs a download of about 58 MB for each square, and Ales's yes.
+- One person beside a stream, 10 m away, is hidden with "Best" and not with "Better" or "Potato": see the end of `PARITY.md`. Some plant there hides less in its simpler form.
+- Large and low plants could follow the shared dampness of the floor instead of the map's wetness. Real plants follow both about equally, so it gains little.
 - Broken logs: slabs of bark and stubs of branches in the gaps, and breaks where a log lies on a rock or another log.
 - Red alder's last height from 1,080 to about 1,000 m. This changes the world.
 - Umbrella-shaped young hemlocks and silver firs under 2 m in deep shade.

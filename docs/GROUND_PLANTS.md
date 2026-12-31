@@ -34,23 +34,23 @@ All 15 are in the plant list of [1], so no species of the first plan was dropped
 
 ## Where they grow
 
-**79 real plots on our map say where this is wrong:** see [GROUND_PLOTS.md](GROUND_PLOTS.md). Since 2026-12-31, all of the heights and strengths below follow them. The words in "What the source says" are from before.
+**79 real plots on our map say where this is wrong:** see [GROUND_PLOTS.md](GROUND_PLOTS.md). Since 2026-12-31, all of the heights and strengths below follow them, and wetness where they are clear about it. The words in "What the source says" are from before.
 
 Dyrness and Acker [1] name the plant associations in which each species has most cover. The Pacific silver fir zone begins at about 900 m (3,000 feet) and ends at about 1500 m [7]. In the table, "best" is the range in which a plant reaches its full strength in the game. Wetness goes from 0 for a dry ridge to 240 for soaked ground.
 
 | Plant | What the source says | Best height, m | Best wetness | Strength |
 | --- | --- | --- | --- | --- |
-| Twinflower | More than 25% cover with Oregon grape, salal and rhododendron. Moderately dry to moist | up to 650 | 20 to 110 | 100 |
-| Prince's pine | The dry end, up to 28% cover. Not on the driest ground | 300 to 1150 | 0 to 80 | 85 |
-| Goldthread | About 5% with rhododendron and Oregon grape. Moist soil | up to 1000 | 50 to 130 | 68 |
+| Twinflower | More than 25% cover with Oregon grape, salal and rhododendron. Moderately dry to moist | up to 650 | 20 to 160 | 95 |
+| Prince's pine | The dry end, up to 28% cover. Not on the driest ground | 300 to 1150 | 0 to 90 | 78 |
+| Goldthread | About 5% with rhododendron and Oregon grape. Moist soil | up to 1000 | 50 to 130 | 70 |
 | Evergreen violet | With twinflower, trillium and sword fern. 30 to 1400 m [5] | up to 1000 | 80 to 170 | 42 |
 | Trailing blackberry | Small amounts in old forest, dry to wet, less with height, up to 2000 m | up to 800 | 0 to 200 | 38 |
 | Oxalis | Over 75% cover in some stands, with sword fern. Warm and very wet ground | up to 600 | 230 to 240 | 120 |
-| Inside-out flower | 4 to 6% with oxalis, sword fern and vanilla leaf. Very moist | 1150 to 1650 | 120 to 230 | 115 |
-| Foamflower | 3 to 12%. Cool, moist to very moist | 200 to 1500 | 130 to 240 | 62 |
-| Vanilla leaf | Common everywhere, most in the silver fir zone on moist ground. Up to about 1500 m [2] | 600 to 1400 | 105 to 230 | 72 |
-| Bunchberry | 13% in two associations of the silver fir zone. Moist to very moist | 950 to 1650 | 90 to 220 | 80 |
-| Queencup beadlily | Most in the silver fir zone. Up to about 1500 m | 950 to 1450 | 80 to 200 | 62 |
+| Inside-out flower | 4 to 6% with oxalis, sword fern and vanilla leaf. Very moist | 1150 to 1650 | 180 to 230, fading slowly | 105 |
+| Foamflower | 3 to 12%. Cool, moist to very moist | 200 to 1500 | 200 to 240, fading slowly | 62 |
+| Vanilla leaf | Common everywhere, most in the silver fir zone on moist ground. Up to about 1500 m [2] | 600 to 1400 | 105 to 230 | 80 |
+| Bunchberry | 13% in two associations of the silver fir zone. Moist to very moist | 950 to 1650 | 90 to 220 | 83 |
+| Queencup beadlily | Most in the silver fir zone. Up to about 1500 m | 950 to 1450 | 80 to 200 | 72 |
 | Starry Solomon's seal | 22 to 25% in two associations of the silver fir zone | 950 to 1550 | 85 to 230 | 45 |
 | Beargrass | Named together with Pacific silver fir and big huckleberry [7] | from 1400 | 0 to 130 | 180 |
 | Trillium | 1% or less, but in half of all plots | up to 1000 | 60 to 220 | 8 of 100 plants |
@@ -73,7 +73,7 @@ Dyrness and Acker [1] name the plant associations in which each species has most
 ## What is a guess
 
 - **All strengths.** They follow the order of the covers in the source, not their exact numbers. The winner takes the whole place, so rare plants are rarer than their number says.
-- **Wetness.** The source only has words such as "moist". Turning them into numbers is a judgement.
+- **Wetness.** The source only has words such as "moist". Turning them into numbers is a judgement. Four of the low plants follow real plots instead since 2026-12-31: twinflower, prince's pine, inside-out flower and foamflower. See [GROUND_PLOTS.md](GROUND_PLOTS.md#wet-and-dry-ground).
 - **Where each range fades out.** The source gives zones, not exact limits.
 - **How wide patches are** (4 to 8 m), and how far shoots are apart in them.
 - **How many leaves** deer fern and beargrass have. No count was found.

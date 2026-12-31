@@ -25,7 +25,7 @@ For the session that turns this into models and rules. Every decision and every 
 **Suggested order,** each step to be judged by eye before the next:
 
 1. **Broken logs.** Built on 2026-12-31, and good for this first layer (Ales, the same day): see [GROUND.md](GROUND.md#broken-logs). Slabs of bark and stubs of branches in the gaps are missing, and breaks don't look for rocks or other logs.
-2. **Conditions:** one dampness, history, species of the trees nearby. Built on 2026-12-31, not judged yet: see [GROUND.md](GROUND.md#conditions-what-a-place-is-like). Logs follow history. Nothing reads the species yet, and plants still follow the map's wetness, which they were fitted to.
+2. **Conditions:** one dampness, history, species of the trees nearby. Built on 2026-12-31, not judged yet: see [GROUND.md](GROUND.md#conditions-what-a-place-is-like). Logs follow history. Nothing reads the species yet, and plants still follow the map's wetness. Seven of them were refitted to the real plots the same day: see [GROUND_PLOTS.md](GROUND_PLOTS.md#wet-and-dry-ground).
 3. **Litter from fall and rot,** with needles as most of what one sees.
 4. **Moss,** on rock and wood first, then thin on litter.
 5. **Fresh fall by season,** once there is a calendar. Snow and trails after that.

@@ -195,7 +195,7 @@ Since 2026-12-31, step 2 of [the plan](FLOOR_PLAN.md). Before anything lies or g
 It decides which stones and boulders are mossy, moss on sticks, small ferns on trunks and rocks, and where the wet hollow and the dry ridge of the lab lie. Half of all ground is below 0.42.
 
 - **Where the numbers are from:** plants of moist ground on the [79 real plots](GROUND_PLOTS.md) follow wetness with sun and soil better than wetness alone (rank correlation 0.44 instead of 0.38, with height taken out). That is a modest gain. Hollows and open ground are guesses.
-- **Two things don't read it, on purpose.** Moss and lichen on trees keep Ales's own rules and their own value: see [EPIPHYTES.md](EPIPHYTES.md#how-damp). On average the two are 0.09 apart. **Large and low plants** still follow the map's wetness and sun one by one, because that is how they were fitted to the plots. Changing it means fitting all of them again.
+- **Two things don't read it, on purpose.** Moss and lichen on trees keep Ales's own rules and their own value: see [EPIPHYTES.md](EPIPHYTES.md#how-damp). On average the two are 0.09 apart. **Large and low plants** still follow the map's wetness and sun one by one, because that is how they were compared with the plots. Real plants follow the two about equally, so changing over would gain little: see [GROUND_PLOTS.md](GROUND_PLOTS.md#wet-and-dry-ground).
 
 **2. History:** years since the last great fire, and how much a weaker fire has changed since, for every 16 m. They are the same ones that the trees grew with. [Logs](#logs-by-age) follow them.
 

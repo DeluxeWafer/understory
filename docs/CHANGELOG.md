@@ -2565,3 +2565,22 @@ Tests: 591 pass. New: conditions are the same from everywhere, half of the groun
 Known issues: colour maps have one colour for each 16 m, so hollows are missing there. In the first half minute after the start they wait for the forest.
 Concepts: shared conditions, bilinear interpolation
 Unsafe / new dependencies: none
+
+## 2026-12-31: Plants on wet and dry ground as in the real plots (feat/floor-conditions)
+What changed: Seven plants have a new rule for how wet they like it: sword fern, Oregon grape, devil's club, twinflower, prince's pine, inside-out flower and foamflower. All of them were too choosy. Plants of wet ground now also grow on middling ground, and plants of dry ground reach further onto moist ground. Amounts were adjusted so that every plant still covers about as much as in the plots; devil's club now covers 2.6% there instead of 1.4, and the plots have 2.7. This changes both floors, the usual one and the one in layers. Trees and the forest's hash are as before.
+Why: Ales wants every plant to follow the data. Cover, height and sun did already. Wetness was still a judgement from words in a book.
+How: each rule was refitted to the 79 plots and tried on plots held back from the fit. Refitting wetness helped there (about 5% less error), refitting height as well made it worse. `docs/GROUND_PLOTS.md` has the numbers, which plants the plots can't decide, and what it would take to use the rules for a new area.
+Not changed on purpose: salal, rhododendron and the rest, where no other rule fits clearly better.
+Result: all plants cover 54.7% of the ground, and 49.0% on the floor in layers.
+Measured: reference PC, 1920 x 1080, `--lab-ground`, one run before and one after within minutes, four views, in ms.
+- **MISS, as before and slightly worse:** foliage (budget 4.0) at the densest view with Better: 4.05 before, 4.11 after. With Best 5.68 and 5.74, with Potato 3.42 and 3.47. At the other three views no difference beyond 0.03.
+- **MISS, as before:** culling (0.5) at the densest view with Better: 0.524 and 0.526.
+- **MISS, as before:** terrain (1.0) with Best beside a stream: 1.09 both times. With Better 0.75 at most.
+- Shadows (2.5) 2.09 and 2.14 at the densest view. Render prep on the CPU (1.0) 0.84 at most with Better. GPU memory 793 MB at most.
+- Planting the floor at four places: 564 to 603 ms before and 565 to 603 after in layers, 44 to 52 ms both times for the usual floor.
+- The Deck was not measured or estimated.
+- **Parity test: 14 of 126 fail, 10 before.** The four new ones are one person 10 m away beside a stream, hidden with Best and not quite with the others: see `docs/PARITY.md`.
+Tests: 592 pass. New: `plants_are_no_choosier_about_wetness_than_in_real_plots` compares the driest, middle and wettest third of the plots with the game. **One test changed because the decision did:** `some_plants_grow_on_wet_ground` asked for 10 times as many devil's clubs on wet ground as elsewhere, and now asks for 2 times (480 and 225 per hectare). Lady fern still needs 10. The usual floor has a new hash.
+Known issues: the rules were fitted to the same 79 plots they are compared with. For single places they are only about 6% better than the average of each plant everywhere.
+Concepts: held-back plots (cross-validation), overfitting
+Unsafe / new dependencies: none

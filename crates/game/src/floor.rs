@@ -190,7 +190,8 @@ struct Thickets {
 }
 
 /// How much each kind covers, and at which heights most of them grow, follows the 79 real plots
-/// on the map, and so do ferns: see docs/GROUND_PLOTS.md.
+/// on the map, and so do ferns. So does wetness where the plots are clear about it: see
+/// docs/GROUND_PLOTS.md.
 ///
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
 /// their forms, and `covers` is the average of those. `Planter::salal` does it for salal.
@@ -199,9 +200,9 @@ const PLANTS: [Plant; 11] = [
         kind: kind::LARGE_FERN,
         layer: Layer::Herbs,
         covers: 150,
-        cover: 22,
+        cover: 13,
         height: [-1, 0, 750, 1200],
-        wetness: [70, 125, 225, 255],
+        wetness: [0, 60, 225, 255],
         sun: 0,
         thickets: None,
     },
@@ -233,9 +234,9 @@ const PLANTS: [Plant; 11] = [
         kind: kind::OREGON_GRAPE,
         layer: Layer::Shrubs,
         covers: 55,
-        cover: 325,
+        cover: 290,
         height: [-1, 0, 1050, 1400],
-        wetness: [-1, 20, 130, 190],
+        wetness: [-1, 20, 160, 240],
         sun: 0,
         thickets: None,
     },
@@ -308,14 +309,16 @@ const PLANTS: [Plant; 11] = [
         sun: -800,
         thickets: None,
     },
-    // Moist, shady slopes, mostly from 1000 m on, as in the real plots. It is the last one, so all others stay where they were.
+    // Moist, shady slopes, mostly from 1000 m on, as in the real plots. There, most of it is on
+    // ground of middling wetness, and books call it a plant of wet ground: this is in between.
+    // It is the last one, so all others stay where they were.
     Plant {
         kind: kind::DEVILS_CLUB,
         layer: Layer::Shrubs,
         covers: 120,
-        cover: 1200,
+        cover: 270,
         height: [850, 1080, 1350, 1650],
-        wetness: [150, 200, 254, 255],
+        wetness: [40, 200, 254, 255],
         sun: -900,
         thickets: None,
     },
@@ -2410,7 +2413,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x08A8_4190_9C8E_E3F1;
+    const EXPECTED_HASH: u64 = 0x0876_79EA_4DF3_E86E;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2626,10 +2629,11 @@ mod tests {
     /// Many on wet ground, hardly any elsewhere, and none so high up that snow lies long.
     #[test]
     fn some_plants_grow_on_wet_ground() {
-        // With their highest place, and how many there are at least for each wet hectare.
-        const KINDS: [(u8, f32, f64); 2] = [
-            (kind::LADY_FERN, 1710.0, 100.0),
-            (kind::DEVILS_CLUB, 1660.0, 100.0),
+        // With their highest place, how many there are at least for each wet hectare, and how
+        // many times as many as elsewhere. Real plots have devil's club on middling ground, too.
+        const KINDS: [(u8, f32, f64, f64); 2] = [
+            (kind::LADY_FERN, 1710.0, 100.0, 10.0),
+            (kind::DEVILS_CLUB, 1660.0, 100.0, 2.0),
         ];
         let (map, ground, _) = land();
         let wetness = |x: i32, z: i32| {
@@ -2646,7 +2650,7 @@ mod tests {
                     found[0][usize::from(wetness >= 200)] += 1;
                 }
             }
-            for (number, (kind, highest, _)) in KINDS.iter().enumerate() {
+            for (number, (kind, highest, ..)) in KINDS.iter().enumerate() {
                 for plant in things.iter().filter(|thing| thing.model == *kind) {
                     let [x, z] = plant.at.map(|at| at as i32 / sim::PATCH);
                     found[number + 1][usize::from(wetness(x, z) >= 200)] += 1;
@@ -2663,14 +2667,14 @@ mod tests {
         let hectares = area() / 10_000.0 * 100.0;
         let share = sums[0][1] / (sums[0][0] + sums[0][1]);
         println!("{share:.3} of all ground is wet");
-        for ((_, _, least), count) in KINDS.into_iter().zip(&sums[1..]) {
+        for ((_, _, least, times), count) in KINDS.into_iter().zip(&sums[1..]) {
             let all = (count[0] + count[1]) / hectares;
             let [dry, wet] = [
                 count[0] / hectares / (1.0 - share),
                 count[1] / hectares / share,
             ];
             println!("{all:.0} for each hectare: {dry:.0} on dry and {wet:.0} on wet");
-            assert!(wet > least && wet > dry * 10.0, "{dry} {wet}");
+            assert!(wet > least && wet > dry * times, "{dry} {wet}");
         }
     }
 
@@ -2952,55 +2956,56 @@ mod tests {
         assert!(fifths[4] > fifths[0] * 2.5, "{fifths:?}");
     }
 
-    /// On the land of today, at the 79 real plots: what grows there, and what the game would
-    /// plant. In percent of the ground, below 800 m, 1000 m, 1200 m, and above.
-    #[test]
-    fn plants_grow_where_real_plots_have_them() {
+    /// The plants of the real plots that the game has, by their code there, and their models.
+    const CODES: [(&str, &[u8]); 24] = [
+        ("POMU", &[kind::LARGE_FERN, kind::SMALL_FERN]),
+        ("GASH", &[kind::SALAL]),
+        ("MANE2", &[kind::OREGON_GRAPE]),
+        ("RHMA3", &[kind::RHODODENDRON]),
+        ("VAME", &[kind::HUCKLEBERRY]),
+        ("VAPA", &[kind::RED_HUCKLEBERRY]),
+        ("ATFI", &[kind::LADY_FERN]),
+        ("VAOV", &[kind::OVAL_HUCKLEBERRY]),
+        ("OPHO", &[kind::DEVILS_CLUB]),
+        ("OXOR", &[kind::OXALIS, kind::MORE_OXALIS]),
+        ("LIBO3", &[kind::TWINFLOWER, kind::TWINFLOWER + 1]),
+        ("CHUM", &[kind::PRINCES_PINE]),
+        ("COLA3", &[kind::GOLDTHREAD]),
+        ("VISE3", &[kind::VIOLET]),
+        ("RUUR", &[kind::BLACKBERRY]),
+        ("VAHE", &[kind::INSIDE_OUT]),
+        ("TITR", &[kind::FOAMFLOWER]),
+        ("ACTR", &[kind::VANILLA_LEAF, kind::VANILLA_LEAF + 1]),
+        ("COCA13", &[kind::BUNCHBERRY, kind::BUNCHBERRY + 1]),
+        ("CLUN2", &[kind::BEADLILY]),
+        ("MAST4", &[kind::SOLOMONS_SEAL]),
+        ("XETE", &[kind::BEARGRASS]),
+        ("TROV2", &[kind::TRILLIUM]),
+        ("BLSP", &[kind::DEER_FERN]),
+    ];
+
+    /// A real plot, and what the game would grow there.
+    struct Compared {
+        height: f32,
+        /// The average of the ground that counts.
+        wetness: f32,
+        /// For each of [`CODES`], percent of the ground in the plot and in the game.
+        covers: [[f32; 2]; CODES.len()],
+    }
+
+    /// On the land of today, at the 79 real plots.
+    fn compared_with_plots() -> Vec<Compared> {
         let (map, ground) = ground::today();
         let undergrowth = undergrowth::make(&map, &ground, jobs::background());
         let (noises, low_plants) = (patches(), LowPlants::new());
         let plots = ground::plots();
-        const CODES: [(&str, &[u8]); 24] = [
-            ("POMU", &[kind::LARGE_FERN, kind::SMALL_FERN]),
-            ("GASH", &[kind::SALAL]),
-            ("MANE2", &[kind::OREGON_GRAPE]),
-            ("RHMA3", &[kind::RHODODENDRON]),
-            ("VAME", &[kind::HUCKLEBERRY]),
-            ("VAPA", &[kind::RED_HUCKLEBERRY]),
-            ("ATFI", &[kind::LADY_FERN]),
-            ("VAOV", &[kind::OVAL_HUCKLEBERRY]),
-            ("OPHO", &[kind::DEVILS_CLUB]),
-            ("OXOR", &[kind::OXALIS, kind::MORE_OXALIS]),
-            ("LIBO3", &[kind::TWINFLOWER, kind::TWINFLOWER + 1]),
-            ("CHUM", &[kind::PRINCES_PINE]),
-            ("COLA3", &[kind::GOLDTHREAD]),
-            ("VISE3", &[kind::VIOLET]),
-            ("RUUR", &[kind::BLACKBERRY]),
-            ("VAHE", &[kind::INSIDE_OUT]),
-            ("TITR", &[kind::FOAMFLOWER]),
-            ("ACTR", &[kind::VANILLA_LEAF, kind::VANILLA_LEAF + 1]),
-            ("COCA13", &[kind::BUNCHBERRY, kind::BUNCHBERRY + 1]),
-            ("CLUN2", &[kind::BEADLILY]),
-            ("MAST4", &[kind::SOLOMONS_SEAL]),
-            ("XETE", &[kind::BEARGRASS]),
-            ("TROV2", &[kind::TRILLIUM]),
-            ("BLSP", &[kind::DEER_FERN]),
-        ];
         // How much of the ground plants of one kind cover, in percent, if they lie anywhere and
         // what they cover together counts once, as in the plots.
         let once = |covers: f32| (1.0 - (-covers).exp()) * 100.0;
-        // For each plant and height: percent in the plots, and in the game.
-        let mut covers = [[[0.0f32; 2]; 4]; CODES.len()];
-        let mut count = [0.0f32; 4];
-        for plot in &plots {
+        let compare = |plot: &ground::Plot| {
             let place = |[x, z]: [i32; 2]| WorldPosition::from_metres(x, 0.0, z);
-            let height = map.height_at(&place(plot.at));
-            let band = [800.0, 1000.0, 1200.0]
-                .iter()
-                .filter(|from| height >= **from)
-                .count();
-            count[band] += 1.0;
             let mut grown = [0.0f32; kind::COUNT];
+            let (mut wetness, mut dry_land) = (0.0, 0.0);
             for index in 0..400 {
                 let at = [index % 20, index / 20].map(|at| at * 5 - 48);
                 let at = [0, 1].map(|axis| plot.at[axis] + at[axis]);
@@ -3008,6 +3013,8 @@ mod tests {
                 if patch.wetness == OPEN_WATER {
                     continue;
                 }
+                wetness += f32::from(patch.wetness);
+                dry_land += 1.0;
                 let height = map.height_at(&place(at)) as i32;
                 let site = Site::new(patch, height, [0.0; 2], 4);
                 for (plant, noises) in PLANTS.iter().zip(&noises) {
@@ -3025,11 +3032,35 @@ mod tests {
                 };
                 grown[usize::from(model)] += once(green * reach);
             }
-            for ((code, models), covers) in CODES.iter().zip(&mut covers) {
-                let real = plot.plants.iter().filter(|plant| plant.0 == *code);
-                covers[band][0] += real.map(|plant| plant.1).sum::<f32>();
-                let models = models.iter().map(|model| grown[usize::from(*model)]);
-                covers[band][1] += models.sum::<f32>() / 400.0;
+            Compared {
+                height: map.height_at(&place(plot.at)),
+                wetness: wetness / dry_land,
+                covers: CODES.map(|(code, models)| {
+                    let real = plot.plants.iter().filter(|plant| plant.0 == code);
+                    let models = models.iter().map(|model| grown[usize::from(*model)]);
+                    [real.map(|plant| plant.1).sum(), models.sum::<f32>() / 400.0]
+                }),
+            }
+        };
+        plots.iter().map(compare).collect()
+    }
+
+    /// What grows in the plots, and what the game would plant, in percent of the ground, below
+    /// 800 m, 1000 m, 1200 m, and above.
+    #[test]
+    fn plants_grow_where_real_plots_have_them() {
+        let plots = compared_with_plots();
+        let mut covers = [[[0.0f32; 2]; 4]; CODES.len()];
+        let mut count = [0.0f32; 4];
+        for plot in &plots {
+            let band = [800.0, 1000.0, 1200.0]
+                .iter()
+                .filter(|from| plot.height >= **from)
+                .count();
+            count[band] += 1.0;
+            for (covers, there) in covers.iter_mut().zip(&plot.covers) {
+                covers[band][0] += there[0];
+                covers[band][1] += there[1];
             }
         }
         let result = |wanted: &str| {
@@ -3057,6 +3088,32 @@ mod tests {
         assert!(twinflower.is_sorted_by(|low, high| low >= high));
         let [_, (inside_out, _)] = result("VAHE");
         assert!(inside_out[2] > inside_out[0] * 2.0 && inside_out[3] > inside_out[0] * 2.0);
+    }
+
+    /// The same for the driest, middle and wettest third of the plots. Before 2026-12-31, how much
+    /// wetness each plant likes was read from words in a book, and seven of them were too choosy.
+    #[test]
+    fn plants_are_no_choosier_about_wetness_than_in_real_plots() {
+        let mut plots = compared_with_plots();
+        plots.sort_by(|a, b| a.wetness.total_cmp(&b.wetness));
+        let thirds = [&plots[..26], &plots[26..53], &plots[53..]];
+        for (number, (code, _)) in CODES.iter().enumerate() {
+            let [real, game] = [0, 1].map(|which| {
+                thirds.map(|plots| {
+                    let sum: f32 = plots.iter().map(|plot| plot.covers[number][which]).sum();
+                    sum / plots.len() as f32
+                })
+            });
+            // How many times as much there is on wet ground as on dry ground. Traces don't count.
+            let leaning = |[dry, _, wet]: [f32; 3]| (wet + 0.3) / (dry + 0.3);
+            let choosier = leaning(game) / leaning(real);
+            println!("{code:6} plots {real:5.1?}   game {game:5.1?}   {choosier:.2}");
+            // Those with enough cover to tell, and whose range the plots have changed.
+            let fitted = ["POMU", "MANE2", "OPHO", "LIBO3", "CHUM", "VAHE", "TITR"];
+            if fitted.contains(code) {
+                assert!((0.3..3.4).contains(&choosier), "{code}: {choosier}");
+            }
+        }
     }
 
     /// How much of the ground is below plants, where what grows below others counts once.

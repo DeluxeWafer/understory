@@ -86,28 +86,28 @@ Ales decided on 2026-12-31: "All should be as the Plots will it." So every plant
 
 | Plant | Plots | All | Game | All |
 | --- | --- | --- | --- | --- |
-| Sword fern | 0.9, 0.7, 0.0, 0.4 | 0.6 | 0.9, 0.9, 0.4, 0.0 | 0.6 |
+| Sword fern | 0.9, 0.7, 0.0, 0.4 | 0.6 | 0.9, 0.8, 0.3, 0.0 | 0.6 |
 | Salal | 16.6, 6.7, 0.1, 0.0 | 7.7 | 16.0, 7.2, 0.0, 0.0 | 7.6 |
-| Oregon grape | 19.6, 14.4, 7.4, 4.6 | 13.0 | 18.2, 16.9, 10.9, 2.5 | 13.4 |
+| Oregon grape | 19.6, 14.4, 7.4, 4.6 | 13.0 | 17.7, 16.5, 11.0, 2.4 | 13.1 |
 | Rhododendron | 20.5, 16.3, 10.1, 3.0 | 14.0 | 17.3, 15.9, 12.5, 6.8 | 14.0 |
 | Thinleaf huckleberry | 0.2, 1.1, 1.8, 12.6 | 3.2 | 0.0, 0.1, 5.8, 10.5 | 3.2 |
 | Red huckleberry | 2.9, 5.2, 0.7, 0.0 | 2.5 | 3.9, 3.8, 1.2, 0.0 | 2.6 |
 | Lady fern | 0.1, 0.0, 1.2, 0.6 | 0.4 | 0.3, 0.5, 0.5, 0.3 | 0.4 |
 | Oval-leaf huckleberry | 0.8, 6.3, 16.0, 3.8 | 5.6 | 1.2, 7.0, 13.6, 6.0 | 5.9 |
-| Devil's club | 0.0, 0.1, 9.4, 4.7 | 2.7 | 0.0, 1.4, 4.4, 1.5 | 1.4 |
+| Devil's club | 0.0, 0.1, 9.4, 4.7 | 2.7 | 0.0, 1.4, 7.9, 4.3 | 2.6 |
 | Oxalis | 0.0, 0.0, 0.0, 0.1 | 0.0 | 0.6, 0.0, 0.0, 0.0 | 0.2 |
-| Twinflower | 6.9, 4.0, 1.1, 0.3 | 3.8 | 6.1, 4.1, 0.4, 0.1 | 3.3 |
-| Prince's pine | 2.0, 4.5, 6.1, 1.3 | 3.3 | 3.3, 4.4, 1.3, 1.9 | 2.9 |
-| Goldthread | 5.2, 4.3, 2.4, 0.8 | 3.6 | 4.4, 3.6, 2.9, 1.5 | 3.3 |
-| Violet | 2.3, 1.2, 0.2, 0.2 | 1.2 | 1.6, 1.4, 0.3, 0.1 | 1.0 |
-| Blackberry | 1.5, 1.7, 0.3, 0.0 | 1.0 | 1.8, 1.0, 0.0, 0.0 | 0.9 |
-| Inside-out flower | 0.7, 0.7, 5.9, 4.6 | 2.4 | 0.3, 2.4, 6.3, 3.2 | 2.5 |
-| Foamflower | 0.9, 1.0, 2.8, 3.4 | 1.8 | 2.8, 1.9, 1.8, 0.9 | 2.0 |
-| Vanilla leaf | 0.9, 5.0, 6.4, 5.9 | 4.0 | 4.0, 4.0, 3.4, 2.1 | 3.5 |
-| Bunchberry | 2.2, 3.2, 4.9, 7.8 | 4.1 | 1.4, 4.9, 6.2, 4.3 | 3.8 |
-| Beadlily | 1.3, 4.2, 2.9, 3.1 | 2.7 | 0.7, 2.8, 3.6, 3.3 | 2.3 |
-| Solomon's seal | 0.5, 0.5, 2.9, 1.0 | 1.0 | 0.3, 1.2, 1.7, 1.4 | 1.0 |
-| Beargrass | 0.1, 2.2, 2.0, 13.1 | 3.6 | 0.0, 0.5, 4.3, 10.6 | 3.0 |
+| Twinflower | 6.9, 4.0, 1.1, 0.3 | 3.8 | 7.0, 4.2, 0.3, 0.0 | 3.7 |
+| Prince's pine | 2.0, 4.5, 6.1, 1.3 | 3.3 | 3.6, 4.9, 1.6, 1.5 | 3.1 |
+| Goldthread | 5.2, 4.3, 2.4, 0.8 | 3.6 | 4.2, 3.4, 2.8, 1.1 | 3.1 |
+| Violet | 2.3, 1.2, 0.2, 0.2 | 1.2 | 1.3, 1.2, 0.3, 0.0 | 0.9 |
+| Blackberry | 1.5, 1.7, 0.3, 0.0 | 1.0 | 1.5, 0.8, 0.0, 0.0 | 0.8 |
+| Inside-out flower | 0.7, 0.7, 5.9, 4.6 | 2.4 | 0.2, 1.6, 5.1, 3.8 | 2.2 |
+| Foamflower | 0.9, 1.0, 2.8, 3.4 | 1.8 | 2.4, 1.4, 1.3, 1.2 | 1.7 |
+| Vanilla leaf | 0.9, 5.0, 6.4, 5.9 | 4.0 | 4.2, 4.7, 4.2, 2.4 | 4.0 |
+| Bunchberry | 2.2, 3.2, 4.9, 7.8 | 4.1 | 1.3, 4.9, 6.3, 4.2 | 3.7 |
+| Beadlily | 1.3, 4.2, 2.9, 3.1 | 2.7 | 0.8, 3.5, 4.8, 3.8 | 2.8 |
+| Solomon's seal | 0.5, 0.5, 2.9, 1.0 | 1.0 | 0.2, 1.1, 1.4, 1.1 | 0.8 |
+| Beargrass | 0.1, 2.2, 2.0, 13.1 | 3.6 | 0.0, 0.4, 4.0, 10.0 | 2.8 |
 | Trillium | 0.9, 0.9, 1.1, 0.4 | 0.8 | 0.7, 0.9, 0.8, 0.4 | 0.7 |
 | Deer fern | 0.1, 0.0, 0.1, 0.0 | 0.1 | 0.1, 0.1, 0.2, 0.1 | 0.1 |
 
@@ -118,10 +118,42 @@ Plants of one kind that overlap count once in both.
 - **The barest parts of the forest** have a third of the usual shrubs now, and not none.
 
 **Still different:**
-- **Devil's club** has half of what the plots have. They show no liking for wet ground, but their coordinates are too rough to tell. It is known as a plant of wet places, so it stays there.
+- **Devil's club** still likes wet ground more than in the plots: see the next part.
 - **Oval-leaf huckleberry, bunchberry and inside-out flower** are most common at slightly other heights.
 - **Ferns that hold on to trunks, logs and rocks** are left as they were. The plots don't tell where a fern stands.
 - **Plants the game doesn't have** are in the table above. They need models first.
+
+## Wet and dry ground
+
+Until the evening of 2026-12-31, how much wetness each plant likes was a judgement: words such as "moist" in a book, turned into numbers. Cover, height and sun already followed the plots. Ales decided that wetness should follow the data, too. Percent of the ground on the driest, middle and wettest third of the 79 plots, for the plants whose rule changed:
+
+| Plant | Plots | Game before | Game now |
+| --- | --- | --- | --- |
+| Sword fern | 1.1, 0.3, 0.3 | 0.1, 0.5, 1.1 | 0.5, 0.6, 0.7 |
+| Oregon grape | 14.3, 14.2, 10.4 | 15.8, 13.8, 9.5 | 14.6, 13.9, 10.8 |
+| Devil's club | 1.3, 5.1, 1.5 | 0.0, 1.2, 7.6 | 0.9, 3.1, 3.8 |
+| Twinflower | 2.4, 2.9, 6.0 | 5.3, 3.5, 2.7 | 4.1, 3.5, 3.4 |
+| Prince's pine | 5.9, 1.3, 2.7 | 6.2, 2.5, 1.3 | 4.9, 2.6, 1.9 |
+| Inside-out flower | 1.7, 2.1, 3.4 | 0.2, 2.2, 4.8 | 1.1, 2.1, 3.3 |
+| Foamflower | 1.5, 1.9, 2.0 | 0.2, 1.3, 4.0 | 0.7, 1.5, 2.9 |
+
+"Before" has the level of the plots, so only the shape differs. The test `plants_are_no_choosier_about_wetness_than_in_real_plots` prints all 24 plants and keeps these seven from drifting away.
+
+**The pattern:** the book made plants too choosy. In the plots, plants of wet ground also grow on middling ground, and plants of dry ground don't stop where it gets moist. Part of that is blur: the plots are some way off their coordinates, which mixes wet and dry places. The game's numbers are averages over 100 m around each plot, which makes up for some of it.
+
+**How a change was chosen:** each plant's rule was refitted, and tried on plots that were held back from the fit. Refitting wetness brought the error on those down by about 5% on average, compared with only correcting the amounts. Refitting height as well made it worse: with 79 plots, that learns their quirks. The final numbers were then chosen by hand near those fits, with all plots in view, so they are not a blind result.
+
+- **Clear on held-back plots:** devil's club, foamflower, inside-out flower, twinflower and sword fern.
+- **Weaker, so changed only a little:** Oregon grape and prince's pine. They fit all plots better, with 95% or more of resampled sets of plots agreeing, but held-back plots showed no gain.
+- **Left as they were, because the plots don't decide it:** salal and rhododendron. Both have most cover on the *middle* third of the plots, and no other rule that was tried fits clearly better. The same goes for the other plants.
+- **Devil's club is a compromise.** The plots show no liking for wet ground at all, while every book calls it a plant of wet places. In the game it starts on drier ground than before and still grows about twice as densely on wet ground as elsewhere.
+
+## Would it work for a new area?
+
+**Partly, and this can't be tested yet.** The rules use only things that can be worked out for any land: height, slope, wetness, sun. But they were fitted to the same 79 plots they are compared with. On plots that were held back, the best rules were only about 6% better than using the average of each plant everywhere. So the averages of an area come out well, and single places much less so.
+
+- **What would test it:** land and plots of a neighbouring square. The data set has about 119 plots on the square to the east of ours, 97 to the north, and 701 within 30 km. `fetch_terrain.ps1` can fetch another square of the same lidar (about 58 MB each), if the lidar covers it.
+- **What would be missing further away:** climate. Oxalis shows it: 30% of the plots 10 to 30 km to the west have it, and 1% of those on our map. Height stands in for snow and warmth here, but not between the wet west and the dry east.
 
 ## Source
 
