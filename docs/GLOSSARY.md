@@ -200,3 +200,4 @@ Terms are added the first time they come up in a change.
 - **Brown rot:** a kind of decay in which a fungus eats the pale part of wood and leaves the red-brown rest. It shrinks and cracks into little blocks, and in the end into red crumbs.
 - **Lee:** the sheltered side of an obstacle. On a slope that is the side below it, where nothing arrives from above.
 - **Interpolation:** working out what lies between two known values. At half of the way from 7 to 15 cm of litter, there are 11.
+- **Mask:** a picture or map that says how much of something shows at each place, from none to all. The map of red debris is one: 0 shows needles, 1 shows red ground.

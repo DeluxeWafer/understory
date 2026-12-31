@@ -251,6 +251,7 @@ mod tests {
             barks: &[],
             bark_size: [4; 2],
             small_cards: 0,
+            bumpy: 0,
         };
         Shade::new(&floors(heights), &materials, 4.0, 1.5)
     }

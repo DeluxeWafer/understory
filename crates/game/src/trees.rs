@@ -364,6 +364,7 @@ impl Grown {
             barks: &models.barks,
             bark_size: models.bark_size,
             small_cards: models.small_cards,
+            bumpy: 0,
         };
         let mut data =
             ForestData::new(&models.models, &materials, &trees, pool).with_canopy(&trees);
@@ -760,6 +761,7 @@ fn load(species: Vec<Species>, pool: &Pool) -> Models {
         barks: &barks,
         bark_size,
         small_cards: 0,
+        bumpy: 0,
     };
     pool.for_each_chunk(&mut shapes, 1, |_, both| {
         let (shape, model) = &mut both[0];

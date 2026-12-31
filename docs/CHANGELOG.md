@@ -2445,3 +2445,21 @@ Tests: new ones for thick, even litter on slopes, and for strands on the faces o
 Known issues: with `--lab-ground` all 84 places for models are taken, and more need another layout for pictures of far trees. The two `_twigs.branches` files are still not in the commit. After pulling, `baker floor`, `export.ps1` and `baker ground` have to run again. Except for the recipe, all amounts are Claude's guesses.
 Concepts: interpolation
 Unsafe / new dependencies: none
+
+## 2026-12-30: Twisted sticks, moss on damp ones, and rare red ground (feat/lab-ground)
+What changed: Sticks on the ground wind, twist and have knots and ragged ends, and their bark has normal maps. Some sticks on damp ground carry fluffy moss. Dry patches of needles are much paler. Red ground is rare now, a little less red, and lies on level ground against trunks, along rotten logs and between ferns and other plants on stalks.
+Why: Ales asked for it after another walk through the prototype.
+How: red ground was part of every picture, so it lay everywhere. Now it has its own picture and a mask that the game works out from what stands there. The alternative, less red in all pictures, would make it rare but not put it in the right places. The mask is the second number of each point in the map of the blanket. Close up, sticks have more triangles; from further away they are the same simple pipes as before.
+Fixed on the way: places in a picture can't be negative in our files, which drew stripes around the first sticks. The lab's new place had rows of sticks that pressed into each other, and has thinner ones now.
+Measured: reference PC, 1920 x 1080, quality benchmark with `--lab-ground`, worst average of the scenes, before and after.
+- Terrain (budget 1.0 ms): "Better" 0.90 both, "Potato" 0.88 both, "Best" 1.34 and 1.36, **over budget** as before.
+- Foliage (4.0 ms): "Better" 3.27 and 3.35, "Best" 4.29 and 4.35, **over budget** as before.
+- With "Better": shadows (2.5 ms) 1.48 and 1.55, culling (0.5) 0.44 and 0.46, render prep (1.0) 0.83 and 0.86.
+- Not in the benchmark: at 7243, 6948, between many sticks, the game's graph shows shadows at 2.27 on average and 2.76 in the slowest frame. Before it was 2.06 and 2.50. Single frames there are **over budget**.
+- Memory of the GPU: 925 MB with "Better".
+- The Deck was not measured or estimated.
+- Parity test: 14 of 126 fail, 13 before. The new one is of a known kind: one hidden figure of an imaginary person changes on a slope, now with the weak PC too.
+Tests: new ones for normal maps, for uneven sticks that still lie on the ground, for moss on top of sticks and only in damp places, and for red ground that is rare, on level ground and next to things. **One changed because the pictures did:** the list of solid and cut-out pictures has a new order and the new pictures.
+Known issues: all amounts are Claude's guesses. The two `_twigs.branches` files are still not in the commit. After pulling, `baker floor`, `export.ps1` and `baker ground` have to run again.
+Concepts: mask (and normal map, used on wood for the first time)
+Unsafe / new dependencies: none

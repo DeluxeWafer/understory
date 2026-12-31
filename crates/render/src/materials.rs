@@ -22,6 +22,10 @@ pub struct Materials<'a> {
     /// How many of the images, at the end, are for the small cards of shared branches, where
     /// noise chooses the pixels from far away.
     pub small_cards: usize,
+    /// How many of the images, right before those, come in pairs: wood without holes, and after each
+    /// one its normal map. Red and green of that are the last and the second number of
+    /// [`slope_pixel`]. Only things on the ground may have them.
+    pub bumpy: usize,
 }
 
 impl Materials<'_> {

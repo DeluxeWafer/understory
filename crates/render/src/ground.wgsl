@@ -84,6 +84,7 @@ fn on_top(share: f32, first: f32, second: f32) -> f32 {
 const MOSAIC_PICTURE = 2.0;
 const MOSAIC_LAST = 127;
 const SOIL_PICTURE = 15;
+const DEBRIS_PICTURE = 16;
 // The blanket shows nothing but soil where it is this thin, in metres, and none from the second on.
 const THIN = vec2f(0.012, 0.055);
 // How wide the strip is where two cells lie over each other, in metres.
@@ -98,9 +99,9 @@ struct Tile {
 }
 
 // A picture as a cell shows it: turned until its lower side points downhill, and at another
-// place in every cell. `soil` is how much of its litter is missing, from 0 to 1: what lies highest
-// in the picture goes last.
-fn tile_detail(tile: Tile, right: vec2f, down: vec2f, soil: f32) -> Detail {
+// place in every cell. `others` is how much of it lies below fine debris, and how much of all litter
+// is missing so that soil shows, from 0 to 1: what lies highest in the picture goes last.
+fn tile_detail(tile: Tile, right: vec2f, down: vec2f, others: vec2f) -> Detail {
     let angle = f32(tile.look.y) / 256.0 * 6.2831853;
     let downhill = vec2f(cos(angle), -sin(angle));
     let across = vec2f(downhill.y, -downhill.x);
@@ -113,10 +114,15 @@ fn tile_detail(tile: Tile, right: vec2f, down: vec2f, soil: f32) -> Detail {
     let along_down = turn * down;
     var color = textureSampleGrad(mosaic_colors, ground_sampler, at, picture, along_right, along_down);
     var slope = textureSampleGrad(mosaic_slopes, ground_sampler, at, picture, along_right, along_down).xy;
-    if soil > 0.0 {
-        let crumbs = textureSampleGrad(mosaic_colors, ground_sampler, at, SOIL_PICTURE, along_right, along_down);
-        let rough = textureSampleGrad(mosaic_slopes, ground_sampler, at, SOIL_PICTURE, along_right, along_down).xy;
-        let top = on_top(soil, color.a, crumbs.a);
+    for (var index = 0; index < 2; index++) {
+        let share = others[index];
+        if share <= 0.0 {
+            continue;
+        }
+        let picture = select(SOIL_PICTURE, DEBRIS_PICTURE, index == 0);
+        let crumbs = textureSampleGrad(mosaic_colors, ground_sampler, at, picture, along_right, along_down);
+        let rough = textureSampleGrad(mosaic_slopes, ground_sampler, at, picture, along_right, along_down).xy;
+        let top = on_top(share, color.a, crumbs.a);
         color = mix(color, crumbs, top);
         slope = mix(slope, rough, top);
     }
@@ -126,8 +132,8 @@ fn tile_detail(tile: Tile, right: vec2f, down: vec2f, soil: f32) -> Detail {
 
 // What the blanket shows at a place on the pattern of the ground: plain soil until its pictures are
 // there. `right` and `down` are how far the next pixels are from there.
-// `thickness` is that of the blanket in metres.
-fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32) -> Floor {
+// `thickness` is that of the blanket in metres, and `debris` how much of it is fine debris.
+fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32, debris: f32) -> Floor {
     if textureDimensions(mosaic_cells).x == 1u {
         return Floor(SOIL, vec2f());
     }
@@ -155,12 +161,12 @@ fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32) -> Flo
             second = tile;
         }
     }
-    let soil = smoothstep(THIN.y, THIN.x, thickness);
-    var seen = tile_detail(first, right, down, soil);
+    let others = vec2f(debris, smoothstep(THIN.y, THIN.x, thickness));
+    var seen = tile_detail(first, right, down, others);
     // Halfway between two middles, it is a matter of what is higher.
     let share = 0.5 - (second.away - first.away) / MOSAIC_EDGE * 0.5;
     if share > 0.0 {
-        let other = tile_detail(second, right, down, soil);
+        let other = tile_detail(second, right, down, others);
         let top = on_top(share, seen.height, other.height);
         seen.color = mix(seen.color, other.color, top);
         seen.slope = mix(seen.slope, other.slope, top);

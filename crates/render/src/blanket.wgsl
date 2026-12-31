@@ -10,6 +10,8 @@ struct Corner {
     @location(2) open: f32,
     // In metres, before it sinks at its end.
     @location(3) thickness: f32,
+    // How much of it is fine debris, from 0 to 1.
+    @location(4) debris: f32,
 }
 
 // Must match blanket.rs. Metres between two points, and where the blanket is thickest.
@@ -19,9 +21,14 @@ const BLANKET_CORNERS = 33u;
 // It lies this far below its own height, so that it is hidden where there is none.
 const HIDDEN = 0.01;
 
-fn thickness(index: vec2i) -> f32 {
+// How thick it is at a point in metres, and how much of it is fine debris.
+fn blanket_at(index: vec2i) -> vec2f {
     let inside = clamp(index, vec2i(0), vec2i(textureDimensions(blanket_map)) - 1);
-    return textureLoad(blanket_map, inside, 0).r * THICKEST;
+    return textureLoad(blanket_map, inside, 0).rg * vec2f(THICKEST, 1.0);
+}
+
+fn thickness(index: vec2i) -> f32 {
+    return blanket_at(index).x;
 }
 
 // The ground below a point. The same triangles as those of the terrain near the camera, or the
@@ -49,6 +56,7 @@ struct Point {
     thickness: f32,
     slope: vec2f,
     hidden: f32,
+    debris: f32,
 }
 
 fn place_of(point: vec2i) -> vec2f {
@@ -70,7 +78,9 @@ fn blanket_point(point: vec2i) -> Point {
     var result: Point;
     result.position = vec3f(place.x, ground_below(blanket.first, point) - view.camera_height,
         place.y);
-    result.thickness = thickness(point);
+    let here = blanket_at(point);
+    result.thickness = here.x;
+    result.debris = here.y;
     result.slope = (sides.xz - sides.yw) / (2.0 * POINTS);
     // Hollows between mounds see less of the sky.
     result.hidden = max(dot(further, vec4f(0.25)) - result.thickness, 0.0);
@@ -99,6 +109,7 @@ fn blanket_vertex(@builtin(vertex_index) number: u32, @location(0) origin: vec2i
         here.thickness = mix(here.thickness, there.thickness, share);
         here.slope = mix(here.slope, there.slope, share);
         here.hidden = mix(here.hidden, there.hidden, share);
+        here.debris = mix(here.debris, there.debris, share);
     }
     let left = 1.0 - blanket_ends(here.position.xz);
     var corner: Corner;
@@ -106,6 +117,7 @@ fn blanket_vertex(@builtin(vertex_index) number: u32, @location(0) origin: vec2i
     corner.clip = to_clip(corner.position, view);
     corner.slope = here.slope * left;
     corner.thickness = here.thickness;
+    corner.debris = here.debris;
     corner.open = 1.0 - min(here.hidden * 2.5, 0.45) * left;
     return corner;
 }
@@ -114,7 +126,7 @@ fn blanket_vertex(@builtin(vertex_index) number: u32, @location(0) origin: vec2i
 fn blanket_fragment(corner: Corner) -> @location(0) vec4f {
     let wide_normal = normal_at(corner.position.xz);
     let ground = blanket_floor(on_floor(corner.position), dpdx(corner.position.xz),
-        dpdy(corner.position.xz), corner.thickness);
+        dpdy(corner.position.xz), corner.thickness, corner.debris);
     let slope = ground.slope + corner.slope;
     let normal = normalize(wide_normal - vec3f(slope.x, 0.0, slope.y));
     let sun = sun_share(corner.position, wide_normal, 0.0, SMOOTH, corner.clip.xy);

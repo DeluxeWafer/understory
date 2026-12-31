@@ -284,6 +284,7 @@ mod tests {
             barks: &[],
             bark_size: [0; 2],
             small_cards: 0,
+            bumpy: 0,
         };
         let pictures = pictures(&wall(), &materials, 2.0, 1.0);
         let at =
@@ -304,6 +305,7 @@ mod tests {
             barks: &[],
             bark_size: [0; 2],
             small_cards: 0,
+            bumpy: 0,
         };
         let mut floor = wall();
         // On the ground from the trunk towards z.
@@ -361,6 +363,7 @@ mod tests {
             barks: &[vec![[0, 0, 0, 255]], vec![[200, 200, 200, 255]]],
             bark_size: [1; 2],
             small_cards: 0,
+            bumpy: 0,
         };
         let pictures = pictures(&wall, &materials, 2.0, 1.0);
         let red = |y: usize| pictures.colors[LEVEL_ROW][y * ALL_SIDES + WIDTH * 3 / 4][0];

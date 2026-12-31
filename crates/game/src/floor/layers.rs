@@ -8,10 +8,11 @@ use render::{Foot, MOSAIC_SIDE, Tree, tilt};
 use sim::{GroundMaps, HeightMap, OPEN_WATER};
 
 use super::{
-    ALL, LIMB_HALF, LOG_METRES, LOG_TOPS, LOW_REACH, Litter, PICTURE_REACH, Planter, REACH,
-    SHED_REACH, Undergrowth, has_pictures, kind,
+    ALL, LIMB_HALF, LOG_METRES, LOG_TOPS, LOW_REACH, Litter, PICTURE_REACH, Planter, REACH, SEED,
+    SHED_REACH, THIN_TRUNK, Undergrowth, has_pictures, kind,
     lab_ground::{self, LAB_STICKS},
-    litter, luck,
+    litter::{self, Gathers},
+    luck,
     room::{self, Bodies, Body},
     squares,
     sticks::{Relief, rest},
@@ -48,6 +49,27 @@ const STEEPEST: f32 = 0.5;
 /// How deep that end is in the litter, how much of the stick is near it, and how high the other
 /// end gets at most. In metres.
 const BURIED: [f32; 3] = [0.04, 0.25, 0.55];
+
+/// How much fine debris gathers right beside a trunk, a rotten log and a plant on thin stalks: see
+/// [`Gathers::much`]. One plant alone is hardly enough. All are guesses, by eye.
+const AT_TRUNKS: f32 = 0.95;
+const AT_LOGS: f32 = 0.6;
+const AT_STALKS: f32 = 0.48;
+/// The third stage of decay, when a log has seedlings on it and falls apart.
+const ROTTEN_LOGS: u8 = kind::LOGS + 2;
+const ROTTEN_LARGE_LOGS: u8 = kind::LARGE_LOGS + 1;
+/// All of it stays up to the first slope and none from the second on, in parts of `ALL` for 45
+/// degrees: about 7 and 17 degrees.
+const LEVEL: [i32; 2] = [30, 80];
+
+/// Plants with thin stalks, that small things blow between.
+fn has_stalks(model: u8) -> bool {
+    matches!(
+        model,
+        kind::LARGE_FERN | kind::SMALL_FERN | kind::FERNS
+            ..=kind::UNEVEN_FERN | kind::LADY_FERN | kind::DEVILS_CLUB | kind::RED_HUCKLEBERRY
+    )
+}
 
 pub(super) struct Layers {
     pub things: Vec<Tree>,
@@ -110,6 +132,8 @@ pub(super) fn grow(
     planter.lay_sticks(&near, &cells, &mut relief, &litter, &bodies, &plants);
     sticks.append(&mut planter.things);
     litter.fill(|at, thick| FILLED * relief.above(at, thick));
+    let logs = solids.iter().flat_map(|solid| &solid.things);
+    planter.gather_debris(&mut litter, logs, &plants);
     planter.litter = Some(litter);
 
     for corner in near {
@@ -542,6 +566,56 @@ impl Planter<'_> {
         Bodies::new(stems.collect(), from, to)
     }
 
+    /// Fine red debris, which Ales wants almost only where one would expect bare ground: on level
+    /// places, against trunks and rotten logs, and between plants on thin stalks.
+    fn gather_debris<'b>(
+        &self,
+        litter: &mut Litter,
+        logs: impl Iterator<Item = &'b Tree>,
+        plants: &[Large],
+    ) {
+        let mut all: Vec<_> = (self.trunks.squares.iter().flatten())
+            .filter(|trunk| trunk.radius >= THIN_TRUNK)
+            .map(|trunk| {
+                let radius = trunk.radius as f32 / 100.0;
+                Gathers {
+                    ends: [trunk.at.map(|at| at as f32 / 16.0); 2],
+                    radius,
+                    // About as wide as litter mounds up there.
+                    reach: 0.4 + 0.9 * radius.min(1.0),
+                    much: AT_TRUNKS,
+                }
+            })
+            .collect();
+        all.extend(logs.filter_map(|log| {
+            let is_rotten = matches!(log.model, ROTTEN_LOGS..kind::LARGE_LOGS)
+                || matches!(log.model, ROTTEN_LARGE_LOGS..kind::TWIGS);
+            let body = self.obstacle(log).filter(|_| is_rotten)?;
+            Some(Gathers {
+                ends: body.ends,
+                radius: body.radius,
+                reach: 0.6,
+                much: AT_LOGS,
+            })
+        }));
+        let on_stalks = plants.iter().filter(|plant| has_stalks(plant.thing.model));
+        all.extend(on_stalks.map(|plant| Gathers {
+            ends: [plant.thing.at; 2],
+            radius: 0.0,
+            reach: plant.reach * 1.5,
+            much: AT_STALKS,
+        }));
+        litter.gather(SEED + 31, &all, |whole| {
+            let last = self.ground.side() as i32 * sim::PATCH - 2;
+            if !whole.iter().all(|at| (2..last).contains(at)) {
+                return 0.0;
+            }
+            let steep = self.site(whole.map(|at| at as f32)).steep;
+            let part = (LEVEL[1] - steep) as f32 / (LEVEL[1] - LEVEL[0]) as f32;
+            part.clamp(0.0, 1.0)
+        });
+    }
+
     /// All smaller sticks: the thick ones first, and then thinner ones on top.
     fn lay_sticks(
         &mut self,
@@ -628,7 +702,9 @@ impl Planter<'_> {
                 .max();
             // In millimetres: a branch is about a twentieth as thick as its tree at most.
             let most = (thickest.unwrap_or(0) * 11 / 10).clamp(15, 85);
-            let high = crate::damp::high_enough(self.height(whole.map(|at| at as f32)));
+            let middle = whole.map(|at| at as f32);
+            let high = crate::damp::high_enough(self.height(middle));
+            let mossy = lab_ground::mossy_at(crate::damp::at(self.ground, middle));
             for _ in 0..count {
                 let at = whole.map(|at| at as f32 + random.below(ALL) as f32 / ALL as f32);
                 // They end up where litter does: above what is in the way, and not below it.
@@ -644,7 +720,8 @@ impl Planter<'_> {
                 } else {
                     0.0
                 };
-                let model = lab_ground::stick_as_thick_as(thick, stands > 0.0, high, &mut random);
+                let model =
+                    lab_ground::stick_as_thick_as(thick, stands > 0.0, [high, mossy], &mut random);
                 let size = thick * 255 / LAB_STICKS[model][1] - 128;
                 let class = match thick {
                     35.. => 0,
@@ -857,6 +934,94 @@ mod tests {
         println!("sticks for each square metre: {many:.2?}, {piled} of {all} lie high");
         assert!(many[many.len() - 1] > 2.0 * many[0] && many[many.len() / 2] > 0.2);
         assert!(piled > all / 50);
+    }
+
+    /// Ales wants red ground to be rare, and almost only on level places where small things gather.
+    #[test]
+    fn red_debris_is_rare_and_lies_where_things_gather() {
+        let (map, ground, undergrowth) = land();
+        let (mut red, mut all, mut steep, mut in_the_open) = (0.0, 0.0, 0.0, 0.0);
+        for place in places().step_by(2) {
+            let Layers { things, litter, .. } = grow(map, ground, undergrowth, place);
+            let corners = [-REACH, REACH].map(|far| place.map(|at| at + far));
+            let planter = Planter::new(map, ground, undergrowth, corners[0], corners[1]);
+            let near: Vec<_> = (things.iter())
+                .filter(|thing| away(thing, place) < 40.0)
+                .filter(|thing| {
+                    has_stalks(thing.model) || room::solid(thing, &planter.turns).is_some()
+                })
+                .collect();
+            let (mut here, mut stalks) = (0.0, 0.0);
+            for index in 0..60 * 60 {
+                let at = [0, 1].map(|axis| {
+                    let step = [index % 60, index / 60][axis];
+                    (place[axis] - 30 + step) as f32 + 0.25
+                });
+                let much = litter.debris_at(at);
+                here += much / 3600.0;
+                if much == 0.0 {
+                    continue;
+                }
+                if planter.site(at.map(f32::floor)).steep > 2 * LEVEL[1] {
+                    steep += much;
+                }
+                let is_close = |thing: &&&Tree| {
+                    let [x, z] = [0, 1].map(|axis| thing.at[axis] - at[axis]);
+                    x.hypot(z) < 2.0
+                };
+                stalks +=
+                    much * f32::from(u8::from(near.iter().any(|thing| is_close(&thing)))) / 3600.0;
+                let is_bare = litter.at(at) < 0.08;
+                if !near.iter().any(|thing| is_close(&thing))
+                    && !planter.is_at_trunk(at, 40)
+                    && !is_bare
+                {
+                    in_the_open += much;
+                }
+            }
+            println!(
+                "{place:?}: {:.1}% red, {:.1}% near things",
+                here * 100.0,
+                stalks * 100.0
+            );
+            red += here * 3600.0;
+            all += 3600.0;
+        }
+        let shares = [red / all, steep / red, in_the_open / red];
+        println!("red, and of that on slopes and in the open: {shares:.3?}");
+        assert!((0.005..0.12).contains(&shares[0]), "{shares:?}");
+        assert!(shares[1] < 0.02 && shares[2] < 0.2, "{shares:?}");
+    }
+
+    #[test]
+    fn moss_is_only_on_some_sticks_in_damp_places() {
+        let (map, ground, undergrowth) = land();
+        // Sticks and mossy ones in dry places, and in damp ones.
+        let mut counts = [[0; 2]; 2];
+        for place in places().step_by(2) {
+            let mut here = [0; 2];
+            for stick in &grow(map, ground, undergrowth, place).things {
+                let Some(model) = NUMBERS.iter().position(|number| *number == stick.model) else {
+                    continue;
+                };
+                let is_mossy = lab_ground::LAB_WOODS[model] == lab_ground::Wood::Mossy;
+                let damp = crate::damp::at(ground, stick.at.map(f32::floor));
+                let kind = match damp {
+                    ..crate::damp::TYPICAL => 0,
+                    0.7.. => 1,
+                    _ => continue,
+                };
+                counts[kind][0] += 1;
+                counts[kind][1] += usize::from(is_mossy);
+                here[0] += 1;
+                here[1] += usize::from(is_mossy);
+            }
+            println!("{place:?}: {here:?}");
+        }
+        println!("sticks and mossy ones in dry places, and in damp ones: {counts:?}");
+        assert!(counts[0][0] > 100 && counts[0][1] == 0, "{counts:?}");
+        let mossy = counts[1][1] as f32 / counts[1][0] as f32;
+        assert!((0.05..0.5).contains(&mossy), "{counts:?}");
     }
 
     #[test]

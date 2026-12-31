@@ -90,6 +90,8 @@ pub(crate) struct Shapes {
     barks: Images,
     /// See `are_solid`.
     solid: [u32; 4],
+    /// See `first_bumpy`.
+    first_bumpy: u32,
 }
 
 /// A piece that is small enough to be sent to the GPU in one frame.
@@ -167,6 +169,7 @@ impl ForestData {
             normals: pictures(|pictures| &pictures.normals, false),
             barks: large_images(&barks, bark_size, materials.has_large_leaves(), pool),
             solid: are_solid(&slices),
+            first_bumpy: first_bumpy(materials),
         };
         Self {
             count: 0,
@@ -395,6 +398,7 @@ impl ForestData {
             forest.wind.towards[1],
         ]);
         put(&self.shapes.solid.map(f32::from_bits));
+        put(&[f32::from_bits(self.shapes.first_bumpy), 0.0, 0.0, 0.0]);
         // Shadows of plants are only close to the camera, where those are meshes.
         let has_pictures = camera.shapes == Detail::EveryTwig;
         for model in 0..MAX_MODELS {
@@ -496,6 +500,14 @@ fn with_small_cards(images: &[&[[u8; 4]]], side: usize, small: usize, pool: &Poo
     let mut all = compress(others, None);
     (all.layers).append(&mut compress(cards, Some(Cards::Small)).layers);
     all
+}
+
+/// The number of the first wood with a normal map, and [`GROUND`] if there is none.
+fn first_bumpy(materials: &Materials) -> u32 {
+    if materials.bumpy == 0 {
+        return GROUND.into();
+    }
+    (materials.images.len() - materials.small_cards - materials.bumpy) as u32
 }
 
 /// Which images have no holes: one bit for each. Those are of wood, stone and moss, which
@@ -673,6 +685,7 @@ mod tests {
             barks: &[],
             bark_size: [0; 2],
             small_cards: 0,
+            bumpy: 0,
         };
         let models = [model(6), model(9)];
         let trees = [1, 0, 1].map(tree);
@@ -729,6 +742,7 @@ mod tests {
                 normals: Images::new(&[], [4; 2], 3, true, None, jobs::background()),
                 barks: Images::new(&[], [4; 2], 3, false, None, jobs::background()),
                 solid: [0; 4],
+                first_bumpy: GROUND.into(),
             }),
             trees: vec![0; 1],
             blocks: Vec::new(),

@@ -137,10 +137,12 @@ Since 2026-12-30, on `feat/lab-ground`. **It is off by default.** `--lab-ground`
 
 What Ales asked for on 2026-12-30, after walking through the first version: much of the cover in the rich red of rotten wood, dark patches of deep soil where it is especially bare, a floor of mostly needles, branches sticking out of it, and dark bark on part of some branches. Pale wood is fine, but on fewer branches, and mostly on those that stand up and are off the ground.
 
-- **Needles** are back. They had been taken out on 2026-12-29 by mistake: Ales had taken the white sticks painted on the soil for needles. They are brown, 1 to 3 cm long, and 14,000 to 42,000 are thrown on each square metre. Fewer stay where red wood or bare soil is.
-- **Red rotten wood** covers 15 to 50% of a place, in patches with soft edges, with crumbs and little blocks. Wood rotted by brown rot breaks into blocks like that.
+- **Needles** are back. They had been taken out on 2026-12-29 by mistake: Ales had taken the white sticks painted on the soil for needles. They are brown, 1 to 3 cm long, and 14,000 to 42,000 are thrown on each square metre. Fewer stay where red wood or bare soil is. **Dry patches are much paler** (Ales, 2026-12-30): the drier a spot, the more its needles have bleached to straw, in patches with soft edges.
+- **Red ground is rare** (Ales, 2026-12-30, after seeing it cover 15 to 50% of a place). It is a picture of its own, "Fine red debris", a little less red than before, and lies where small things gather on level ground: against trunks (95% at the bark), along rotten logs (60%), and between plants on stalks such as ferns (48% for each plant, and more where two are close). All of it stays up to 7 degrees and none from 17 on. In a sample of 50 places it covers 1.4% of the ground, and up to 8% of one. `gather_debris` in `layers.rs` decides where, and `Litter::gather` how much. In the other pictures only a few red crumbs are left.
 - **Deep soil:** dark spots only on bare ground: 5% of a dry ridge, and wherever the litter is thin. None on slopes (Ales, 2026-12-30).
-- **Sticks** come in four kinds (`LAB_WOODS`): dark bark all over, bark in torn pieces with pale wood between them, and only pale wood. Of those meant to stand, 59% are to be pale, and 7% of those that lie (`PALE`), unless there is no pale model of that size. In a sample of 25 places, sticks that reach up out of the litter are pale three times as often as others. The fourth has crusts of grey-green lichen and wisps of beard lichen. Of the sticks that stand up, 18% are meant to have it in the lowest forests and 47% in the highest, and 2 to 6% of those that lie (`LICHEN`). All guesses.
+- **Sticks** come in five kinds (`LAB_WOODS`): dark bark all over, bark in torn pieces with pale wood between them, and only pale wood. Of those meant to stand, 59% are to be pale, and 7% of those that lie (`PALE`), unless there is no pale model of that size. In a sample of 25 places, sticks that reach up out of the litter are pale three times as often as others. The fourth has crusts of grey-green lichen and wisps of beard lichen. Of the sticks that stand up, 18% are meant to have it in the lowest forests and 47% in the highest, and 2 to 6% of those that lie (`LICHEN`). The fifth has moss.
+- **Moss on sticks:** a sleeve on the upper side with gaps, and about 230 tufts for each metre that stand up 2 to 4 cm. Only on sticks from 14 mm on that lie on damp ground: none in dry places, and about one in five where it is damp. This goes further than the rule that moss grows on large wood only, because Ales asked for it.
+- **Twisted, uneven sticks:** close up, each stick has a ring of corners every 3 cm. The rings wind around the middle, turn, get thicker and thinner, and have knots, and broken ends are ragged. Beyond that distance the simple pipe is enough. Bark and wood have normal maps, so grooves catch the light.
 
 All of these numbers are guesses, to be judged by eye.
 
@@ -164,7 +166,7 @@ All of these numbers are guesses, to be judged by eye.
 
 ## The ground lab
 
-`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has five places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, and storm pile. **The game can show it as a prototype, see [above](#the-forest-floor-in-layers-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Moss is missing on purpose.
+`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has six places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, storm pile, and fine red debris. **The game can show it as a prototype, see [above](#the-forest-floor-in-layers-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Moss is missing on purpose.
 
 **How it is made.** As in the game's pictures, thousands of pieces fall on a map of heights and come to rest on what lies there. Sticks from 15 mm on (a slider) are real 3D shapes, and thinner ones are part of the surface. "Show 3D sticks" colours the first kind. The game has to make the same division, because few models are free and foliage has hardly any budget left.
 
@@ -185,7 +187,7 @@ Limits: twigs are stiff and never break, so a storm pile is airy, with tips up t
 
 ## The lab's ground in the game (a prototype)
 
-What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 15 pictures for the blanket (five places on three slopes each, made at 0, 26 and 42 degrees), one of bare soil from the baker, and 17 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
+What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 16 pictures for the blanket (five places on three slopes each, made at 0, 26 and 42 degrees, and fine red debris on level ground), one of bare soil from the baker, and 17 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
 
 **Which place is where:**
 
@@ -195,6 +197,7 @@ What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes 
 | Storm pile | Where the map of fallen wood says that most came down | `STORM` |
 | Wet hollow | More and more from wetness 150 to 215, and beside streams | `shares` |
 | Dry ridge | More and more where it is dry, or where rock is close below | `shares` |
+| Fine red debris | Where small things gather, see [above](#the-look-of-the-floor) | `gather_debris` in `layers.rs` |
 | Under old firs | Everywhere else | |
 
 Medium ground begins at 15 degrees and steep ground at 30, some metres earlier or later (`STEEPER`, `VARIED`). Above about 55 degrees the bare rock shows, as before. All of these are guesses.

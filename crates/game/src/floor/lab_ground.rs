@@ -4,11 +4,18 @@
 
 use std::sync::Arc;
 
-use render::{MOSAIC_SIDE, Mosaic, MosaicPictures, SOIL_PICTURE, Species, TreeShape};
+use render::{
+    DEBRIS_PICTURE, MOSAIC_SIDE, Mosaic, MosaicPictures, SOIL_PICTURE, Species, TreeShape,
+};
 use sim::OPEN_WATER;
 
 use super::{ALL, Planter, SHED_REACH, Site, THIN_TRUNK, kind, luck};
-use crate::{forest::Trunk, random::Random, trees::read_experiment};
+use crate::{
+    damp::{BESIDE_WATER, TYPICAL},
+    forest::Trunk,
+    random::Random,
+    trees::read_experiment,
+};
 
 /// Made by the baker from what the lab exports, and not in the repository: pictures, and models.
 pub const FILES: [&str; 2] = ["ground_lab.mosaic", "ground_lab.trees"];
@@ -30,7 +37,7 @@ mod place {
     pub const COUNT: usize = 5;
 }
 const SLOPES: usize = 3;
-// Bare soil comes after all of them.
+// Bare soil and fine debris come after all of them.
 const _: () = assert!(place::COUNT * SLOPES == SOIL_PICTURE);
 
 /// The sticks that the lab gives the game, each a model: how long they are in centimetres, and how
@@ -56,19 +63,21 @@ pub const LAB_STICKS: [[i32; 2]; 17] = [
     [165, 42],
 ];
 /// What a stick looks like: dark bark all over, bark in pieces with pale wood between them,
-/// only pale wood, or bark with crusts of lichen and strands that hang from it.
+/// only pale wood, bark with crusts of lichen and strands that hang from it, or bark with
+/// cushions of moss on top.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wood {
     Bark,
     Patchy,
     Pale,
     Lichen,
+    Mossy,
 }
 /// For each of them. There are pale ones of every thickness, for sticks that stand up.
 pub const LAB_WOODS: [Wood; LAB_STICKS.len()] = {
-    use Wood::{Bark, Lichen, Pale, Patchy};
+    use Wood::{Bark, Lichen, Mossy, Pale, Patchy};
     [
-        Patchy, Pale, Bark, Patchy, Pale, Bark, Patchy, Pale, Patchy, Bark, Pale, Patchy, Bark,
+        Patchy, Pale, Bark, Patchy, Pale, Mossy, Mossy, Pale, Patchy, Bark, Pale, Mossy, Bark,
         Patchy, Lichen, Lichen, Lichen,
     ]
 };
@@ -78,6 +87,17 @@ const PALE: [i32; 2] = [150, 18];
 /// The same for lichen, in the lowest forests and in the highest: what is off the ground came
 /// down not long ago, or never was in the litter.
 const LICHEN: [[i32; 2]; 2] = [[45, 4], [120, 16]];
+/// How many sticks have moss where it is as damp as at a stream, in parts of `ALL`. None have
+/// any where it is no damper than under half of all trees, and thin ones never do: moss needs years, and
+/// thin wood is gone before that. Ales wants it on some of the damp ones only.
+const MOSSY: f32 = 80.0;
+const MOSSY_THICK: i32 = 14;
+
+/// How many of the sticks have moss at a place as damp as `damp` says, of `ALL`: see damp.rs.
+pub(super) fn mossy_at(damp: f32) -> i32 {
+    let part = (damp - TYPICAL) / (BESIDE_WATER - TYPICAL);
+    (part.clamp(0.0, 1.0) * MOSSY) as i32
+}
 /// The sticks get the numbers of models that this ground replaces, and then numbers after the
 /// last one.
 pub(super) const NUMBERS: [u8; LAB_STICKS.len()] = {
@@ -154,8 +174,14 @@ pub(super) fn sticks_for(picture: u8) -> i32 {
 }
 
 /// One of the three models that are closest to a thickness in millimetres, with the right wood
-/// if there is one of about that size. `high` is how high the place is for lichen, of `ALL`.
-pub(super) fn stick_as_thick_as(thick: i32, stands: bool, high: i32, random: &mut Random) -> usize {
+/// if there is one of about that size. `high` is how high the place is for lichen, and `mossy`
+/// how many sticks have moss there, both of `ALL`.
+pub(super) fn stick_as_thick_as(
+    thick: i32,
+    stands: bool,
+    [high, mossy]: [i32; 2],
+    random: &mut Random,
+) -> usize {
     let lies = usize::from(!stands);
     let lichen = LICHEN[0][lies] + (LICHEN[1][lies] - LICHEN[0][lies]) * high / ALL;
     let luck = random.below(ALL);
@@ -163,6 +189,8 @@ pub(super) fn stick_as_thick_as(thick: i32, stands: bool, high: i32, random: &mu
         Some(Wood::Lichen)
     } else if luck < lichen + PALE[lies] {
         Some(Wood::Pale)
+    } else if !stands && thick >= MOSSY_THICK && luck >= ALL - mossy {
+        Some(Wood::Mossy)
     } else {
         None
     };
@@ -172,7 +200,7 @@ pub(super) fn stick_as_thick_as(thick: i32, stands: bool, high: i32, random: &mu
         let is_near = (model * 6..model * 15).contains(&(thick * 10));
         !is_near || {
             let wood = LAB_WOODS[number];
-            Some(wood).filter(|wood| matches!(wood, Wood::Pale | Wood::Lichen)) != special
+            Some(wood).filter(|wood| !matches!(wood, Wood::Bark | Wood::Patchy)) != special
         }
     };
     all.sort_by_key(|number| {
@@ -193,7 +221,7 @@ impl Lab {
         let named = |error: String| format!("{}: {error}", FILES[0]);
         let file = read_experiment(FILES[0]).map_err(|error| named(error.to_string()))?;
         let pictures = MosaicPictures::read(&file).map_err(|error| named(error.into()))?;
-        if pictures.count() != SOIL_PICTURE + 1 {
+        if pictures.count() != DEBRIS_PICTURE + 1 {
             return Err(named("other pictures than the game knows".into()));
         }
         Ok(Arc::new(Self { pictures }))
@@ -352,7 +380,7 @@ mod tests {
         // And there is one for every thickness.
         for thick in [12, 20, 40, 85] {
             for (stands, luck) in [(false, 3), (false, 4), (true, 5), (true, 6)] {
-                let model = stick_as_thick_as(thick, stands, 128, &mut Random(luck));
+                let model = stick_as_thick_as(thick, stands, [128, 64], &mut Random(luck));
                 let larger = thick as f32 / LAB_STICKS[model][1] as f32;
                 assert!((0.6..1.5).contains(&larger), "{thick} {larger}");
             }

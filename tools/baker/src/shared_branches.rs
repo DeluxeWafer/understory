@@ -292,6 +292,7 @@ fn seen_as_groups(
         barks,
         bark_size: bark::SIZE,
         small_cards: 0,
+        bumpy: 0,
     };
     let numbers: Vec<usize> = (0..trees.len()).collect();
     at_once(&numbers, |number| {
@@ -756,6 +757,7 @@ fn whole_pictures(shared: &BranchedTrees, number: usize, tree: &Tree) -> Picture
         barks: &[],
         bark_size: bark::SIZE,
         small_cards: 0,
+        bumpy: 0,
     };
     let one = &shared.trees[number];
     pictures(&mesh, &materials, one.height, one.radius)
@@ -1925,6 +1927,7 @@ mod tests {
             barks: &barks,
             bark_size: bark::SIZE,
             small_cards: 0,
+            bumpy: 0,
         };
         let bare = seen_as_groups(shared, &trees, [&images, &barks], false);
         let numbers: Vec<usize> = (0..trees.len()).collect();

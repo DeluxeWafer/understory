@@ -17,7 +17,7 @@ pub fn high_enough(height: f32) -> i32 {
 }
 
 /// Beside a stream it is damp all summer, whatever the ground is like. A guess.
-const BESIDE_WATER: f32 = 0.85;
+pub const BESIDE_WATER: f32 = 0.85;
 
 /// From 0 for the driest ridges to 1 at a stream, for a place in metres.
 pub fn at(ground: &GroundMaps, [x, z]: [f32; 2]) -> f32 {

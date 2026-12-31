@@ -64,6 +64,25 @@ pub struct Place {
     pub steep: f32,
 }
 
+/// Something that fine debris gathers against, or between: everything within `reach` of a line, less
+/// further away, in metres. Where several are close, there is more.
+#[derive(Clone, Copy, Debug)]
+pub struct Gathers {
+    pub ends: [[f32; 2]; 2],
+    /// Half of its width.
+    pub radius: f32,
+    pub reach: f32,
+    /// How much right beside it, where 1 is enough for the ground to be covered.
+    pub much: f32,
+}
+
+/// Litter this thin in metres is about to end. Bare ground is right beside it, and fine debris on
+/// it, but less than against something: this much.
+const NEARLY_BARE: [f32; 2] = [0.075, 0.045];
+const BESIDE_BARE: f32 = 0.35;
+/// Where so much has gathered that debris begins to show, and where nothing else does.
+const SHOWS: [f32; 2] = [0.4, 0.95];
+
 pub struct Litter {
     /// The first point, in whole metres.
     first: [i32; 2],
@@ -73,6 +92,8 @@ pub struct Litter {
     thickness: Vec<u8>,
     /// How thick it can get there, in the same parts.
     most: Vec<u8>,
+    /// How much of it is fine debris: see `gather`.
+    debris: Vec<u8>,
 }
 
 /// From 0 to 1 between two numbers, without corners.
@@ -206,6 +227,7 @@ impl Litter {
             first,
             side,
             thickness: thickness.collect(),
+            debris: vec![0; side * side],
             most: (most.iter())
                 .map(|most| (most / BLANKET_THICKEST * 255.0) as u8)
                 .collect(),
@@ -227,6 +249,7 @@ impl Litter {
             side: BLANKET_SIDE,
             thickness: crop(&self.thickness),
             most: crop(&self.most),
+            debris: crop(&self.debris),
         }
     }
 
@@ -244,6 +267,69 @@ impl Litter {
                 *thick = (filled.min(i32::from(*most)) as u8).max(*thick);
             }
         }
+    }
+
+    /// Finds out where fine red debris covers it: against what `all` lists and beside bare ground, in
+    /// patches. `level` says how much of it stays at a whole metre, from 0 on slopes to 1.
+    pub fn gather(&mut self, seed: u64, all: &[Gathers], level: impl Fn([i32; 2]) -> f32) {
+        let mut much = vec![0.0f32; self.side * self.side];
+        let step = |axis: usize, at: f32| {
+            let step = ((at - self.first[axis] as f32) * PER_METRE as f32) as i32;
+            step.clamp(0, self.side as i32) as usize
+        };
+        for one in all {
+            let [start, end] = one.ends;
+            let reach = one.radius + one.reach;
+            let range = |axis: usize| {
+                let low = step(axis, start[axis].min(end[axis]) - reach);
+                low..step(axis, start[axis].max(end[axis]) + reach + 0.5)
+            };
+            for (z, x) in range(1).flat_map(|z| range(0).map(move |x| (z, x))) {
+                let steps = [x, z];
+                let at = [0, 1]
+                    .map(|axis| self.first[axis] as f32 + steps[axis] as f32 / PER_METRE as f32);
+                let [east, south] = away(at, one.ends);
+                let far = (east * east + south * south).sqrt() - one.radius;
+                much[z * self.side + x] += one.much * (1.0 - smooth(0.0, one.reach, far));
+            }
+        }
+        let lumps = Noise::new(seed, &LUMPS);
+        let across = self.side / PER_METRE as usize + 1;
+        let levels: Vec<f32> = (0..across * across)
+            .map(|index| {
+                let [x, z] = [index % across, index / across].map(|step| step as i32);
+                level([self.first[0] + x, self.first[1] + z])
+            })
+            .collect();
+        for (index, much) in much.iter().enumerate() {
+            let [x, z] = [index % self.side, index / self.side];
+            let [column, row] = [x, z].map(|step| step / PER_METRE as usize);
+            let part = [x, z].map(|step| (step % PER_METRE as usize) as f32 / PER_METRE as f32);
+            let level = {
+                let value =
+                    |right: usize, down: usize| levels[(row + down) * across + column + right];
+                let [upper, lower] = [0, 1].map(|down| {
+                    let [left, right] = [value(0, down), value(1, down)];
+                    left + (right - left) * part[0]
+                });
+                upper + (lower - upper) * part[1]
+            };
+            let thick = f32::from(self.thickness[index]) / 255.0 * BLANKET_THICKEST;
+            let bare = BESIDE_BARE * smooth(NEARLY_BARE[0], NEARLY_BARE[1], thick);
+            let [x, z] = [x, z].map(|step| step as i32);
+            let lump = lumps.height(self.first[0] * PER_METRE + x, self.first[1] * PER_METRE + z);
+            let patch = (1.0 + (lump / STEPS_PER_METRE) as f32 / 110.0).clamp(0.2, 1.45);
+            let much = (much + bare).min(1.3) * level * patch;
+            self.debris[index] = (smooth(SHOWS[0], SHOWS[1], much) * 255.0 + 0.5) as u8;
+        }
+    }
+
+    /// How much of it is fine debris at the point closest to a place, from 0 to 1.
+    #[cfg(test)]
+    pub fn debris_at(&self, at: [f32; 2]) -> f32 {
+        let [x, z] = [0, 1]
+            .map(|axis| ((at[axis] - self.first[axis] as f32) * PER_METRE as f32).round() as usize);
+        f32::from(self.debris[z * self.side + x]) / 255.0
     }
 
     /// How thick it is, in metres. None outside of the grid.
@@ -271,6 +357,7 @@ impl Litter {
         Blanket {
             first: self.first,
             thickness: &self.thickness,
+            debris: &self.debris,
             version,
         }
     }
@@ -388,6 +475,49 @@ mod tests {
             let at = [index % 90 + 32, index / 90 + 46].map(|at| at as f32 + 0.4);
             assert!(part.at(at) > 0.0 && (part.at(at) - wide.at(at)).abs() < 1e-5);
         }
+    }
+
+    #[test]
+    fn debris_gathers_against_things_on_level_ground_only() {
+        let round = |at: [f32; 2], much: f32| Gathers {
+            ends: [at; 2],
+            radius: 0.4,
+            reach: 1.0,
+            much,
+        };
+        let trunks: Vec<_> = (0..20)
+            .map(|index| {
+                round(
+                    [
+                        10.0 + 4.0 * (index % 5) as f32,
+                        30.0 + 4.0 * (index / 5) as f32,
+                    ],
+                    0.95,
+                )
+            })
+            .collect();
+        let average = |level: f32, off: f32, all: &[Gathers]| {
+            let mut litter = litter([0, 0], 1.0);
+            litter.gather(9, all, |_| level);
+            let all = trunks.iter().map(|trunk| {
+                let [x, z] = trunk.ends[0];
+                litter.debris_at([x + off, z])
+            });
+            all.sum::<f32>() / trunks.len() as f32
+        };
+        let [beside, away] = [0.5, 2.0].map(|off| average(1.0, off, &trunks));
+        assert!(beside > 0.3 && away < 0.05, "{beside} {away}");
+        assert_eq!(average(0.0, 0.5, &trunks), 0.0);
+        // One plant gathers little, and two next to each other more than twice as much.
+        let plant = |trunk: &Gathers, off: f32| Gathers {
+            radius: 0.0,
+            ..round([trunk.ends[0][0] + off, trunk.ends[0][1]], 0.42)
+        };
+        let one: Vec<_> = trunks.iter().map(|trunk| plant(trunk, 0.0)).collect();
+        let mut two = one.clone();
+        two.extend(trunks.iter().map(|trunk| plant(trunk, 0.5)));
+        let [alone, between] = [one, two].map(|all| average(1.0, 0.25, &all));
+        assert!(between > 2.0 * alone && between > 0.2, "{alone} {between}");
     }
 
     #[test]

@@ -1,27 +1,27 @@
 //! Turns what the ground lab exports into files for the game: pictures of all five places on
-//! three slopes and one of bare soil, and single sticks that lie on them, as models. `tools/ground_lab/export.ps1` makes what
-//! this reads.
+//! three slopes, bare soil and fine red debris, and single sticks that lie on them, as models.
+//! `tools/ground_lab/export.ps1` makes what this reads.
 
-use std::{error::Error, fs, thread};
+use std::{error::Error, f32::consts::TAU, fs, thread};
 
 use game::{LAB_STICKS, LAB_WOODS, Random, Wood};
 use render::{
-    MOSAIC_PICTURE, MosaicImage, MosaicPictures, SOIL_PICTURE, Species, TreeMesh, TreeShape,
-    TreeVertex,
+    DEBRIS_PICTURE, MOSAIC_PICTURE, MosaicImage, MosaicPictures, SOIL_PICTURE, Species, TreeMesh,
+    TreeShape, TreeVertex,
 };
 
 use crate::{
     floor::{scaled, tube},
-    floor_images::{self, Picture},
+    floor_images::{self, Picture, step},
     soil::Square,
-    tree_images::mix,
+    tree_images::{bumps, mix},
     trees::{Vector, add, cross, length, unit},
 };
 
 /// How many slopes there are of every place, and how many places.
 const SLOPES: usize = 3;
 const PLACES: usize = 5;
-const _: () = assert!(PLACES * SLOPES == SOIL_PICTURE);
+const _: () = assert!(PLACES * SLOPES == SOIL_PICTURE && SOIL_PICTURE + 1 == DEBRIS_PICTURE);
 
 /// Linear light of bare soil on average: dark, as deep soil in the shade of trees is. By eye.
 const SOIL: Vector = [0.062, 0.043, 0.028];
@@ -211,7 +211,9 @@ fn look(wood: Wood, radius: f32, lights: &Lights) -> (Picture, Vector) {
         Wood::Pale => (Picture::BareWood, divided(PALE, lights.bare)),
         Wood::Lichen if radius > THIN => (Picture::LichenBark, [1.0; 3]),
         Wood::Patchy if radius > THIN => (Picture::PatchyBark, [1.0; 3]),
-        Wood::Bark if radius > 2.0 * THIN => (Picture::Bark, divided(DARK, lights.bark)),
+        Wood::Bark | Wood::Mossy if radius > 2.0 * THIN => {
+            (Picture::Bark, divided(DARK, lights.bark))
+        }
         _ => (Picture::BareWood, divided(DARK, lights.bare)),
     }
 }
@@ -287,16 +289,25 @@ fn single(stick: &[Part], wood: Wood, lights: &Lights) -> TreeShape {
     let [low, _] = ends(roll, &stick[..1]);
     let lower = |at: Vector| add(place(roll, at), [0.0, low, 0.0], -1.0);
     let mut meshes = [TreeMesh::default(), TreeMesh::default()];
+    let mut lowest = 0.0;
     for (number, part) in stick.iter().enumerate() {
         let thickest = part.path.iter().fold(0.0, |most, (_, r)| r.max(most));
         let look = look(wood, thickest, lights);
         let sides = match thickest {
-            0.025.. => 8,
-            0.012.. => 6,
-            0.004.. => 4,
+            0.02.. => 10,
+            0.01.. => 8,
+            0.006.. => 6,
+            0.003.. => 4,
             _ => 3,
         };
-        add_part(&mut meshes[0], part, look, sides, 1, lower);
+        let seed = 7000 + (stick.len() * 100 + number) as u64 + (thickest * 1e5) as u64;
+        let path: Vec<_> = (part.path.iter()).map(|(at, r)| (lower(*at), *r)).collect();
+        let first = meshes[0].vertices.len();
+        rough_part(&mut meshes[0], &path, part.snapped, look, sides, seed);
+        if number == 0 {
+            let corners = meshes[0].vertices[first..].iter();
+            lowest = corners.fold(f32::MAX, |low, corner| low.min(corner.position[1]));
+        }
         // Further away only what is thick enough to be seen from there.
         if number == 0 {
             add_part(&mut meshes[1], part, look, 4, 3, lower);
@@ -304,15 +315,351 @@ fn single(stick: &[Part], wood: Wood, lights: &Lights) -> TreeShape {
             add_part(&mut meshes[1], part, look, 3, 3, lower);
         }
     }
-    if wood == Wood::Lichen {
-        let path: Vec<_> = (stick[0].path.iter())
-            .map(|(at, r)| (lower(*at), *r))
-            .collect();
-        for (mesh, every) in meshes.iter_mut().zip([1, 2]) {
-            beards(mesh, &path, every);
+    let path: Vec<_> = (stick[0].path.iter())
+        .map(|(at, r)| (lower(*at), *r))
+        .collect();
+    match wood {
+        Wood::Lichen => {
+            for (mesh, every) in meshes.iter_mut().zip([1, 2]) {
+                beards(mesh, &path, every);
+            }
         }
+        Wood::Mossy => {
+            for (mesh, is_near) in meshes.iter_mut().zip([true, false]) {
+                moss(mesh, &path, is_near);
+            }
+        }
+        _ => {}
+    }
+    // Winding has taken it a little below the ground.
+    for corner in &mut meshes[0].vertices {
+        corner.position[1] -= lowest;
     }
     shape(meshes)
+}
+
+/// Metres between two rings of a stick up close.
+const RING: f32 = 0.032;
+/// How far a stick twists around itself, in turns for each metre. One turn also takes about this
+/// long to wind the whole stick once around its middle line.
+const TWIST: f32 = 1.7;
+/// How far it winds away from that line, and how far its sides are from round, both in parts of
+/// its radius. By eye.
+const WINDS: f32 = 0.5;
+const UNEVEN: f32 = 0.32;
+/// Metres of a stick until its picture repeats.
+const PICTURE_LONG: f32 = 1.1;
+/// How much of its width goes around a stick.
+const PICTURE_AROUND: f32 = 0.5;
+
+/// The places on a path that are so far apart, on a smooth curve through all of its bends.
+fn smoothed(path: &[(Vector, f32)], apart: f32) -> Vec<(Vector, f32)> {
+    let last = path.len() - 1;
+    let mut result = vec![path[0]];
+    for at in 0..last {
+        let four = [at.max(1) - 1, at, at + 1, (at + 2).min(last)].map(|at| path[at]);
+        let long = length(add(four[2].0, four[1].0, -1.0));
+        let steps = (long / apart).round().max(1.0) as usize;
+        for step in 1..=steps {
+            let t = step as f32 / steps as f32;
+            // Catmull-Rom: it goes through the second and third, and its direction there is
+            // from the one before to the one after.
+            let share = [
+                -0.5 * t + t * t - 0.5 * t * t * t,
+                1.0 - 2.5 * t * t + 1.5 * t * t * t,
+                0.5 * t + 2.0 * t * t - 1.5 * t * t * t,
+                -0.5 * t * t + 0.5 * t * t * t,
+            ];
+            let place = std::array::from_fn(|axis| {
+                (four.iter().zip(share))
+                    .map(|((place, _), share)| place[axis] * share)
+                    .sum()
+            });
+            result.push((place, mix(four[1].1, four[2].1, t)));
+        }
+    }
+    result
+}
+
+/// One stick or side twig as it looks up close. Wood grows in a slight twist, with knots and
+/// flat sides, so nothing about it is a smooth pipe.
+fn rough_part(
+    mesh: &mut TreeMesh,
+    path: &[(Vector, f32)],
+    snapped: [bool; 2],
+    (picture, color): (Picture, Vector),
+    sides: u32,
+    seed: u64,
+) {
+    let path = smoothed(path, RING);
+    let (first, last) = (path[0].0, path[path.len() - 1].0);
+    let ahead = unit(add(last, first, -1.0));
+    let other = if ahead[1].abs() < 0.8 {
+        [0.0, 1.0, 0.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let right = unit(cross(ahead, other));
+    let up = cross(right, ahead);
+    let long = path.len() as f32 * RING;
+    let mut random = Random(seed);
+    let turns = TWIST
+        * random.between(0.6, 1.4)
+        * if random.bits().is_multiple_of(2) {
+            1.0
+        } else {
+            -1.0
+        };
+    let start = random.between(0.0, TAU);
+    // One knot or so on every 30 cm: how far along, on which side, and how large.
+    let knots: Vec<_> = (0..(long * 3.5 + 0.5) as usize)
+        .map(|_| [(0.0, long), (0.0, TAU), (0.15, 0.4)].map(|(from, to)| random.between(from, to)))
+        .collect();
+    let mut far = 0.0;
+    let mut rings: Vec<Vec<Vector>> = Vec::new();
+    // Along the stick for each ring, and how far it has twisted.
+    let mut along: Vec<[f32; 2]> = Vec::new();
+    for (index, (place, r)) in path.iter().enumerate() {
+        if index > 0 {
+            far += length(add(*place, path[index - 1].0, -1.0));
+        }
+        let part = far / long;
+        let twist = start + far * turns * TAU + 1.2 * (bumps([part, 0.5], [8, 1], seed) - 0.5);
+        // Ends stay where they are, because side twigs begin on others.
+        let free = (far / 0.06).min((long - far).max(0.0) / 0.06).min(1.0);
+        let winds = WINDS * r * free * mix(0.4, 1.4, bumps([part, 0.2], [9, 1], seed + 1));
+        let middle = add(*place, right, winds * (twist * 0.8).cos());
+        // Less up and down, or a stick would hardly touch the ground.
+        let middle = add(middle, up, 0.5 * winds * (twist * 0.8).sin());
+        let ring = (0..sides).map(|side| {
+            let angle = side as f32 / sides as f32 * TAU;
+            let on_wood = angle - twist;
+            let patch = bumps(
+                [part, on_wood.rem_euclid(TAU) / TAU],
+                [(long / 0.07) as usize + 2, 4],
+                seed + 2,
+            );
+            let lobes = 0.55 * (2.0 * on_wood).cos() + 0.25 * (3.0 * on_wood + 1.0).cos();
+            let mut wide = 1.0 + UNEVEN * (lobes * 0.6 + (patch - 0.5) * 1.2);
+            for [at, side, large] in &knots {
+                let off = (far - at) / (0.012 + 1.2 * r);
+                let facing = (angle - side).cos().max(0.0);
+                wide += large * (-off * off).exp() * facing * facing;
+            }
+            let out = add(scaled(right, angle.cos()), up, angle.sin());
+            add(middle, out, r * wide)
+        });
+        rings.push(ring.collect());
+        along.push([far, twist]);
+    }
+    // Broken ends are closed by a ragged cone. The others are thin enough to need nothing.
+    let mut close = |at_end: bool| {
+        let here = if at_end { rings.len() - 1 } else { 0 };
+        let r = path[if at_end { path.len() - 1 } else { 0 }].1;
+        let out = scaled(ahead, if at_end { 1.0 } else { -1.0 });
+        let middle = rings[here]
+            .iter()
+            .fold([0.0; 3], |sum, at| add(sum, *at, 1.0));
+        let middle = scaled(middle, 1.0 / sides as f32);
+        let ring: Vec<_> = (rings[here].iter())
+            .map(|at| {
+                let inwards = std::array::from_fn(|axis| mix(middle[axis], at[axis], 0.2));
+                add(inwards, out, r * random.between(0.2, 1.1))
+            })
+            .collect();
+        let [far, twist] = along[here];
+        let look = [far + if at_end { r } else { -r }, twist];
+        if at_end {
+            rings.push(ring);
+            along.push(look);
+        } else {
+            rings.insert(0, ring);
+            along.insert(0, look);
+        }
+    };
+    for (end, is_snapped) in [false, true].into_iter().zip(snapped) {
+        if is_snapped {
+            close(end);
+        }
+    }
+    let first = mesh.vertices.len() as u32;
+    let color = color.map(|part| (part.sqrt() * 255.0).min(255.0) as u8);
+    let count = sides as usize;
+    for (ring, places) in rings.iter().enumerate() {
+        let [before, after] = [ring.max(1) - 1, (ring + 1).min(rings.len() - 1)];
+        let middle = places.iter().fold([0.0; 3], |sum, at| add(sum, *at, 1.0));
+        let middle = scaled(middle, 1.0 / sides as f32);
+        let [far, twist] = along[ring];
+        for side in 0..=count {
+            let [left, here, next] = [side + count - 1, side, side + 1].map(|side| side % count);
+            // How the surface lies between the corners around this one.
+            let lengthwise = add(rings[after][here], rings[before][here], -1.0);
+            let around = add(places[next], places[left], -1.0);
+            let out = add(places[here], middle, -1.0);
+            let normal = cross(around, lengthwise);
+            let normal = if dot(normal, out) < 0.0 {
+                scaled(normal, -1.0)
+            } else {
+                normal
+            };
+            let normal = if length(normal) > 1e-9 { normal } else { out };
+            mesh.vertices.push(TreeVertex {
+                position: places[here],
+                normal: unit(normal),
+                open_sky: open_sky(places[here][1]),
+                color,
+                material: picture as u8,
+                // The grain twists as the wood does. Files have no numbers below 0.
+                uv: [
+                    (side as f32 / sides as f32 - twist / TAU) * PICTURE_AROUND + 4.0,
+                    far / PICTURE_LONG + 1.0,
+                ],
+                along_branch: 0.0,
+                moment: 0.0,
+            });
+        }
+    }
+    join(mesh, first, sides, rings.len() as u32);
+}
+
+/// Less near the ground, as for all wood on the floor: see `tube`.
+fn open_sky(high: f32) -> f32 {
+    mix(0.5, 0.95, step(-0.05, 0.35, high))
+}
+
+/// Triangles between rings of corners that follow each other, each with one more than `sides`.
+fn join(mesh: &mut TreeMesh, first: u32, sides: u32, rings: u32) {
+    for ring in 0..rings - 1 {
+        for side in 0..sides {
+            let here = first + ring * (sides + 1) + side;
+            let above = here + sides + 1;
+            mesh.indices
+                .extend([here, here + 1, above + 1, here, above + 1, above]);
+        }
+    }
+}
+
+/// How thick moss lies on a stick at most, in metres, and how high its stems stand up from it.
+const MOSS_THICK: f32 = 0.009;
+const MOSS_HIGH: [f32; 2] = [0.02, 0.042];
+/// Metres of moss until its two pictures repeat.
+const MOSS_PICTURE: f32 = 0.45;
+const FRINGE_PICTURE: f32 = 0.1;
+/// Tufts of moss for each metre of stick, if it were covered all along.
+const TUFTS: f32 = 230.0;
+
+/// Cushions of moss on the upper side of a stick, in pieces, and up close with stems that stand
+/// up from it, so that its outline is soft.
+fn moss(mesh: &mut TreeMesh, path: &[(Vector, f32)], is_near: bool) {
+    let path = smoothed(path, if is_near { RING } else { 0.12 });
+    let seed = 9500 + (path[0].1 * 1e5) as u64;
+    let long: f32 = (path.windows(2))
+        .map(|pair| length(add(pair[1].0, pair[0].0, -1.0)))
+        .sum();
+    let ahead = unit(add(path[path.len() - 1].0, path[0].0, -1.0));
+    let side = unit(cross(ahead, [0.0, 1.0, 0.0]));
+    let up = cross(side, ahead);
+    let out = |angle: f32| add(scaled(side, angle.sin()), up, angle.cos());
+    // For every place how far along it is, and how much moss there is, from 0 to 1.
+    let mut far = 0.0;
+    let mut all = Vec::new();
+    for (index, (place, r)) in path.iter().enumerate() {
+        if index > 0 {
+            far += length(add(*place, path[index - 1].0, -1.0));
+        }
+        let waves = [(long / 0.26) as usize + 2, 1];
+        let patch = bumps([far / long * 0.98, 0.5], waves, seed);
+        let ends = (far / 0.08).min((long - far) / 0.08).clamp(0.0, 1.0);
+        all.push((*place, *r, far, step(0.36, 0.62, patch) * ends));
+    }
+    let vertex = |position: Vector, normal: Vector, picture: Picture, uv, light: f32| TreeVertex {
+        position,
+        normal: unit(normal),
+        open_sky: open_sky(position[1]),
+        color: [(light * 255.0) as u8; 3],
+        material: picture as u8,
+        uv,
+        along_branch: 0.0,
+        moment: 0.0,
+    };
+    // How far above the middle line its surface is, at an angle from straight up.
+    let surface = |r: f32, far: f32, much: f32, angle: f32| {
+        // Below the bark where it ends, so that it has no edge.
+        let covers = much * (1.0 - step(0.9, 1.9, angle.abs()));
+        let lumps = bumps(
+            [far / long * 0.98, angle / TAU + 0.5],
+            [(long / 0.05) as usize + 2, 5],
+            seed + 1,
+        );
+        r * mix(0.8, 1.12, step(0.0, 0.35, covers)) + MOSS_THICK * covers * mix(0.4, 1.3, lumps)
+    };
+    const WIDEST: f32 = 1.9;
+    let sides: u32 = if is_near { 8 } else { 4 };
+    let first = mesh.vertices.len() as u32;
+    for (place, r, far, much) in &all {
+        for number in 0..=sides {
+            let angle = (number as f32 / sides as f32 * 2.0 - 1.0) * WIDEST;
+            let out = out(angle);
+            mesh.vertices.push(vertex(
+                add(*place, out, surface(*r, *far, *much, angle)),
+                out,
+                Picture::Moss,
+                [
+                    far / MOSS_PICTURE,
+                    angle * (r + MOSS_THICK) / MOSS_PICTURE + 1.0,
+                ],
+                0.95,
+            ));
+        }
+    }
+    join(mesh, first, sides, all.len() as u32);
+    if !is_near {
+        return;
+    }
+    // Tufts of stems, each turned another way, so that they show from everywhere.
+    let mut random = Random(seed + 2);
+    for _ in 0..(long * TUFTS) as usize {
+        let at = random.between(0.0, (all.len() - 1) as f32);
+        let angle = random.between(-1.5, 1.5);
+        let [turn, lean, tall, wide, picture, light] = [
+            (0.0, TAU),
+            (0.2, 1.3),
+            (MOSS_HIGH[0], MOSS_HIGH[1]),
+            (0.02, 0.036),
+            (0.0, 1.0),
+            (0.8, 1.05),
+        ]
+        .map(|(low, high)| random.between(low, high));
+        let [here, next] = [all[at as usize], all[at as usize + 1]];
+        let between = |one: f32, other: f32| mix(one, other, at.fract());
+        let [r, far, much] = [
+            between(here.1, next.1),
+            between(here.2, next.2),
+            between(here.3, next.3),
+        ];
+        // Small ones where moss ends, and none on bark.
+        if much < 0.25 {
+            continue;
+        }
+        let place = std::array::from_fn(|axis| between(here.0[axis], next.0[axis]));
+        let up = out(angle);
+        let around = cross(ahead, up);
+        let along = |turn: f32| add(scaled(ahead, turn.cos()), around, turn.sin());
+        let foot = add(place, up, surface(r, far, much, angle) - 0.004);
+        let stem = scaled(unit(add(up, along(turn), lean)), tall * much);
+        let aside = scaled(along(turn + TAU / 4.0), wide * 0.5);
+        let start = mesh.vertices.len() as u32;
+        for corner in 0..4 {
+            let [x, high] = [corner & 1, corner >> 1].map(|part| part as f32);
+            let position = add(add(foot, aside, x * 2.0 - 1.0), stem, high);
+            let uv = [picture + x * wide / FRINGE_PICTURE, high * 0.97];
+            let light = (light * mix(0.7, 1.0, high)).min(1.0);
+            mesh.vertices
+                .push(vertex(position, up, Picture::MossFringe, uv, light));
+        }
+        mesh.indices
+            .extend([0, 1, 3, 0, 3, 2].map(|corner| start + corner));
+    }
 }
 
 /// Strands of beard lichen for each metre of a stick.
@@ -420,15 +767,19 @@ fn add_part(
 /// The files with all pictures, and with all sticks in the order that the game knows.
 pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     let mut patches = Vec::new();
-    for number in 0..PLACES * SLOPES {
+    // The last one is fine debris, which has no slopes.
+    for number in 0..=PLACES * SLOPES {
         let file = format!("{from}/{}-{}.ground", number / SLOPES, number % SLOPES);
         let bytes = fs::read(&file).map_err(|error| format!("{file}: {error}"))?;
         patches.push(Patch::read(&bytes).map_err(|error| format!("{file}: {error}"))?);
     }
-    let sticks: Vec<_> = patches.iter().flat_map(|patch| &patch.sticks).collect();
+    let sticks: Vec<_> = (patches[..PLACES * SLOPES].iter())
+        .flat_map(|patch| &patch.sticks)
+        .collect();
     let soil = Patch::soil(patches[0].side);
     let images: Vec<_> = thread::scope(|scope| {
-        let work: Vec<_> = (patches.iter().chain([&soil]))
+        let work: Vec<_> = (patches[..SOIL_PICTURE].iter())
+            .chain([&soil, &patches[SOIL_PICTURE]])
             .map(|patch| scope.spawn(|| patch.picture()))
             .collect();
         (work.into_iter())
@@ -487,6 +838,80 @@ mod tests {
         // Nothing is far brighter than the rest.
         let bright = shaded.iter().filter(|color| color[0] > 3.5 * SOIL[0]);
         assert!(bright.count() < shaded.len() / 500);
+    }
+
+    /// A stick that is 1.2 m long and 4 cm thick, as the lab would give it.
+    fn stick(wood: Wood) -> TreeShape {
+        let path = (0..=6).map(|at| ([at as f32 * 0.2, 0.0, 0.02 * (at % 2) as f32], 0.02));
+        let part = Part {
+            path: path.collect(),
+            snapped: [true, false],
+        };
+        let lights = Lights {
+            bare: [0.5; 3],
+            bark: [0.5; 3],
+        };
+        single(&[part], wood, &lights)
+    }
+
+    #[test]
+    fn sticks_are_uneven_but_lie_on_the_ground() {
+        for wood in LAB_WOODS {
+            let shape = stick(wood);
+            for vertex in shape.meshes.iter().flat_map(|mesh| &mesh.vertices) {
+                assert!((length(vertex.normal) - 1.0).abs() < 1e-3);
+                // Files can't hold others.
+                assert!(
+                    vertex.uv.iter().all(|at| (0.0..60.0).contains(at)),
+                    "{vertex:?}"
+                );
+            }
+        }
+        let shape = stick(Wood::Bark);
+        let corners = &shape.meshes[0].vertices;
+        let lowest = corners
+            .iter()
+            .fold(f32::MAX, |low, v| low.min(v.position[1]));
+        assert!(lowest.abs() < 1e-5, "{lowest}");
+        // How wide it is from above, in pieces of 5 cm: a pipe is the same everywhere.
+        let wide = (2..22).map(|piece| {
+            let from = piece as f32 * 0.05 - 0.6;
+            let here = corners
+                .iter()
+                .filter(|v| (from..from + 0.05).contains(&v.position[0]))
+                .map(|v| v.position[2]);
+            let [low, high] = here.fold([f32::MAX, f32::MIN], |[low, high], z| {
+                [low.min(z), high.max(z)]
+            });
+            high - low
+        });
+        let [least, most] = wide.fold([f32::MAX, f32::MIN], |[least, most], wide| {
+            [least.min(wide), most.max(wide)]
+        });
+        println!("{least} to {most} m wide");
+        assert!(most > 1.25 * least && least > 0.02 && most < 0.09);
+    }
+
+    #[test]
+    fn moss_is_on_top_of_sticks_and_stands_up_from_them() {
+        let shape = stick(Wood::Mossy);
+        let corners = |picture: Picture| {
+            let all = shape.meshes[0].vertices.iter();
+            all.filter(move |vertex| vertex.material == picture as u8)
+        };
+        let highest = |picture| corners(picture).fold(0.0f32, |high, v| high.max(v.position[1]));
+        let [wood, cushion, stems] =
+            [Picture::Bark, Picture::Moss, Picture::MossFringe].map(highest);
+        assert!(
+            stems > cushion + 0.005 && cushion > wood * 0.9,
+            "{wood} {cushion} {stems}"
+        );
+        // Bark shows from below, and in gaps.
+        assert!(corners(Picture::MossFringe).all(|v| v.normal[1] > -0.1));
+        // From far away it is still green.
+        let far = &shape.meshes[1].vertices;
+        assert!(far.iter().any(|v| v.material == Picture::Moss as u8));
+        assert!(far.iter().all(|v| v.material != Picture::MossFringe as u8));
     }
 
     #[test]

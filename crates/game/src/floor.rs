@@ -58,6 +58,10 @@ const PICTURE_REACH: i32 = 176;
 const ALL: i32 = 256;
 const SEED: u64 = 11;
 
+/// So many of the pictures in floor.trees, at the end, are wood and its normal maps in turns: see
+/// [`Materials::bumpy`].
+pub const BUMPY: usize = 8;
+
 /// The models, in the order of `named_shapes` in the baker's floor.rs. That uses these names,
 /// and a test there compares the order.
 pub mod kind {
@@ -2007,6 +2011,7 @@ fn load(pool: &Pool, has_lab: bool) -> Result<ForestData, String> {
         barks: &species.barks,
         bark_size: species.bark_size,
         small_cards: 0,
+        bumpy: BUMPY,
     };
     let mut models: Vec<_> = (species.shapes.iter()).map(|shape| (shape, None)).collect();
     pool.for_each_chunk(&mut models, 1, |_, both| {
@@ -2178,6 +2183,7 @@ mod tests {
             barks: &species.barks,
             bark_size: species.bark_size,
             small_cards: 0,
+            bumpy: BUMPY,
         };
         let color = |model: u8| {
             let shape = &species.shapes[usize::from(model)];

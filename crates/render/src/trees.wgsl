@@ -261,7 +261,10 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
     // For what it reflects.
     var mirror = normal;
     var shine = 0.0;
-    if ARE_LOW && !is_solid(corner.material) {
+    if ARE_LOW && corner.material >= forest.bumpy.x && corner.material < GROUND {
+        normal = bumpy_wood(corner, normal, lie);
+        mirror = normal;
+    } else if ARE_LOW && !is_solid(corner.material) {
         if is_large_leaf(corner.material) {
             let bumps = bumpy(corner, normal, lie);
             mirror = bumps.xyz;
@@ -348,6 +351,14 @@ fn bumpy(corner: Corner, normal: vec3f, lie: Lie) -> vec4f {
         corner.material - GROWN_BARK + 1u, lie.x, lie.y);
     let slope = (map.ag * 255.0 - 128.0) / 127.0 * STEEPEST_LEAF;
     return vec4f(normalize(normal + lie.right * slope.x + lie.down * slope.y), map.b);
+}
+
+// The same for wood, whose normal map is among the small pictures: see `Materials::bumpy`.
+fn bumpy_wood(corner: Corner, normal: vec3f, lie: Lie) -> vec3f {
+    let map = textureSampleGrad(materials, material_sampler, corner.uv, corner.material + 1u,
+        lie.x, lie.y);
+    let slope = (map.rg * 255.0 - 128.0) / 127.0 * STEEPEST_LEAF;
+    return normalize(normal + lie.right * slope.x + lie.down * slope.y);
 }
 
 @fragment

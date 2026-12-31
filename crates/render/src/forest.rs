@@ -137,7 +137,7 @@ pub(crate) const BLOCK: usize = 64;
 /// As many blocks as one dispatch can have on every GPU.
 pub const MAX_TREES: usize = 65_535 * BLOCK;
 /// Must match `Forest` in tree_data.wgsl.
-pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48 + 16 + 4) + 48;
+pub(crate) const FOREST_BYTES: usize = 4 * 16 + MAX_MODELS * (16 + 48 + 16 + 4) + 64;
 /// Must match `Draw` in choose_trees.wgsl.
 pub(crate) const DRAW_BYTES: usize = 20;
 

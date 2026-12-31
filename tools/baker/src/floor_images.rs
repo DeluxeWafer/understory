@@ -5,7 +5,8 @@ use crate::{
     devils_club, ferns, grape, ground_plants, huckleberry, rhododendron, shrubs, species, sprays,
     tree_images::{self, Image, SIDE, blend, bumps, mix},
 };
-use game::Random;
+use game::{BUMPY, Random};
+use render::slope_pixel;
 
 pub(crate) type Color = [f32; 3];
 pub(crate) type Point = [f32; 2];
@@ -15,7 +16,6 @@ pub(crate) type Point = [f32; 2];
 pub enum Picture {
     Rock,
     Moss,
-    Bark,
     RottenWood,
     SwordFern,
     Salal,
@@ -25,7 +25,6 @@ pub enum Picture {
     Huckleberry,
     Trailing,
     Whorls,
-    BareWood,
     // From here on, see ground_plants.rs.
     Twinflower,
     Bunchberry,
@@ -46,19 +45,32 @@ pub enum Picture {
     RedHuckleberry,
     LadyFern,
     DevilsClub,
-    PatchyBark,
-    /// Bark with crusts and small leaves of pale lichen.
-    LichenBark,
     /// Strands of beard lichen that hang down.
     Beard,
+    /// Stems of moss that stand up side by side. It repeats to the sides.
+    MossFringe,
+    // Wood, and after each one its normal map: see `BUMPY`.
+    Bark,
+    #[expect(dead_code, reason = "a normal map is found by its place")]
+    BarkBumps,
+    BareWood,
+    #[expect(dead_code, reason = "a normal map is found by its place")]
+    BareWoodBumps,
+    PatchyBark,
+    #[expect(dead_code, reason = "a normal map is found by its place")]
+    PatchyBarkBumps,
+    /// Bark with crusts and small leaves of pale lichen.
+    LichenBark,
+    LichenBarkBumps,
 }
+
+const _: () = assert!(Picture::LichenBarkBumps as usize + 1 - Picture::Bark as usize == BUMPY);
 
 pub fn all() -> Vec<Image> {
     let bark = tree_images::all(&species::KINDS[0].look).swap_remove(0);
     let mut images = vec![
         rock(),
         moss(),
-        bark,
         rotten_wood(),
         ferns::picture(&ferns::AVERAGE, 700),
         shrubs::picture(),
@@ -68,22 +80,60 @@ pub fn all() -> Vec<Image> {
         huckleberry::picture(),
         trailing(),
         whorls(),
-        bare_wood(),
     ];
     images.extend(ground_plants::pictures());
     images.push(ferns::picture(&ferns::FORMS[6], 701));
     images.push(sprays::picture());
     images.push(ferns::picture(&ferns::LADY, 702));
     images.push(devils_club::picture());
-    images.push(patchy_bark());
-    images.push(lichen_bark());
     images.push(crate::epiphytes::hair(
         705,
         [138.0, 145.0, 110.0],
         100,
         0.35,
     ));
+    images.push(moss_fringe());
+    // What is dark is deep: cracks, and the gaps between fibres.
+    images.extend(with_bumps(bark, 0.42, |_, light| light));
+    images.extend(with_bumps(bare_wood(), 0.3, |_, light| light));
+    images.extend(with_bumps(patchy_bark(), 0.42, |at, light| {
+        let bark = islands(at)[0];
+        // Bark is darker than wood, but lies on it.
+        light * mix(0.35, 1.0, bark) + 0.3 * bark
+    }));
+    images.extend(with_bumps(lichen_bark(), 0.42, |_, light| light));
     images
+}
+
+/// A picture of wood and its normal map. `high` says how high each place is, from where it is
+/// and how light it is there, and `steep` how much it leans on average.
+fn with_bumps(image: Image, steep: f32, high: impl Fn(Point, f32) -> f32) -> [Image; 2] {
+    let heights: Vec<f32> = (image.iter().enumerate())
+        .map(|(index, pixel)| {
+            let at = [index % SIDE, index / SIDE].map(|at| (at as f32 + 0.5) / SIDE as f32);
+            let light = pixel[..3].iter().map(|part| f32::from(*part)).sum::<f32>();
+            high(at, light / 765.0)
+        })
+        .collect();
+    let slopes: Vec<Point> = (0..SIDE * SIDE)
+        .map(|index| {
+            let [x, y] = [index % SIDE, index / SIDE];
+            // It repeats, so the pixel after the last one is the first.
+            let there = |x: usize, y: usize| heights[y % SIDE * SIDE + x % SIDE];
+            [
+                there(x + 1, y) - there(x + SIDE - 1, y),
+                there(x, y + 1) - there(x, y + SIDE - 1),
+            ]
+        })
+        .collect();
+    let usual = slopes.iter().map(|[x, y]| x.hypot(*y)).sum::<f32>() / slopes.len() as f32;
+    let bumps = slopes.iter().map(|slope| {
+        // A surface that rises to the right leans to the left.
+        let [_, down, _, right] = slope_pixel(slope.map(|part| -part * steep / usual), 0.0);
+        [right, down, 128, 255]
+    });
+    let bumps = bumps.collect();
+    [image, bumps]
 }
 
 fn solid(color: impl Fn(Point) -> Color) -> Image {
@@ -333,11 +383,7 @@ fn bare_wood() -> Image {
 /// them. A stick shows a quarter of the width, and 1.6 m from top to bottom.
 fn patchy_bark() -> Image {
     solid(|[across, along]| {
-        let torn = 0.10 * (rough([across, along], 24, 3, 802) - 0.5);
-        let island = rough([across, along], 9, 3, 800) + torn;
-        let bark = step(0.425, 0.44, island);
-        // The edge of the bark stands up, so there is a dark line beside it.
-        let gap = step(0.40, 0.427, island) * (1.0 - bark);
+        let [bark, gap] = islands([across, along]);
         let ridge = bumps([across, along], [72, 40], 803) * 0.6
             + bumps([across, along], [150, 90], 804) * 0.4;
         let dark = blend([44.0, 33.0, 25.0], [84.0, 64.0, 49.0], ridge);
@@ -347,6 +393,52 @@ fn patchy_bark() -> Image {
         let pale = pale.map(|part| part * mix(1.0, 0.5, gap));
         blend(pale, dark, bark)
     })
+}
+
+/// Whether there is still bark at a place of `patchy_bark`, and whether it is right beside some,
+/// each from 0 to 1.
+fn islands([across, along]: Point) -> [f32; 2] {
+    let torn = 0.10 * (rough([across, along], 24, 3, 802) - 0.5);
+    let island = rough([across, along], 9, 3, 800) + torn;
+    let bark = step(0.425, 0.44, island);
+    // The edge of the bark stands up, so there is a dark line beside it.
+    [bark, step(0.40, 0.427, island) * (1.0 - bark)]
+}
+
+/// Feathery stems with small leaves on both sides, from the upper edge of the picture down to
+/// where each one ends. The later ones are in front, shorter and lighter.
+fn moss_fringe() -> Image {
+    let mut painter = Painter::new([84.0, 98.0, 44.0], true);
+    painter.image.fill([84, 98, 44, 0]);
+    let mut random = Random(820);
+    const STEMS: u32 = 74;
+    for stem in 0..STEMS {
+        let front = stem as f32 / STEMS as f32;
+        let long = mix(0.9, 0.4, front) * random.between(0.65, 1.05);
+        let lean = random.between(-0.3, 0.3);
+        let color = blend([58.0, 72.0, 32.0], [128.0, 144.0, 66.0], front);
+        let color = varied(color, &mut random);
+        let from = [random.between(0.0, 1.0), 0.0];
+        let at = |part: f32| [from[0] + lean * long * part * part, long * part];
+        const PIECES: u32 = 14;
+        for piece in 0..PIECES {
+            let [here, next] = [piece, piece + 1].map(|at| at as f32 / PIECES as f32);
+            painter.strip(at(here), at(next), 0.009, color.map(|part| part * 0.8));
+            for side in [-1.0, 1.0] {
+                painter.leaf(&LeafShape {
+                    from: at(here),
+                    angle: side * random.between(0.6, 1.1) + lean * here,
+                    // Shorter towards the tip.
+                    long: random.between(0.045, 0.075) * (1.15 - here),
+                    wide: 0.015,
+                    pointed: 0.7,
+                    color,
+                    rib: 0.0,
+                });
+            }
+        }
+    }
+    painter.image
 }
 
 /// Bark as above, with round patches of grey-green lichen. They have paler edges, where they
@@ -449,18 +541,44 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::Beard as usize + 1);
+        assert_eq!(images.len(), Picture::LichenBarkBumps as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;
-            let is_wood = [Picture::BareWood, Picture::PatchyBark, Picture::LichenBark]
-                .map(|wood| wood as usize);
-            if number < Picture::SwordFern as usize || is_wood.contains(&number) {
+            let is_wood = number >= Picture::Bark as usize;
+            if number < Picture::SwordFern as usize || is_wood {
                 assert_eq!(share, 1.0, "picture {number}");
             } else {
                 assert!((0.2..0.8).contains(&share), "picture {number}: {share}");
             }
         }
+    }
+
+    /// How far each pixel of a normal map leans to the right and down, in parts of the most.
+    fn slopes(image: &Image) -> impl Iterator<Item = [f32; 2]> + '_ {
+        let lean = |part: u8| (f32::from(part) - 128.0) / 127.0;
+        image
+            .iter()
+            .map(move |pixel| [lean(pixel[0]), lean(pixel[1])])
+    }
+
+    #[test]
+    fn normal_maps_of_wood_are_rough_but_lean_nowhere_on_average() {
+        for bumps in all()[Picture::Bark as usize..].iter().skip(1).step_by(2) {
+            let count = bumps.len() as f32;
+            let middle = [0, 1].map(|axis| slopes(bumps).map(|s| s[axis]).sum::<f32>() / count);
+            let steep = slopes(bumps).map(|[x, y]| x.hypot(y)).sum::<f32>() / count;
+            assert!(middle.iter().all(|part| part.abs() < 0.02), "{middle:?}");
+            assert!((0.12..0.4).contains(&steep), "{steep}");
+        }
+    }
+
+    #[test]
+    fn a_ridge_leans_away_from_its_middle_on_both_sides() {
+        let image = solid(|[across, _]| [255.0 * (1.0 - (across * 2.0 - 1.0).abs()); 3]);
+        let [_, bumps] = with_bumps(image, 0.4, |_, light| light);
+        let [left, right] = [0.25, 0.75].map(|at| bumps[(at * SIDE as f32) as usize][0]);
+        assert!(left < 118 && right > 138, "{left} {right}");
     }
 
     #[test]

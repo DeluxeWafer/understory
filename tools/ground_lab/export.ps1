@@ -32,8 +32,9 @@ function Save-Export($job) {
     Write-Host "$($job.Name): pairs that overlap, still falling, sticks and triangles on 1 m2: $facts"
 }
 try {
-    foreach ($place in 0..4) {
-        foreach ($slope in 0..2) {
+    foreach ($place in 0..5) {
+        # The game has fine red debris only on level ground.
+        foreach ($slope in $(if ($place -eq 5) { 0 } else { 0..2 })) {
             if ($running.Count -ge $AtOnce) { Save-Export $running[0]; $running = @($running | Select-Object -Skip 1) }
             $name = "$place-$slope"
             $arguments = @('--headless', '--disable-gpu', '--no-first-run', "--user-data-dir=`"$work\$name`"",
@@ -48,4 +49,4 @@ try {
     Start-Sleep -Milliseconds 500
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
-if ($failed) { throw "$failed of 15 are missing" }
+if ($failed) { throw "$failed of 16 are missing" }

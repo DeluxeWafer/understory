@@ -44,6 +44,7 @@ impl Species {
             barks: &self.barks,
             bark_size: self.bark_size,
             small_cards: 0,
+            bumpy: 0,
         }
     }
 

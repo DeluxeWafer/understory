@@ -57,7 +57,9 @@ pub use lying::{EVEN, direction, picture as lying};
 pub use materials::{BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, slope_pixel};
 pub use mesh::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex};
 pub use mist::Mist;
-pub use mosaic::{MOSAIC_PICTURE, MOSAIC_SIDE, Mosaic, MosaicImage, MosaicPictures, SOIL_PICTURE};
+pub use mosaic::{
+    DEBRIS_PICTURE, MOSAIC_PICTURE, MOSAIC_SIDE, Mosaic, MosaicImage, MosaicPictures, SOIL_PICTURE,
+};
 pub use pixels::{Seen, fill_holes};
 pub use read_back::{ReadBack, SKY, Shot};
 pub use scene::{Resolution, Scene, SceneRenderer};

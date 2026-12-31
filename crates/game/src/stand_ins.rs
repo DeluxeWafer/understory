@@ -79,6 +79,7 @@ impl StandIns {
             barks: &[],
             bark_size: [0; 2],
             small_cards: 0,
+            bumpy: 0,
         };
         let trees = trees(map, around, STAND);
         let data = |cards: bool| {
@@ -171,6 +172,7 @@ fn conifer(seed: u32, cards: bool, images: &[Vec<[u8; 4]>]) -> TreeModel {
         barks: &[],
         bark_size: [0; 2],
         small_cards: 0,
+        bumpy: 0,
     };
     TreeModel {
         pictures: pictures(&meshes[0], &materials, HEIGHT, RADIUS),
