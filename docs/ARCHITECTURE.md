@@ -236,7 +236,7 @@ They depend on each other in this order: heights → ground maps → undergrowth
 
 `write` in each file is the exact order. **When a layout changes,** raise the number at the start, or old files are read wrongly.
 
-**Limits:** 84 models in a forest (`MAX_MODELS`; the floor has 76, and all 84 with `--lab-ground`), 16 trees that share branches (`MOST_SHARING`; 15 are used), 256 pictures in one array. The last two are why a third species with shared branches doesn't fit yet: see `TREES.md`.
+**Limits:** 96 models in a forest (`MAX_MODELS`; the floor has 84, and 92 with `--lab-ground`; at most 85 can have pictures for far away, and those without take no memory for them), 16 trees that share branches (`MOST_SHARING`; 15 are used), 256 pictures in one array. The last two are why a third species with shared branches doesn't fit yet: see `TREES.md`.
 
 ## From a lab to the game
 
@@ -280,6 +280,7 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | A kind of shadow | `WAYS` in the game's `shadows.rs`, `shadows.rs` in `render` |
 | Moss and lichen on trees | `epiphytes.rs` in the baker, `damp.rs`, `EPIPHYTES.md` |
 | What bare ground looks like | `SOIL` and `ROCK` in `ground.wgsl` |
+| How logs break and roll (prototype) | `floor/logs.rs` in the game; the shapes of pieces are in the baker's `floor.rs` |
 | What makes room for what on the forest floor (prototype) | `floor/room.rs` and `floor/layers.rs` in the game |
 | Where the ground lab's places lie (prototype) | `floor/lab_ground.rs` in the game |
 | A slider or checkbox | `controls` in the file of the feature, `tree_panel.rs` or `panels.rs`. `menu.rs` decides on which tab it is. `window_test.ps1` counts Tab presses, so it may need new numbers |

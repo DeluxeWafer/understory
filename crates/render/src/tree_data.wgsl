@@ -19,7 +19,8 @@ struct Model {
 
 // What to multiply the colours of leaves with.
 struct LeafColors {
-    // Where a twig begins, and at its tip.
+    // Where a twig begins, and at its tip. The last number of the first is the
+    // number of the model's first picture.
     near_branch: vec4f,
     tips: vec4f,
     // The last number is how much of this there is at the top of the tree.
@@ -41,10 +42,10 @@ struct Forest {
     // Pointing into the view: left, right, bottom and top edge, and how far it is from
     // there to the camera.
     planes: array<vec4f, 4>,
-    models: array<Model, 84>,
+    models: array<Model, 96>,
     // For every model.
-    leaves: array<LeafColors, 84>,
-    changes: array<Change, 84>,
+    leaves: array<LeafColors, 96>,
+    changes: array<Change, 96>,
     count: u32,
     // Something 1 m tall at 1 m away is this many pixels tall.
     pixels: f32,
@@ -66,7 +67,7 @@ struct Forest {
     bumpy: vec4u,
     // For every model of things on the ground, up to how many metres away pictures of it are
     // drawn. 0 for those that end where their meshes do.
-    pictures: array<vec4f, 21>,
+    pictures: array<vec4f, 24>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;

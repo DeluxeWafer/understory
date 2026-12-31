@@ -5,7 +5,7 @@
 
 use render::Tree;
 
-use super::{LOG_HALF, LOG_RADIUS, SALAL_COVERS, kind, plant_covers};
+use super::{SALAL_COVERS, kind, log_shape, plant_covers};
 
 /// The outline of something from above: everything within `radius` of a line, in metres.
 #[derive(Clone, Copy, Debug)]
@@ -108,6 +108,9 @@ impl Bodies {
     }
 }
 
+/// Half of the thickness in metres from which on a piece of a log is as strong as a large log.
+const THICK_PIECE: f32 = 0.32;
+
 /// How much larger than its model something is.
 pub(super) fn scale(thing: &Tree) -> f32 {
     (f32::from(thing.size) + 128.0) / 255.0
@@ -141,10 +144,17 @@ pub(super) fn rock_height(model: u8) -> f32 {
 pub(super) fn solid(thing: &Tree, turns: &[[f32; 2]; 64]) -> Option<(u8, Body)> {
     let size = scale(thing);
     let round = |radius: f32| Body::round(thing.at, radius * size);
-    let log = |large: usize| {
-        let [half, radius] = [LOG_HALF[large] as f32, LOG_RADIUS[large] as f32 / 16.0];
-        along(thing, half * size, radius * size, turns)
-    };
+    if let Some(log) = log_shape(thing.model) {
+        let radius = log.radius * size;
+        let is_thick = match thing.model {
+            kind::PIECES.. => radius > THICK_PIECE,
+            _ => thing.model >= kind::LARGE_LOGS,
+        };
+        // Outlines have round ends, and those of neighbours in a line mustn't overlap.
+        let half = (log.half * size - radius).max(0.0);
+        let body = along(thing, half, radius, turns);
+        return Some((if is_thick { 1 } else { 2 }, body));
+    }
     Some(match thing.model {
         kind::OUTCROPS..kind::LOGS => {
             let body = match thing.model - kind::OUTCROPS {
@@ -155,8 +165,6 @@ pub(super) fn solid(thing: &Tree, turns: &[[f32; 2]; 64]) -> Option<(u8, Body)> 
             };
             (0, body)
         }
-        kind::LARGE_LOGS..kind::TWIGS => (1, log(1)),
-        kind::LOGS..kind::LARGE_LOGS => (2, log(0)),
         // What leans on a trunk.
         kind::LEANING => (3, round(0.8)),
         thick if thick == kind::LEANING + 1 => (3, round(1.5)),

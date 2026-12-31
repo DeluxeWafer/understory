@@ -7,6 +7,7 @@ use crate::{impostor::Pictures, mesh::TreeMesh};
 pub struct TreeModel {
     /// With every twig, and simpler.
     pub meshes: [TreeMesh; 2],
+    /// [`Pictures::none`] for what is never drawn as one.
     pub pictures: Pictures,
     /// Metres.
     pub height: f32,
@@ -117,9 +118,10 @@ impl Wind {
 
 /// Must match `models` in tree_data.wgsl, `MODELS` in choose_branches.wgsl, and that and
 /// `LISTS` in choose_trees.wgsl: a test compares them. A tree has 7 bits for the number of
-/// its model, so there can't be more than 128. Each block of trees goes through the lists of
-/// all levels in rounds of 64, and this is the most for four rounds. Six took 0.1 ms more.
-pub const MAX_MODELS: usize = 84;
+/// its model, so there can't be more than 128. Every GPU has room for 256 images in one
+/// array, and a model with pictures takes [`crate::impostor::ROWS`] of them: at most 85 can
+/// have any.
+pub const MAX_MODELS: usize = 96;
 
 /// Must match `LEVELS` in choose_trees.wgsl. The last one is the picture.
 pub(crate) const LEVELS: usize = 3;

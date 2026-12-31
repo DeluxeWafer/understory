@@ -232,7 +232,7 @@ Talked through on 2026-12-29, for P6. **Nothing is built for it before then.** I
 
 1. **Trees can disappear.** Every tree has a fixed place, worked out from the map. Felling needs a list of trees that are gone, for the forest, its shadows and the saved game.
 2. **The ground can change in small places.** Whatever needs its height should ask for it, and not keep a copy.
-3. **Building pieces get a list of models of their own.** The forest floor has only 84 places, and uses 72.
+3. **Building pieces get a list of models of their own.** The forest floor has only 96 places, and uses 92.
 4. **Buildings have no line in the budget.** Ales decides before P6 where their time comes from. Until then, the reserve shouldn't go to foliage.
 
 ## Roadmap

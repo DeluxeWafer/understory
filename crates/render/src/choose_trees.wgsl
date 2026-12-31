@@ -28,9 +28,9 @@ struct Dispatch {
 
 const LEVELS = 3u;
 const BLOCK = 64u;
-const MODELS = 84u;
+const MODELS = 96u;
 // All models of the first level come first, so that one call can draw them.
-const LISTS = 252u;
+const LISTS = 288u;
 // The level is in the highest two bits of what is chosen. Must match trees.wgsl.
 const LEVEL_BIT = 30u;
 
@@ -104,11 +104,12 @@ fn choose(
         }
     }
     workgroupBarrier();
-    // There are more lists than places in the workgroup.
-    for (var list = index; list < LISTS; list += BLOCK) {
-        let count = atomicLoad(&counts[list]);
-        if count > 0 {
-            starts[list] = atomicAdd(&draws[list].tree_count, count);
+    // The first tree of each list does this for all of them. So the number of lists doesn't
+    // matter: going through every one took longer with more models.
+    for (var level = 0u; level < LEVELS; level++) {
+        if levels[level] && places[level] == 0 {
+            let list = level * MODELS + number;
+            starts[list] = atomicAdd(&draws[list].tree_count, atomicLoad(&counts[list]));
         }
     }
     workgroupBarrier();

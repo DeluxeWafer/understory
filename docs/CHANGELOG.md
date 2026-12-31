@@ -2527,3 +2527,22 @@ Measured: nothing new. The measurements of the entries before this one were made
 Tests: 580 pass. Both twig files were baked again and came out the same, byte for byte.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-31: Broken logs (feat/broken-logs)
+What changed: On the floor in layers (`--lab-ground`) there are fewer fallen trees, and most are broken. Each tree falls as one line and is cut by its stage of decay: fresh ones are mostly whole, rotten ones short. On level ground the pieces stay in that line, with gaps and small turns. On slopes, pieces that lie across have rolled up to 6.5 m downhill until something stopped them. Moss, huckleberries, litter, sticks and red debris follow the pieces. There are eight new models: four stages, two lengths. The usual floor looks as before, and its hash is unchanged.
+Why: Ales decided on fewer and more broken logs. How long pieces are at each stage follows the NEON survey in `docs/FLOOR_PLAN.md`. How they lie to each other is a guess after what Ales described.
+Also: `MAX_MODELS` went from 84 to 96, as agreed. Models that never use a picture for far away no longer take memory for one, and the shader that fills the lists no longer goes through all of them for each list.
+Important: bake first, with `cargo run --release -p baker floor assets/experiments`. The game refuses a `floor.trees` with another number of shapes.
+Result, from a sample of 50 places: 171 m³ of logs per hectare (294 before, about 185 was the aim), and 96 to 249 in 8 of 10 places. 39 logs per hectare are over 50 cm thick, more than the 28 and 37 of the survey. Lengths by stage are in `docs/GROUND.md`.
+Measured: reference PC, 1920 x 1080, `--lab-ground`, before and after within the same hour, in ms. Nine views with Better, four with Best and Potato, among them the densest one we know (14341, 3826, looking west).
+- **MISS, as before:** foliage (budget 4.0) at the densest view with Better: 4.05 before, 4.08 after. Elsewhere 3.60 at most. With Best 5.68 before and 5.69 after, with Potato 3.41 and 3.43.
+- **MISS, as before:** culling (0.5) at the densest view: 0.520 and 0.546 with Better, 0.504 and 0.528 with Potato, 0.571 and 0.594 with Best. Elsewhere 0.49 at most. So more models cost about 0.02 ms there.
+- Terrain (1.0) with Better 0.92 at most. With Best 1.38 beside the stream, a MISS that was the same before.
+- Shadows (2.5) 2.09 and 2.11. Render prep on the CPU (1.0) 0.83 at most with Better, both times. Whole GPU frame at the densest view 8.01 and 8.09.
+- GPU memory 789 MB, 926 before.
+- The Deck was not measured or estimated.
+- Parity test: 10 of 126 fail, as before, all of known kinds.
+Tests: 584 pass. New: volume and lengths against the survey, the same pieces from everywhere, pieces roll only across slopes and only downhill, and models without pictures leave no gap between the others. The number of shapes in one of the baker's tests went from 76 to 84.
+Known issues: about a third of the wood is lost, mostly where logs cross. Slabs of bark and stubs of branches in the gaps are missing. Breaks look for bends of the ground, but not for rocks or other logs. Stages don't depend on the history of a place yet.
+Concepts: capsule, deadlock (one of the new tests had one, and the game never did)
+Unsafe / new dependencies: none

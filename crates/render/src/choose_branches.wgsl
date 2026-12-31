@@ -46,7 +46,7 @@ struct Dispatch {
 const WHOLE_LONG = 4.0;
 
 // As in choose_trees.wgsl.
-const MODELS = 84u;
+const MODELS = 96u;
 
 // How many near trees have branches, of one of the models with branches. Draw calls
 // have 5 numbers, and the second one is the count. These are in the second level: its calls

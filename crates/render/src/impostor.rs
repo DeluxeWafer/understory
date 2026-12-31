@@ -45,6 +45,18 @@ pub struct Pictures {
 pub(crate) const ALL_SIDES: usize = WIDTH * SIDES;
 
 impl Pictures {
+    /// For what ends where its meshes do. It takes no room on the GPU.
+    pub fn none() -> Self {
+        Self {
+            colors: Default::default(),
+            normals: Default::default(),
+        }
+    }
+
+    pub(crate) fn is_none(&self) -> bool {
+        self.colors[0].is_empty()
+    }
+
     /// Whether there is any tree, for every pixel of one side seen from the
     /// ground. For tests.
     pub fn outline(&self, side: usize) -> impl Iterator<Item = bool> {

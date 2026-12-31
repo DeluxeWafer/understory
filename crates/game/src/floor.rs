@@ -8,6 +8,7 @@
 
 pub mod lab_ground;
 mod layers;
+mod logs;
 mod room;
 mod sticks;
 
@@ -18,8 +19,8 @@ use ecs::WorldPosition;
 use jobs::{Pool, Task};
 use lab_ground::Lab;
 use render::{
-    Blanket, Foot, Forest, ForestData, GroundPlants, Materials, Mosaic, Species, Tree, TreeModel,
-    Wind, pictures, tilt,
+    Blanket, Foot, Forest, ForestData, GroundPlants, Materials, Mosaic, Pictures, Species, Tree,
+    TreeModel, Wind, pictures, tilt,
 };
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
 
@@ -151,7 +152,10 @@ pub mod kind {
     pub const SOLOMONS_SEAL: u8 = LOW_PLANTS + 15;
     pub const BLACKBERRY: u8 = LOW_PLANTS + 16;
     pub const BEARGRASS: u8 = LOW_PLANTS + 17;
-    pub const COUNT: usize = LOW_PLANTS as usize + 18;
+    /// Broken logs, only on the floor in layers: the second to fifth stage of decay, each in the
+    /// two lengths of `LOG_PIECES`.
+    pub const PIECES: u8 = LOW_PLANTS + 18;
+    pub const COUNT: usize = PIECES as usize + 8;
 }
 
 /// A plant, and where it likes to be. Ranges are like those in forest.rs.
@@ -477,6 +481,10 @@ const LOG_RADIUS: [i32; 2] = [4, 10];
 /// Length of the models of both, and how thick they are at both ends, in metres. The baker
 /// makes them from this.
 pub const LOG_METRES: [(f32, [f32; 2]); 2] = [(13.0, [0.55, 0.25]), (34.0, [1.3, 0.65])];
+/// The same for the two lengths of `kind::PIECES`. They taper like the trunk that they were part
+/// of. With the longer models of whole logs, there is one for about 4, 10 and 30 times as long as
+/// thick, which are common in the survey of docs/FLOOR_PLAN.md.
+pub const LOG_PIECES: [(f32, [f32; 2]); 2] = [(3.6, [0.9, 0.83]), (9.5, [0.9, 0.72])];
 /// How high a log's top is at each stage of decay, in halves of its width. A test in the baker
 /// compares this with the models.
 pub const LOG_TOPS: [f32; 5] = [1.95, 1.84, 1.56, 1.0, 0.58];
@@ -608,6 +616,48 @@ impl Trunks {
     }
 }
 
+/// What a log's model looks like, before it is scaled.
+struct LogShape {
+    /// Length, and how thick it is at both ends, in metres.
+    long: f32,
+    ends: [f32; 2],
+    /// From 0 for a log that has just fallen, to 4.
+    decay: u8,
+    /// Half of the length and thickness of its outline, for what makes room for it.
+    half: f32,
+    radius: f32,
+}
+
+/// `None` for everything that isn't a log.
+fn log_shape(model: u8) -> Option<LogShape> {
+    let whole = |large: usize, decay| {
+        let (long, ends) = LOG_METRES[large];
+        LogShape {
+            long,
+            ends,
+            decay,
+            half: LOG_HALF[large] as f32,
+            radius: LOG_RADIUS[large] as f32 / 16.0,
+        }
+    };
+    Some(match model {
+        kind::LOGS..kind::LARGE_LOGS => whole(0, model - kind::LOGS),
+        kind::LARGE_LOGS..kind::TWIGS => whole(1, model - kind::LARGE_LOGS + 1),
+        kind::PIECES.. if usize::from(model) < kind::COUNT => {
+            let number = model - kind::PIECES;
+            let (long, ends) = LOG_PIECES[usize::from(number) % LOG_PIECES.len()];
+            LogShape {
+                long,
+                ends,
+                decay: number / LOG_PIECES.len() as u8 + 1,
+                half: long / 2.0,
+                radius: (ends[0] + ends[1]) / 4.0,
+            }
+        }
+        _ => return None,
+    })
+}
+
 struct Planter<'a> {
     map: &'a HeightMap,
     ground: &'a GroundMaps,
@@ -617,11 +667,15 @@ struct Planter<'a> {
     fern_ages: Noise,
     /// Where branches have piled up.
     piles: Noise,
+    /// Where many trees lie, on the floor in layers.
+    dead_wood: Noise,
     low_plants: LowPlants,
     trunks: Trunks,
     /// Which way a model points after each of the 64 turns that there are.
     turns: [[f32; 2]; 64],
     things: Vec<Tree>,
+    /// The floor in layers collects fallen trees here, to break them. `None` for whole logs.
+    fallen: Option<Vec<logs::Fallen>>,
     /// Once it is known.
     litter: Option<Litter>,
 }
@@ -907,10 +961,12 @@ impl<'a> Planter<'a> {
             patches: patches(),
             fern_ages: Noise::new(SEED + 40, &FERN_AGES),
             piles: Noise::new(SEED + 20, &PATCHES),
+            dead_wood: Noise::new(SEED + 41, &FERN_AGES),
             low_plants: LowPlants::new(),
             trunks: Trunks::new(trunks, corners[0], corners[1]),
             turns: turns(),
             things: Vec::new(),
+            fallen: None,
             litter: None,
         }
     }
@@ -1088,25 +1144,18 @@ impl<'a> Planter<'a> {
                 rise: self.uphill(thing.at),
             });
         }
-        let decay = |first: u8| LOG_TOPS[usize::from(thing.model - first).min(4)] / 2.0;
+        let log = log_shape(thing.model);
         // Half of its length and width, and how high it is compared to its width.
         let [half, radius, height] = match thing.model {
-            kind::LOGS..kind::LARGE_LOGS => [
-                LOG_HALF[0] as f32,
-                LOG_RADIUS[0] as f32 / 16.0,
-                decay(kind::LOGS),
-            ],
-            kind::LARGE_LOGS..kind::TWIGS => [
-                LOG_HALF[1] as f32,
-                LOG_RADIUS[1] as f32 / 16.0,
-                decay(kind::LARGE_LOGS - 1),
-            ],
+            _ if let Some(log) = &log => {
+                [log.half, log.radius, LOG_TOPS[usize::from(log.decay)] / 2.0]
+            }
             kind::LIMBS => [LIMB_HALF[0] as f32 / 10.0, 0.06, 1.2],
             limb if limb == kind::LIMBS + 1 => [LIMB_HALF[1] as f32 / 10.0, 0.09, 1.1],
             _ => return None,
         };
         let [half, radius] = [half * size, radius * size];
-        let is_log = thing.model < kind::TWIGS;
+        let is_log = log.is_some();
         let [x, z] = self.turns[usize::from(thing.turn) / 4];
         Some(Obstacle {
             ends: [-half, half].map(|far| [thing.at[0] + x * far, thing.at[1] + z * far]),
@@ -1134,7 +1183,7 @@ impl<'a> Planter<'a> {
             // These grow through it, and new leaves are always on top.
             kind::LARGE_FERN..kind::MOUND | kind::FERNS..kind::LOW_PLANTS => 0.8,
             kind::PILES..kind::LIMBS => 0.8,
-            kind::TWIGS | kind::CARPETS..kind::PILES | kind::LOW_PLANTS.. => 0.95,
+            kind::TWIGS | kind::CARPETS..kind::PILES | kind::LOW_PLANTS..kind::PIECES => 0.95,
             _ => return,
         };
         thing.ground += litter.at(thing.at) * share;
@@ -1153,7 +1202,12 @@ impl<'a> Planter<'a> {
             self.fern_on_trunk(&trunk);
         }
         // 39 of these squares per hectare, and 156 of the smaller ones.
-        for (large, side, chance) in [(true, 16, 172), (false, 8, 50)] {
+        let chances = match self.fallen {
+            // Fewer, and more in some places than in others.
+            Some(_) => self.fallen_trees(corner),
+            None => [172, 50],
+        };
+        for (large, side, chance) in [(true, 16, chances[0]), (false, 8, chances[1])] {
             for index in 0..(16 / side) * (16 / side) {
                 let corner = [
                     corner[0] + index % (16 / side) * side,
@@ -1164,7 +1218,11 @@ impl<'a> Planter<'a> {
                     // Not every place has room for one between the trees.
                     for _ in 0..64 {
                         let at = inside(&mut random, corner, side);
-                        if self.log(large, at, &mut random) {
+                        if let Some(tree) = self.fall(large, at, &mut random) {
+                            match &mut self.fallen {
+                                Some(all) => all.push(tree),
+                                None => self.log(&tree),
+                            }
                             break;
                         }
                     }
@@ -1683,12 +1741,12 @@ impl<'a> Planter<'a> {
 
     /// How much higher than the ground at its middle a long thing lies. Between the highest
     /// and lowest places below it, so that it bridges some dips and sinks into some bumps.
-    fn lift(&self, at: [f32; 2], half: i32, turn: i32, slope: f32) -> f32 {
+    fn lift(&self, at: [f32; 2], half: f32, turn: i32, slope: f32) -> f32 {
         let here = self.height(at);
         let [x, z] = self.turns[turn as usize];
         let [mut low, mut high] = [0.0f32; 2];
         for part in [-4, -3, -2, -1, 1, 2, 3, 4] {
-            let far = (half * part) as f32 * 0.25;
+            let far = half * part as f32 * 0.25;
             let off = self.height([at[0] + x * far, at[1] + z * far]) - here - slope * far;
             [low, high] = [low.min(off), high.max(off)];
         }
@@ -1732,8 +1790,8 @@ impl<'a> Planter<'a> {
         }
     }
 
-    /// Returns whether there was room for it.
-    fn log(&mut self, large: bool, at: [f32; 2], random: &mut Random) -> bool {
+    /// Where a tree lies that has fallen here, or `None` if there is no room for it.
+    fn fall(&self, large: bool, at: [f32; 2], random: &mut Random) -> Option<logs::Fallen> {
         let [smallest, sizes] = LOG_SIZES[usize::from(large)];
         let size = smallest + random.below(sizes);
         // Half is added for the smallest that a model can get: see `Tree::size`.
@@ -1746,47 +1804,51 @@ impl<'a> Planter<'a> {
                 !self.is_at_trunk(there, radius + 10)
             })
         };
-        let Some((turn, slope)) = self.lie(at, half, random, is_free) else {
-            return false;
-        };
+        let (turn, slope) = self.lie(at, half, random, is_free)?;
         let patch = self.site(at).patch;
         // Wood in streams gets washed away in most places.
         if patch.wetness == OPEN_WATER && random.below(3) > 0 {
-            return false;
+            return None;
         }
         let mut left = random.below(1000);
         let decay = DECAYS.iter().position(|share| {
             left -= share;
             left < 0
         });
-        let decay = decay.unwrap_or(2) as u8;
-        let kind = if large {
-            kind::LARGE_LOGS + decay.clamp(1, 3) - 1
-        } else {
-            kind::LOGS + decay
-        };
-        let ground = self.height(at) + self.lift(at, half, turn, slope);
-        let tint = 90 + random.below(70);
-        self.add(kind, at, ground, turn, size, tint);
-        if let Some(log) = self.things.last_mut() {
-            log.pull = tilt(slope);
-        }
-        if decay >= 2 {
-            self.shrubs_on_log(at, [ground, slope], turn, (large, decay, size));
-        }
-        true
+        Some(logs::Fallen {
+            at,
+            turn,
+            slope,
+            size,
+            is_large: large,
+            decay: decay.unwrap_or(2) as u8,
+            tint: 90 + random.below(70),
+        })
     }
 
-    /// Red huckleberry likes to start on rotten wood, more often on thick logs. `log` is
-    /// whether it is a large one, its decay from 0, and its size. How often is a guess.
-    fn shrubs_on_log(
-        &mut self,
-        at: [f32; 2],
-        [ground, slope]: [f32; 2],
-        turn: i32,
-        log: (bool, u8, i32),
-    ) {
-        let (is_large, decay, size) = log;
+    /// A tree that is still in one piece, and what grows on it.
+    fn log(&mut self, tree: &logs::Fallen) {
+        let kind = tree.whole();
+        let half = (LOG_HALF[usize::from(tree.is_large)] * (tree.size + 128) + 254) / 255;
+        let lift = self.lift(tree.at, half as f32, tree.turn, tree.slope);
+        let ground = self.height(tree.at) + lift;
+        self.add(kind, tree.at, ground, tree.turn, tree.size, tree.tint);
+        if let Some(log) = self.things.last_mut() {
+            log.pull = tilt(tree.slope);
+            if tree.decay >= 2 {
+                let log = *log;
+                self.shrubs_on_log(&log, tree.slope);
+            }
+        }
+    }
+
+    /// Red huckleberry likes to start on rotten wood, more often on thick logs. How often is a
+    /// guess. `slope` is that of the log, which `Tree::pull` only has in steps.
+    fn shrubs_on_log(&mut self, log: &Tree, slope: f32) {
+        let Some(shape) = log_shape(log.model) else {
+            return;
+        };
+        let (at, ground) = (log.at, log.ground);
         // Its own luck, so that everything else stays where it is.
         let mut random = luck(11, at.map(|at| (at * 16.0) as i32));
         let site = self.site(at);
@@ -1794,21 +1856,30 @@ impl<'a> Planter<'a> {
         if site.patch.wetness == OPEN_WATER || random.below(ALL) >= high {
             return;
         }
-        let larger = (size + 128) as f32 / 255.0;
-        // Length and width at both ends, in metres, and how many of 100 places have one.
-        let (long, wide) = LOG_METRES[usize::from(is_large)];
-        let likely = if is_large { 34 } else { 12 };
-        // The models of large logs end with the fourth stage.
-        let top = LOG_TOPS[usize::from(decay.min(if is_large { 3 } else { 4 }))];
-        let [x, z] = self.turns[turn as usize];
+        let larger = room::scale(log);
+        let LogShape {
+            long, ends: wide, ..
+        } = shape;
+        // How many places can have one, and how many of 100 do: about one for each 35 m of log.
+        let (places, likely) = match log.model {
+            kind::LARGE_LOGS..kind::TWIGS => (3, 34),
+            kind::LOGS..kind::LARGE_LOGS => (3, 12),
+            _ => (1, (long * larger * 3.0) as i32),
+        };
+        let top = LOG_TOPS[usize::from(shape.decay)];
+        let [x, z] = self.turns[usize::from(log.turn) / 4];
         let level = 1.0 / (1.0 + slope * slope).sqrt();
-        for place in 0..3 {
+        for place in 0..places {
             let [chance, here, any] = [100, 64, 64].map(|below| random.below(below));
             let [bush, tint] = [185, 80].map(|below| random.below(below));
             if chance >= likely {
                 continue;
             }
-            let along = 0.12 + (place as f32 + here as f32 / 64.0) * 0.25;
+            let along = if places == 1 {
+                0.2 + here as f32 / 64.0 * 0.6
+            } else {
+                0.12 + (place as f32 + here as f32 / 64.0) * 0.25
+            };
             let far = (along - 0.5) * long * larger * level;
             let radius = (wide[0] + (wide[1] - wide[0]) * along) / 2.0 * larger;
             let there = [at[0] + x * far, at[1] + z * far];
@@ -2029,11 +2100,15 @@ fn load(pool: &Pool, has_lab: bool) -> Result<ForestData, String> {
         bumpy: BUMPY,
     };
     let mut models: Vec<_> = (species.shapes.iter()).map(|shape| (shape, None)).collect();
-    pool.for_each_chunk(&mut models, 1, |_, both| {
+    pool.for_each_chunk(&mut models, 1, |number, both| {
         let (shape, model) = &mut both[0];
         let (height, radius) = (shape.height, shape.radius);
         *model = Some(TreeModel {
-            pictures: pictures(&shape.meshes[1], &materials, height, radius),
+            pictures: if has_pictures(number as u8) {
+                pictures(&shape.meshes[1], &materials, height, radius)
+            } else {
+                Pictures::none()
+            },
             meshes: shape.meshes.clone(),
             height,
             radius,
@@ -2206,7 +2281,7 @@ mod tests {
             render::leaf_color(&images.colors).expect("it has leaves")
         };
         let low: Vec<_> = (kind::CARPETS..kind::LITTER)
-            .chain(kind::LOW_PLANTS..kind::COUNT as u8)
+            .chain(kind::LOW_PLANTS..kind::PIECES)
             .map(color)
             .collect();
         let average = |part: usize| {
@@ -2312,7 +2387,8 @@ mod tests {
     }
 
     fn is_low_plant(model: u8) -> bool {
-        (kind::CARPETS..kind::LITTER).contains(&model) || model >= kind::LOW_PLANTS
+        (kind::CARPETS..kind::LITTER).contains(&model)
+            || (kind::LOW_PLANTS..kind::PIECES).contains(&model)
     }
 
     /// Ales, from pictures of many places: low plants and litter are nearly everywhere, some
@@ -2336,7 +2412,7 @@ mod tests {
                         kind::PILES..kind::FERNS => 0.9,
                         // Half as wide as they are: see the baker's ground_plants.rs.
                         kind::TRILLIUM | kind::DEER_FERN => 0.3,
-                        kind::LOW_PLANTS.. => 0.6,
+                        kind::LOW_PLANTS..kind::PIECES => 0.6,
                         kind::TWIGS..kind::MOUND => 0.7,
                         _ => return false,
                     };
@@ -2922,7 +2998,7 @@ mod tests {
                 // As far as they reach: see the baker's ground_plants.rs.
                 let low = match thing.model {
                     kind::TRILLIUM | kind::DEER_FERN => Some(28),
-                    kind::LOW_PLANTS.. => Some(113),
+                    kind::LOW_PLANTS..kind::PIECES => Some(113),
                     kind::CARPETS..kind::LITTER => Some(CARPET),
                     _ => None,
                 };

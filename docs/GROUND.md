@@ -10,7 +10,7 @@ Numbers in brackets like [1] are the sources at the end. Rules are in `crates/ga
 
 | | Young forest | Mature | Old | In the game |
 | --- | --- | --- | --- | --- |
-| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 294 |
+| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 294, and 171 on the floor in layers |
 | Of that, decay stage 2 | 2.0 | 8.3 | 16 | about the old share |
 | Dead standing trees, m³ per hectare | 132 | 85 | 159 | placed with the forest, volume not compared |
 
@@ -26,7 +26,7 @@ The five stages [2], and what the models show:
 
 **A guess:** how many logs are in stages 1, 3, 4 and 5 (`DECAYS`). Only stage 2 comes from a source. Two real forests in Washington come close to it: see [FLOOR_PLAN.md](FLOOR_PLAN.md#logs).
 
-**To change** (Ales, 2026-12-31): fewer logs, and most of them broken into pieces. See [How logs break](FLOOR_PLAN.md#how-logs-break).
+**Fewer and broken** (Ales, 2026-12-31): on the [floor in layers](#the-forest-floor-in-layers-a-prototype) there are fewer logs, and most are in pieces. See [Broken logs](#broken-logs). The usual floor still has its whole ones.
 
 **Sizes** (since 2026-12-26). Small logs are about 13 m long and 0.55 m thick. Large ones go from 19 m long and 0.7 m thick to 37 m and 1.4 m, because old firs here are 1.2 to 1.4 m thick, and they fall too. About 3 per hectare are over 1.1 m. How many there are of each size is a guess: only the volume of all together is measured. At Bagby, 33 Douglas-firs died on one hectare in 39 years, 18 of them over 80 cm thick (data set TV010 of the Andrews Forest, see `FOREST_STRUCTURE.md` on `feat/denser-forest`).
 
@@ -35,6 +35,29 @@ A log lies only where the ground is within 0.75 m of a straight line below it, t
 **How long they last.** Old Douglas-fir logs lie for up to nearly 200 years. No hemlock or redcedar logs older than 100 were found [2], so long-dead logs in the game should mostly be Douglas-fir.
 
 **Nurse logs.** In the Hoh rain forest, seedlings stood 4.6 times as densely on logs as on the ground [3]. Western hemlock is known for it [4]. Moss covers 53 to 78% of logs, but only 11 to 14% of the forest floor in one survey of the Cascades [5]. Since 2026-12-26 the green of the ground is low leafy plants and not moss.
+
+### Broken logs
+
+Since 2026-12-31, on the floor in layers only. The survey behind it is under [How logs break](FLOOR_PLAN.md#how-logs-break), the code in `crates/game/src/floor/logs.rs`. How pieces lie to each other is **not measured anywhere**: it follows what Ales described, and photos should check it.
+
+1. **A whole tree falls first,** by the same rules as before. How many there are changes over about 100 m, so that some places have many and some few.
+2. **Its stage cuts it into one line of pieces.** In stages 1 and 2 most are whole, or broke once. In stage 3 pieces are often about ten times as long as thick, some much longer and many shorter. In stage 5 nearly all are short. Thin tops stay long. It breaks a little sooner where the ground bends below it, but doesn't look for rocks or other logs yet.
+3. **On level ground** they stay in that line, with gaps of 0.3 m at most when fresh and up to 1.2 m when rotten, a few degrees of turn, and each tilted by its own ground.
+4. **On slopes from 10 degrees on** pieces of stage 3 and later that lie across have rolled downhill, up to 6.5 m. A trunk, an outcrop, a log that never moved, water, or ground below 6 degrees stops them. If one end meets something, the other swings around it. Pieces that point downhill stay.
+5. **What crosses makes room,** as in every layer: a stronger log keeps its place, and about a third of the wood is lost, mostly that way.
+
+What comes of it, from a sample of 50 places. Lengths are of logs from 50 cm thick, the survey is in brackets:
+
+| Stage | 20 m or longer | Shorter than 6 m |
+| --- | --- | --- |
+| 2 | 45% (44 and 62) | 17% (40 and 22) |
+| 3 | 7% (15 and 5) | 41% (51 and 42) |
+| 4 | 4% (6 and 4) | 41% (41 and 42) |
+| 5 | 0% (0 and 1) | 73% (67 and 82) |
+
+- **Volume:** 171 m³ per hectare, and from 96 to 249 in 8 of 10 places. The aim was about 185. More trees would bring it closer, but there are already 39 thick logs per hectare against 28 and 37 in the survey.
+- **The models** are eight: stages 2 to 5, each about 4 and 10 times as long as thick, with splintered or hollow ends, and rounded ones for stage 5. The longest runs use the models of whole logs. No piece has a picture for far away, so they stay meshes.
+- **Moss, huckleberries, litter and sticks** follow the pieces. Fine red debris gathers at the ends of rotten ones. Slabs of bark and stubs of branches in the gaps are missing.
 
 ## Rock and rubble
 
@@ -131,7 +154,7 @@ Ales, 2026-12-29: **the ground of `feat/rock-kinds` looks better than the one in
 Since 2026-12-30, on `feat/lab-ground`. **It is off by default.** `--lab-ground` starts with it, and the checkbox "Ground from the lab (prototype)" under "Foliage and debris" changes between it and the usual floor. The order is Ales's: each layer makes room for those before it. The code is `floor/layers.rs` in the game, with `room.rs` (who makes room), `sticks.rs` (how a stick lies) and `lab_ground.rs` (which place of the lab is where).
 
 1. **Trees** stay where they are.
-2. **Rocks and logs** go away if they touch a trunk. Of two that cross, the stronger stays: outcrops, then large logs, small logs, what leans on trunks, boulders, stones. What grows on a log goes with it.
+2. **Rocks and logs** go away if they touch a trunk. Of two that cross, the stronger stays: outcrops, then thick logs, thin logs, what leans on trunks, boulders, stones. What grows on a log goes with it.
 3. **Large plants** move up to 1.5 m to get around trunks, low branches, rocks and logs, or go away. Then of two that are too close, the larger one stays. Thickets may grow through each other. About 70% of the large plants are left.
 4. **Sticks,** first limbs, then from thick to thin. 14 models from the lab, each turned, tilted and scaled. How many depends on what the trees around shed and on the place of the lab, and how thick they are on the thickest trunk within 10 m. Each touches whatever is below on both sides of its middle: litter, logs, rocks, earlier sticks. So piles form by themselves. About one in six is meant to stand up instead, with one end in the litter, and goes away where it has no room.
 5. **The blanket of litter** lies over the ground, against rocks, trunks and logs, and fills much of the space between sticks. It shows the lab's pictures.
@@ -254,7 +277,7 @@ Ales, 2026-12-25: plain rocks that make no sense are a pet peeve. A rock has to 
 
 **Decided on 2026-12-29:** the stones in `main` are good enough as placeholders, and so is their rule for moss (see "Rock and rubble"). When proper formations are built, **the set of shapes grows slightly.** Until then, `feat/rock-kinds` isn't merged. It stays as a source: it has six kinds of rock from the geological map, their pictures, and a file of recipes.
 
-**Room for models:** the floor uses 76 of 84. The branch has 44 models of rock where `main` has 9, which would make 107. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` and measure what that costs. More than 128 is impossible.
+**Room for models:** the floor uses 84 of 96, and 92 with `--lab-ground`. The branch has 44 models of rock where `main` has 9, which would make 119. So take fewer shapes for each kind, or raise `MAX_MODELS` in `forest.rs` again and measure what that costs. More than 128 is impossible, and at most 85 can have pictures for far away.
 
 **Seen in the area by Ales:** rocks come in a wide range of sizes, and most have some soil and dead leaves piled up on the uphill side.
 

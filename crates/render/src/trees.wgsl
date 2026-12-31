@@ -445,7 +445,7 @@ fn picture_vertex(
     let angle = turn(tree) / 256.0 * TURN;
     let side = fract((atan2(around.x, around.y) - angle) / TURN + 1.0) * SIDES;
     let row = clamp(asin(up) / ROW_ANGLE + LEVEL_ROW, 0.0, ROWS - 1.0);
-    let image = model_number(tree) * u32(ROWS);
+    let image = u32(forest.leaves[model_number(tree)].near_branch.w);
     return PictureCorner(to_clip(position, view), position, vec2f(beside, uv.y), image, side, angle, tint(tree),
         // Whole twigs are smaller than a pixel here. Leaves in view are 0.51 to
         // 0.55 along them on average, and those at the tips are brighter.

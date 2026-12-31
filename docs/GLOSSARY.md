@@ -202,3 +202,5 @@ Terms are added the first time they come up in a change.
 - **Interpolation:** working out what lies between two known values. At half of the way from 7 to 15 cm of litter, there are 11.
 - **Mask:** a picture or map that says how much of something shows at each place, from none to all. The map of red debris is one: 0 shows needles, 1 shows red ground.
 - **Rank correlation:** one number for how well two things rise together, after sorting both by size. 1 means always, 0 not at all, and -1 that one falls as the other rises. Only the order counts, so a single extreme plot can't spoil it.
+- **Capsule:** a line with a radius, like a sausage. Whether two of them touch is quick to work out, so logs and sticks make room for each other as capsules.
+- **Deadlock:** two parts of a program wait for each other, so neither ever goes on. It uses no processor time, which tells it apart from slow work.

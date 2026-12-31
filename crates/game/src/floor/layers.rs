@@ -8,8 +8,8 @@ use render::{Foot, MOSAIC_SIDE, Tree, tilt};
 use sim::{GroundMaps, HeightMap, OPEN_WATER};
 
 use super::{
-    ALL, LIMB_HALF, LOG_METRES, LOG_TOPS, LOW_REACH, Litter, PICTURE_REACH, Planter, REACH, SEED,
-    SHED_REACH, THIN_TRUNK, Undergrowth, has_pictures, kind,
+    ALL, LIMB_HALF, LOG_TOPS, LOW_REACH, Litter, PICTURE_REACH, Planter, REACH, SEED, SHED_REACH,
+    THIN_TRUNK, Undergrowth, has_pictures, kind,
     lab_ground::{self, LAB_STICKS},
     litter::{self, Gathers},
     luck,
@@ -20,8 +20,8 @@ use super::{
 use crate::{forest::Trunk, random::Random};
 
 /// Things this much further away than what is planted can still take room from it, in metres: half
-/// of the longest log and some more.
-const MARGIN: i32 = 24;
+/// of the longest tree, how far a piece of it can roll, and half of what that touches.
+const MARGIN: i32 = 40;
 /// Sticks are laid down this far around the camera, in metres. The outermost ones may lie
 /// differently from another place, so they are left out in the end.
 const STICK_REACH: i32 = LOW_REACH + 8;
@@ -56,8 +56,9 @@ const AT_TRUNKS: f32 = 1.15;
 const AT_LOGS: f32 = 0.6;
 const AT_STALKS: f32 = 0.48;
 /// The third stage of decay, when a log has seedlings on it and falls apart.
-const ROTTEN_LOGS: u8 = kind::LOGS + 2;
-const ROTTEN_LARGE_LOGS: u8 = kind::LARGE_LOGS + 1;
+const ROTTEN: u8 = 2;
+/// Between the pieces of a rotten log lies what crumbled off both.
+const AT_BREAKS: f32 = 0.8;
 /// Except at trunks, all of it stays up to the first slope and none from the second on, in parts of `ALL` for 45
 /// degrees: about 7 and 17 degrees.
 const LEVEL: [i32; 2] = [30, 80];
@@ -78,10 +79,10 @@ pub(super) struct Layers {
 }
 
 /// A rock or a log that would like to lie somewhere, with what grows on it.
-struct Solid {
-    things: Vec<Tree>,
-    body: Body,
-    rank: (u8, u32),
+pub(super) struct Solid {
+    pub things: Vec<Tree>,
+    pub body: Body,
+    pub rank: (u8, u32),
 }
 
 /// A large plant that would like to stand somewhere.
@@ -109,10 +110,13 @@ pub(super) fn grow(
     let reach = PICTURE_REACH + MARGIN;
     let corners = [-reach - 16, reach + 16].map(|far| around.map(|at| (at + far) & !15));
     let mut planter = Planter::new(map, ground, undergrowth, corners[0], corners[1]);
+    planter.fallen = Some(Vec::new());
     for (corner, _) in squares(ground, around, reach) {
         planter.square(corner);
     }
-    let (solids, plants, mut others) = planter.sorted();
+    let (mut solids, plants, mut others) = planter.sorted();
+    let logs = planter.broken_logs(&solids, corners);
+    solids.extend(logs);
     let solids = strongest(solids, corners);
     let outlines = solids.iter().map(|solid| solid.body).collect();
     let bodies = Bodies::new(outlines, corners[0], corners[1]);
@@ -239,7 +243,7 @@ impl Planter<'_> {
     }
 
     /// Whether there is less than `room` between something and a trunk, in metres.
-    fn hits_trunk(&self, body: &Body, room: f32) -> bool {
+    pub(super) fn hits_trunk(&self, body: &Body, room: f32) -> bool {
         let [a, b] = body.ends;
         let middle = [0, 1].map(|axis| (a[axis] + b[axis]) / 2.0);
         // Trunks have a foot that is up to about 2 m wide.
@@ -354,19 +358,16 @@ impl Planter<'_> {
         let wide = body.radius;
         let low = [0, 1].map(|axis| a[axis].min(b[axis]) - wide);
         let high = [0, 1].map(|axis| a[axis].max(b[axis]) + wide);
-        let is_log = (kind::LOGS..kind::TWIGS).contains(&thing.model);
         let size = room::scale(thing);
         let [x, z] = self.turns[usize::from(thing.turn) / 4];
         let slope = super::untilt(thing.pull);
-        let (long, ends) = LOG_METRES[usize::from(thing.model >= kind::LARGE_LOGS)];
-        let decay = if thing.model >= kind::LARGE_LOGS {
-            thing.model - kind::LARGE_LOGS + 1
-        } else {
-            thing.model.saturating_sub(kind::LOGS)
-        };
+        let log = super::log_shape(thing.model);
         relief.put(low, high, |at| {
             let off = [at[0] - thing.at[0], at[1] - thing.at[1]];
-            if is_log {
+            if let Some(super::LogShape {
+                long, ends, decay, ..
+            }) = log
+            {
                 let far = off[0] * x + off[1] * z;
                 let beside = (off[1] * x - off[0] * z).abs();
                 let part = (far / (long * size) + 0.5).clamp(0.0, 1.0);
@@ -376,7 +377,7 @@ impl Planter<'_> {
                 }
                 // Round on top, and as high as its decay leaves it.
                 let round = (1.0 - (beside / radius).powi(2)).sqrt();
-                let top = radius * LOG_TOPS[usize::from(decay.min(4))] * (0.5 + 0.5 * round);
+                let top = radius * LOG_TOPS[usize::from(decay)] * (0.5 + 0.5 * round);
                 thing.ground + slope * far + top - self.height(at)
             } else {
                 let away = body.away(at) / wide;
@@ -590,10 +591,19 @@ impl Planter<'_> {
                 }
             })
             .collect();
+        let mut breaks = Vec::new();
         all.extend(logs.filter_map(|log| {
-            let is_rotten = matches!(log.model, ROTTEN_LOGS..kind::LARGE_LOGS)
-                || matches!(log.model, ROTTEN_LARGE_LOGS..kind::TWIGS);
+            let is_rotten = super::log_shape(log.model).is_some_and(|log| log.decay >= ROTTEN);
             let body = self.obstacle(log).filter(|_| is_rotten)?;
+            if log.model >= kind::PIECES {
+                breaks.extend(body.ends.map(|end| Gathers {
+                    ends: [end; 2],
+                    radius: body.radius * 0.7,
+                    reach: 0.8,
+                    much: AT_BREAKS,
+                    rise: None,
+                }));
+            }
             Some(Gathers {
                 ends: body.ends,
                 radius: body.radius,
@@ -602,6 +612,7 @@ impl Planter<'_> {
                 rise: None,
             })
         }));
+        all.extend(breaks);
         let on_stalks = plants.iter().filter(|plant| has_stalks(plant.thing.model));
         all.extend(on_stalks.map(|plant| Gathers {
             ends: [plant.thing.at; 2],

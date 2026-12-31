@@ -3,7 +3,7 @@
 //! docs/GROUND.md. Each has the name that `kind` in the game's floor.rs gives it: a test
 //! compares their order.
 
-use game::{LOG_METRES, MOUND_TRUNKS, Random, floor_kind as kind};
+use game::{LOG_METRES, LOG_PIECES, MOUND_TRUNKS, Random, floor_kind as kind};
 use std::f32::consts::{PI, TAU};
 
 use render::{GROUND, Species, TreeMesh, TreeShape, TreeVertex};
@@ -124,6 +124,7 @@ fn named_shapes() -> Vec<(u8, TreeShape)> {
             long: LOG_METRES[0].0,
             wide: LOG_METRES[0].1,
             roots: false,
+            broken: false,
         };
         shapes.push((kind::LOGS + decay - 1, log.shape(30 + u64::from(decay))));
     }
@@ -134,6 +135,7 @@ fn named_shapes() -> Vec<(u8, TreeShape)> {
             long: LOG_METRES[1].0,
             wide: LOG_METRES[1].1,
             roots: decay == 2,
+            broken: false,
         };
         shapes.push((
             kind::LARGE_LOGS + decay - 2,
@@ -204,6 +206,19 @@ fn named_shapes() -> Vec<(u8, TreeShape)> {
         devils_club::devils_club(devils_club::SEED),
     ));
     shapes.extend(ground_plants::shapes());
+    for decay in 2..=5 {
+        for (number, (long, wide)) in LOG_PIECES.into_iter().enumerate() {
+            let kind = kind::PIECES + (decay - 2) * 2 + number as u8;
+            let piece = Log {
+                decay,
+                long,
+                wide,
+                roots: false,
+                broken: true,
+            };
+            shapes.push((kind, piece.shape(500 + u64::from(kind))));
+        }
+    }
     shapes
 }
 
@@ -590,6 +605,8 @@ struct Log {
     wide: [f32; 2],
     /// Whether the plate of roots came out of the ground with it.
     roots: bool,
+    /// Whether it is a piece of a tree, with splintered ends.
+    broken: bool,
 }
 
 impl Log {
@@ -630,7 +647,10 @@ impl Log {
             let middle = self.middle(along);
             // Ragged where it broke, and thin at the end of a mound.
             let end = along.min(1.0 - along) * self.long;
-            let closing = if decay == 4 {
+            let closing = if decay == 4 && self.broken {
+                // Short ones would only be a point at both ends.
+                step(-0.12, 0.75, end).sqrt()
+            } else if decay == 4 {
                 step(-0.1, 1.6, end)
             } else {
                 1.0
@@ -641,7 +661,13 @@ impl Log {
                 let place = add(middle, [0.0, sin * far * flat, cos * far * spread], 1.0);
                 let lumps = bumps(scaled(place, 1.7), seed) + 0.5 * bumps(scaled(place, 5.0), seed);
                 let far = (lumps - 0.75) * 2.0 * rough * far;
-                places.push(add(place, [0.0, sin * far, cos * far], 1.0));
+                let splinters = if self.broken && (ring == 0 || ring == rings) {
+                    self.splinters(side % sides, seed + ring as u64)
+                } else {
+                    0.0
+                };
+                let inwards = if ring == 0 { splinters } else { -splinters };
+                places.push(add(place, [inwards, sin * far, cos * far], 1.0));
             }
         }
         let mut triangles = Vec::new();
@@ -747,12 +773,25 @@ impl Log {
         }
     }
 
+    /// How far a break goes into the wood on one side, in metres. Wood splits along its
+    /// length, so neighbours can be far apart.
+    fn splinters(&self, side: usize, seed: u64) -> f32 {
+        let mut random = Random(seed * 977 + side as u64);
+        let deep = random.between(0.0, 1.0);
+        // Less than the way to the next ring of corners. Rot makes breaks blunt.
+        deep * deep * [0.26, 0.26, 0.24, 0.16, 0.0][usize::from(self.decay) - 1]
+    }
+
     /// Where it broke or was cut off by time.
     fn end(&self, mesh: &mut TreeMesh, ring: &[Vector], facing: f32) {
         let sum = ring[1..]
             .iter()
             .fold([0.0; 3], |sum, place| add(sum, *place, 1.0));
-        let middle = scaled(sum, 1.0 / (ring.len() - 1) as f32);
+        let mut middle = scaled(sum, 1.0 / (ring.len() - 1) as f32);
+        if self.broken {
+            // The heart rots first.
+            middle[0] -= facing * [0.0, 0.03, 0.12, 0.2, 0.0][usize::from(self.decay) - 1];
+        }
         let color = if self.decay <= 2 {
             [250, 232, 205]
         } else {
@@ -1772,6 +1811,7 @@ mod tests {
                     long: 13.0,
                     wide: [0.55, 0.25],
                     roots: false,
+                    broken: false,
                 };
                 // Half of the thickest part, without branches and seedlings.
                 log.middle(0.0)[1]
@@ -1790,6 +1830,7 @@ mod tests {
                 long: 13.0,
                 wide: [0.55, 0.25],
                 roots: false,
+                broken: false,
             };
             let shape = log.shape(30 + u64::from(decay));
             let [mut outwards, mut all] = [0; 2];
@@ -1815,6 +1856,7 @@ mod tests {
             long: 34.0,
             wide: [1.3, 0.65],
             roots: false,
+            broken: false,
         };
         let shape = log.shape(44);
         let mut corners = [[0; 2]; 2];
@@ -1896,7 +1938,7 @@ mod tests {
     #[test]
     fn every_shape_can_be_stored() {
         let shapes = shapes();
-        assert_eq!(shapes.len(), 76);
+        assert_eq!(shapes.len(), 84);
         for (number, shape) in shapes.iter().enumerate() {
             for mesh in &shape.meshes {
                 assert!(!mesh.indices.is_empty());

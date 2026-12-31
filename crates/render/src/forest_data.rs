@@ -34,6 +34,8 @@ pub struct ForestData {
     blocks: Vec<u8>,
     /// Only for trees that share their branches.
     pub(crate) branches: Option<BranchData>,
+    /// The number of the first picture of every model. 0 for those without any.
+    first_pictures: [u32; MAX_MODELS],
     /// How much of the picture of every model is tree.
     covers: [f32; MAX_MODELS],
     /// Which models are made of the forest floor.
@@ -146,11 +148,17 @@ impl ForestData {
             let barks = materials.barks.iter().map(Vec::as_slice);
             (barks.collect(), materials.bark_size)
         };
+        let nothing = vec![[0; 4]; ALL_SIDES * HEIGHT];
         let pictures = |choose: fn(&Pictures) -> &[Vec<[u8; 4]>; ROWS], cut_out| {
-            let rows: Vec<_> = (models.iter())
+            let mut rows: Vec<_> = (models.iter())
+                .filter(|model| !model.pictures.is_none())
                 .flat_map(|model| choose(&model.pictures))
                 .map(Vec::as_slice)
                 .collect();
+            // The shader needs something to read, even if no model has any.
+            if rows.is_empty() {
+                rows.push(&nothing);
+            }
             // Down to where one side is one pixel wide.
             let levels = WIDTH.ilog2() + 1;
             Images::new(&rows, [ALL_SIDES, HEIGHT], levels, cut_out, None, pool)
@@ -180,6 +188,7 @@ impl ForestData {
             trees: Vec::new(),
             blocks: Vec::new(),
             branches: None,
+            first_pictures: first_pictures(models),
             covers: covers(models),
             are_ground: are_ground(models),
             canopy: None,
@@ -205,6 +214,7 @@ impl ForestData {
                 .as_flattened()
                 .to_vec(),
             branches: branches.map(|branches| branches.of_others(&rooms(&lists))),
+            first_pictures: self.first_pictures,
             covers: self.covers,
             are_ground: self.are_ground,
             canopy: None,
@@ -356,14 +366,14 @@ impl ForestData {
             let [first, room] = [lists.first, lists.room].map(f32::from_bits);
             put(&[*height, *radius, first, room]);
         }
-        for model in 0..MAX_MODELS {
+        for (model, &picture) in self.first_pictures.iter().enumerate() {
             let LeafColors {
                 near_branch: [a, b, c],
                 tips: [d, e, f],
                 top: [g, h, i],
                 top_share,
             } = forest.leaf_colors.get(model).copied().unwrap_or_default();
-            put(&[a, b, c, 0.0, d, e, f, 0.0, g, h, i, top_share]);
+            put(&[a, b, c, picture as f32, d, e, f, 0.0, g, h, i, top_share]);
         }
         // Solid leaves aren't cut out, so they can't fade.
         let fade = if forest.leaves_are_cards { FADE } else { 1e-4 };
@@ -521,6 +531,19 @@ fn are_solid(images: &[&[[u8; 4]]]) -> [u32; 4] {
     bits
 }
 
+/// Where the pictures of every model begin: only some models have any.
+fn first_pictures(models: &[TreeModel]) -> [u32; MAX_MODELS] {
+    let mut result = [0; MAX_MODELS];
+    let mut next = 0;
+    for (first, model) in result.iter_mut().zip(models) {
+        if !model.pictures.is_none() {
+            *first = next;
+            next += ROWS as u32;
+        }
+    }
+    result
+}
+
 /// Which models are made of [`GROUND`]. Those have a shader of their own, so nothing else can
 /// be part of them.
 fn are_ground(models: &[TreeModel]) -> [bool; MAX_MODELS] {
@@ -611,10 +634,7 @@ mod tests {
         };
         TreeModel {
             meshes: [mesh.clone(), mesh],
-            pictures: Pictures {
-                colors: std::array::from_fn(|_| Vec::new()),
-                normals: std::array::from_fn(|_| Vec::new()),
-            },
+            pictures: Pictures::none(),
             height: 1.0,
             radius: 1.0,
         }
@@ -647,6 +667,15 @@ mod tests {
         // A picture is never stretched: where it takes over, a tree has at most as many
         // pixels as where the file says, with 1080 rows.
         assert!(deck >= 600.0 / PICTURE_ROWS);
+    }
+
+    #[test]
+    fn models_without_pictures_take_no_room_between_the_others() {
+        let mut models = [&[1][..], &[1], &[1]].map(made_of);
+        for model in [0, 2] {
+            models[model].pictures.colors[0] = vec![[0; 4]; ALL_SIDES * HEIGHT];
+        }
+        assert_eq!(first_pictures(&models)[..4], [0, 0, ROWS as u32, 0]);
     }
 
     #[test]
@@ -747,6 +776,7 @@ mod tests {
             trees: vec![0; 1],
             blocks: Vec::new(),
             branches: None,
+            first_pictures: [0; MAX_MODELS],
             covers: [0.0; MAX_MODELS],
             are_ground: [false; MAX_MODELS],
             canopy: None,

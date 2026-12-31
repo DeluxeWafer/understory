@@ -1,6 +1,6 @@
 # The next forest floor: plan and numbers
 
-Written on 2026-12-31. **Nothing here is built.** Ales approved the structure below, and the data and decisions to begin with are here. Photos are still to come. What the game does today is in [GROUND.md](GROUND.md).
+Written on 2026-12-31. **Step 1, broken logs, is built** (`feat/broken-logs`), and nothing else. Ales approved the structure below, and the data and decisions to begin with are here. Photos are still to come. What the game does today is in [GROUND.md](GROUND.md).
 
 ## Start here
 
@@ -24,7 +24,7 @@ For the session that turns this into models and rules. Every decision and every 
 
 **Suggested order,** each step to be judged by eye before the next:
 
-1. **Broken logs.** Models of pieces and the rule for how they lie. It stands alone, and changes the picture most.
+1. **Broken logs.** Built on 2026-12-31, for Ales to judge: see [GROUND.md](GROUND.md#broken-logs). Slabs of bark and stubs of branches in the gaps are missing, and breaks don't look for rocks or other logs.
 2. **Conditions:** one dampness, history, species of the trees nearby.
 3. **Litter from fall and rot,** with needles as most of what one sees.
 4. **Moss,** on rock and wood first, then thin on litter.
@@ -32,7 +32,7 @@ For the session that turns this into models and rules. Every decision and every 
 
 **Mind these:**
 
-- Foliage is already over budget at the densest places, and the floor in layers uses all 84 models. Measure what more models cost before making many. Ales has agreed to raise the limit, not the budget.
+- Foliage is already over budget at the densest places, and the floor in layers uses 92 of 96 models. Ales has agreed to raise the limit, not the budget. Raising it from 84 to 96 cost about 0.02 ms of culling. Models without a picture for far away (`Pictures::none`) take no memory for one.
 - Pieces lie by a fixed rule and seed, never by a physics run while playing, or two machines would differ.
 - `--lab-ground` is what this builds on. It is in `main` since 2026-12-31, and off by default.
 
@@ -60,7 +60,7 @@ They are invisible. Everything below reads the same ones, so that things in one 
 
 1. **Disturbance** (new): game trails, uprooted trees. First, because everything else avoids them.
 2. **Rocks** (exists).
-3. **Logs** (exists): amount and decay are random now. History and species decide, and the measured averages stay as the check.
+3. **Logs** (exists, broken since 2026-12-31): amount and decay are random now. History and species decide, and the measured averages stay as the check.
 4. **Moss on rocks and logs** (partly exists).
 5. **Large plants** (exists).
 6. **Blanket of litter** (exists): fall, storms, sliding and piling up are there. Rot is missing, and so is what the litter is made of. Moss catches more of it.
@@ -76,7 +76,7 @@ Lichen on trees stays separate: see [EPIPHYTES.md](EPIPHYTES.md). Moss comes bef
 - **The conditions and layers above,** even if much of the floor has to be rearranged.
 - **Moss on rocks and logs follows every factor that matters,** including how well the surface holds water and everything else that keeps a place moist. This replaces "large moss is rare, except where it is very wet" for rocks and logs. Moss on trees was not part of it.
 - **Game trails have much more fine red debris in many areas:** half-rotten wood gets crushed to red powder and mulch. It also coats the lowest bark and rough plant matter nearby, most of all where rain splashes it up and it cakes on. This is from Ales's own experience.
-- **The limit of 84 models will be raised.** The most convincing forest possible is the point of the project. What more models cost in memory and time has to be measured first.
+- **The limit of 84 models will be raised** (96 since 2026-12-31). The most convincing forest possible is the point of the project. What more models cost in memory and time has to be measured first.
 - **Weaker hardware** will probably get cards for most things: flat cards for sticks, simpler lichen, a coarser ground.
 - **Seasons** are planned, and probably an important part of the game.
 - **A year has 180 days.** See [below](#how-long-is-a-year).
@@ -216,14 +216,14 @@ Each log that was counted stands for 15 m³ per hectare. Logs too thick for the 
 
 | | Wind River | Abby Road, forest | The game |
 | --- | --- | --- | --- |
-| Volume, m³ per hectare | 177 (± 17) | 193 (± 32) | 294 |
+| Volume, m³ per hectare | 177 (± 17) | 193 (± 32) | 294, in layers 171 |
 | Ground below logs | 6.6% | 5.2% | not compared |
-| Logs from 50 cm thick, per hectare | 28 | 37 | not compared |
+| Logs from 50 cm thick, per hectare | 28 | 37 | in layers 39 |
 | Of those, stages 1 to 5 in percent | 0, 7, 43, 32, 18 | 0, 1, 35, 53, 11 | 2.5, 6, 34, 37, 20.5 |
 
 - **The guessed stages (`DECAYS`) hold up well.** Only fresh logs may be too common.
 - **The game may have too much volume.** It follows a survey of old forest with 219 to 324. Single plots here go from 45 to about 360, so the variation matters more than the average.
-- **Real logs are mostly pieces.** Of those from 50 cm thick, about 4 of 10 are shorter than 5 m, and only 2 of 10 are 13 m or longer. Those few hold more than half of the volume. The game's shortest is about 12 m. For broken logs only the largest piece was measured.
+- **Real logs are mostly pieces.** Of those from 50 cm thick, about 4 of 10 are shorter than 5 m, and only 2 of 10 are 13 m or longer. Those few hold more than half of the volume. The usual floor's shortest is about 12 m. For broken logs only the largest piece was measured.
 - **Stages are a matter of opinion.** Of 345 logs seen more than once, 196 kept their stage, 69 moved on, and 80 were called *fresher* later. So nothing about speed of rot can be read from them.
 
 What a log looks like, from 152 logs of both sites that were cut [12]. They were chosen by the crews, so this says nothing about how many there are:
@@ -251,7 +251,7 @@ They fall as whole trees and end as short pieces. Shares of logs from 50 cm thic
 
 So stage and length belong together: a mossy, sunken log 30 m long is a rarity, and a fresh one is usually whole.
 
-**A rule to begin with (Claude's suggestion, after what Ales described).** The survey doesn't say how pieces lie to each other, so photos should check it.
+**A rule to begin with (Claude's suggestion, after what Ales described).** What was built from it is in [GROUND.md](GROUND.md#broken-logs). The survey doesn't say how pieces lie to each other, so photos should check it.
 
 - **One tree makes one line.** Place the whole tree as today, then cut it by its stage: none or one break in stages 1 and 2, two to four in stage 3, more after that. It breaks where it crosses a dip, a rock or another log, and more often towards the thin end.
 - **On level ground** pieces stay in that line, with gaps from nothing to about a metre, each turned by a few degrees and tilted by its own ground.
