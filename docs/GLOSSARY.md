@@ -208,3 +208,5 @@ Terms are added the first time they come up in a change.
 - **Bilinear interpolation:** interpolation between the four corners of a square. The closer a corner, the more it counts. The dampness of the ground is known every 4 m, and this gives it everywhere in between without steps.
 - **Held-back plots (cross-validation):** fit a rule to some of the data, then try it on the rest, which it never saw. Do that in turns, until every plot was held back once. It shows whether a rule learned something true.
 - **Overfitting:** a rule follows the accidents of its few examples so closely that it gets worse on new ones. More freedom to fit always looks better on the data it was fitted to.
+- **Steady state:** when as much is added as is lost, the amount stays the same. 117 g of needles fall in a year and about a quarter rots, so in the end 450 g lie there: then a quarter of them is 117 g.
+- **Point count:** measuring how much of the ground something covers by looking at many single points and counting what is on top. 750 of 1000 points on litter means that it covers about 75%.

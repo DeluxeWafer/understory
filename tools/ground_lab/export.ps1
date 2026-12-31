@@ -1,7 +1,7 @@
 # Lets the ground lab make all places on all slopes, for `baker ground`. Needs Chrome.
 #
-# powershell -ExecutionPolicy Bypass -File tools/ground_lab/export.ps1 [-To <folder>]
-param([string]$To = "$PSScriptRoot/../../assets/experiments/ground_lab", [int]$AtOnce = 6)
+# powershell -ExecutionPolicy Bypass -File tools/ground_lab/export.ps1 [-To <folder>] [-Places 6,7]
+param([string]$To = "$PSScriptRoot/../../assets/experiments/ground_lab", [int]$AtOnce = 6, [int[]]$Places = 0..9)
 $ErrorActionPreference = 'Stop'
 
 $chrome = @("$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA") |
@@ -32,9 +32,10 @@ function Save-Export($job) {
     Write-Host "$($job.Name): pairs that overlap, still falling, sticks and triangles on 1 m2: $facts"
 }
 try {
-    foreach ($place in 0..5) {
-        # The game has fine red debris only on level ground.
-        foreach ($slope in $(if ($place -eq 5) { 0 } else { 0..2 })) {
+    # After the seven places come loose leaves, bark and cones, which the game strews over them.
+    foreach ($place in $Places) {
+        # The game has fine red debris, the ground under broad leaves and loose pieces only as they are on level ground.
+        foreach ($slope in $(if ($place -ge 5) { 0 } else { 0..2 })) {
             if ($running.Count -ge $AtOnce) { Save-Export $running[0]; $running = @($running | Select-Object -Skip 1) }
             $name = "$place-$slope"
             $arguments = @('--headless', '--disable-gpu', '--no-first-run', "--user-data-dir=`"$work\$name`"",
@@ -49,4 +50,4 @@ try {
     Start-Sleep -Milliseconds 500
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
-if ($failed) { throw "$failed of 16 are missing" }
+if ($failed) { throw "$failed are missing" }

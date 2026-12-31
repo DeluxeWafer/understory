@@ -79,6 +79,8 @@ const GROUPS=[
   ['scales','Scales of cones on a square metre',0,600,5,25],['cones','Whole cones on a square metre',0,40,.5,2],['clong','Length of cones (cm)',2,10,.1,6.5],
   ['redrot','Crumbs of rotten wood',0,1,.01,.05],
   ['strands','Fallen tufts of hanging lichen on a square metre',0,30,.5,1.5,'Pale green threads that the wind has torn off high up']]],
+ ['Dead leaves',[
+  ['leaves','Leaves on a square metre',0,600,5,0,'Of trees and shrubs that lose them in autumn'],['maple','Vine maple among them',0,1,.01,.4,'The others are red alder']]],
  ['Piling',[
   ['depth','Depth where it is deepest (cm)',0,45,.5,4],['uneven','Uneven',0,1,.01,.5,'0 is a blanket, 1 has bare places in it'],
   ['heap','Heaped in the middle',0,1,.01,0],['loose','Loose',0,1,.01,.7,'0 is pressed flat by many winters, 1 is stiff sticks that bridge gaps'],
@@ -87,7 +89,7 @@ const GROUPS=[
  ['What the game would draw',[
   ['solid','In 3D from this thickness (mm)',6,40,1,15,'Thinner sticks are part of the surface, which costs little. "Show 3D sticks" colours the others.']]]];
 const PARAMS=GROUPS.flatMap(g=>g[1]);
-const COLORS=[['dry','Soil, dry','#503c2b'],['wet','Soil, wet','#36281d'],['muck','Muck','#261f1a'],['bark','Bark','#3f3026'],['bare','Bare wood, dry','#75624c'],['grey','Bare wood, wet','#51473c'],['rot','Rotten wood','#4a3428'],['red','Red rotten wood','#66412f'],['needle','Needles, damp','#7e6850'],['straw','Needles, dry','#a28c6e'],['deep','Deep soil','#38271b'],['flake','Flakes of bark','#5e432f'],['cone','Cones','#7d5c42'],['hair','Hanging lichen','#857f66']];
+const COLORS=[['dry','Soil, dry','#503c2b'],['wet','Soil, wet','#36281d'],['muck','Muck','#261f1a'],['bark','Bark','#3f3026'],['bare','Bare wood, dry','#75624c'],['grey','Bare wood, wet','#51473c'],['rot','Rotten wood','#4a3428'],['red','Red rotten wood','#66412f'],['needle','Needles, damp','#7e6850'],['straw','Needles, dry','#a28c6e'],['deep','Deep soil','#38271b'],['flake','Flakes of bark','#5e432f'],['cone','Cones','#7d5c42'],['hair','Hanging lichen','#857f66'],['maple','Leaves of vine maple','#77583c'],['alder','Leaves of red alder','#574536']];
 // id, name, numbers that differ, about it. All of them are Claude's guesses until Ales has judged them.
 const KINDS=[
  ['old_firs','Under old firs',{seed:3,damp:.42,crumb:10,lumps:3.5,needles:42,redwood:.07,holes:0,t0:110,t1:15,t2:1.6,t3:.12,forks:2.4,bark:.5,rot:.35,flakes:170,fsize:5,scales:90,cones:6,depth:7,uneven:.45,over:.55,loose:.65,redrot:.04,strands:3},'Mostly needles, pale where it is dry, and twigs, flakes of bark and cones from the crowns above.'],
@@ -95,8 +97,9 @@ const KINDS=[
  ['wet_hollow','Wet hollow with muck',{seed:8,damp:.95,crumb:8,crumbs:.4,stones:.01,lumps:8,across:2,muck:.42,needles:14,redwood:.1,holes:0,t0:65,t1:8,t2:1.3,t3:.1,bark:.3,rot:.7,flakes:40,scales:20,cones:1.5,depth:3,uneven:.85,loose:.35,over:.3,redrot:.08},'Black muck in the hollows, and dark, soaked, half rotten wood between them.'],
  ['trunk_foot','Foot of a large trunk',{seed:4,damp:.3,crumb:12,lumps:2.5,needles:32,redwood:.06,holes:0,t0:70,t1:6,t2:.4,bark:.6,rot:.15,flakes:230,fsize:9,scales:80,cones:4,depth:5,uneven:.4,trunk:1.3,ring:65,over:.4},'Plain brown soil around the trunk with a few twigs and shed bark. The litter begins further out.'],
  ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,needles:32,redwood:.05,holes:0,t0:180,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55,strands:5},'Broken branches from one storm, lying across each other as they fell.'],
- ['fine_debris','Fine red debris',{seed:14,damp:.4,crumb:7,crumbs:.8,lumps:1.5,needles:9,redwood:.85,holes:0,t0:26,t1:4,t2:.45,forks:1,rot:.6,flakes:120,fsize:2,scales:70,cones:1,depth:4,uneven:.25,loose:.3,over:.3,redrot:.7,strands:.5},'Crumbs of red rotten wood, flakes and a few needles. The game puts it only on level ground where small things gather: against trunks and logs, and between ferns.']];
-const NOT_YET=['Plants. They have a lab of their own.','Dead leaves of vine maple and alder.','Large rocks and formations.','Where each kind of ground lies on the map: the game decides that from its maps of water, soil and trees.','What it costs: only the game can measure that.'];
+ ['fine_debris','Fine red debris',{seed:14,damp:.4,crumb:7,crumbs:.8,lumps:1.5,needles:9,redwood:.85,holes:0,t0:26,t1:4,t2:.45,forks:1,rot:.6,flakes:120,fsize:2,scales:70,cones:1,depth:4,uneven:.25,loose:.3,over:.3,redrot:.7,strands:.5},'Crumbs of red rotten wood, flakes and a few needles. The game puts it only on level ground where small things gather: against trunks and logs, and between ferns.'],
+ ['broadleaves','Under alder and vine maple',{seed:21,damp:.6,crumb:8,crumbs:.5,lumps:3,needles:9,redwood:.04,holes:0,t0:60,t1:9,t2:1,forks:1.8,bark:.45,rot:.45,flakes:15,fsize:3,scales:8,cones:.5,depth:4,uneven:.4,loose:.45,over:.35,redrot:.05,strands:1,leaves:330,maple:.4},'Brown leaves over dark soil, with twigs and only a few needles that the wind brings.']];
+const NOT_YET=['Plants. They have a lab of their own.','Large rocks and formations.','Where each kind of ground lies on the map: the game decides that from its maps of water, soil and trees.','What it costs: only the game can measure that.'];
 const start=k=>{const own=KINDS[k][2],s={seed:own.seed,p:{},c:{}};for(const d of PARAMS)s.p[d[0]]=own[d[0]]??d[5];for(const c of COLORS)s.c[c[0]]=own.c?.[c[0]]??c[2];return s};
 // ---------------------------------------------------------------- helpers
 const clone=x=>JSON.parse(JSON.stringify(x)),clamp=(x,a,b)=>x<a?a:x>b?b:x,mix=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
@@ -120,6 +123,9 @@ function bumps(across,octaves,seed){
 const read=(f,x,z)=>{const u=x/WIDE*GRID,v=z/WIDE*GRID,i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,M=GRID-1,p=(j&M)*GRID,q=(j+1&M)*GRID;return mix(mix(f[p+(i&M)],f[p+(i+1&M)],a),mix(f[q+(i&M)],f[q+(i+1&M)],a),b)};
 /// Colours are kept as square roots, like on a screen, with how wet a place is as the fourth number.
 const pack=(c,k,wet)=>(Math.min(255,Math.sqrt(c[0]*k)*255)|Math.min(255,Math.sqrt(c[1]*k)*255)<<8|Math.min(255,Math.sqrt(c[2]*k)*255)<<16|wet*255<<24)>>>0;
+/// What lies on top at every point: 0 soil, 1 litter, 2 wood from 5 mm on and bark. `what` is that of the piece that is laid next.
+/// Where pieces are `loose`, `what` is a random number from 1 to 255 instead, and the highest number hides the others.
+let W,what=1,isLoose=false;
 let N=1024,H,C,T; // Points along a side. The surface, its colours, and the highest of the surface and all 3D sticks.
 const index=(x,z)=>(z&N-1)*N+(x&N-1),height=(A,x,z)=>A[index(Math.floor(x*N/WIDE),Math.floor(z*N/WIDE))];
 /// A piece of a stick between two places, round on top. Colours only if it is part of the surface.
@@ -129,7 +135,7 @@ function piece(A,a,b,ra,rb,color,wet,light){
  for(let i=from;i<=to;i++){const t=clamp((i+.5-m0)/dm,0,1),c=c0+dc*t,r=ra+(rb-ra)*t,half=Math.max(.55,r*px*slant),y=a[1]+(b[1]-a[1])*t;
   const last=Math.floor(c+half-.5);
   for(let j=Math.ceil(c-half-.5);j<=last;j++){const q=(j+.5-c)/half,round=Math.sqrt(Math.max(0,1-q*q*.9)),k=steep?index(j,i):index(i,j);const h=y+r*round;
-   if(h>A[k]){A[k]=h;if(color)C[k]=pack(color,light*(.62+.38*round)*(.9+.2*((j*7+i*3&3)/3)),wet)}}}
+   if(h>A[k]){A[k]=h;if(color){C[k]=pack(color,light*(.62+.38*round)*(.9+.2*((j*7+i*3&3)/3)),wet);W[k]=what}}}}
 }
 /// A painted twig has no underside, so it would look like a wall where it bridges a gap. This lets it hang down into
 /// gaps, but only as steeply as `steep` says, so it still passes smoothly over crumbs. Returns more places, 6 mm apart.
@@ -146,7 +152,7 @@ function lay(x,z,turn,a,b,color,wet,shape){
  const ru=clamp((s-n)/1.4/a,-limit,limit)*a,rv=clamp((e-w)/1.4/b,-limit,limit)*b,rx=(Math.abs(cs)*a+Math.abs(sn)*b)*px,rz=(Math.abs(sn)*a+Math.abs(cs)*b)*px,cx=x*px,cz=z*px,o=[0,1];
  for(let j=Math.floor(cz-rz);j<=cz+rz;j++)for(let i=Math.floor(cx-rx);i<=cx+rx;i++){
   const p=(i+.5-cx)/px,q=(j+.5-cz)/px,u=(p*cs+q*sn)/a,v=(q*cs-p*sn)/b;if(u*u>1||v*v>1)continue;
-  o[0]=0;o[1]=1;shape(u,v,o);if(!(o[0]>0))continue;const y=base+u*ru+v*rv+o[0],k=index(i,j);if(y>H[k]){H[k]=y;C[k]=pack(color,o[1],wet)}}
+  o[0]=0;o[1]=1;shape(u,v,o);if(!(o[0]>0))continue;const y=base+u*ru+v*rv+o[0],k=index(i,j);if(isLoose?what>W[k]:y>H[k]){H[k]=y;C[k]=pack(color,o[1],wet);W[k]=what}}
 }
 /// Where a stiff rod comes to rest: how high its middle is, and how far it rises from end to end. It touches what is
 /// below once on each side of its middle, or right there. The game's pictures use the same rule.
@@ -270,8 +276,8 @@ function onSlope(p){const l=washed(p.slope);if(!l)return p;const q={...p};for(co
 /// With `isQuick`, 3D sticks fall only for a moment. That is enough while a slider moves.
 function grow(s,side,isQuick=false){
  const T0=performance.now(),p=onSlope(s.p),lost=washed(p.slope),c={};for(const[id]of COLORS)c[id]=STEEP.c[id]?mix3(rgb(s.c[id]),rgb(STEEP.c[id]),lost):rgb(s.c[id]);
- if(N!=side||!H){N=side;H=new Float32Array(N*N);C=new Uint32Array(N*N);T=new Float32Array(N*N)}
- np=nc=0;const seed=s.seed*101,px=N/WIDE,R=p.trunk/2,foot=[WIDE/2,0];
+ if(N!=side||!H){N=side;H=new Float32Array(N*N);C=new Uint32Array(N*N);T=new Float32Array(N*N);W=new Uint8Array(N*N)}
+ W.fill(0);what=1;np=nc=0;const seed=s.seed*101,px=N/WIDE,R=p.trunk/2,foot=[WIDE/2,0];
  // How much of the usual litter a place gets: patches, the heap in the middle, and little near a trunk.
  const patch=bumps(3,4,seed+1);{const v=[...patch].sort((a,b)=>a-b),lo=v[v.length*.15|0],hi=v[v.length*.75|0];for(let i=0;i<patch.length;i++)patch[i]=smooth(lo,hi,patch[i])}
  const fromTrunk=(x,z)=>Math.hypot(x-foot[0],z-foot[1])-R,open=(x,z)=>R?smooth(0,Math.max(.01,p.ring/100),fromTrunk(x,z)-.02):1;
@@ -299,7 +305,7 @@ function grow(s,side,isQuick=false){
  /// How dry the needles are at a place, from 0 to 1. Dry ones have bleached.
  const drier=bumps(4,4,seed+15),dry=(x,z)=>clamp((.56-p.damp)*1.9+(read(drier,x,z)-.5)*3,0,1);
  if(p.depth>0)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+.5)/px,z=(j+.5)/px,held=lost?mix(1,clamp((height(soilH,x,z+.03)-height(soilH,x,z))*90,0,3),lost*.3):1,d=p.depth/100*share(x,z)*open(x,z)*held,n=r6();if(d<.0005)continue;const k=j*N+i,f=read(fine,x,z);H[k]+=d*(.75+.5*f)+n*Math.min(.003,d*.3);
-  if(n<smooth(.001,.02,d))C[k]=pack(litter(x,z),wetness*(.55+.6*f+.35*n),p.damp*.3)}
+  if(n<smooth(.001,.02,d)){C[k]=pack(litter(x,z),wetness*(.55+.6*f+.35*n),p.damp*.3);W[k]=1}}
  T.set(H);const before=H.slice();
  // ---- the log, and litter against it
  const wood=mix3(c.bare,c.bark,.3),sticks=[],begun=[],metres=[0,0,0,0];
@@ -308,7 +314,7 @@ function grow(s,side,isQuick=false){
   for(let j=Math.floor((Math.min(z0,b[2])-wide)*px);j<=(Math.max(z0,b[2])+wide)*px;j++)for(let i=Math.floor((Math.min(x0,b[0])-wide)*px);i<=(Math.max(x0,b[0])+wide)*px;i++){
    const x=(i+.5)/px,z=(j+.5)/px,t=clamp(((x-x0)*dx+(z-z0)*dz)/l,0,1),d=Math.hypot(x-x0-dx*t,z-z0-dz*t);if(d>wide)continue;const k=index(i,j),x1=(x%WIDE+WIDE)%WIDE,z1=(z%WIDE+WIDE)%WIDE;
    const top=a[1]+(b[1]-a[1])*t+mix(ra,rb,t),up=Math.min(.45,top-ground[k])*p.over*smooth(wide,0,d)*(.6+.8*read(fine,x,z))*open(x1,z1)*mix(1,share(x1,z1),.6);if(up<=.001)continue;
-   const y=ground[k]+up;if(y>H[k]){H[k]=y;C[k]=pack(litter(x,z),wetness*(.6+.6*read(fine,x,z)),p.damp*.3)}}};
+   const y=ground[k]+up;if(y>H[k]){H[k]=y;C[k]=pack(litter(x,z),wetness*(.6+.6*read(fine,x,z)),p.damp*.3);W[k]=1}}};
  let ground=p.over>0?H.slice():H,logs=null;
  if(p.log>0){const r=chance(seed+8),rad=p.log/200,path=[],lift=height(soilH,1,1.02);
   for(let i=0;i<=26;i++){const x=-.3+i*.1;path.push({at:[x,lift+rad*.78+Math.sin(x*2+s.seed)*rad*.08,1.02+(x-1)*.22+Math.sin(x*1.7+s.seed)*.02],r:rad*r.in(.96,1.04),c:mix3(c.bark,c.rot,p.rot*.7).map(v=>v*wetness),kind:r()<p.bark+.2?1:0})}
@@ -340,9 +346,9 @@ function grow(s,side,isQuick=false){
   let[y,rise]=rest(under);rise=clamp(rise,-.6*long,.6*long);
   at.forEach((q,i)=>{const line=y+rise*(i/many-.5),g=height(H,q[0],q[2]);q[1]=mix(g,clamp(line,g,g+.002+d*1.2),p.loose)+rad(i)*.9});
   const{hasBark,look,isWet}=dressed(r,at,isRotten,at[many>>1][1]-d/2-height(before,x,z),d),snapped=[r()<p.broken||d>.03,r()<p.broken||d>.03]; // Thick wood never ends in a thin tip.
-  const draw=(at,rad,look,snapped)=>{const last=at.length-1,tip=i=>thin(i,last,snapped),fine=drape(at,rad,mix(1,.35,p.loose)),far=q=>q[3]<1?mix(tip(0),1,q[3]):q[3]>last-1?mix(1,tip(last),q[3]-last+1):1;
+  const draw=(at,rad,look,snapped)=>{what=rad(0)>=.0025?2:1;const last=at.length-1,tip=i=>thin(i,last,snapped),fine=drape(at,rad,mix(1,.35,p.loose)),far=q=>q[3]<1?mix(tip(0),1,q[3]):q[3]>last-1?mix(1,tip(last),q[3]-last+1):1;
    for(let i=1;i<fine.length;i++){const u=fine[i-1],v=fine[i];piece(H,u,v,rad(u[3])*far(u),rad(v[3])*far(v),look[Math.min(last,Math.ceil(v[3]))],isWet,1)}
-   for(let i=1;i<=last;i++)count(at[i-1],at[i],rad(i-1)*tip(i-1),rad(i)*tip(i))};
+   what=1;for(let i=1;i<=last;i++)count(at[i-1],at[i],rad(i-1)*tip(i-1),rad(i)*tip(i))};
   // Side twigs first, so that the stick covers where they begin.
   const twigs=Math.floor(p.forks+r());
   for(let n=0;n<twigs&&d>.0018;n++){const f=r.in(.18,.95)*many,j=Math.min(many-1,f|0),t=f-j,from=add(at[j],add(at[j+1],at[j],-1),t),dir=Math.atan2(at[j+1][2]-at[j][2],at[j+1][0]-at[j][0])+(n%2?1:-1)*(p.fang+r.in(-12,12))*RAD,l=long*r.in(.14,.42)*(1.15-f/many*.6),dd=Math.max(.0011,Math.min(rad(j)*2*.62,l/18)),path=[from],bend=p.crook*.55;
@@ -416,17 +422,26 @@ function grow(s,side,isQuick=false){
  // Other bits fall between the twigs: half of the twigs lie above them.
  drop(0,p.t0*.5,false,0);
  const everywhere=(many,seed,make)=>{const r=chance(seed);for(let i=0,n=Math.round(many*WIDE*WIDE);i<n;i++){let x,z;for(let t=0;t<30;t++){x=r()*WIDE;z=r()*WIDE;if((!R||fromTrunk(x,z)>.03)&&r()<Math.max(.05,share(x,z)))break}make(r,x,z)}};
- const wetIt=v=>v*mix(1,.6,p.damp);
+ const wetIt=v=>v*mix(1,.6,p.damp),any=chance(seed+67),next=kind=>{what=isLoose?1+Math.floor(any()*255):kind};
  everywhere(p.redrot*4000,seed+61,(r,x,z)=>{const a=.0015+.005*r()**3,b=a*r.in(.6,1),l=r.in(.65,1.35);lay(x,z,r()*3.2,a,b,c.red.map(wetIt),p.damp*.3,(u,v,o)=>{o[0]=b*.8;o[1]=l*(.85+.15*u)})});
- {const r=chance(seed+62);const make=(x,z)=>{const a=p.fsize/200*Math.pow(r.in(.35,1),1.6)+.002,b=a*r.in(.35,.75),l=r.in(.65,1.35),q=[r.in(.5,1),r.in(.5,1),r.in(.5,1),r.in(.5,1)],thick=.0012+a*.05,k=r.in(20,45);
-   lay(x,z,r()*6.3,a,b,c.flake.map(wetIt),p.damp*.3,(u,v,o)=>{if(u+v*.5<q[0]&&v-u*.6<q[1]&&-u-v*.4<q[2]&&u*.5-v<q[3]){o[0]=thick*(1+.5*v*v);o[1]=l*(.92+.1*Math.sin(v*b*k*60+k+Math.sin(u*5+k)*1.5))}})};
+ {const r=chance(seed+62);const make=(x,z)=>{const a=p.fsize/200*Math.pow(r.in(.35,1),1.6)+.002,b=a*r.in(.35,.75),l=r.in(.65,1.35),q=[r.in(.5,1),r.in(.5,1),r.in(.5,1),r.in(.5,1)],thick=.0012+a*.05,k=r.in(20,45);next(2);
+   const own=isLoose?.75+any()*.5:1;lay(x,z,r()*6.3,a,b,c.flake.map(v=>wetIt(v)*own),p.damp*.3,(u,v,o)=>{const e=isLoose?.13*Math.sin(u*7+k)+.13*Math.sin(v*9-k)+.06*Math.sin((u-v)*19+k):0;if(u+v*.5+e<q[0]&&v-u*.6-e<q[1]&&-u-v*.4+e<q[2]&&u*.5-v-e<q[3]){o[0]=thick*(1+.5*v*v);o[1]=l*(.92+.1*Math.sin(v*b*k*60+k+Math.sin(u*5+k)*1.5))}})};
   // Around a trunk, bark lies mostly right below it.
-  for(let i=0,n=Math.round(p.flakes*WIDE*WIDE);i<n;i++){let x=r()*WIDE,z=r()*WIDE;if(R&&r()<.6){const w=r.in(.05,Math.PI-.05),d=R+.04+Math.pow(r(),1.7)*.55;x=foot[0]+Math.cos(w)*d;z=foot[1]+Math.sin(w)*d}if(R&&fromTrunk(x,z)<.02)continue;if(!R&&r()>Math.max(.15,share(x,z)))continue;make(x,z)}}
- everywhere(p.scales,seed+63,(r,x,z)=>{const a=r.in(.006,.011),l=r.in(.75,1.3);lay(x,z,r()*6.3,a,a*.9,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{const d=u*u+v*v;if(d<1&&Math.abs(v)<(u>0?1:1+u*.8)){o[0]=.0014+.0018*(1-d);o[1]=l*(.75+.5*d*Math.max(0,u))}})});
- chips(1);drop(0,p.t0*.8,false,1);needles(.6,1);
- everywhere(p.cones,seed+64,(r,x,z)=>{const a=p.clong/200*r.in(.8,1.1),b=a*r.in(.4,.48),l=r.in(.75,1.25);lay(x,z,r()*6.3,a,b,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{
+  for(let i=0,n=Math.round(p.flakes*WIDE*WIDE);i<n;i++){let x=r()*WIDE,z=r()*WIDE;if(R&&r()<.6){const w=r.in(.05,Math.PI-.05),d=R+.04+Math.pow(r(),1.7)*.55;x=foot[0]+Math.cos(w)*d;z=foot[1]+Math.sin(w)*d}if(R&&fromTrunk(x,z)<.02)continue;if(!R&&r()>Math.max(.15,share(x,z)))continue;make(x,z)}what=1}
+ everywhere(p.scales,seed+63,(r,x,z)=>{const a=r.in(.006,.011),l=r.in(.75,1.3);next(1);lay(x,z,r()*6.3,a,a*.9,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{const d=u*u+v*v;if(d<1&&Math.abs(v)<(u>0?1:1+u*.8)){o[0]=.0014+.0018*(1-d);o[1]=l*(.75+.5*d*Math.max(0,u))}})});
+ /// Dead leaves curl up at their sides, and most of them lie flat after the first rain.
+ const leaves=n=>everywhere(p.leaves/2,seed+66+n*4,(r,x,z)=>{const isMaple=r()<p.maple,turn=r()*6.3,l=r.in(.62,1.35),curl=r.in(-.1,1)**2*.013,fold=r.in(-1,1),q=[r()*9,r()*9],bite=r.in(.55,1.6);next(1);
+  // Vine maple: seven to nine pointed lobes around the end of the stalk, almost a circle together.
+  if(isMaple){const a=r.in(.028,.05),step=r.in(.62,.74);lay(x,z,turn,a,a,c.maple.map(wetIt),p.damp*.3,(u,v,o)=>{const e=u+.28,w=Math.atan2(v,e),d=Math.hypot(e,v)/1.25,m=Math.round(w/step),f=Math.abs(w/step-m)*2,big=1-.09*Math.abs(m);
+   if(d>(Math.abs(w)>2.75?.16:big*(1-.4*Math.pow(f,.75))*(1+.035*Math.sin(w*47))))return;o[0]=.0009+curl*(d*d*(1+.5*fold*Math.sin(w*2+q[0])))+.0009*f*d;o[1]=l*(1-.3*Math.exp(-((f*d/.07)**2)))*(.9+.16*Math.sin(u*7+q[0])*Math.sin(v*8+q[1]))});return}
+  // Red alder: egg-shaped with coarse teeth, and straight veins that make folds. They rot fast, so many have holes.
+  const a=r.in(.032,.055),b=a*r.in(.6,.74);lay(x,z,turn,a,b,c.alder.map(wetIt),p.damp*.3,(u,v,o)=>{const e=v/(1-.24*u),d=u*u+e*e,s=(u*.95-Math.abs(v)*.6)*6;
+   if(d>1-.09*Math.abs(Math.sin(s*Math.PI))||Math.sin(u*8+q[0])*Math.sin(v*7+q[1])>bite)return;const f=Math.abs(s-Math.round(s))*2;o[0]=.0008+curl*e*e*(1+.4*fold*u)+.0008*f;o[1]=l*(1-.24*Math.exp(-((f/.16)**2))-.3*Math.exp(-((v/.045)**2)))*(.9+.16*Math.sin(u*6+q[1])*Math.sin(v*5+q[0]))})});
+ leaves(0);chips(1);drop(0,p.t0*.8,false,1);needles(.6,1);
+ everywhere(p.cones,seed+64,(r,x,z)=>{const a=p.clong/200*r.in(.8,1.1),b=a*r.in(.4,.48),l=r.in(.75,1.25);next(1);lay(x,z,r()*6.3,a,b,c.cone.map(wetIt),p.damp*.3,(u,v,o)=>{
    // Egg-shaped, with scales in two spirals that cross.
    const e=v/(1-.25*u),d=u*u+e*e;if(d>=1)return;const w=Math.asin(clamp(e/Math.sqrt(1-u*u),-1,1)),i=u*5.5+w*1.3,j=u*5.5-w*1.3,f=Math.max(Math.abs(i-Math.round(i)),Math.abs(j-Math.round(j)))*2;o[0]=b*(1.75*Math.sqrt(1-d)+.16*(1-f));o[1]=l*(1.25-.85*f*f)})});
+ what=1;leaves(1);
  // Hanging lichen that has come down: a few threads from one place, all bent the same way.
  everywhere(p.strands,seed+65,(r,x,z)=>{const w=r()*6.3,curl=r.in(-1,1);for(let n=0,many=4+r()*9|0;n<many;n++){let a=w+r.in(-.55,.55),u=x+r.in(-.008,.008),v=z+r.in(-.008,.008);const l=r.in(.03,.13)/8,light=r.in(.7,1.15),bend=curl*.2+r.in(-.12,.12);
    for(let i=0;i<8;i++){a+=bend+r.in(-.3,.3);const e=u+Math.cos(a)*l,f=v+Math.sin(a)*l;piece(H,[u,height(H,u,v)+.0006,v],[e,height(H,e,f)+.0006,f],.0008,.0006,c.hair,p.damp*.3,light);u=e;v=f}}});
@@ -658,15 +673,22 @@ window.lab={clipping,onSlope,piles,KINDS,PARAMS,start,checked,grow,choose:id=>ch
 const SLOPES=[0,26,42];
 /// A trunk stands at one place, so its ground can't repeat. This is only the ground right at it.
 const RING={trunk:0,depth:1,t0:22,t1:1.6,t2:.12,flakes:330,uneven:.7};
+/// After the places come loose pieces of one kind, that the game strews over all of them: from which place, and which numbers are
+/// different, colours too: flakes are greyer than at the foot of a trunk, so that the ground doesn't turn red. Only leaves, only bark, and only cones with their scales. Everything else is left out, so that nothing hides them.
+const LOOSE=[[6,['maple'],{leaves:600}],[3,[],{fsize:4.5,flakes:1600},{flake:'#655041'}],[0,['clong'],{cones:40,scales:420}]];
 if(/^#export=\d,\d$/.test(location.hash)){
- const[k,l]=location.hash.slice(8).split(',').map(Number),s=start(k);if(s.p.trunk)Object.assign(s.p,RING);s.p.slope=SLOPES[l];s.p.over=0;const g=grow(s,1024),out=[];
+ let[k,l]=location.hash.slice(8).split(',').map(Number);const lies=LOOSE[k-KINDS.length];if(lies)k=lies[0];const s=start(k);
+ if(lies){isLoose=true;for(const d of PARAMS)if(!['damp','solid',...lies[1]].includes(d[0]))s.p[d[0]]=d[0]=='across'?3:Math.max(0,d[2]);Object.assign(s.p,lies[2]);Object.assign(s.c,lies[3])}
+ if(s.p.trunk)Object.assign(s.p,RING);s.p.slope=SLOPES[l];s.p.over=0;const g=grow(s,1024),out=[];
  for(const q of g.sticks){out.push(q.parts.length);for(const o of q.parts){out.push(o.at.length,+o.snapped[0],+o.snapped[1]);o.at.forEach((v,i)=>out.push(...v,o.r[i],...o.look[i],+o.isBark[i]))}}
+ // How wet a place is stays in the lab. The game gets what lies on top instead.
+ for(let i=0;i<C.length;i++)C[i]=(C[i]&0xffffff|W[i]<<24)>>>0;
  let soil=0;for(const v of soilH)soil+=v/soilH.length;
  const all=new Uint8Array(16+N*N*8+out.length*4);new Uint32Array(all.buffer,0,3).set([N,g.sticks.length,out.length]);new Float32Array(all.buffer,12,1)[0]=soil;all.set(new Uint8Array(H.buffer),16);all.set(new Uint8Array(C.buffer),16+N*N*4);all.set(new Uint8Array(new Float32Array(out).buffer),16+N*N*8);
  let text='';for(let i=0;i<all.length;i+=24576)text+=btoa(String.fromCharCode(...all.subarray(i,i+24576)));document.body.textContent='';const pre=document.createElement('pre');pre.textContent='<<'+text+'>>';document.body.append(pre);root.dataset.pairs=clipping(g).pairs+' '+g.facts.isFalling+' '+g.facts.solid+' '+g.facts.triangles;
 }
 // With #check at the end of the address, the page tests itself. The answer is in data-check. This takes minutes;
-// #check=0 to #check=5 test one place each, so they can run at the same time.
+// #check=0 to #check=6 test one place each, so they can run at the same time.
 if(/^#check(=\d)?$/.test(location.hash)){
  const only=location.hash[7];
  const wrong=[],is=(ok,t)=>{if(!ok)wrong.push(t)},ids=new Set(KINDS.map(k=>k[0])),SIDE=512;

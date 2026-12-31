@@ -20,6 +20,13 @@ pub const MOSAIC_SIDE: usize = 128;
 pub const SOIL_PICTURE: usize = 15;
 /// Fine red debris, for where the blanket says that it has gathered.
 pub const DEBRIS_PICTURE: usize = 16;
+/// From here on, pictures show loose pieces with gaps between them, which can lie on any cell. Must
+/// match ground.wgsl.
+pub const LOOSE_PICTURE: usize = 18;
+/// How much of each of those the pieces cover. Must match ground.wgsl.
+pub const LOOSE_COVERS: [f32; 3] = [0.862, 0.298, 0.121];
+/// How many pictures there are.
+pub const MOSAIC_PICTURES: usize = LOOSE_PICTURE + LOOSE_COVERS.len();
 /// The steepest slope that a picture can hold. Must match `STEEPEST` in ground.wgsl.
 const STEEPEST: f32 = 2.0;
 /// The first bytes of a file, with a version at the end.
@@ -58,14 +65,50 @@ impl MosaicImage {
                     [r, g, b, byte(high as f32)]
                 })
                 .collect(),
-            slopes: (slopes.iter())
-                .map(|slope| {
-                    let [x, z] = slope.map(|part| (part / STEEPEST * 127.0 + 128.5) as u8);
-                    [x.max(1), z.max(1), 128, 255]
-                })
-                .collect(),
+            slopes: slope_bytes(slopes),
         }
     }
+
+    /// Loose pieces with gaps. `ranks` has another number for every piece, and 0 between them: the
+    /// more of them are wanted, the lower the ranks that show.
+    pub fn loose(colors: &[[f32; 3]], ranks: &[u8], slopes: &[[f32; 2]]) -> Self {
+        let pieces = || {
+            (colors.iter().zip(ranks))
+                .filter(|(_, rank)| **rank > 0)
+                .map(|(color, _)| color)
+        };
+        let count = pieces().count().max(1) as f64;
+        // Gaps have the average colour of the pieces, because seen from far away they mix.
+        let average = [0, 1, 2].map(|part| {
+            let sum: f64 = pieces().map(|color| f64::from(color[part])).sum();
+            (sum / count) as f32
+        });
+        Self {
+            colors: (colors.iter().zip(ranks))
+                .map(|(color, rank)| {
+                    let color = if *rank > 0 { *color } else { average };
+                    let [r, g, b] = color.map(|part| (part.sqrt() * 255.0 + 0.5).min(255.0) as u8);
+                    // At least a tenth, so that even the last piece is clearly not a gap.
+                    let high = if *rank > 0 {
+                        26 + (u32::from(*rank) * 229 / 255) as u8
+                    } else {
+                        0
+                    };
+                    [r, g, b, high]
+                })
+                .collect(),
+            slopes: slope_bytes(slopes),
+        }
+    }
+}
+
+fn slope_bytes(slopes: &[[f32; 2]]) -> Vec<[u8; 4]> {
+    (slopes.iter())
+        .map(|slope| {
+            let [x, z] = slope.map(|part| (part / STEEPEST * 127.0 + 128.5) as u8);
+            [x.max(1), z.max(1), 128, 255]
+        })
+        .collect()
 }
 
 /// All pictures of a mosaic, as the GPU wants them.
@@ -171,11 +214,23 @@ pub struct Mosaic<'a> {
     /// Always the same ones.
     pub pictures: &'a MosaicPictures,
     /// [`MOSAIC_SIDE`] rows of as many cells. The cell of a place is at its whole metres from the
-    /// corner of the world, modulo that. Each is the number of its picture, which way is
-    /// downhill (0 along x, 64 against z), and where its middle is in its square metre.
-    pub cells: &'a [[u8; 4]],
+    /// corner of the world, modulo that. [`cell`] makes them.
+    pub cells: &'a [[u16; 4]],
     /// Another number for other cells.
     pub version: u32,
+}
+
+/// One cell: the number of its picture, which way is downhill (0 along x, 64 against z), and where
+/// its middle is in its square metre. Then which loose pieces lie on it, from 0 for
+/// [`LOOSE_PICTURE`], and how many of those in that picture, of 255.
+pub fn cell(picture: u8, downhill: u8, middle: [u8; 2], [loose, many]: [u8; 2]) -> [u16; 4] {
+    let both = |low: u8, high: u8| u16::from_le_bytes([low, high]);
+    [
+        picture.into(),
+        downhill.into(),
+        both(middle[0], middle[1]),
+        both(loose, many),
+    ]
 }
 
 /// A mosaic on the GPU.
@@ -211,13 +266,16 @@ fn flat(
     })
 }
 
-fn fill(queue: &wgpu::Queue, texture: &wgpu::Texture, pixels: &[[u8; 4]]) {
+fn fill(queue: &wgpu::Queue, texture: &wgpu::Texture, pixels: &[[u16; 4]]) {
+    let bytes: Vec<u8> = (pixels.as_flattened().iter())
+        .flat_map(|part| part.to_le_bytes())
+        .collect();
     queue.write_texture(
         texture.as_image_copy(),
-        pixels.as_flattened(),
+        &bytes,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(texture.width() * 4),
+            bytes_per_row: Some(texture.width() * 8),
             rows_per_image: None,
         },
         texture.size(),
@@ -236,7 +294,7 @@ impl MosaicTextures {
             [Blocks::Bc3, Blocks::Bc1].map(|blocks| texture(device, "no mosaic", &plain(blocks)));
         Self {
             pictures,
-            cells: flat(device, wgpu::TextureFormat::Rgba8Uint, 1, "no mosaic"),
+            cells: flat(device, wgpu::TextureFormat::Rgba16Uint, 1, "no mosaic"),
             sent: 0,
             version: None,
         }
@@ -250,7 +308,7 @@ impl MosaicTextures {
                 .map(|images| texture(device, "mosaic", images)),
             cells: flat(
                 device,
-                wgpu::TextureFormat::Rgba8Uint,
+                wgpu::TextureFormat::Rgba16Uint,
                 MOSAIC_SIDE,
                 "cells of the mosaic",
             ),
@@ -328,12 +386,29 @@ mod tests {
     }
 
     #[test]
+    fn gaps_between_loose_pieces_have_their_colour() {
+        let colors: Vec<_> = (0..64).map(|at| [(at % 2) as f32 * 0.25; 3]).collect();
+        let ranks: Vec<_> = (0..64).map(|at| (at % 2 * (at + 1)) as u8).collect();
+        let image = MosaicImage::loose(&colors, &ranks, &[[0.0; 2]; 64]);
+        assert!(image.colors.iter().all(|color| color[0] == 128));
+        for (color, rank) in image.colors.iter().zip(ranks) {
+            assert_eq!(color[3] > 25, rank > 0);
+            assert_eq!(color[3] == 0, rank == 0);
+        }
+        assert_eq!(cell(3, 64, [1, 2], [2, 255]), [3, 64, 0x201, 0xff02]);
+    }
+
+    #[test]
     fn the_shader_has_the_same_sizes() {
         let number = |name| crate::tests::constant(include_str!("ground.wgsl"), name);
         assert_eq!(number("SOIL_PICTURE"), SOIL_PICTURE as f32);
         assert_eq!(number("DEBRIS_PICTURE"), DEBRIS_PICTURE as f32);
+        assert_eq!(number("LOOSE_PICTURE"), LOOSE_PICTURE as f32);
         assert_eq!(number("MOSAIC_PICTURE"), MOSAIC_PICTURE);
         let shader = include_str!("ground.wgsl");
+        let [leaves, bark, cones] = LOOSE_COVERS;
+        let line = format!("const LOOSE_COVERS = vec3f({leaves}, {bark}, {cones});");
+        assert!(shader.contains(&line), "{line}");
         let line = format!("const MOSAIC_LAST = {};", MOSAIC_SIDE - 1);
         assert!(shader.contains(&line), "{line}");
         assert_eq!(number("STEEPEST"), STEEPEST);

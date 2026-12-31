@@ -199,9 +199,44 @@ It decides which stones and boulders are mossy, moss on sticks, small ferns on t
 
 **2. History:** years since the last great fire, and how much a weaker fire has changed since, for every 16 m. They are the same ones that the trees grew with. [Logs](#logs-by-age) follow them.
 
-**3. Trees nearby, with species:** how much each of the eight species sheds at a place, from the living trees within 10 m. The closer and the thicker, the more. **Nothing on the floor reads the species yet.** It is there for the litter, which comes next.
+**3. Trees nearby, with species:** how much each of the eight species sheds at a place, from the living trees within 10 m. The closer and the thicker, the more. The [litter](#litter-from-fall-and-rot) reads it.
 
 **To see them:** F1, "World", "Maps of the ground". With the floor in layers, three lines say what it follows below the camera. Three colour maps show dampness, age and trees over the whole land, and the litter is hidden meanwhile. They have one colour for each 16 m, so they leave out hollows and gaps between trees, and the map of trees shows the mix to expect there and not the trees that stand there. The lines are exact. During the first half minute after the start, the maps wait for the forest.
+
+### Litter from fall and rot
+
+Since 2026-12-31, step 3 of [the plan](FLOOR_PLAN.md), on `feat/litter-fall-and-rot`. What lies at a place is what falls there in a year, divided by the part that rots in a year. The code is `floor/litterfall.rs`: `Fall::at` says what falls, and `Fall::steady` what lies there in the end.
+
+| | Falls in a year, at a usual place | The part that rots in a year, dry to damp | A gram hides |
+| --- | --- | --- | --- |
+| Needles | 117 g/m² (measured) | 0.22 to 0.31 (measured) | 55 cm² (guess) |
+| Leaves | 300 g/m² below closed alder, 130 below vine maple (guesses) | 0.6 to 0.9 (guess) | 175 cm² (guess) |
+| Bark | 100 g/m² right at a Douglas-fir of 1 m, none from 3 m on (guess) | 0.005 to 0.04 (measured) | 4 cm² (guess) |
+| Cones | 10 g/m² (guess: cones, bark and other wood were weighed together) | 0.047 to 0.083 (measured) | 2.6 cm² (guess) |
+| Twigs | 27 g/m² (measured) | 0.059 to 0.089 (measured) | 3 cm² (guess) |
+
+- **That dampness decides where in its range a rate lies is a guess.** The study found it for needles and dry summers, and not clearly for branches.
+- **Which tree sheds what** is in `TREES`: how much foliage for the area of its trunk, and how many of its cones land whole. All guesses. Twigs and cones also follow storms, needles and leaves don't. Wind carries 12% of the usual needles into every gap (guess).
+- **Check:** in old forest the game sheds 98 g of needles, 30 of twigs, and 17 of bark and cones together. The baskets at Wind River caught 117, 27 and 24. A test keeps it near that.
+
+**What it changes on the floor:**
+
+- **Thickness** of the blanket: needles, leaves, cones and twigs by the room that they take. So it is up to a fifth thicker where it is dry, and thinner where it is damp. How many centimetres that is wasn't found: a usual place has as much as before.
+- **Sticks:** a fifth more on the driest ground than on typical ground, and a fifth fewer on the dampest.
+- **What one sees.** From how much ground each material hides, every cell of the mosaic gets its share of leaves, bark and cones. Needles are what the pictures show anyway.
+  - Below alder and vine maple, level cells show the lab's "Under alder and vine maple" instead of its other places (`LEAFY`).
+  - Any cell can have **loose pieces** strewn over it: one kind of leaves, bark or cones, as many as belong there. They lie on slopes, too. Loose bark is greyer than the flakes in the lab's other pictures, because the ground around old firs turned red with those.
+
+**What lies on top, counted as in the survey** (`floor/survey.rs`, a test): it looks straight down on about 1000 points at each of 34 places, and counts the 29 in forest from 200 years on. Plants are left out, as in the survey.
+
+| Percent of the ground | Before | Now | Aim |
+| --- | --- | --- | --- |
+| Litter | 75.4 | 75.9 | 55 |
+| Wood and bark from 5 mm | 17.1 | 19.5 | 16 |
+| Moss | 2.6 | 2.5 | 14 |
+| Bare soil and rock | 4.9 | 2.1 | 1 to 2 |
+
+**Litter is above its aim because moss is missing.** Moss comes next, and what it covers was litter and wood before. In most places litter now covers 69 to 81%, and in the survey 37 to 68%: more variety has to come from moss, too.
 
 ### The look of the floor
 
@@ -220,7 +255,7 @@ All of these numbers are guesses, to be judged by eye.
 
 Ales wants a nearly solid layer of dead twigs over the whole forest: 3 cm at least, and up to 45 cm where it mounds up. It is a mesh a little above the soil that covers 35 m around the camera. Beyond, the ground is brown. `litter.rs` works out how thick it is every 25 cm:
 
-- 4 cm, and more where trees shed more and where storms bring branches down.
+- 4 cm, and more where more falls and rots slowly: see [above](#litter-from-fall-and-rot).
 - Mounds over limbs, against logs and rocks, and around thick trunks. Thick logs always show.
 - **On slopes** litter slides down and stops above whatever lies across: up to half as high again and almost twice as wide there, and nearly nothing right below, for up to 2 m below the widest things. A log that lies straight down the slope holds up nothing. From 3 degrees on, and all of it from 29 degrees on. Loose sticks follow the thickness of the litter, so they collect in the same places.
 - **Thin litter shows soil:** below 5.5 cm crumbs of dark soil come through between the needles, and below 1.2 cm there is only soil. The picture is the one that all ground had until 2026-12-30, without its pale twigs (`soil.rs` in the baker).
@@ -236,7 +271,7 @@ All of these numbers are guesses, to be judged by eye.
 
 ## The ground lab
 
-`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has six places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, storm pile, and fine red debris. **The game can show it as a prototype, see [above](#the-forest-floor-in-layers-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Moss is missing on purpose.
+`tools/ground_lab/index.html`, since 2026-12-30: a square of 2 m of ground, with sliders for soil, sticks, other bits and how they pile up. It has seven places: under old firs, dry ridge, wet hollow with muck, foot of a large trunk, storm pile, fine red debris, and under alder and vine maple (since 2026-12-31, with leaves of both). **The game can show it as a prototype, see [above](#the-forest-floor-in-layers-a-prototype), and all of its numbers and colours are Claude's guesses** until Ales has judged them. Moss is missing on purpose.
 
 **How it is made.** As in the game's pictures, thousands of pieces fall on a map of heights and come to rest on what lies there. Sticks from 15 mm on (a slider) are real 3D shapes, and thinner ones are part of the surface. "Show 3D sticks" colours the first kind. The game has to make the same division, because few models are free and foliage has hardly any budget left.
 
@@ -257,7 +292,7 @@ Limits: twigs are stiff and never break, so a storm pile is airy, with tips up t
 
 ## The lab's ground in the game (a prototype)
 
-What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 16 pictures for the blanket (five places on three slopes each, made at 0, 26 and 42 degrees, and fine red debris on level ground), one of bare soil from the baker, and 17 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
+What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 20 pictures for the blanket (five places on three slopes each, made at 0, 26 and 42 degrees, then on level ground fine red debris, the ground below broad leaves, and loose leaves, bark and cones with gaps between them), one of bare soil from the baker, and 17 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
 
 **Which place is where:**
 
@@ -268,6 +303,8 @@ What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes 
 | Wet hollow | More and more from a [dampness](#conditions-what-a-place-is-like) of 0.63 to 0.9, and beside streams | `shares` |
 | Dry ridge | More and more where it is dry, or where rock is close below | `shares` |
 | Fine red debris | Where small things gather, see [above](#the-look-of-the-floor) | `gather_debris` in `layers.rs` |
+| Under alder and vine maple | On level ground, more and more from 30% leaves in what one sees up to 75% | `LEAFY` |
+| Loose leaves, bark, cones | On any cell, as many as [fall and rot](#litter-from-fall-and-rot) say | `strewn` |
 | Under old firs | Everywhere else | |
 
 Medium ground begins at 15 degrees and steep ground at 30, some metres earlier or later (`STEEPER`, `VARIED`). Above about 55 degrees the bare rock shows, as before. All of these are guesses.
@@ -288,7 +325,7 @@ powershell -ExecutionPolicy Bypass -File tools/ground_lab/export.ps1
 cargo run --release -p baker ground assets/experiments/ground_lab assets/experiments
 ```
 
-**Memory:** 34 MB for the 16 pictures. This document said before that five places with two pictures each would take 40 MB from 8 MB for one. That was wrong: it would be 80. These pictures are smaller because they are compressed, with 2 mm for each pixel.
+**Memory:** 42 MB for all 21 pictures (34 before leaves, bark and cones). This document said before that five places with two pictures each would take 40 MB from 8 MB for one. That was wrong: it would be 80. These pictures are smaller because they are compressed, with 2 mm for each pixel.
 
 ## Planned: a bit of dirt on everything
 

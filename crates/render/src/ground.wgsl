@@ -77,7 +77,7 @@ fn on_top(share: f32, first: f32, second: f32) -> f32 {
 // light, with the height in the last part.
 @group(3) @binding(0) var mosaic_colors: texture_2d_array<f32>;
 @group(3) @binding(1) var mosaic_slopes: texture_2d_array<f32>;
-// For each cell the number of its picture, which way is downhill, and where its middle is.
+// See `cell` in mosaic.rs.
 @group(3) @binding(3) var mosaic_cells: texture_2d<u32>;
 
 // These two must match mosaic.rs.
@@ -85,6 +85,8 @@ const MOSAIC_PICTURE = 2.0;
 const MOSAIC_LAST = 127;
 const SOIL_PICTURE = 15;
 const DEBRIS_PICTURE = 16;
+const LOOSE_PICTURE = 18;
+const LOOSE_COVERS = vec3f(0.862, 0.298, 0.121);
 // The blanket shows nothing but soil where it is this thin, in metres, and none from the second on.
 const THIN = vec2f(0.012, 0.055);
 // How wide the strip is where two cells lie over each other, in metres.
@@ -126,6 +128,24 @@ fn tile_detail(tile: Tile, right: vec2f, down: vec2f, others: vec2f) -> Detail {
         color = mix(color, crumbs, top);
         slope = mix(slope, rough, top);
     }
+    // Leaves, bark or cones lie on all that, but fewer where litter is thin.
+    let many = f32(tile.look.w >> 8u) / 255.0 * (1.0 - 0.6 * others.y);
+    if many > 0.0 {
+        let kind = i32(tile.look.w & 255u);
+        // Not where the same picture lies below others.
+        let there = at + vec2f(0.37, 0.61);
+        let pieces = textureSampleGrad(mosaic_colors, ground_sampler, there, LOOSE_PICTURE + kind, along_right, along_down);
+        let rough = textureSampleGrad(mosaic_slopes, ground_sampler, there, LOOSE_PICTURE + kind, along_right, along_down).xy;
+        // Up close whole pieces are there or not, by their number. Further away they are smaller than a
+        // pixel, and it is a matter of how much they cover together.
+        let least = 1.0 - 0.9 * many;
+        let close = smoothstep(least - 0.05, least + 0.02, pieces.a);
+        let covered = 1.0 - pow(1.0 - LOOSE_COVERS[kind], many);
+        let wide = max(length(along_right), length(along_down)) * f32(textureDimensions(mosaic_colors).x);
+        let top = mix(close, covered, smoothstep(1.5, 4.0, wide));
+        color = mix(color, vec4f(pieces.rgb, max(color.a, 0.7)), top);
+        slope = mix(slope, rough, top);
+    }
     let rise = (slope * 255.0 - 128.0) / 127.0 * STEEPEST;
     return Detail(color.rgb * color.rgb, color.a, across * rise.x + downhill * rise.y);
 }
@@ -150,7 +170,7 @@ fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32, debris
         var tile: Tile;
         tile.square = (vec2i(square) + beside) & vec2i(1023);
         tile.look = textureLoad(mosaic_cells, tile.square & vec2i(MOSAIC_LAST), 0);
-        let middle = vec2f(beside) + (vec2f(tile.look.zw) + 0.5) / 256.0;
+        let middle = vec2f(beside) + (vec2f(vec2u(tile.look.z & 255u, tile.look.z >> 8u)) + 0.5) / 256.0;
         tile.away = length(middle - part);
         // The picture itself isn't ragged.
         tile.middle = middle + square - place;

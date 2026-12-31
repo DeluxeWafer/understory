@@ -9,9 +9,12 @@
 mod conditions;
 pub mod lab_ground;
 mod layers;
+mod litterfall;
 mod logs;
 mod room;
 mod sticks;
+#[cfg(test)]
+mod survey;
 
 use std::{sync::Arc, time::Instant};
 
@@ -1105,7 +1108,7 @@ impl<'a> Planter<'a> {
             let inside = |at: i32| (2..self.ground.side() as i32 * sim::PATCH - 2).contains(&at);
             if !whole.into_iter().all(inside) {
                 return Place {
-                    fallen: 0.0,
+                    lies: 0.0,
                     stays: 0.0,
                     steep: 0.0,
                 };
@@ -1114,6 +1117,7 @@ impl<'a> Planter<'a> {
             let site = self.site(at);
             let sixteenths = whole.map(|at| at * 16);
             let near: Vec<_> = (self.trunks.near(sixteenths, SHED_REACH * 16).copied()).collect();
+            let fallen = self.fallen(&near, whole, sixteenths);
             // It slides down from 45 degrees on, and none is left at 53, where rock shows.
             let steep = (site.steep - 260).clamp(0, 80) as f32 / 80.0;
             let bare = f32::from(site.patch.rockiness) / 255.0;
@@ -1131,7 +1135,7 @@ impl<'a> Planter<'a> {
                 0.0
             };
             Place {
-                fallen: self.fallen(&near, whole, sixteenths) as f32 / ALL as f32,
+                lies: self.lies(&near, sixteenths, fallen).thick(),
                 stays: dry * (1.0 - steep) * (1.0 - bare * 0.4),
                 // As in the lab: it begins at 8 degrees.
                 steep: ((site.steep - 36) as f32 / 220.0).clamp(0.0, 1.0),
@@ -1957,7 +1961,7 @@ pub struct Floor {
     /// The lab's pictures, once they have been read.
     lab: Option<Arc<Lab>>,
     /// Belong to `data`, and are only there with the ground of the lab.
-    cells: Option<Vec<[u8; 4]>>,
+    cells: Option<Vec<[u16; 4]>>,
     conditions: Option<Conditions>,
     /// Where the camera was when `data` was planted.
     around: [i32; 2],
@@ -1984,7 +1988,7 @@ struct Planted {
 struct LabFloor {
     lab: Arc<Lab>,
     litter: Litter,
-    cells: Vec<[u8; 4]>,
+    cells: Vec<[u16; 4]>,
     conditions: Conditions,
 }
 

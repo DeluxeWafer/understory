@@ -14,12 +14,13 @@ use super::{
     has_pictures, kind,
     lab_ground::{self, LAB_STICKS},
     litter::{self, Gathers},
+    litterfall::more_twigs,
     luck,
     room::{self, Bodies, Body},
     squares,
     sticks::{Relief, rest},
 };
-use crate::{forest::Trunk, random::Random};
+use crate::{damp::TYPICAL, forest::Trunk, random::Random};
 
 /// Things this much further away than what is planted can still take room from it, in metres: half
 /// of the longest tree, how far a piece of it can roll, and half of what that touches.
@@ -77,7 +78,7 @@ fn has_stalks(model: u8) -> bool {
 pub(super) struct Layers {
     pub things: Vec<Tree>,
     pub litter: Litter,
-    pub cells: Vec<[u8; 4]>,
+    pub cells: Vec<[u16; 4]>,
     pub conditions: Conditions,
 }
 
@@ -116,13 +117,13 @@ pub(super) fn grow(
 }
 
 /// The corners of everything that is planted for the floor around a place, in metres.
-fn corners(around: [i32; 2]) -> [[i32; 2]; 2] {
+pub(super) fn corners(around: [i32; 2]) -> [[i32; 2]; 2] {
     let reach = PICTURE_REACH + MARGIN;
     [-reach - 16, reach + 16].map(|far| around.map(|at| (at + far) & !15))
 }
 
 /// The same with a planter for those corners.
-fn grow_in(mut planter: Planter, around: [i32; 2]) -> Layers {
+pub(super) fn grow_in(mut planter: Planter, around: [i32; 2]) -> Layers {
     let (ground, corners) = (planter.ground, corners(around));
     let reach = PICTURE_REACH + MARGIN;
     for (corner, _) in squares(ground, around, reach) {
@@ -373,33 +374,36 @@ impl Planter<'_> {
         let wide = body.radius;
         let low = [0, 1].map(|axis| a[axis].min(b[axis]) - wide);
         let high = [0, 1].map(|axis| a[axis].max(b[axis]) + wide);
+        relief.put(low, high, |at| self.top_of(thing, &body, at));
+    }
+
+    /// How high a rock or a log reaches above the ground at a place, given its outline.
+    pub(super) fn top_of(&self, thing: &Tree, body: &Body, at: [f32; 2]) -> f32 {
         let size = room::scale(thing);
         let [x, z] = self.turns[usize::from(thing.turn) / 4];
         let slope = super::untilt(thing.pull);
         let log = super::log_shape(thing.model);
-        relief.put(low, high, |at| {
-            let off = [at[0] - thing.at[0], at[1] - thing.at[1]];
-            if let Some(super::LogShape {
-                long, ends, decay, ..
-            }) = log
-            {
-                let far = off[0] * x + off[1] * z;
-                let beside = (off[1] * x - off[0] * z).abs();
-                let part = (far / (long * size) + 0.5).clamp(0.0, 1.0);
-                let radius = (ends[0] + (ends[1] - ends[0]) * part) / 2.0 * size;
-                if beside >= radius || far.abs() > long * size / 2.0 {
-                    return 0.0;
-                }
-                // Round on top, and as high as its decay leaves it.
-                let round = (1.0 - (beside / radius).powi(2)).sqrt();
-                let top = radius * LOG_TOPS[usize::from(decay)] * (0.5 + 0.5 * round);
-                thing.ground + slope * far + top - self.height(at)
-            } else {
-                let away = body.away(at) / wide;
-                let round = (1.0 - away * away).max(0.0).sqrt();
-                room::rock_height(thing.model) * size * round
+        let off = [at[0] - thing.at[0], at[1] - thing.at[1]];
+        if let Some(super::LogShape {
+            long, ends, decay, ..
+        }) = log
+        {
+            let far = off[0] * x + off[1] * z;
+            let beside = (off[1] * x - off[0] * z).abs();
+            let part = (far / (long * size) + 0.5).clamp(0.0, 1.0);
+            let radius = (ends[0] + (ends[1] - ends[0]) * part) / 2.0 * size;
+            if beside >= radius || far.abs() > long * size / 2.0 {
+                return 0.0;
             }
-        });
+            // Round on top, and as high as its decay leaves it.
+            let round = (1.0 - (beside / radius).powi(2)).sqrt();
+            let top = radius * LOG_TOPS[usize::from(decay)] * (0.5 + 0.5 * round);
+            thing.ground + slope * far + top - self.height(at)
+        } else {
+            let away = body.away(at) / body.radius;
+            let round = (1.0 - away * away).max(0.0).sqrt();
+            room::rock_height(thing.model) * size * round
+        }
     }
 
     /// Lets something long come to rest at a place, towards one of a few turns. Then it is part of
@@ -651,7 +655,7 @@ impl Planter<'_> {
     fn lay_sticks(
         &mut self,
         corners: &[[i32; 2]],
-        cells: &[[u8; 4]],
+        cells: &[[u16; 4]],
         relief: &mut Relief,
         litter: &Litter,
         solids: &Bodies,
@@ -707,7 +711,7 @@ impl Planter<'_> {
     /// The sticks that come down in a square of 16 m, in three classes from thick to thin. How
     /// many depends on the lab's place there and on how much the trees around it shed, and how
     /// thick they are on the thickest of those trees.
-    fn sticks_in(&self, corner: [i32; 2], cells: &[[u8; 4]], litter: &Litter) -> [Vec<Stick>; 3] {
+    fn sticks_in(&self, corner: [i32; 2], cells: &[[u16; 4]], litter: &Litter) -> [Vec<Stick>; 3] {
         let near = self.trunks_near(corner);
         let mut all = [const { Vec::new() }; 3];
         for index in 0..256 {
@@ -717,8 +721,12 @@ impl Planter<'_> {
             let mut random = luck(12, whole);
             let sixteenths = whole.map(|at| at * 16 + 8);
             let fallen = self.fallen(&near, whole, sixteenths);
+            let middle = whole.map(|at| at as f32);
             // Of 256 for each square metre.
             let many = lab_ground::sticks_for(picture) * fallen.clamp(ALL / 4, ALL * 3 / 2) / ALL;
+            // More where they rot slowly.
+            let damp = (self.conditions.as_ref()).map_or(TYPICAL, |here| here.damp(middle));
+            let many = (many as f32 * more_twigs(damp)) as i32;
             let count = (many * MOST_GATHERED / ALL + random.below(ALL)) / ALL;
             if count == 0 || self.site(whole.map(|at| at as f32)).patch.wetness == OPEN_WATER {
                 continue;
@@ -733,7 +741,6 @@ impl Planter<'_> {
                 .max();
             // In millimetres: a branch is about a twentieth as thick as its tree at most.
             let most = (thickest.unwrap_or(0) * 11 / 10).clamp(15, 85);
-            let middle = whole.map(|at| at as f32);
             let high = crate::damp::high_enough(self.height(middle));
             let patch = self.site(middle).patch;
             let mossy = lab_ground::mossy_at(self.moisture(middle, patch));

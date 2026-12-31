@@ -71,7 +71,7 @@ Everything here runs on the background threads while the window already responds
 | Trees below the canopy | `low_trees.rs`, `forest::undergrowth` | 640 m | 64 m |
 | Stones, logs and plants | `floor.rs`: `grow` near, `grow_far` further away | 88 m for `grow` | 8 m |
 
-With `--lab-ground`, `Layers` in `floor/layers.rs` plants the floor instead. It works out the `Conditions` of the area first: dampness, history and the trees nearby with their species. Everything after that reads them.
+With `--lab-ground`, `Layers` in `floor/layers.rs` plants the floor instead. It works out the `Conditions` of the area first: dampness, history and the trees nearby with their species. Everything after that reads them, and `floor/litterfall.rs` works out from them what falls, what has rotted and what is left as litter.
 
 The game starts without the forest floor. It is the checkbox "Stones, logs and plants" in the menu, under "Foliage and debris".
 
@@ -254,7 +254,7 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 
 **Plants:** the baker grows each plant again in Rust, from the same recipe: `ferns.rs` (sword, lady and deer fern), `shrubs.rs` (salal), `grape.rs`, `sprays.rs` (red huckleberry) `huckleberry.rs` (thinleaf and oval-leaf), `rhododendron.rs`, `devils_club.rs`, `vine_maple.rs` and `ground_plants.rs` (all low plants but deer fern). `leaves.rs` paints small leaves of any shape from a recipe, so another low plant needs only a recipe and a line in `ground_plants.rs`. Vine maple grows like a shrub, but the game plants it as a tree, so it is in `vine_maple.trees`. `veins.rs` grows leaves like a hand and their nets of veins, exactly as the lab does. Other new kinds of plants need code in the baker and not only a recipe.
 
-**Ground:** `tools/ground_lab` has soil, sticks and other bits for six places. `export.ps1` has headless Chrome save each on three slopes (fine red debris only on level ground), and `ground_lab.rs` in the baker makes pictures and single sticks of them. In the game they are a prototype behind `--lab-ground`: `floor/lab_ground.rs` chooses the place for every metre, `floor/layers.rs` builds the floor with it, and `mosaic.rs` in the renderer holds the pictures. The map of the blanket has two numbers for each point: how thick it is, and how much red debris covers it. **Normal maps for wood:** pictures at the end of `floor.trees` come in pairs, wood and then its normal map; `BUMPY` in `floor.rs` counts them, and `bumpy_wood` in `trees.wgsl` uses them. See [GROUND.md](GROUND.md#the-forest-floor-in-layers-a-prototype).
+**Ground:** `tools/ground_lab` has soil, sticks and other bits for seven places. `export.ps1` has headless Chrome save each on three slopes (fine red debris and the ground below broad leaves only on level ground), and loose leaves, bark and cones by themselves, and `ground_lab.rs` in the baker makes pictures and single sticks of them. In the game they are a prototype behind `--lab-ground`: `floor/lab_ground.rs` chooses the place for every metre, `floor/layers.rs` builds the floor with it, and `mosaic.rs` in the renderer holds the pictures. The map of the blanket has two numbers for each point: how thick it is, and how much red debris covers it. **Normal maps for wood:** pictures at the end of `floor.trees` come in pairs, wood and then its normal map; `BUMPY` in `floor.rs` counts them, and `bumpy_wood` in `trees.wgsl` uses them. See [GROUND.md](GROUND.md#the-forest-floor-in-layers-a-prototype).
 
 **Trees:** trunks and limbs come from the baker (`trees.rs`, `species.rs`). `shared_branches.rs` cuts them into kinds of branches and puts the lab's twigs on those. It looks for the lab's file in the folder that it writes to: `lab_twigs.branches` for Douglas-fir and `western_hemlock.branches` for hemlock. Which `lab_twigs.branches` is the right one is in `STATUS.md`.
 
@@ -285,6 +285,7 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | How damp the ground is, what fires left, which trees are near (prototype) | `floor/conditions.rs` and `damp.rs` in the game. Read them through `Planter::conditions`, and don't ask the ground maps again |
 | How many logs there are by age, how they break and roll (prototype) | `floor/logs.rs` in the game; the shapes of pieces are in the baker's `floor.rs` |
 | What makes room for what on the forest floor (prototype) | `floor/room.rs` and `floor/layers.rs` in the game |
+| What falls, how fast it rots and what the litter is made of (prototype) | `floor/litterfall.rs` in the game. `floor/survey.rs` counts what lies on top |
 | Where the ground lab's places lie (prototype) | `floor/lab_ground.rs` in the game |
 | A colour map of the ground | `Layers`, `LAYERS` and `colors` in the game's `ground.rs` |
 | A slider or checkbox | `controls` in the file of the feature, `tree_panel.rs` or `panels.rs`. `menu.rs` decides on which tab it is. `window_test.ps1` counts Tab presses, so it may need new numbers |

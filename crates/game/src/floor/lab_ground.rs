@@ -5,11 +5,12 @@
 use std::sync::Arc;
 
 use render::{
-    DEBRIS_PICTURE, MOSAIC_SIDE, Mosaic, MosaicPictures, SOIL_PICTURE, Species, TreeShape,
+    DEBRIS_PICTURE, LOOSE_COVERS, LOOSE_PICTURE, MOSAIC_PICTURES, MOSAIC_SIDE, Mosaic,
+    MosaicPictures, SOIL_PICTURE, Species, TreeShape,
 };
 use sim::{OPEN_WATER, SOAKED};
 
-use super::{ALL, Planter, SHED_REACH, Site, THIN_TRUNK, kind, luck};
+use super::{ALL, Planter, SHED_REACH, Site, THIN_TRUNK, kind, litterfall::material, luck};
 use crate::{
     damp::{BESIDE_WATER, TYPICAL},
     forest::Trunk,
@@ -39,6 +40,14 @@ mod place {
 const SLOPES: usize = 3;
 // Bare soil and fine debris come after all of them.
 const _: () = assert!(place::COUNT * SLOPES == SOIL_PICTURE);
+/// Level ground below alder and vine maple. On slopes, loose leaves do it alone.
+const BROADLEAVES: u8 = DEBRIS_PICTURE as u8 + 1;
+const _: () = assert!(BROADLEAVES as usize + 1 == LOOSE_PICTURE);
+/// Where this much of what one sees are leaves, the first cells look like that, and from the
+/// second on all of them.
+const LEAFY: [f32; 2] = [0.3, 0.75];
+/// What the loose pictures show, in their order.
+const LOOSE: [usize; LOOSE_COVERS.len()] = [material::LEAVES, material::BARK, material::CONES];
 
 /// The sticks that the lab gives the game, each a model: how long they are in centimetres, and how
 /// thick in millimetres. The baker looks for the lab's stick that is closest to each.
@@ -128,10 +137,37 @@ pub(super) const NUMBERS: [u8; LAB_STICKS.len()] = {
 /// How many of them lie on 256 square metres of each place where the usual amount is shed. The lab
 /// has more, but thin ones are in the picture as well.
 const STICKS: [i32; place::COUNT] = [330, 180, 230, 90, 900];
+const BROADLEAF_STICKS: i32 = 220;
 /// The same on flat, medium and steep ground, in parts of `ALL`. Ales's recipe for slopes has
 /// more thick ones, and most of that comes from its thicker litter. Storm piles have enough.
 const STAYING: [i32; SLOPES] = [256, 256, 270];
 const STORM_STAYING: [i32; SLOPES] = [256, 215, 165];
+
+/// How much of each picture that isn't loose shows soil, litter, and wood from 5 mm with flakes of bark. The baker
+/// counts it, and says if these numbers are old.
+pub const SHOWS: [[f32; 3]; LOOSE_PICTURE] = [
+    [0.0, 0.929, 0.071],
+    [0.0, 0.884, 0.116],
+    [0.0, 0.813, 0.187],
+    [0.025, 0.935, 0.040],
+    [0.002, 0.903, 0.095],
+    [0.0, 0.818, 0.182],
+    [0.130, 0.808, 0.062],
+    [0.0, 0.886, 0.114],
+    [0.0, 0.818, 0.182],
+    [0.075, 0.823, 0.102],
+    [0.0, 0.874, 0.126],
+    [0.0, 0.819, 0.181],
+    [0.0, 0.887, 0.113],
+    [0.0, 0.837, 0.163],
+    [0.0, 0.780, 0.220],
+    // Bare soil.
+    [1.0, 0.0, 0.0],
+    // Fine debris.
+    [0.0, 0.965, 0.035],
+    // Below alder and vine maple.
+    [0.0, 0.967, 0.033],
+];
 
 /// From these slopes on, in parts of `ALL` for 45 degrees, the lab's medium and steep ground
 /// begin: 17 and 33 degrees. The lab makes them for 26 and 42.
@@ -164,7 +200,10 @@ fn on_slope(place: u8, steep: i32) -> u8 {
 }
 
 /// How many sticks lie on 256 square metres of ground with this picture.
-pub(super) fn sticks_for(picture: u8) -> i32 {
+pub(super) fn sticks_for(picture: u16) -> i32 {
+    if picture == u16::from(BROADLEAVES) {
+        return BROADLEAF_STICKS;
+    }
     let [place, slope] = [usize::from(picture) / SLOPES, usize::from(picture) % SLOPES];
     let staying = if place == usize::from(place::STORM_PILE) {
         STORM_STAYING
@@ -212,6 +251,24 @@ pub(super) fn stick_as_thick_as(
     all[random.below(right.clamp(1, 3) as i32) as usize]
 }
 
+/// Which loose pieces lie on a cell, and how many, for [`render::cell`]: one kind, chosen by how much
+/// of the ground should show each. `luck` is from 0 to 1.
+fn strewn(shows: [f32; material::COUNT], luck: f32) -> [u8; 2] {
+    let parts = LOOSE.map(|material| shows[material]);
+    let all: f32 = parts.iter().sum();
+    let mut left = luck * all;
+    let mut kind = 0;
+    while kind + 1 < parts.len() && left >= parts[kind] {
+        left -= parts[kind];
+        kind += 1;
+    }
+    // Pieces lie over each other, so twice as many cover less than twice as much. This is close to
+    // the logarithm that would be right, and the same on every computer.
+    let many = |covers: f32| (6.0 - 3.0 * covers) * covers / (6.0 - 6.0 * covers + covers * covers);
+    let part = many(all.min(0.95)) / many(LOOSE_COVERS[kind]);
+    [kind as u8, (part.min(1.0) * 255.0) as u8]
+}
+
 /// What the file with the pictures holds.
 pub(super) struct Lab {
     pictures: MosaicPictures,
@@ -222,13 +279,13 @@ impl Lab {
         let named = |error: String| format!("{}: {error}", FILES[0]);
         let file = read_experiment(FILES[0]).map_err(|error| named(error.to_string()))?;
         let pictures = MosaicPictures::read(&file).map_err(|error| named(error.into()))?;
-        if pictures.count() != DEBRIS_PICTURE + 1 {
+        if pictures.count() != MOSAIC_PICTURES {
             return Err(named("other pictures than the game knows".into()));
         }
         Ok(Arc::new(Self { pictures }))
     }
 
-    pub fn mosaic<'a>(&'a self, cells: &'a [[u8; 4]], version: u32) -> Mosaic<'a> {
+    pub fn mosaic<'a>(&'a self, cells: &'a [[u16; 4]], version: u32) -> Mosaic<'a> {
         Mosaic {
             pictures: &self.pictures,
             cells,
@@ -283,10 +340,10 @@ impl Planter<'_> {
 
     /// The cell of the mosaic at a whole metre: see [`Mosaic::cells`]. `near` are the trunks
     /// that can shed something there.
-    fn cell(&self, near: &[Trunk], whole: [i32; 2]) -> [u8; 4] {
+    fn cell(&self, near: &[Trunk], whole: [i32; 2]) -> [u16; 4] {
         let last = self.ground.side() as i32 * sim::PATCH - 3;
         if !whole.iter().all(|at| (2..last).contains(at)) {
-            return [0, 0, 128, 128];
+            return render::cell(0, 0, [128; 2], [0; 2]);
         }
         let mut random = luck(10, whole);
         let middle = [0; 2].map(|_: i32| 26 + random.below(204));
@@ -299,10 +356,11 @@ impl Planter<'_> {
                 && away[0] * away[0] + away[1] * away[1] < (trunk.radius * 16 / 100 + FOOT).pow(2)
         });
         let [wet, dry] = shares(&site, self.moisture(at, site.patch));
+        let fallen = self.fallen(near, whole, sixteenths);
         let chance = random.below(ALL);
         let place = if is_foot {
             place::TRUNK_FOOT
-        } else if self.fallen(near, whole, sixteenths) > STORM && site.patch.wetness != OPEN_WATER {
+        } else if fallen > STORM && site.patch.wetness != OPEN_WATER {
             place::STORM_PILE
         } else if chance < wet {
             place::WET_HOLLOW
@@ -312,14 +370,24 @@ impl Planter<'_> {
             place::OLD_FIRS
         };
         let any = random.below(64);
-        let picture = on_slope(place, site.steep + random.below(2 * VARIED) - VARIED);
+        let mut picture = on_slope(place, site.steep + random.below(2 * VARIED) - VARIED);
         // On nearly level ground, sticks can lie any way.
         let turn = if site.steep < 18 {
             any
         } else {
             self.downhill(&site)
         };
-        [picture, turn as u8 * 4, middle[0] as u8, middle[1] as u8]
+        let shows = self.lies(near, sixteenths, fallen).shows();
+        let is_level = usize::from(picture).is_multiple_of(SLOPES);
+        let [first, all] = LEAFY;
+        let leafy = (shows[material::LEAVES] - first) / (all - first);
+        let is_leafy = (random.below(ALL) as f32) < leafy * ALL as f32;
+        if is_leafy && is_level && place != place::TRUNK_FOOT && place != place::STORM_PILE {
+            picture = BROADLEAVES;
+        }
+        let loose = strewn(shows, random.below(ALL) as f32 / ALL as f32);
+        let middle = middle.map(|at| at as u8);
+        render::cell(picture, turn as u8 * 4, middle, loose)
     }
 
     pub(super) fn trunks_near(&self, corner: [i32; 2]) -> Vec<Trunk> {
@@ -328,7 +396,7 @@ impl Planter<'_> {
     }
 
     /// All cells around a place.
-    pub(super) fn cells(&self, around: [i32; 2]) -> Vec<[u8; 4]> {
+    pub(super) fn cells(&self, around: [i32; 2]) -> Vec<[u16; 4]> {
         const HALF: i32 = MOSAIC_SIDE as i32 / 2;
         const { assert!(render::BLANKET_METRES < 2 * HALF) };
         let mut cells = vec![[0; 4]; MOSAIC_SIDE * MOSAIC_SIDE];
@@ -388,11 +456,62 @@ mod tests {
         }
     }
 
+    #[test]
+    fn leaves_lie_below_broadleaf_trees_only() {
+        let (map, ground, undergrowth) = land();
+        // Cells with leaves and all cells, below conifers alone and mostly broadleaf trees.
+        let mut counts = [[0; 2]; 2];
+        for place in [[6860, 7050], [5842, 6944], [9900, 6100], [3630, 3060]] {
+            let [from, to] = [-64, 64].map(|far| place.map(|at| at + far));
+            let planter = Planter::in_layers(map, ground, undergrowth, from, to);
+            let conditions = planter.conditions.as_ref().expect("it has layers");
+            let cells = planter.cells(place);
+            for index in 0..60 * 60 {
+                let whole = [index % 60, index / 60];
+                let whole = [0, 1].map(|axis| place[axis] - 30 + whole[axis]);
+                let [x, z] = whole.map(|at| (at & 127) as usize);
+                let [picture, _, _, loose] = cells[z * MOSAIC_SIDE + x];
+                let [kind, many] = loose.to_le_bytes();
+                let has_leaves = picture == u16::from(BROADLEAVES) || kind == 0 && many > 25;
+                let trees = conditions.at(whole.map(|at| at as f32)).trees;
+                let which = match trees.share(6) + trees.share(7) {
+                    0.0 => 0,
+                    0.4.. => 1,
+                    _ => continue,
+                };
+                counts[which][0] += i32::from(has_leaves);
+                counts[which][1] += 1;
+            }
+        }
+        println!("cells with leaves, below conifers and broadleaf trees: {counts:?}");
+        assert!(counts[0][1] > 1000 && counts[0][0] == 0, "{counts:?}");
+        assert!(counts[1][1] > 300 && counts[1][0] * 10 > counts[1][1] * 8);
+    }
+
+    #[test]
+    fn as_much_is_strewn_as_should_show() {
+        for shows in [[0.7, 0.1, 0.12, 0.03, 0.05], [0.8, 0.0, 0.0, 0.05, 0.15]] {
+            let mut found = [0.0; LOOSE.len()];
+            for luck in 0..1000 {
+                let [kind, many] = strewn(shows, luck as f32 / 1000.0);
+                let kind = usize::from(kind);
+                let gaps = (1.0 - LOOSE_COVERS[kind]).powf(f32::from(many) / 255.0);
+                found[kind] += (1.0 - gaps) / 1000.0;
+            }
+            let all: f32 = LOOSE.iter().map(|material| shows[*material]).sum();
+            for (kind, (found, material)) in found.iter().zip(LOOSE).enumerate() {
+                // A picture has only so many pieces, so there can be fewer than wanted.
+                let wanted = shows[material] * (LOOSE_COVERS[kind] / all).min(1.0);
+                assert!((found - wanted).abs() < 0.015, "{found} {material}");
+            }
+        }
+    }
+
     /// Ales wants to walk through all fifteen, so none may be missing.
     #[test]
     fn all_places_and_slopes_are_in_the_world() {
         let (map, ground, undergrowth) = land();
-        let mut found = [0; 15];
+        let mut found = [0; LOOSE_PICTURE];
         let mut all = 0;
         for index in 0..60 {
             let around = [1500 + index % 8 * 1700, 1500 + index / 8 * 1700];
@@ -406,7 +525,12 @@ mod tests {
         }
         let shares = found.map(|count| count as f32 * 100.0 / all as f32);
         println!("percent of the ground: {shares:.1?}");
-        assert!(shares.iter().all(|share| *share > 0.05), "{shares:?}");
+        let own = shares.iter().take(SOIL_PICTURE);
+        assert!(
+            own.chain([&shares[usize::from(BROADLEAVES)]])
+                .all(|share| *share > 0.05),
+            "{shares:?}"
+        );
         assert!(shares.iter().all(|share| *share < 40.0), "{shares:?}");
     }
 }

@@ -58,7 +58,8 @@ pub use materials::{BARK_STEPS, BARK_TALL, GROUND, GROWN_BARK, Materials, slope_
 pub use mesh::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex};
 pub use mist::Mist;
 pub use mosaic::{
-    DEBRIS_PICTURE, MOSAIC_PICTURE, MOSAIC_SIDE, Mosaic, MosaicImage, MosaicPictures, SOIL_PICTURE,
+    DEBRIS_PICTURE, LOOSE_COVERS, LOOSE_PICTURE, MOSAIC_PICTURE, MOSAIC_PICTURES, MOSAIC_SIDE,
+    Mosaic, MosaicImage, MosaicPictures, SOIL_PICTURE, cell,
 };
 pub use pixels::{Seen, fill_holes};
 pub use read_back::{ReadBack, SKY, Shot};

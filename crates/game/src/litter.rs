@@ -14,7 +14,7 @@ use sim::{Hills, Noise, STEPS_PER_METRE};
 const PER_METRE: i32 = BLANKET_SIDE as i32 / BLANKET_METRES;
 /// The highest mounds, in metres.
 const HIGHEST: f32 = 0.45;
-/// What lies everywhere between the trees, and how much more where as much is shed as usual.
+/// What lies everywhere between the trees, and how much more where as much has fallen as usual, and rots as fast.
 const LEAST: f32 = 0.04;
 const USUAL: f32 = 0.045;
 /// What lies on slopes of about 45 degrees instead, almost evenly: from Ales's recipe for the
@@ -56,8 +56,8 @@ const BELOW: [f32; 2] = [0.9, 0.8];
 /// What a place says about its litter, each from 0 to 1 if not said otherwise.
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
-    /// How much is shed there, where 1 is the usual amount.
-    pub fallen: f32,
+    /// How much has fallen there and hasn't rotted, where 1 is the usual amount.
+    pub lies: f32,
     /// How much of it can stay: less on steep or rocky ground, and none in water.
     pub stays: f32,
     /// How far the ground has turned into that of a slope of 45 degrees.
@@ -213,15 +213,15 @@ impl Litter {
                 });
                 upper + (lower - upper) * part[1]
             };
-            let [fallen, stays] = [between(|place| place.fallen), between(|place| place.stays)];
+            let [lies, stays] = [between(|place| place.lies), between(|place| place.stays)];
             let steep = between(|place| place.steep);
             let [x, z] = [x, z].map(|step| step as i32);
             let lump = lumps.height(first[0] * PER_METRE + x, first[1] * PER_METRE + z);
             // Mostly from 0.5 to 1.5.
             let lump = (1.0 + (lump / STEPS_PER_METRE) as f32 / 150.0).clamp(0.2, 1.8);
-            let flat = LEAST + USUAL * fallen.min(3.0) * lump;
-            // Less where hardly a tree sheds anything.
-            let on_slope = ON_SLOPES * (0.4 + fallen).min(1.0) * (0.9 + 0.1 * lump);
+            let flat = LEAST + USUAL * lies.min(3.0) * lump;
+            // Less where hardly anything falls.
+            let on_slope = ON_SLOPES * (0.4 + lies).min(1.0) * (0.9 + 0.1 * lump);
             let flat = (flat + (on_slope - flat) * steep) * (1.0 - missing[index]);
             let mound = mounds[index] * (0.45 + 0.55 * lump).min(1.2);
             // A mound lies on what was there before, but the highest of them slide apart.
@@ -404,7 +404,7 @@ mod tests {
 
     fn litter(first: [i32; 2], stays: f32) -> Litter {
         let place = |_| Place {
-            fallen: 1.0,
+            lies: 1.0,
             stays,
             steep: 0.0,
         };
@@ -439,7 +439,7 @@ mod tests {
     #[test]
     fn on_a_slope_it_collects_above_a_log_and_is_thin_below() {
         let place = |_| Place {
-            fallen: 1.0,
+            lies: 1.0,
             stays: 1.0,
             steep: 0.0,
         };
@@ -490,7 +490,7 @@ mod tests {
     #[test]
     fn a_part_of_it_is_the_same() {
         let place = |[x, _]: [i32; 2]| Place {
-            fallen: x as f32 / 100.0,
+            lies: x as f32 / 100.0,
             stays: 1.0,
             steep: 0.0,
         };
@@ -590,7 +590,7 @@ mod tests {
     fn on_steep_ground_it_is_thick_and_even() {
         let on = |steep: f32| {
             let place = |_| Place {
-                fallen: 1.0,
+                lies: 1.0,
                 stays: 1.0,
                 steep,
             };

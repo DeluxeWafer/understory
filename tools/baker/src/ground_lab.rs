@@ -1,13 +1,14 @@
 //! Turns what the ground lab exports into files for the game: pictures of all five places on
-//! three slopes, bare soil and fine red debris, and single sticks that lie on them, as models.
+//! three slopes, bare soil, fine red debris, the ground below broad leaves and loose pieces that
+//! lie on all of them, and single sticks as models.
 //! `tools/ground_lab/export.ps1` makes what this reads.
 
 use std::{error::Error, f32::consts::TAU, fs, thread};
 
-use game::{LAB_STICKS, LAB_WOODS, Random, Wood};
+use game::{LAB_SHOWS, LAB_STICKS, LAB_WOODS, Random, Wood};
 use render::{
-    DEBRIS_PICTURE, MOSAIC_PICTURE, MosaicImage, MosaicPictures, SOIL_PICTURE, Species, TreeMesh,
-    TreeShape, TreeVertex,
+    DEBRIS_PICTURE, LOOSE_COVERS, LOOSE_PICTURE, MOSAIC_PICTURE, MosaicImage, MosaicPictures,
+    SOIL_PICTURE, Species, TreeMesh, TreeShape, TreeVertex,
 };
 
 use crate::{
@@ -38,6 +39,9 @@ struct Patch {
     heights: Vec<f32>,
     /// Linear light.
     colors: Vec<Vector>,
+    /// What lies on top: 0 for soil, 1 for litter and 2 for wood from 5 mm and bark. In pictures of
+    /// loose pieces, 0 where there is none, and another number for each piece.
+    tops: Vec<u8>,
     sticks: Vec<Vec<Part>>,
 }
 
@@ -61,6 +65,8 @@ impl Patch {
             Ok::<_, &str>([light(r), light(g), light(b)])
         });
         let colors = colors.collect::<Result<_, _>>()?;
+        let tops = (0..count).map(|at| Ok::<_, &str>(word(4 + count + at)?[3]));
+        let tops = tops.collect::<Result<_, _>>()?;
         let mut at = 4 + 2 * count;
         let mut next = || {
             at += 1;
@@ -88,6 +94,7 @@ impl Patch {
             side,
             heights,
             colors,
+            tops,
             sticks: all,
         })
     }
@@ -133,6 +140,7 @@ impl Patch {
             side,
             heights: square.heights.iter().map(|high| high / 1000.0).collect(),
             colors: square.colors,
+            tops: vec![0; side * side],
             sticks: Vec::new(),
         };
         let shaded = soil.shaded();
@@ -160,7 +168,15 @@ impl Patch {
             .collect()
     }
 
-    fn picture(&self) -> MosaicImage {
+    /// How much of it each of the three things covers.
+    fn shows(&self) -> [f32; 3] {
+        [0, 1, 2].map(|what| {
+            let count = self.tops.iter().filter(|top| **top == what).count();
+            count as f32 / self.tops.len() as f32
+        })
+    }
+
+    fn picture(&self, is_loose: bool) -> MosaicImage {
         /// The largest step in metres that is still a slope and not the edge of something.
         const STEP: f32 = 0.004;
         let colors = self.shaded();
@@ -178,7 +194,11 @@ impl Patch {
                 })
             })
             .collect();
-        MosaicImage::new(&colors, &self.heights, &slopes)
+        if is_loose {
+            MosaicImage::loose(&colors, &self.tops, &slopes)
+        } else {
+            MosaicImage::new(&colors, &self.heights, &slopes)
+        }
     }
 }
 
@@ -764,12 +784,37 @@ fn add_part(
     }
 }
 
+/// The game counts what lies on the ground with numbers that it has to know. They are wrong if the
+/// lab makes other pictures.
+fn check_shares(pictures: &[&Patch]) -> Result<(), String> {
+    for (number, picture) in pictures.iter().enumerate() {
+        let [none, litter, wood] = picture.shows();
+        let is_right = if let Some(known) = LAB_SHOWS.get(number) {
+            println!("picture {number}: {none:.3} soil, {litter:.3} litter, {wood:.3} wood");
+            (known.iter().zip([none, litter, wood])).all(|(known, is)| (known - is).abs() < 0.01)
+        } else {
+            println!("picture {number}: pieces cover {:.3}", 1.0 - none);
+            (LOOSE_COVERS[number - LOOSE_PICTURE] + none - 1.0).abs() < 0.01
+        };
+        if !is_right {
+            return Err(format!(
+                "picture {number} isn't what the game knows: export it again, or change SHOWS in \
+                 lab_ground.rs and LOOSE_COVERS in mosaic.rs and ground.wgsl"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The files with all pictures, and with all sticks in the order that the game knows.
 pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     let mut patches = Vec::new();
-    // The last one is fine debris, which has no slopes.
-    for number in 0..=PLACES * SLOPES {
-        let file = format!("{from}/{}-{}.ground", number / SLOPES, number % SLOPES);
+    // All places on all slopes, and then fine debris, the ground below broad leaves and the loose
+    // pieces, which have no slopes.
+    let names = (0..PLACES * SLOPES).map(|number| [number / SLOPES, number % SLOPES]);
+    let level = PLACES..PLACES + LOOSE_PICTURE + LOOSE_COVERS.len() - DEBRIS_PICTURE;
+    for [place, slope] in names.chain(level.map(|place| [place, 0])) {
+        let file = format!("{from}/{place}-{slope}.ground");
         let bytes = fs::read(&file).map_err(|error| format!("{file}: {error}"))?;
         patches.push(Patch::read(&bytes).map_err(|error| format!("{file}: {error}"))?);
     }
@@ -777,10 +822,13 @@ pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
         .flat_map(|patch| &patch.sticks)
         .collect();
     let soil = Patch::soil(patches[0].side);
+    // In the order of their numbers.
+    let mut in_order: Vec<_> = patches.iter().collect();
+    in_order.insert(SOIL_PICTURE, &soil);
+    check_shares(&in_order)?;
     let images: Vec<_> = thread::scope(|scope| {
-        let work: Vec<_> = (patches[..SOIL_PICTURE].iter())
-            .chain([&soil, &patches[SOIL_PICTURE]])
-            .map(|patch| scope.spawn(|| patch.picture()))
+        let work: Vec<_> = (in_order.iter().enumerate())
+            .map(|(number, patch)| scope.spawn(move || patch.picture(number >= LOOSE_PICTURE)))
             .collect();
         (work.into_iter())
             .map(|work| work.join().expect("a picture failed"))
@@ -918,7 +966,7 @@ mod tests {
     fn a_patch_of_the_lab_becomes_a_picture_and_a_stick() {
         let patch = Patch::read(&file()).expect("it is whole");
         assert_eq!(patch.sticks.len(), 1);
-        let picture = patch.picture();
+        let picture = patch.picture(false);
         assert!(picture.colors.len() == 4096 && picture.colors[40][0] > 90);
         let lights = Lights {
             bare: [0.5; 3],

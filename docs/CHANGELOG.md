@@ -2584,3 +2584,24 @@ Tests: 592 pass. New: `plants_are_no_choosier_about_wetness_than_in_real_plots` 
 Known issues: the rules were fitted to the same 79 plots they are compared with. For single places they are only about 6% better than the average of each plant everywhere.
 Concepts: held-back plots (cross-validation), overfitting
 Unsafe / new dependencies: none
+
+## 2026-12-31: Litter from fall and rot (feat/litter-fall-and-rot)
+What changed: On the floor in layers (`--lab-ground`), the litter now follows what falls and how fast it rots. Each tree drops needles, leaves, bark, cones and twigs by its species and size, and each of them rots at its own speed, faster where it is damp. What is left decides how thick the blanket is, how many sticks lie there and what one sees: brown leaves under red alder and vine maple, needles under conifers, flakes of bark within 3 m of thick Douglas-firs, and cones here and there. The ground lab has a new place, "Under alder and vine maple". Loose leaves, bark and cones are pictures with gaps that the game strews over any ground, as many as belong there. No new models. Trees, plants and the usual floor are as before, with the same hashes.
+Why: step 3 of `docs/FLOOR_PLAN.md`. Before, the same needles lay under every tree.
+How: the steady amount is what falls in a year, divided by the part that rots in a year. Measured: needles and twigs that fall, and how fast needles, bark, cones and twigs rot. **Guesses:** how much falls of leaves, bark and cones, how fast leaves rot on land, which species drops how much, how much ground a gram hides, that dampness decides where in its range a speed lies, and how thick litter is in centimetres. All are listed in `docs/GROUND.md`.
+Not in it on purpose: moss, seasons and snow, which are later steps. What falls is given per year, and a season can change it later.
+Result: seen from above in 29 old forests, the same places before and after: litter 75.4 and 75.9% (aim 55), wood and bark from 5 mm 17.1 and 19.5% (aim 16), moss 2.6 and 2.5% (aim 14), bare soil and rock 4.9 and 2.1% (aim 1 to 2). Litter stays above its aim until moss takes its share.
+Important: the file `ground_lab.mosaic` has a new number of pictures, 21 instead of 17. On another PC, run `tools/ground_lab/export.ps1` and `baker ground` again. Older versions of the game can't read the new file.
+Measured: reference PC, 1920 x 1080, `--lab-ground`, two runs before and two after, taking turns, nine views, in ms. Higher of the two runs. After that, only the colour, shape and number of flakes in the picture of bark changed.
+- Terrain (budget 1.0) with Better: up to 0.08 more, 0.92 at most, beside a stream. **MISS, as before and worse:** with Best 1.41 beside a stream (1.38 before), 1.30 under silver firs (1.21), 1.27 at old firs (1.18), 1.20 and 1.16 under alder (1.11 and 1.09), 1.06 at 11500, 9000 (1.07).
+- **MISS, as before:** foliage (4.0) at the densest view, 14341, 3826: 4.11 before and after with Better, 5.73 both times with Best, and 4.75 both times at 14300, 3900 with Best.
+- **MISS, as before:** culling (0.5) at the densest view: 0.526 and 0.527 with Better, 0.569 and 0.570 with Best, and 0.510 and 0.514 at 14300, 3900 with Best.
+- Shadows (2.5) 2.22 at most, and 2.20 after. Render prep on the CPU (1.0) 0.85 at most, both times.
+- GPU memory 793 MB before, 802 after.
+- Planting the floor, on background threads, at ten places: 576 to 581 ms on average before and 580 to 584 after, with 521 to 631 and 523 to 653 for single places.
+- The Deck was not measured or estimated.
+- **Parity test: 15 of 126 fail, 14 before.** The new one is one person beside a big trunk with the weak PC, right at the line: see `docs/PARITY.md`.
+Tests: 599 pass. New: more falls or less rots, more lies there; the forest sheds about as much as the baskets caught; leaves lie below broadleaf trees only; as much is strewn as should show; and what lies on top, counted at 34 places. The baker refuses pictures that show other shares than the game expects.
+Known issues: moss is missing, so litter covers more than in the survey and varies less from place to place. Flakes of bark are flat pictures, without real slabs. Red debris still follows its own rule.
+Concepts: steady state, point count
+Unsafe / new dependencies: none
