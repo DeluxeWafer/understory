@@ -27,7 +27,7 @@ use crate::{
     forest::{self, Trunk},
     ground,
     litter::{self, Litter, Obstacle, Place},
-    low_plants::LowPlants,
+    low_plants::{LowPlants, likes_sun},
     random::Random,
     trees::read_experiment,
     undergrowth::{self, Layer, Undergrowth},
@@ -165,6 +165,8 @@ struct Plant {
     cover: i32,
     height: [i32; 4],
     wetness: [i32; 4],
+    /// How much it likes sunny slopes, or below 0, shady ones: see `likes_sun`.
+    sun: i32,
     /// Whether it makes large, connected thickets, and grows better on fertile ground.
     thickets: Option<Thickets>,
 }
@@ -181,6 +183,9 @@ struct Thickets {
     range: [i32; 2],
 }
 
+/// How much shrubs cover, and at which heights the huckleberries grow, follows the 79 real plots
+/// on the map: see docs/GROUND_PLOTS.md. Ferns cover more here than in the plots.
+///
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
 /// their forms, and `covers` is the average of those. `Planter::salal` does it for salal.
 const PLANTS: [Plant; 11] = [
@@ -188,27 +193,30 @@ const PLANTS: [Plant; 11] = [
         kind: kind::LARGE_FERN,
         layer: Layer::Herbs,
         covers: 150,
-        cover: 340,
+        cover: 215,
         height: [-1, 0, 750, 1200],
         wetness: [70, 125, 225, 255],
+        sun: 0,
         thickets: None,
     },
     Plant {
         kind: kind::SMALL_FERN,
         layer: Layer::Herbs,
         covers: 70,
-        cover: 70,
+        cover: 45,
         height: [-1, 0, 1000, 1350],
         wetness: [0, 40, 130, 190],
+        sun: 0,
         thickets: None,
     },
     Plant {
         kind: kind::SALAL,
         layer: Layer::Shrubs,
         covers: 150,
-        cover: 210,
+        cover: 320,
         height: [-1, 0, 700, 1000],
         wetness: [-1, 0, 80, 130],
+        sun: 0,
         thickets: Some(Thickets {
             covers: 1000,
             cover: 2100,
@@ -219,27 +227,30 @@ const PLANTS: [Plant; 11] = [
         kind: kind::OREGON_GRAPE,
         layer: Layer::Shrubs,
         covers: 55,
-        cover: 130,
+        cover: 350,
         height: [-1, 0, 1050, 1400],
         wetness: [-1, 20, 130, 190],
+        sun: 0,
         thickets: None,
     },
     Plant {
         kind: kind::OXALIS,
         layer: Layer::Herbs,
         covers: 110,
-        cover: 230,
-        height: [-1, 0, 650, 950],
-        wetness: [105, 150, 235, 255],
+        cover: 145,
+        height: [-1, 0, 600, 800],
+        wetness: [170, 220, 240, 255],
+        sun: 0,
         thickets: None,
     },
     Plant {
         kind: kind::RHODODENDRON,
         layer: Layer::Shrubs,
         covers: 320,
-        cover: 145,
+        cover: 320,
         height: [300, 550, 1250, 1500],
         wetness: [-1, 0, 90, 140],
+        sun: 0,
         thickets: Some(Thickets {
             covers: 800,
             cover: 1900,
@@ -250,9 +261,10 @@ const PLANTS: [Plant; 11] = [
         kind: kind::HUCKLEBERRY,
         layer: Layer::Shrubs,
         covers: 150,
-        cover: 170,
-        height: [200, 800, 1650, 2000],
+        cover: 230,
+        height: [700, 1250, 1650, 2000],
         wetness: [0, 40, 200, 250],
+        sun: 0,
         thickets: None,
     },
     // From the lowest places up to about 1200 m on the west side of the Cascades. Most of them
@@ -261,9 +273,10 @@ const PLANTS: [Plant; 11] = [
         kind: kind::RED_HUCKLEBERRY,
         layer: Layer::Shrubs,
         covers: 210,
-        cover: 60,
+        cover: 75,
         height: [-1, 0, 900, 1250],
         wetness: [20, 70, 200, 245],
+        sun: 0,
         thickets: None,
     },
     // On wet ground, up to where snow lies long. How many there are is a guess.
@@ -271,21 +284,22 @@ const PLANTS: [Plant; 11] = [
         kind: kind::LADY_FERN,
         layer: Layer::Herbs,
         covers: 170,
-        cover: 260,
+        cover: 165,
         height: [-1, 0, 1300, 1700],
         wetness: [165, 215, 254, 255],
+        sun: 0,
         thickets: None,
     },
     // Oval-leaf huckleberry grows from the coast to the highest forests, and mostly at middle
-    // heights: see docs/UNDERGROWTH_SPECIES.md. That it is on moist ground, below the thinleaf
-    // huckleberry, and how many there are, are guesses.
+    // heights: see docs/UNDERGROWTH_SPECIES.md. In the real plots it keeps to shady slopes.
     Plant {
         kind: kind::OVAL_HUCKLEBERRY,
         layer: Layer::Shrubs,
         covers: 195,
-        cover: 90,
-        height: [250, 650, 1300, 1650],
-        wetness: [110, 160, 235, 255],
+        cover: 165,
+        height: [450, 1000, 1250, 1650],
+        wetness: [40, 110, 235, 255],
+        sun: -800,
         thickets: None,
     },
     // At springs and streams, up to the middle of the mountains. Only the wettest ground has any.
@@ -297,6 +311,7 @@ const PLANTS: [Plant; 11] = [
         cover: 400,
         height: [-1, 0, 1050, 1450],
         wetness: [180, 225, 254, 255],
+        sun: -900,
         thickets: None,
     },
 ];
@@ -492,9 +507,10 @@ const MOST_BRANCHES: i32 = 4 * ALL;
 /// Of 1000 square metres that nothing sheds on, how many still have a few twigs.
 const LEAST_TWIGS: i32 = 750;
 /// How many times the usual amount of large plants grows where [`render::lushness`] is 1. It
-/// falls evenly to nothing at `NO_PLANTS`, of 1000.
+/// falls evenly towards `NO_PLANTS`, of 1000, which is far below 0: even the barest parts of the
+/// forest have a third, because 9 of 10 real plots have at least 30% of their ground below plants.
 const MOST_PLANTS: i32 = 1;
-const NO_PLANTS: i32 = 100;
+const NO_PLANTS: i32 = -500;
 
 /// What a tree sheds comes down within this many metres of it. Leaf litter on a square metre
 /// follows the thickness of the trunks within about 8 m: see docs/GROUND.md.
@@ -733,6 +749,7 @@ fn share(
         suits(site.height, plant.height),
         suits(i32::from(site.patch.wetness), plant.wetness),
         ALL - i32::from(site.patch.rockiness) * 3 / 4,
+        likes_sun(plant.sun, site.patch),
     ];
     let factors = [
         (ALL + noise * 4).clamp(0, ALL * 2),
@@ -1233,8 +1250,7 @@ impl<'a> Planter<'a> {
                     / ALL
             };
             let kind = if chance < green {
-                let wet = i32::from(site.patch.wetness);
-                (self.low_plants).choose(whole, site.height, wet, &mut random)
+                (self.low_plants).choose(whole, site.height, site.patch, &mut random)
             } else if fallen > SOME_BRANCHES {
                 // Everything else is dead material. Moist ground keeps it dark.
                 kind::LITTER + u8::from(other < i32::from(site.patch.wetness) * 4)
@@ -2253,7 +2269,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x5574_12EB_4413_C7FC;
+    const EXPECTED_HASH: u64 = 0x1574_ECE5_D9A8_C047;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2445,7 +2461,7 @@ mod tests {
         );
     }
 
-    /// It is common enough to be found, and only grows at middle heights.
+    /// It is common, as in the real plots, and only grows at middle heights.
     #[test]
     fn oval_leaf_huckleberry_grows_at_middle_heights() {
         let (map, ..) = land();
@@ -2461,7 +2477,7 @@ mod tests {
         let mean = heights.iter().sum::<f32>() / heights.len() as f32;
         let each = heights.len() as f64 / hectares;
         println!("{each:.0} for each hectare, {mean:.0} m high on average");
-        assert!((5.0..60.0).contains(&each));
+        assert!((120.0..350.0).contains(&each));
         assert!(heights.iter().all(|high| (240.0..1660.0).contains(high)));
     }
 
@@ -2731,7 +2747,7 @@ mod tests {
         });
         let share = covered / area();
         println!("plants cover {share:.3} of the ground");
-        assert!((0.17..0.25).contains(&share), "{share}");
+        assert!((0.45..0.56).contains(&share), "{share}");
     }
 
     /// Trees on an even grid shed the same everywhere, and as much as their trunks say.
@@ -2792,54 +2808,161 @@ mod tests {
         assert!(fifths[4] > fifths[0] * 2.5, "{fifths:?}");
     }
 
-    /// All plants together, so that what grows below others counts once. Wright and others
-    /// 2012: 8 to 52% in eight old forests of the western Cascades, and 27% on average.
+    /// On the land of today, at the 79 real plots: what grows there, and what the game would
+    /// plant. In percent of the ground, below 800 m, 1000 m, 1200 m, and above.
     #[test]
-    fn a_quarter_of_the_ground_is_below_plants() {
-        let mut shares = on_each(|_, things| {
-            let discs: Vec<_> = (things.iter())
-                .filter_map(|thing| {
-                    let plant = large_plant(thing.model);
-                    // As far as they reach: see the baker's ground_plants.rs.
-                    let low = match thing.model {
-                        kind::TRILLIUM | kind::DEER_FERN => Some(28),
-                        kind::LOW_PLANTS.. => Some(113),
-                        kind::CARPETS..kind::LITTER => Some(CARPET),
-                        _ => None,
-                    };
-                    let covers = plant.map(|plant| plant.0).or(low)?;
-                    let size = 0.5 + f32::from(thing.size) / 255.0;
-                    Some((
-                        thing.at,
-                        covers as f32 / 100.0 / std::f32::consts::PI * size * size,
-                    ))
-                })
-                .collect();
-            // Around the middle of what was planted.
-            let middle = [0, 1].map(|axis| {
-                things
-                    .iter()
-                    .map(|thing| f64::from(thing.at[axis]))
-                    .sum::<f64>()
-                    / things.len() as f64
-            });
-            let is_below = |index: &i32| {
-                let at = [index % 30, index / 30].map(|at| at as f32 * 2.3 - 34.0);
-                let at = [0, 1].map(|axis| at[axis] + middle[axis] as f32);
-                discs.iter().any(|(there, reach)| {
-                    let away = [0, 1].map(|axis| there[axis] - at[axis]);
-                    away[0] * away[0] + away[1] * away[1] < *reach
-                })
-            };
-            (0..900).filter(is_below).count() as f64 / 900.0
+    fn plants_grow_where_real_plots_have_them() {
+        let (map, ground) = ground::today();
+        let undergrowth = undergrowth::make(&map, &ground, jobs::background());
+        let (noises, low_plants) = (patches(), LowPlants::new());
+        let plots = ground::plots();
+        const CODES: [(&str, &[u8]); 24] = [
+            ("POMU", &[kind::LARGE_FERN, kind::SMALL_FERN]),
+            ("GASH", &[kind::SALAL]),
+            ("MANE2", &[kind::OREGON_GRAPE]),
+            ("RHMA3", &[kind::RHODODENDRON]),
+            ("VAME", &[kind::HUCKLEBERRY]),
+            ("VAPA", &[kind::RED_HUCKLEBERRY]),
+            ("ATFI", &[kind::LADY_FERN]),
+            ("VAOV", &[kind::OVAL_HUCKLEBERRY]),
+            ("OPHO", &[kind::DEVILS_CLUB]),
+            ("OXOR", &[kind::OXALIS, kind::MORE_OXALIS]),
+            ("LIBO3", &[kind::TWINFLOWER, kind::TWINFLOWER + 1]),
+            ("CHUM", &[kind::PRINCES_PINE]),
+            ("COLA3", &[kind::GOLDTHREAD]),
+            ("VISE3", &[kind::VIOLET]),
+            ("RUUR", &[kind::BLACKBERRY]),
+            ("VAHE", &[kind::INSIDE_OUT]),
+            ("TITR", &[kind::FOAMFLOWER]),
+            ("ACTR", &[kind::VANILLA_LEAF, kind::VANILLA_LEAF + 1]),
+            ("COCA13", &[kind::BUNCHBERRY, kind::BUNCHBERRY + 1]),
+            ("CLUN2", &[kind::BEADLILY]),
+            ("MAST4", &[kind::SOLOMONS_SEAL]),
+            ("XETE", &[kind::BEARGRASS]),
+            ("TROV2", &[kind::TRILLIUM]),
+            ("BLSP", &[kind::DEER_FERN]),
+        ];
+        // For each plant and height: percent in the plots, and in the game.
+        let mut covers = [[[0.0f32; 2]; 4]; CODES.len()];
+        let mut count = [0.0f32; 4];
+        for plot in &plots {
+            let place = |[x, z]: [i32; 2]| WorldPosition::from_metres(x, 0.0, z);
+            let height = map.height_at(&place(plot.at));
+            let band = [800.0, 1000.0, 1200.0]
+                .iter()
+                .filter(|from| height >= **from)
+                .count();
+            count[band] += 1.0;
+            let mut grown = [0.0f32; kind::COUNT];
+            for index in 0..400 {
+                let at = [index % 20, index / 20].map(|at| at * 5 - 48);
+                let at = [0, 1].map(|axis| plot.at[axis] + at[axis]);
+                let patch = &ground.at(&place(at));
+                if patch.wetness == OPEN_WATER {
+                    continue;
+                }
+                let height = map.height_at(&place(at)) as i32;
+                let site = Site::new(patch, height, [0.0; 2], 4);
+                for (plant, noises) in PLANTS.iter().zip(&noises) {
+                    let share = share(noises, &undergrowth, plant, &site, at);
+                    grown[usize::from(plant.kind)] += share.covers(plant) as f32 / 1000.0;
+                }
+                let growth = undergrowth.growth_at(at);
+                let green = render::low_plants(at.map(|at| at as f32), growth)
+                    * (1.0 - f32::from(patch.rockiness) / 255.0 * 0.75);
+                let model = low_plants.choose(at, height, patch, &mut luck(7, at));
+                let reach = if [kind::TRILLIUM, kind::DEER_FERN].contains(&model) {
+                    28.0
+                } else {
+                    113.0
+                };
+                grown[usize::from(model)] += green * reach;
+            }
+            for ((code, models), covers) in CODES.iter().zip(&mut covers) {
+                let real = plot.plants.iter().filter(|plant| plant.0 == *code);
+                covers[band][0] += real.map(|plant| plant.1).sum::<f32>();
+                let models = models.iter().map(|model| grown[usize::from(*model)]);
+                covers[band][1] += models.sum::<f32>() / 400.0;
+            }
+        }
+        let result = |wanted: &str| {
+            let number = CODES.iter().position(|(code, _)| *code == wanted);
+            let covers = &covers[number.expect("it is in the table")];
+            [0, 1].map(|which| {
+                let bands = [0, 1, 2, 3].map(|band| covers[band][which] / count[band]);
+                let all = covers.iter().map(|band| band[which]).sum::<f32>() / plots.len() as f32;
+                (bands, all)
+            })
+        };
+        for (code, _) in CODES {
+            let [(real, all), (game, all_game)] = result(code);
+            println!("{code:6} plots {real:5.1?} {all:5.1}   game {game:5.1?} {all_game:5.1}");
+        }
+        // Salal, Oregon grape, rhododendron, red and oval-leaf huckleberry cover about as much.
+        for code in ["GASH", "MANE2", "RHMA3", "VAPA", "VAOV"] {
+            let [(_, real), (_, game)] = result(code);
+            assert!((0.6..1.8).contains(&(game / real)), "{code}: {real} {game}");
+        }
+        let [_, (oxalis, _)] = result("OXOR");
+        assert!(oxalis.iter().all(|cover| *cover < 1.5), "{oxalis:?}");
+        // Twinflower gets less with height, and inside-out flower more.
+        let [_, (twinflower, _)] = result("LIBO3");
+        assert!(twinflower.is_sorted_by(|low, high| low >= high));
+        let [_, (inside_out, _)] = result("VAHE");
+        assert!(inside_out[2] > inside_out[0] * 2.0 && inside_out[3] > inside_out[0] * 2.0);
+    }
+
+    /// How much of the ground is below plants, where what grows below others counts once.
+    pub(super) fn below_plants(things: &[Tree]) -> f64 {
+        let discs: Vec<_> = (things.iter())
+            .filter_map(|thing| {
+                let plant = large_plant(thing.model);
+                // As far as they reach: see the baker's ground_plants.rs.
+                let low = match thing.model {
+                    kind::TRILLIUM | kind::DEER_FERN => Some(28),
+                    kind::LOW_PLANTS.. => Some(113),
+                    kind::CARPETS..kind::LITTER => Some(CARPET),
+                    _ => None,
+                };
+                let covers = plant.map(|plant| plant.0).or(low)?;
+                let size = 0.5 + f32::from(thing.size) / 255.0;
+                Some((
+                    thing.at,
+                    covers as f32 / 100.0 / std::f32::consts::PI * size * size,
+                ))
+            })
+            .collect();
+        // Around the middle of what was planted.
+        let middle = [0, 1].map(|axis| {
+            things
+                .iter()
+                .map(|thing| f64::from(thing.at[axis]))
+                .sum::<f64>()
+                / things.len() as f64
         });
+        let is_below = |index: &i32| {
+            let at = [index % 30, index / 30].map(|at| at as f32 * 2.3 - 34.0);
+            let at = [0, 1].map(|axis| at[axis] + middle[axis] as f32);
+            discs.iter().any(|(there, reach)| {
+                let away = [0, 1].map(|axis| there[axis] - at[axis]);
+                away[0] * away[0] + away[1] * away[1] < *reach
+            })
+        };
+        (0..900).filter(is_below).count() as f64 / 900.0
+    }
+
+    /// The 79 real plots on the map have about 58%, and between 30 and 85% in 8 of 10: see
+    /// docs/GROUND_PLOTS.md.
+    #[test]
+    fn more_than_half_of_the_ground_is_below_plants() {
+        let mut shares = on_each(|_, things| below_plants(things));
         shares.sort_by(f64::total_cmp);
         let share = shares.iter().sum::<f64>() / shares.len() as f64;
         let [few, many] = [shares[5], shares[95]];
         println!("{share:.3} of the ground is below plants, mostly from {few:.2} to {many:.2}");
-        assert!((0.24..0.30).contains(&share), "{share}");
-        assert!((0.04..0.13).contains(&few), "{few}");
-        assert!((0.45..0.60).contains(&many), "{many}");
+        assert!((0.54..0.62).contains(&share), "{share}");
+        assert!((0.20..0.42).contains(&few), "{few}");
+        assert!((0.70..0.90).contains(&many), "{many}");
     }
 
     /// The map only says how much there is on average: chance and patches are much stronger

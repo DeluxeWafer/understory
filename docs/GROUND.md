@@ -47,18 +47,18 @@ A log lies only where the ground is within 0.75 m of a straight line below it, t
 
 ## Plants
 
-Two sources say how much of the ground is below plants. One survey of old Douglas-fir forests has 52% (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12% [1]. Eight measured plots in the western Cascades have 27% on average, and 8 to 52% each [10]. The game follows the second since 2026-12-26, as Ales decided. The larger plants of this table have 21%, and the low plants below come on top of that.
+Two sources say how much of the ground is below plants. One survey of old Douglas-fir forests has 52% (likely 43 to 62%), of which herbs are 6% and shrubs that lose their leaves 12% [1]. Eight measured plots in the western Cascades have 27% on average, and 8 to 52% each [10]. From 2026-12-26 on, the game followed the second. Since 2026-12-31 it follows [79 plots on our own map](GROUND_PLOTS.md), which have about 58%, as Ales decided.
 
 | Plant | Size | Where in the sources | Rule in the game |
 | --- | --- | --- | --- |
 | Sword fern | Fronds 50 to 180 cm; 11 to 23 per plant in redwood forests | Moist, rich soil, up to 2,200 m. Covers 34% on average where it rules, up to 80% | Moist, best below 750 m, none above 1,200 |
 | Salal | 0.4 to 3 m, leaves 5 to 10 cm | Up to about 800 m | Dry, best below 700 m, none above 1,000. A few large patches on fertile ground |
 | Oregon grape | 10 to 60 cm; in the game about 36 cm high and 1.1 m wide | Up to 1,829 m, stands deep shade | Medium, best below 1,050 m, none above 1,400 |
-| Oregon oxalis | A low carpet | Moist ground | Moist, best below 650 m, none above 950 |
+| Oregon oxalis | A low carpet | Moist ground | Only the wettest places below 800 m |
 | Pacific rhododendron | 1 to 5 m, leaves 8 to 20 cm | Ridges with thin, rocky soil; open and tree-like in shade | Dry, 550 to 1,250 m. Larger and denser on fertile ground, with thickets about 100 m wide |
 | Red huckleberry | 1.2 to 3 m | Up to about 1,200 m near Mount Hood; often on dead wood | Medium, best below 900 m, none above 1,250; also on rotten logs |
-| Oval-leaf huckleberry | 0.4 to 4 m; in the game about 1.4 m | From the sea to the tree line, most common at middle heights | Moist, best from 650 to 1,300 m |
-| Huckleberry | 30 to 120 cm; in the game about 60 to 90 cm | High ground (thinleaf huckleberry) | 800 to 1,650 m |
+| Oval-leaf huckleberry | 0.4 to 4 m; in the game about 1.4 m | From the sea to the tree line, most common at middle heights | Shady slopes, middling to moist, best from 1,000 to 1,250 m |
+| Huckleberry | 30 to 120 cm; in the game about 60 to 90 cm | High ground (thinleaf huckleberry) | Best from 1,250 to 1,650 m, none below 700 |
 
 Sizes and heights come from the Forest Service's plant reviews [9]. The upper limits in the game are lower than the highest finds on purpose, because plants get rare long before they stop. How they are divided by wetness is a judgement.
 
@@ -77,11 +77,11 @@ What each of these looks like, and what is wrong with our models, is in [UNDERGR
 
 The blobs follow the same maps as the plants: a texture says for every patch of 16 m how much of the ground large plants cover, in which colour, and how well low ones grow. The shapes of low blobs are those of the real patches. Large ones are only as many, and not in the same places. Logs, stones and branches still end at 65 m. A carpet of oxalis has no picture, so it is missing between about 33 and 100 m.
 
-## A quarter plants, the rest dead material
+## More than half plants, the rest dead material
 
-Decided by Ales on 2026-12-26: 27% of the ground is below plants on average, and dead material follows how much the plants around a place shed.
+Decided by Ales on 2026-12-31: about 58% of the ground is below plants, as in the [79 real plots on our map](GROUND_PLOTS.md). Until then it was 27%, after eight plots elsewhere. Dead material follows how much the plants around a place shed.
 
-**Plants.** Counted once where they overlap, 27% of the ground is below a plant. Of 100 places on the map, 90 have between 9 and 56%. Two things make these differences: a map of how well shrubs and herbs grow ([UNDERGROWTH.md](UNDERGROWTH.md)), and `lushness` in `crates/render/src/ground.rs`, patches of 64 m where plants grow well or badly. The size of those is a guess. Low plants of 3 to 15 cm grow where the ground itself is green: `low_plants` in the same file gives the same patches as the shader.
+**Plants.** Counted once where they overlap, 55% of the ground is below a plant, and 50% on the [floor in layers](#the-forest-floor-in-layers-a-prototype), where some plants find no room. Of 100 places on the map, 90 have between 34 and 73%. Two things make these differences: a map of how well shrubs and herbs grow ([UNDERGROWTH.md](UNDERGROWTH.md)), and `lushness` in `crates/render/src/ground.rs`, patches of 64 m where plants grow well or badly. The size of those is a guess. Low plants of 3 to 15 cm grow where the ground itself is green: `low_plants` in the same file gives the same patches as the shader.
 
 **Dead wood by thickness.** These eight plots were measured with all their branches [10]. The game has as much, and a test compares them:
 
@@ -298,7 +298,7 @@ All of them get rust, cracks and crusts of pale lichen in different amounts.
 
 1. **Does the new ground stay?** Answered: until finer debris is built. Then it gets the look of `feat/rock-kinds`: see "Planned: ground that follows the ground maps".
 2. **More or less moss?** Answered: moss only on stone and large wood. The ground has low plants now.
-3. **Is the undergrowth as dense as you want it?** Answered: 27% on average.
+3. **Is the undergrowth as dense as you want it?** Answered: about 58% on average, as in the real plots.
 4. **Do logs and boulders block the player?** If they do, they need shapes for physics, and trails need gaps in them. Then they are part of the world and not only decoration.
 5. **Today's plants, or evolved ones?** 300,000 years are long for people and short for ferns, so today's plants are the cautious choice.
 6. **Shadows first?** Without them everything seems to float a little. They have a budget of 2.5 ms, and nothing uses it yet.

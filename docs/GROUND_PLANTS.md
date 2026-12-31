@@ -34,19 +34,19 @@ All 15 are in the plant list of [1], so no species of the first plan was dropped
 
 ## Where they grow
 
-**79 real plots on our map say where this is wrong:** see [GROUND_PLOTS.md](GROUND_PLOTS.md). The rules below don't follow them yet.
+**79 real plots on our map say where this is wrong:** see [GROUND_PLOTS.md](GROUND_PLOTS.md). Since 2026-12-31, twinflower, oxalis, inside-out flower and the liking for sun or shade follow them.
 
 Dyrness and Acker [1] name the plant associations in which each species has most cover. The Pacific silver fir zone begins at about 900 m (3,000 feet) and ends at about 1500 m [7]. In the table, "best" is the range in which a plant reaches its full strength in the game. Wetness goes from 0 for a dry ridge to 240 for soaked ground.
 
 | Plant | What the source says | Best height, m | Best wetness | Strength |
 | --- | --- | --- | --- | --- |
-| Twinflower | More than 25% cover with Oregon grape, salal and rhododendron. Moderately dry to moist | up to 1300 | 20 to 110 | 100 |
+| Twinflower | More than 25% cover with Oregon grape, salal and rhododendron. Moderately dry to moist | up to 650, none above 1350 | 20 to 110 | 100 |
 | Prince's pine | The dry end, up to 28% cover. Not on the driest ground | 300 to 1450 | 0 to 80 | 75 |
 | Goldthread | About 5% with rhododendron and Oregon grape. Moist soil | up to 950 | 50 to 130 | 75 |
 | Evergreen violet | With twinflower, trillium and sword fern. 30 to 1400 m [5] | up to 1000 | 80 to 170 | 65 |
 | Trailing blackberry | Small amounts in old forest, dry to wet, less with height, up to 2000 m | up to 800 | 0 to 200 | 42 |
-| Oxalis | Over 75% cover in some stands, with sword fern. Warm and very wet ground | up to 800 | 145 to 235 | 190 |
-| Inside-out flower | 4 to 6% with oxalis, sword fern and vanilla leaf. Very moist | up to 900 | 120 to 230 | 75 |
+| Oxalis | Over 75% cover in some stands, with sword fern. Warm and very wet ground | up to 600, none above 800 | 220 to 240 | 190 |
+| Inside-out flower | 4 to 6% with oxalis, sword fern and vanilla leaf. Very moist | 1000 to 1450 | 120 to 230 | 75 |
 | Foamflower | 3 to 12%. Cool, moist to very moist | 200 to 1500 | 130 to 240 | 75 |
 | Vanilla leaf | Common everywhere, most in the silver fir zone on moist ground. Up to about 1500 m [2] | 600 to 1400 | 105 to 230 | 100 |
 | Bunchberry | 13% in two associations of the silver fir zone. Moist to very moist | 950 to 1500 | 90 to 220 | 95 |
@@ -55,6 +55,8 @@ Dyrness and Acker [1] name the plant associations in which each species has most
 | Beargrass | Named together with Pacific silver fir and big huckleberry [7] | from 1200 | 0 to 55 | 130 |
 | Trillium | 1% or less, but in half of all plots | up to 1000 | 60 to 220 | 1.8 of 100 plants |
 | Deer fern | Very moist to wet, typical of old forest | up to 1400 | 160 to 240 | 6 of 100 plants |
+
+**Sun and shade.** Sunlight comes from how steep a slope is and which way it faces. Goldthread, bunchberry and Solomon's seal like shady slopes most, then beadlily, foamflower, vanilla leaf and inside-out flower. Prince's pine likes sunny ones. On the shadiest slopes a plant can be up to twice as strong. The order follows the plots, and how strong the effect is was judged from them.
 
 **How one is chosen.** Creeping plants make patches of a single species, several metres wide. So each species has its own smooth noise. At every place the strength from the table is multiplied by the noise, and the plant with the highest result wins. A little luck lets patches grow into each other at their edges. Trillium and deer fern don't creep: they stand between the others with a fixed chance. The number of low plants is the same as before.
 

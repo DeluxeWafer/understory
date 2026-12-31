@@ -771,8 +771,7 @@ impl Planter<'_> {
             if is_in_the_way || self.hits_trunk(&own, 0.15) {
                 continue;
             }
-            let wet = i32::from(site.patch.wetness);
-            let model = (self.low_plants).choose(whole, site.height, wet, &mut random);
+            let model = (self.low_plants).choose(whole, site.height, site.patch, &mut random);
             let Some(litter) = &self.litter else { return };
             let top = |x: f32, z: f32| {
                 let there = [at[0] + x, at[1] + z];
@@ -916,6 +915,23 @@ mod tests {
         let kept = plants as f32 / usual as f32;
         println!("{kept} of the large plants have room, and at most {most} things");
         assert!(kept > 0.4 && most < 60_000);
+    }
+
+    /// Nearly as many as without the layers: some have no room here.
+    #[test]
+    fn more_than_half_of_the_ground_is_below_plants() {
+        let (map, ground, undergrowth) = land();
+        let shares: Vec<_> = (places().step_by(3))
+            .map(|place| {
+                let mut things = grow(map, ground, undergrowth, place).things;
+                // Sticks have the numbers of other models.
+                things.retain(|thing| !is_stick(thing));
+                super::super::tests::below_plants(&things)
+            })
+            .collect();
+        let share = shares.iter().sum::<f64>() / shares.len() as f64;
+        println!("{share:.3} of the ground is below plants, in layers");
+        assert!((0.48..0.62).contains(&share), "{share}");
     }
 
     #[test]

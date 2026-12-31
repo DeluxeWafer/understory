@@ -142,7 +142,7 @@ pub fn make(map: &HeightMap, maps: &GroundMaps, pool: &Pool) -> Undergrowth {
 
 /// How far the edge between bare ground and low plants moves, for 0, a quarter, half and so on of
 /// the usual herbs. Chosen so that twice the herbs are twice the plants: a test checks that.
-const EDGES: [i32; 13] = [0, 80, 101, 116, 128, 139, 148, 157, 164, 172, 179, 186, 193];
+const EDGES: [i32; 13] = [0, 57, 86, 109, 128, 146, 165, 186, 212, 255, 255, 255, 255];
 
 fn low_plants(herbs: i32) -> u8 {
     between(&EDGES, 0, USUAL / 4, herbs) as u8

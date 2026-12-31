@@ -414,6 +414,43 @@ fn blend(from: Color, to: Color, amount: u8) -> Color {
     })
 }
 
+/// The land as it is today, before the baker wears it down.
+#[cfg(test)]
+pub fn today() -> (HeightMap, GroundMaps) {
+    let heights = include_bytes!("../../../tools/baker/data/today.heights");
+    let geology = include_bytes!("../../../tools/baker/data/today.geology");
+    let map = crate::world::make_from(heights, jobs::background());
+    let maps = make_with(geology, &map, jobs::background());
+    (map, maps)
+}
+
+/// A place where the Forest Service measured the plants: see docs/GROUND_PLOTS.md.
+#[cfg(test)]
+pub struct Plot {
+    /// Metres along x and z.
+    pub at: [i32; 2],
+    /// Their codes, and how much of the ground they cover, in percent.
+    pub plants: Vec<(&'static str, f32)>,
+}
+
+#[cfg(test)]
+pub fn plots() -> Vec<Plot> {
+    let mut plots: Vec<Plot> = Vec::new();
+    for line in include_str!("../../../tools/baker/data/plots.txt").lines() {
+        let words: Vec<_> = line.split_whitespace().collect();
+        if words[0] == "plot" {
+            let at = [2, 3].map(|word| words[word].parse().expect("metres"));
+            let plants = Vec::new();
+            plots.push(Plot { at, plants });
+        } else if let Some(plot) = plots.last_mut() {
+            // 0 means that there was very little of it.
+            let cover = words[1].parse::<f32>().expect("percent").max(0.2);
+            plot.plants.push((words[0], cover));
+        }
+    }
+    plots
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,11 +497,7 @@ mod tests {
 
     #[test]
     fn rivers_are_where_the_real_ones_are() {
-        // The land as it is today, before the baker wears it down.
-        let heights = include_bytes!("../../../tools/baker/data/today.heights");
-        let geology = include_bytes!("../../../tools/baker/data/today.geology");
-        let map = crate::world::make_from(heights, jobs::background());
-        let maps = make_with(geology, &map, jobs::background());
+        let (_, maps) = today();
         let [vault, springs, peak] = near_water(&maps);
         assert!(springs, "Bagby is beside the Hot Springs Fork");
         assert!(!vault && !peak);
@@ -477,28 +510,20 @@ mod tests {
     fn plants_of_moist_ground_really_grow_where_it_is_wet() {
         // Goldthread, foamflower, vanilla leaf, bunchberry, beadlily and Solomon's seal.
         const MOIST: [&str; 6] = ["COLA3", "TITR", "ACTR", "COCA13", "CLUN2", "MAST4"];
-        let heights = include_bytes!("../../../tools/baker/data/today.heights");
-        let geology = include_bytes!("../../../tools/baker/data/today.geology");
-        let map = crate::world::make_from(heights, jobs::background());
-        let maps = make_with(geology, &map, jobs::background());
+        let (_, maps) = today();
         // The wetness of every plot, and how many of the plants it has.
-        let mut plots: Vec<(u8, usize)> = Vec::new();
-        for line in include_str!("../../../tools/baker/data/plots.txt").lines() {
-            let mut words = line.split_whitespace();
-            let first = words.next().unwrap();
-            if first == "plot" {
-                let mut metres = words.skip(1).map(|word| word.parse::<i32>().unwrap());
-                let [x, z] = [(); 2].map(|()| metres.next().unwrap());
+        let mut plots: Vec<(u8, usize)> = (plots().into_iter())
+            .map(|plot| {
                 let mut around: Vec<u8> = (0..49)
-                    .map(|index| [x + (index % 7 - 3) * 16, z + (index / 7 - 3) * 16])
+                    .map(|index| [index % 7 - 3, index / 7 - 3].map(|at| at * 16))
+                    .map(|[x, z]| [plot.at[0] + x, plot.at[1] + z])
                     .map(|[x, z]| maps.at(&WorldPosition::from_metres(x, 0.0, z)).wetness)
                     .collect();
                 around.sort_unstable();
-                plots.push((around[24], 0));
-            } else if MOIST.contains(&first) {
-                plots.last_mut().unwrap().1 += 1;
-            }
-        }
+                let is_moist = |plant: &&(&str, f32)| MOIST.contains(&plant.0);
+                (around[24], plot.plants.iter().filter(is_moist).count())
+            })
+            .collect();
         assert_eq!(plots.len(), 79);
         plots.sort_unstable();
         let plants = |plots: &[(u8, usize)]| {

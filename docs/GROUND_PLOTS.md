@@ -1,6 +1,6 @@
 # What 79 real plots say
 
-Written on 2026-12-31. The Forest Service measured the plants on 38,560 plots of mature forest in Washington, Oregon and California, and published them with coordinates [1]. Ales downloaded them. 79 lie on our map, at least 100 m from its edge. **Nothing in the game follows them yet.** This page says where they and the game disagree.
+Written on 2026-12-31. The Forest Service measured the plants on 38,560 plots of mature forest in Washington, Oregon and California, and published them with coordinates [1]. Ales downloaded them. 79 lie on our map, at least 100 m from its edge. This page compares them with the game. **Since the same day, the game follows them** in oxalis, inside-out flower, twinflower, sunlight, and how much shrubs and low plants cover. The tables below show the game as it was before: [what changed](#what-changed) is at the end.
 
 - **The plots:** `tools/baker/data/plots.txt`, made by `tools/baker/fetch_plots.py`. The whole data set (430 MB) is not in the repository; on Ales's PC it is in `C:\dev\RDS-2024-0035`.
 - **What is in it:** a position, and for each plant the percent of the ground it covers. No height, slope or moisture, and nothing about needles, moss, dead wood or bare soil.
@@ -20,7 +20,7 @@ Six plants of moist ground (goldthread, foamflower, vanilla leaf, bunchberry, be
 
 The wetness of the single patch of 16 m says less (0.17 to 0.25), probably because of the coordinates. Slope alone says little, and soil depth almost nothing.
 
-**Sunlight matters as much, and the choice of low plants doesn't use it.** Bunchberry, goldthread and Solomon's seal keep to the shady side of a mountain (-0.30 to -0.35), and so do devil's club and oval-leaf huckleberry (-0.42 and -0.40). Prince's pine likes the sunny side (0.38).
+**Sunlight matters as much, and the choice of low plants used it only through wetness.** Bunchberry, goldthread and Solomon's seal keep to the shady side of a mountain (-0.30 to -0.35), and so do devil's club and oval-leaf huckleberry (-0.42 and -0.40). Prince's pine likes the sunny side (0.38).
 
 ## Low plants by height
 
@@ -79,6 +79,29 @@ Part of this is the method. An estimate by eye usually counts everything inside 
 | Rattlesnake plantain, *Goodyera oblongifolia* | 44 | 0.8% |
 | Baldhip rose, *Rosa gymnocarpa* | 38 | 1.2% |
 | Little prince's pine, *Chimaphila menziesii* | 36 | 1.4% |
+
+## What changed
+
+Ales decided on 2026-12-31 to follow the plots, and to raise the cover from 27% to about 58%. A test, `plants_grow_where_real_plots_have_them` in `floor.rs`, prints the whole table. The most important rows, in percent of the ground on the same 79 plots:
+
+| Plant | Plots | Game now |
+| --- | --- | --- |
+| Oregon grape | 13.0 | 17.8 |
+| Rhododendron | 14.0 | 15.5 |
+| Salal | 7.7 | 8.6 |
+| Oval-leaf huckleberry | 5.6 | 5.6 |
+| Thinleaf huckleberry | 3.2 | 5.1 |
+| Red huckleberry | 2.5 | 3.2 |
+| Inside-out flower | 2.4 | 1.9 |
+| Oxalis | 0.0 | below 0.5 |
+
+- **All plants together** cover 55% of the ground on average over the whole map, and 50% on the floor in layers, where some find no room between trees, logs and each other. Letting them stand closer there gave only 2% more, and too many things to draw.
+- **The barest parts of the forest** have a third of the usual shrubs and ferns now, and not none.
+
+**Still different, on purpose or not yet done:**
+- **Ferns** cover about ten times as much as in the plots. They stayed as they were, because Ales chose their forms and amounts.
+- **Devil's club** has 0.5% and not 2.7%: the game has it only on the wettest ground.
+- **Goldthread** should go higher, **beargrass** begin lower, **Solomon's seal** and deer fern be rarer.
 
 ## Source
 

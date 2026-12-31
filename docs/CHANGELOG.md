@@ -2488,3 +2488,18 @@ Tests: a new one checks that the wettest third of the plots has more plants of m
 Known issues: the coordinates may be off by some way, so slope and wetness are less certain than height. The plots say nothing about needles, dead wood or moss.
 Concepts: rank correlation
 Unsafe / new dependencies: none
+
+## 2026-12-31: Plants follow the real plots (feat/lab-ground)
+What changed: Oxalis is nearly gone, inside-out flower grows high up, and twinflower gets rarer with height. Many low plants now prefer shady or sunny slopes, and so do oval-leaf huckleberry and devil's club. The ground is about twice as green: 55% of it is below plants, 27% before.
+Why: Ales decided to follow the 79 real plots on our map, and to raise the cover to their 58%.
+How: each plant has one more number, how much it likes sun. Shrubs have the cover of the plots, species by species. Even the barest parts of the forest have some shrubs, as real ones do.
+Measured: reference PC, 1920 x 1080, quality benchmark with `--lab-ground`, worst average of the scenes, before and after.
+- Foliage (budget 4.0 ms): "Better" 3.35 and 3.62, "Potato" 2.43 and 2.54, "Best" 4.41 and 4.73, **over budget** as before.
+- With "Better": shadows (2.5 ms) 1.56 and 1.75, terrain (1.0) 0.91 both, culling (0.5) 0.46 and 0.45, render prep (1.0) 0.85 and 0.83.
+- **MISS:** not in the benchmark, at the densest places, foliage is over budget with "Better": 4.57 at 14341, 3826, 4.08 at 14300, 3900, and 4.27 at 11500, 9000. It was 4.46, 3.96 and 4.02 before. Culling is over there, too, as before: 0.54. Single frames of shadows reach 2.6.
+- The Deck was not measured or estimated.
+- Parity test: 12 of 126 fail, 14 before, all of known kinds. It ran before the last change, which made two huckleberries rarer.
+Tests: new ones compare the game with the plots, count the cover on the layered floor, and check sun and shade. **Four changed because the decision did:** the cover of all plants (24 to 30% became 54 to 62%), the cover of large ones (17 to 25% became 45 to 56%), how common oval-leaf huckleberry is, and where oxalis grows.
+Known issues: the floor in layers has only 50%, because some plants find no room. Ferns cover ten times as much as in the plots, and devil's club less.
+Concepts: none new
+Unsafe / new dependencies: none

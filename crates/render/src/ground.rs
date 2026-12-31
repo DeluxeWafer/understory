@@ -4,13 +4,13 @@
 /// Must match `REPEAT` in ground.wgsl.
 const REPEAT: f32 = 1024.0;
 
-/// Between these, bare ground turns into plants. Chosen so that 27% of
+/// Between these, bare ground turns into plants. Chosen so that 58% of
 /// the ground is below plants, together with the larger ones: a test in the game counts that.
-const LEAST_GREEN: f32 = 0.62;
-const ALL_GREEN: f32 = 0.72;
+const LEAST_GREEN: f32 = 0.5;
+const ALL_GREEN: f32 = 0.60;
 
 /// How much more of it has plants where they grow well.
-const LUSH: f32 = 0.3;
+const LUSH: f32 = 0.2;
 /// How far a map of the world can move the edge between both.
 const GROWTH: f32 = 0.5;
 

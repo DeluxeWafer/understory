@@ -4,9 +4,9 @@
 //! Most of these plants creep, so one of them rules a patch of several metres, and the next
 //! patch belongs to another. Every kind has its own smooth noise, and at each place the one
 //! with the highest score wins. Heights, wetness and shares come from the plant
-//! associations in docs/GROUND_PLANTS.md.
+//! associations in docs/GROUND_PLANTS.md, and from the real plots in docs/GROUND_PLOTS.md.
 
-use sim::{Hills, Noise, STEPS_PER_METRE};
+use sim::{FLAT_SUNLIGHT, Hills, Noise, Patch, STEPS_PER_METRE};
 
 use crate::{floor::kind, forest::suits, random::Random};
 
@@ -28,8 +28,17 @@ struct LowPlant {
     /// Metres above the sea, and wetness from 0 to 240.
     height: [i32; 4],
     wetness: [i32; 4],
+    /// How much it likes sunny slopes, or below 0, shady ones: see [`likes_sun`].
+    sun: i32,
     /// How strong it is compared to the others where everything is right.
     share: i32,
+}
+
+/// How well a plant grows with the sunlight of a place: `ALL` on level ground, and from nothing to
+/// twice that on slopes. With a `sun` of 256, ground that gets half as much sun has half as much.
+pub fn likes_sun(sun: i32, patch: &Patch) -> i32 {
+    let sunny = i32::from(patch.sunlight) - i32::from(FLAT_SUNLIGHT);
+    (ALL + sun * sunny / i32::from(FLAT_SUNLIGHT)).clamp(0, ALL * 2)
 }
 
 /// Those that rule patches.
@@ -37,57 +46,67 @@ const CREEPING: [LowPlant; 13] = [
     // Dry to middling ground, with salal, Oregon grape and rhododendron.
     LowPlant {
         models: &[kind::TWINFLOWER, kind::TWINFLOWER + 1],
-        height: [-1, 0, 1300, 1700],
+        height: [-1, 0, 650, 1350],
         wetness: [-1, 20, 110, 190],
+        sun: 0,
         share: 100,
     },
     LowPlant {
         models: &[kind::PRINCES_PINE],
         height: [0, 300, 1450, 1750],
         wetness: [-1, 0, 80, 140],
+        sun: 350,
         share: 75,
     },
     LowPlant {
         models: &[kind::GOLDTHREAD],
         height: [-1, 0, 950, 1300],
         wetness: [10, 50, 130, 190],
+        sun: -800,
         share: 75,
     },
     LowPlant {
         models: &[kind::VIOLET],
         height: [-1, 0, 1000, 1400],
         wetness: [30, 80, 170, 230],
+        sun: 0,
         share: 65,
     },
     LowPlant {
         models: &[kind::BLACKBERRY],
         height: [-1, 0, 800, 2000],
         wetness: [-20, 0, 200, 255],
+        sun: 0,
         share: 42,
     },
-    // Moist, low ground, with sword fern.
+    // Only in the lowest and wettest places: it is a plant of the lower, wetter west. Only one of
+    // the 79 real plots has it.
     LowPlant {
         models: &[kind::OXALIS, kind::MORE_OXALIS],
-        height: [-1, 0, 800, 1150],
-        wetness: [95, 145, 235, 255],
+        height: [-1, 0, 600, 800],
+        wetness: [170, 220, 240, 255],
+        sun: 0,
         share: 190,
     },
     LowPlant {
         models: &[kind::INSIDE_OUT],
-        height: [-1, 0, 900, 1300],
+        height: [300, 1000, 1450, 1700],
         wetness: [70, 120, 230, 255],
+        sun: -350,
         share: 75,
     },
     LowPlant {
         models: &[kind::FOAMFLOWER],
         height: [-1, 200, 1500, 1750],
         wetness: [80, 130, 240, 255],
+        sun: -400,
         share: 75,
     },
     LowPlant {
         models: &[kind::VANILLA_LEAF, kind::VANILLA_LEAF + 1],
         height: [100, 600, 1400, 1650],
         wetness: [50, 105, 230, 255],
+        sun: -350,
         share: 100,
     },
     // Mostly in the zone of Pacific silver fir, from about 1000 m.
@@ -95,18 +114,21 @@ const CREEPING: [LowPlant; 13] = [
         models: &[kind::BUNCHBERRY, kind::BUNCHBERRY + 1],
         height: [450, 950, 1500, 1750],
         wetness: [40, 90, 220, 255],
+        sun: -700,
         share: 95,
     },
     LowPlant {
         models: &[kind::BEADLILY],
         height: [450, 950, 1450, 1650],
         wetness: [30, 80, 200, 250],
+        sun: -450,
         share: 85,
     },
     LowPlant {
         models: &[kind::SOLOMONS_SEAL],
         height: [450, 950, 1550, 1800],
         wetness: [30, 85, 230, 255],
+        sun: -600,
         share: 90,
     },
     // High, dry ridges.
@@ -114,6 +136,7 @@ const CREEPING: [LowPlant; 13] = [
         models: &[kind::BEARGRASS],
         height: [900, 1200, 2100, 2500],
         wetness: [-20, 0, 55, 110],
+        sun: 0,
         share: 130,
     },
 ];
@@ -125,20 +148,25 @@ const SINGLE: [LowPlant; 2] = [
         models: &[kind::TRILLIUM],
         height: [-1, 0, 1000, 1600],
         wetness: [-1, 60, 220, 255],
+        sun: 0,
         share: 18,
     },
     LowPlant {
         models: &[kind::DEER_FERN],
         height: [-1, 0, 1400, 1700],
         wetness: [100, 160, 240, 255],
+        sun: 0,
         share: 60,
     },
 ];
 
 impl LowPlant {
-    /// `share`, or less where it is too dry, too wet, too low or too high.
-    fn strength(&self, height: i32, wetness: i32) -> i32 {
-        self.share * suits(height, self.height) * suits(wetness, self.wetness) / (ALL * ALL)
+    /// `share`, or less where it is too dry, too wet, too low or too high, and up to twice as
+    /// much where the sun is right.
+    fn strength(&self, height: i32, patch: &Patch) -> i32 {
+        let wetness = i32::from(patch.wetness);
+        let usual = self.share * suits(height, self.height) * suits(wetness, self.wetness);
+        usual / ALL * likes_sun(self.sun, patch) / (ALL * ALL)
     }
 
     fn model(&self, random: &mut Random) -> u8 {
@@ -160,17 +188,17 @@ impl LowPlants {
     }
 
     /// The model for a place in whole metres. Always the same one for the same `random`.
-    pub fn choose(&self, [x, z]: [i32; 2], height: i32, wetness: i32, random: &mut Random) -> u8 {
+    pub fn choose(&self, [x, z]: [i32; 2], height: i32, patch: &Patch, random: &mut Random) -> u8 {
         let mut left = random.below(1000);
         for plant in &SINGLE {
-            left -= plant.strength(height, wetness);
+            left -= plant.strength(height, patch);
             if left < 0 {
                 return plant.model(random);
             }
         }
         let mut best = (0, None);
         for (plant, patches) in CREEPING.iter().zip(&self.patches) {
-            let strength = plant.strength(height, wetness);
+            let strength = plant.strength(height, patch);
             if strength == 0 {
                 continue;
             }
@@ -195,11 +223,16 @@ mod tests {
     /// How many of 1000 plants are of each kind, on a square of 200 m.
     fn shares(height: i32, wetness: i32) -> Vec<(u8, i32)> {
         let plants = LowPlants::new();
+        let patch = Patch {
+            wetness: wetness as u8,
+            sunlight: FLAT_SUNLIGHT,
+            ..Patch::default()
+        };
         let mut counts = [0; kind::COUNT];
         for index in 0..40_000 {
             let place = [index % 200 + 5000, index / 200 + 7000];
             let mut random = Random(index as u64);
-            counts[usize::from(plants.choose(place, height, wetness, &mut random))] += 1;
+            counts[usize::from(plants.choose(place, height, &patch, &mut random))] += 1;
         }
         let all = CREEPING.iter().chain(&SINGLE);
         all.map(|plant| {
@@ -225,8 +258,9 @@ mod tests {
             }
         }
         let [low, _, high, highest] = &table;
-        // Oxalis carpets moist, low ground, and isn't on dry or high ground.
-        assert!(share(&low[4], kind::OXALIS) > 300);
+        // Oxalis is only in the wettest of the lowest places: 1 of 79 real plots has it.
+        assert!(share(&shares(550, 230), kind::OXALIS) > 100);
+        assert!(share(&low[3], kind::OXALIS) < 20);
         assert_eq!(
             share(&low[0], kind::OXALIS) + share(&high[4], kind::OXALIS),
             0
@@ -255,13 +289,37 @@ mod tests {
         }
     }
 
+    /// Bunchberry, goldthread and Solomon's seal keep to shady slopes, and prince's pine likes sun.
+    #[test]
+    fn some_plants_like_shade_and_others_sun() {
+        let strength = |model: u8, sunlight: u8| {
+            let patch = Patch {
+                wetness: 80,
+                sunlight,
+                ..Patch::default()
+            };
+            let plant = CREEPING.iter().find(|plant| plant.models[0] == model);
+            plant.unwrap().strength(900, &patch)
+        };
+        for model in [kind::BUNCHBERRY, kind::GOLDTHREAD, kind::SOLOMONS_SEAL] {
+            assert!(strength(model, 80) > 2 * strength(model, 150), "{model}");
+        }
+        assert!(strength(kind::PRINCES_PINE, 150) > strength(kind::PRINCES_PINE, 80));
+        assert_eq!(strength(kind::VIOLET, 80), strength(kind::VIOLET, 150));
+    }
+
     /// Most neighbours, 1 m apart, are of the same kind.
     #[test]
     fn one_kind_rules_each_patch() {
         let plants = LowPlants::new();
+        let patch = Patch {
+            wetness: 120,
+            sunlight: FLAT_SUNLIGHT,
+            ..Patch::default()
+        };
         let kind_at = |x: i32, z: i32| {
             let mut random = Random((z * 1000 + x) as u64);
-            let model = plants.choose([x, z], 900, 120, &mut random);
+            let model = plants.choose([x, z], 900, &patch, &mut random);
             let mut all = CREEPING.iter().chain(&SINGLE);
             all.position(|plant| plant.models.contains(&model))
         };

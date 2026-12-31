@@ -141,8 +141,8 @@ fn low_cover(place: vec2f, growth: f32, pixel: f32) -> f32 {
     let wide = mix(bumps(place, 0.25).x, 0.5, smoothstep(1.5, 4.0, pixel));
     let middle = mix(bumps(place + 31.0, 1.0).x, 0.5, smoothstep(0.4, 1.0, pixel));
     let lush = bumps(place + 77.0, 1.0 / 64.0).x;
-    let patches = wide * 0.45 + middle * 0.3 + 0.125 + (lush - 0.5) * 0.3 + (growth - 0.502) * 0.5;
-    return saturate((patches + 0.03 - 0.62) / 0.1);
+    let patches = wide * 0.45 + middle * 0.3 + 0.125 + (lush - 0.5) * 0.2 + (growth - 0.502) * 0.5;
+    return saturate((patches + 0.03 - 0.5) / 0.1);
 }
 
 struct Plants {

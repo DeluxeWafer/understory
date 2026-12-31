@@ -12,7 +12,7 @@ Updated on 2026-12-31. Read it after `CLAUDE.md`. **This is the one list of what
 
 - **P1 (ground):** its exit test is met.
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
-- **Reference PC:** foliage is within its budget at the full 1920 x 1080 with Better, 3.91 of 4.0 ms at worst, at the densest place with oval-leaf huckleberries (14341, 3826). CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
+- **Reference PC:** foliage is within its budget in the benchmark with Better, 3.62 of 4.0 ms at worst at 1920 x 1080. **At the densest places it is over:** 4.57 at (14341, 3826), and 4.08 and 4.27 at two others. With the layered floor it was so before the plants of 2026-12-31 too: 4.46, 3.96 and 4.02. CPU render prep is 0.81 to 0.83 of 1.0 ms with Better, without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
 - **Everything is in `main`,** also `feat/usual-plants` since 2026-12-30, except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
 
@@ -64,8 +64,7 @@ These hold up the most work:
 | Do the six lab conifers go once their needles and branch angles are used for the real models? The lab fir goes too | Yes | Cleaning up |
 
 **Forest floor** (background in `GROUND.md`)
-- **May the low plants follow the 79 real plots on our map?** Oxalis would nearly disappear, inside-out flower would move uphill, and sunlight would count. Suggested: yes. See [GROUND_PLOTS.md](GROUND_PLOTS.md).
-- **How green is the ground?** The game has 27%, as you decided. The same plots have about 58%, though counted more generously. Suggested: look at the plants first, then decide.
+- **Should sword ferns become rare?** They cover about ten times as much as in the 79 real plots on our map. Suggested: walk through first. See [GROUND_PLOTS.md](GROUND_PLOTS.md#what-changed).
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
 - **New twig files:** hanging lichen by age and altitude, and on the faces of trunks, needs both `_twigs.branches` files baked again (28 and 21 MB). They are ready on Ales's PC. May they be committed?
 - Do logs and boulders block the player? Large ones do, and wet ones are slippery (Ales, 2026-12-27). Small ones: suggested no. They need shapes for physics, and trails need gaps.
@@ -93,7 +92,7 @@ These hold up the most work:
 - **All strengths of light and shade are 1,** and all shadow maps have 1024 pixels (Ales, 2026-12-28). So are the sky's light and its reflections.
 - **Mist:** on when testing mornings or very humid air, about 1000 m of visibility. Otherwise off, until there is weather.
 - **Denser forest:** about 440 living trees per hectare. Simpler models may start closer to the camera to pay for it.
-- **Plant cover:** 27% on average, as in the eight measured plots.
+- **Plant cover:** about 58%, as in the 79 real plots on our map (Ales, 2026-12-31). The game reaches 55%, and 50% on the floor in layers.
 
 ## Test
 
