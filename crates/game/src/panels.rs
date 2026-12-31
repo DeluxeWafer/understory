@@ -87,7 +87,13 @@ pub fn keys(ui: &mut egui::Ui) {
 }
 
 /// Shows the ground maps, and what the ground below the camera is like.
-pub fn ground(ui: &mut egui::Ui, below: Option<(Patch, &str)>, shown: &mut Option<Layers>) {
+/// `conditions` are those that the floor in layers follows there, if there is one.
+pub fn ground(
+    ui: &mut egui::Ui,
+    below: Option<(Patch, &str)>,
+    conditions: Option<[String; 3]>,
+    shown: &mut Option<Layers>,
+) {
     let Some((below, unit)) = below else {
         ui.label("The world is still being made.");
         return;
@@ -96,6 +102,12 @@ pub fn ground(ui: &mut egui::Ui, below: Option<(Patch, &str)>, shown: &mut Optio
     ui.label(unit);
     for line in ground::describe(&below) {
         ui.monospace(line);
+    }
+    if let Some(conditions) = conditions {
+        ui.label("What the forest floor follows there");
+        for line in conditions {
+            ui.monospace(line);
+        }
     }
     ui.label("Colour the ground by");
     ui.radio_value(shown, None, "Nothing");

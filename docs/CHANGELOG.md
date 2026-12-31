@@ -2546,3 +2546,22 @@ Tests: 584 pass. New: volume and lengths against the survey, the same pieces fro
 Known issues: about a third of the wood is lost, mostly where logs cross. Slabs of bark and stubs of branches in the gaps are missing. Breaks look for bends of the ground, but not for rocks or other logs. Stages don't depend on the history of a place yet.
 Concepts: capsule, deadlock (one of the new tests had one, and the game never did)
 Unsafe / new dependencies: none
+
+## 2026-12-31: Conditions of the forest floor (feat/floor-conditions)
+What changed: On the floor in layers (`--lab-ground`), three things about each place are now worked out once, and everything there reads the same ones. **Dampness** counts wetness, sun and shade, soil depth, small hollows and open ground. It decides about moss on stones, boulders and sticks, small ferns on trunks and rocks, and where the lab's wet hollow and dry ridge lie. **History** decides how many logs there are and how rotten they are: many old ones in young forest, few in mature forest, all stages in old forest, and rotten ones where a weaker fire burned. **Trees nearby** are known by species, for the litter that comes next. The menu shows all three below the camera, and as three new colour maps under "World", "Maps of the ground". The usual floor and the forest are as before, with the same hashes.
+Why: step 2 of `docs/FLOOR_PLAN.md`. Before, each rule asked the ground maps in its own way, and logs lay as in old forest everywhere.
+How: volumes by age follow Spies and others. How much sun and soil count was fitted to our 79 plots. Hollows, open ground, and which logs are left from before a fire are guesses. `docs/GROUND.md` has the tables.
+Not changed on purpose: plants still follow the map's wetness and sun, because they were fitted to the plots that way. Moss and lichen on trees keep Ales's rules. No rule reads the species of trees yet.
+Result: 170 m³ of logs per hectare (171 before), 95 to 249 in 8 of 10 places, 40 logs per hectare over 50 cm thick (39 before). By age: young 154, mature 101, old 196. That is 78% and 51% of old forest, and 84% and 47% in the survey. To keep the lengths of the survey, fewer mostly fresh trees stay whole and more break short (`WHOLE` and `SHORT`).
+Measured: reference PC, 1920 x 1080, `--lab-ground`, one run before and one after within two minutes, nine views, in ms.
+- **MISS, as before:** foliage (budget 4.0) at the densest view with Better: 4.04 before, 4.07 after. Elsewhere 3.56 at most. With Best 5.66 and 5.70, and 4.57 and 4.58 at the second densest place. Potato 3.42 and 3.44 at the densest view.
+- **MISS, as before:** culling (0.5) at the densest view: 0.523 and 0.526 with Better, 0.506 and 0.509 with Potato, 0.567 and 0.569 with Best.
+- **MISS, as before:** terrain (1.0) with Best 1.05 and 1.06 at 11500, 9000, and 1.05 both times among young firs. With Better 0.89 at most.
+- Shadows (2.5) 2.36 and 2.35 at most on average. Single frames among old firs take 2.9, both times. Render prep on the CPU (1.0) 0.84 at most, both times.
+- Planting the floor, on background threads: 517 to 652 ms before and 516 to 645 after at six places, no difference beyond noise.
+- The Deck was not measured or estimated.
+- Parity test: 10 of 126 fail, the same ones as before, all of known kinds.
+Tests: 591 pass. New: conditions are the same from everywhere, half of the ground is less damp than the typical place, the mix of trees follows height, trunks know their species and patches their history, everything on the floor follows the same dampness (all dry, then all soaked), log volumes by age, and every colour map has colours. **One test changed:** the one that compares the colours of a dry and a soaked patch leaves out the three new maps, which need more than a patch. The new test covers all 13.
+Known issues: colour maps have one colour for each 16 m, so hollows are missing there. In the first half minute after the start they wait for the forest.
+Concepts: shared conditions, bilinear interpolation
+Unsafe / new dependencies: none

@@ -1,6 +1,6 @@
 # The next forest floor: plan and numbers
 
-Written on 2026-12-31. **Step 1, broken logs, is built** (`feat/broken-logs`), and nothing else. Ales approved the structure below, and the data and decisions to begin with are here. Photos are still to come. What the game does today is in [GROUND.md](GROUND.md).
+Written on 2026-12-31. **Steps 1 and 2, broken logs and conditions, are built** (`feat/broken-logs`, `feat/floor-conditions`), and nothing else. Ales approved the structure below, and the data and decisions to begin with are here. Photos are still to come. What the game does today is in [GROUND.md](GROUND.md).
 
 ## Start here
 
@@ -25,7 +25,7 @@ For the session that turns this into models and rules. Every decision and every 
 **Suggested order,** each step to be judged by eye before the next:
 
 1. **Broken logs.** Built on 2026-12-31, and good for this first layer (Ales, the same day): see [GROUND.md](GROUND.md#broken-logs). Slabs of bark and stubs of branches in the gaps are missing, and breaks don't look for rocks or other logs.
-2. **Conditions:** one dampness, history, species of the trees nearby.
+2. **Conditions:** one dampness, history, species of the trees nearby. Built on 2026-12-31, not judged yet: see [GROUND.md](GROUND.md#conditions-what-a-place-is-like). Logs follow history. Nothing reads the species yet, and plants still follow the map's wetness, which they were fitted to.
 3. **Litter from fall and rot,** with needles as most of what one sees.
 4. **Moss,** on rock and wood first, then thin on litter.
 5. **Fresh fall by season,** once there is a calendar. Snow and trails after that.
@@ -49,18 +49,20 @@ Where both have been steady for long enough, the amount is fall divided by rot. 
 
 They are invisible. Everything below reads the same ones, so that things in one place agree with each other.
 
-| | Today | To change |
+**Built on 2026-12-31** in `floor/conditions.rs`. The last column says what was planned, and what came of it.
+
+| | Before | Changed |
 | --- | --- | --- |
 | **Land** | Wetness, sunlight, slope, rock, soil depth in centimetres, for every 16 m | Nothing. Soil depth is already here |
-| **Dampness** | `damp.rs` serves moss on trees and on sticks. Stones and the choice of ground read raw wetness | One value for everything, which also counts sun, shade, small hollows and soil depth: deep soil holds water in summer |
-| **History** | `forest.rs` knows the age of a stand and where weaker fires burned, but only living trees use it | Logs and litter use it, too |
-| **Trees nearby** | The floor gets position, thickness and reach of low branches (`Trunk`) | **Also the species.** Without it, no litter can follow the mix of trees |
+| **Dampness** | `damp.rs` serves moss on trees and on sticks. Stones and the choice of ground read raw wetness | One value for everything on the ground but plants, which also counts sun, shade, small hollows and soil depth: deep soil holds water in summer. Trees keep theirs |
+| **History** | `forest.rs` knows the age of a stand and where weaker fires burned, but only living trees use it | Logs use it, too. Litter can: `Conditions::history` |
+| **Trees nearby** | The floor gets position, thickness and reach of low branches (`Trunk`) | **Also the species.** `Conditions::at` gives how much each species sheds at a place, for the litter to follow |
 
 ## Layers, from bottom to top
 
 1. **Disturbance** (new): game trails, uprooted trees. First, because everything else avoids them.
 2. **Rocks** (exists).
-3. **Logs** (exists, broken since 2026-12-31): amount and decay are random now. History and species decide, and the measured averages stay as the check.
+3. **Logs** (exists, broken since 2026-12-31): amount and decay follow history since 2026-12-31, and the measured averages stay as the check. Species doesn't count yet.
 4. **Moss on rocks and logs** (partly exists).
 5. **Large plants** (exists).
 6. **Blanket of litter** (exists): fall, storms, sliding and piling up are there. Rot is missing, and so is what the litter is made of. Moss catches more of it.

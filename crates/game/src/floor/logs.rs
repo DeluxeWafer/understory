@@ -8,13 +8,13 @@ use render::{Foot, Tree, tilt};
 use sim::{OPEN_WATER, STEPS_PER_METRE};
 
 use super::{
-    ALL, LOG_METRES, LOG_PIECES, Planter, kind,
+    ALL, DECAYS, LOG_METRES, LOG_PIECES, Planter, kind,
     layers::Solid,
     log_shape, luck,
     room::{self, Bodies, Body},
     untilt,
 };
-use crate::random::Random;
+use crate::{forest::History, random::Random};
 
 /// A tree that lies on the ground.
 #[derive(Clone, Copy, Debug)]
@@ -43,9 +43,8 @@ impl Fallen {
     }
 }
 
-/// Of 256 squares of 16 m, how many have a large tree on the ground, and the same for small ones
-/// and squares of 8 m. They give about 170 cubic metres per hectare after what crosses
-/// has made room, close to two measured forests. More would be too many thick ones.
+/// Of 256 squares of 16 m, how many have a large tree on the ground in old forest, and the same for
+/// small ones and squares of 8 m. How many there are in others is in `HISTORIES`.
 const TREES: [i32; 2] = [148, 206];
 /// How much smaller small trees can be than on the usual floor, for `Tree::size`: more than half
 /// of the wood in the survey is thinner than 50 cm.
@@ -56,14 +55,137 @@ const PATCHY: i32 = 11;
 const FEWEST: i32 = 24;
 const MOST: i32 = 540;
 
+/// The trees on the ground of a forest: how many, and how rotten they are.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct DeadWood {
+    /// Those that were there when the last great fire came, or that it killed, and those that have
+    /// fallen since. Large and small ones, where `ALL` is as many as [`TREES`].
+    left: [i32; 2],
+    since: [i32; 2],
+    /// Of 1000 of each, how many are in each stage of decay.
+    decays: [[i32; 5]; 2],
+}
+
+/// By how many years ago the great fire was. In between, everything changes evenly. Volumes follow
+/// table 2 of Spies and others: young forest has nearly as much as old one, and mature forest
+/// half of that, because what the fire left has rotted, and few large trees have died since. They
+/// also found hardly any wood of the second stage in young forest. Which part is left from
+/// before, and how the stages are divided, are guesses. In old forest it is `DECAYS`.
+const HISTORIES: [(i32, DeadWood); 5] = [
+    (
+        40,
+        DeadWood {
+            left: [390, 330],
+            since: [0, 15],
+            decays: [[0, 15, 420, 420, 145], [100, 300, 450, 130, 20]],
+        },
+    ),
+    (
+        75,
+        DeadWood {
+            left: [330, 270],
+            since: [0, 70],
+            decays: [[0, 0, 280, 470, 250], [80, 220, 450, 210, 40]],
+        },
+    ),
+    (
+        120,
+        DeadWood {
+            left: [40, 32],
+            since: [5, 50],
+            decays: [[0, 0, 80, 470, 450], [50, 150, 450, 270, 80]],
+        },
+    ),
+    (
+        250,
+        DeadWood {
+            left: [30, 20],
+            since: [160, 185],
+            decays: [[0, 0, 0, 200, 800], [35, 90, 410, 340, 125]],
+        },
+    ),
+    (
+        450,
+        DeadWood {
+            left: [0, 0],
+            since: [ALL, ALL],
+            decays: [[0, 0, 0, 200, 800], DECAYS],
+        },
+    ),
+];
+/// An old forest where a weaker fire has killed a part of the trees 100 to 200 years ago. What it
+/// killed lies there in the last stages, and fewer old trees are left to fall. A guess.
+const PARTLY_BURNED: DeadWood = DeadWood {
+    left: [125, 105],
+    since: [150, 170],
+    decays: [[0, 0, 80, 470, 450], DECAYS],
+};
+
+impl DeadWood {
+    /// Everything in between two of them. `amount` is how much there is of the other, of `ALL`.
+    fn mix(&self, other: &Self, amount: i32) -> Self {
+        let mix = |a: i32, b: i32| a + (b - a) * amount / ALL;
+        let both = |a: [i32; 2], b: [i32; 2]| [0, 1].map(|size| mix(a[size], b[size]));
+        Self {
+            left: both(self.left, other.left),
+            since: both(self.since, other.since),
+            decays: std::array::from_fn(|part| {
+                std::array::from_fn(|stage| {
+                    mix(self.decays[part][stage], other.decays[part][stage])
+                })
+            }),
+        }
+    }
+
+    fn after(history: History) -> Self {
+        let years = history.years;
+        let next = HISTORIES.iter().position(|(at, _)| years < *at);
+        let wood = match next {
+            Some(0) => HISTORIES[0].1,
+            Some(next) => {
+                let [(from, a), (to, b)] = [&HISTORIES[next - 1], &HISTORIES[next]];
+                a.mix(b, (years - from) * ALL / (to - from))
+            }
+            None => HISTORIES[HISTORIES.len() - 1].1,
+        };
+        wood.mix(&PARTLY_BURNED, history.partly_burned())
+    }
+
+    /// Of 256 squares, how many have a large and a small tree: see [`TREES`].
+    pub fn chances(&self) -> [i32; 2] {
+        [0, 1].map(|size| TREES[size] * (self.left[size] + self.since[size]) / ALL)
+    }
+
+    /// Whether most trees here were on the ground before those that stand there now. Then trunks
+    /// have grown up through the line of a fallen tree, where a piece of it is gone.
+    pub fn is_older_than_forest(&self) -> bool {
+        self.left[0] > self.since[0]
+    }
+
+    /// How rotten a tree is, from 0 to 4. Always the same for the same tree.
+    pub fn decay(&self, tree: &Fallen) -> u8 {
+        let mut random = luck(15, tree.at.map(|at| (at * 16.0) as i32));
+        let size = usize::from(!tree.is_large);
+        let all = (self.left[size] + self.since[size]).max(1);
+        let is_since = random.below(all) >= self.left[size];
+        let mut left = random.below(1000);
+        let decay = self.decays[usize::from(is_since)].iter().position(|share| {
+            left -= share;
+            left < 0
+        });
+        // Rounding can leave a few of 1000 without one.
+        decay.unwrap_or(3) as u8
+    }
+}
+
 /// Of `ALL` trees in each stage of decay, how many are still whole, and how many have only broken
 /// once. The rest lies in many pieces.
-const WHOLE: [i32; 5] = [230, 165, 14, 4, 0];
+const WHOLE: [i32; 5] = [230, 145, 14, 4, 0];
 const ONCE: [i32; 5] = [16, 56, 14, 4, 0];
 /// Of `ALL` pieces of the others, how many are long runs of the trunk, and how many are short.
 /// The rest is in between.
 const RUNS: [i32; 5] = [50, 50, 46, 34, 0];
-const SHORT: [i32; 5] = [100, 100, 80, 70, 150];
+const SHORT: [i32; 5] = [100, 170, 80, 70, 150];
 /// How much more often a break comes where the ground bends, for each metre that it bends by.
 const AT_BENDS: f32 = 500.0;
 /// Pieces thinner than this at their foot are always runs, in metres: tops are long and thin.
@@ -111,11 +233,16 @@ fn scale_of(size: i32) -> f32 {
 }
 
 impl Planter<'_> {
-    /// How likely squares have a fallen tree here, large and small ones: see `TREES`.
-    pub(super) fn fallen_trees(&self, corner: [i32; 2]) -> [i32; 2] {
-        let noise = self.dead_wood.height(corner[0], corner[1]) / STEPS_PER_METRE;
+    /// The fallen trees in a square of 16 m, or `None` on the usual floor.
+    pub(super) fn dead_wood(&self, corner: [i32; 2]) -> Option<DeadWood> {
+        let history = self.conditions.as_ref()?.history(corner);
+        let noise = self.wood_noise.height(corner[0], corner[1]) / STEPS_PER_METRE;
         let much = (ALL + noise * PATCHY).clamp(FEWEST, MOST);
-        TREES.map(|trees| trees * much / ALL)
+        let mut wood = DeadWood::after(history);
+        for amount in wood.left.iter_mut().chain(&mut wood.since) {
+            *amount = *amount * much / ALL;
+        }
+        Some(wood)
     }
 
     /// The pieces of all trees in `Planter::fallen`, with what grows on them. `rocks` stop them.
@@ -517,6 +644,69 @@ mod tests {
         }
     }
 
+    /// Places all over the map, with a forest around each that is all young, mature or old, and
+    /// that no weaker fire has changed much.
+    fn places_by_age() -> [Vec<[i32; 2]>; 3] {
+        let (_, ground, _) = land();
+        let fires = crate::forest::Fires::new();
+        let mut all = [const { Vec::new() }; 3];
+        for index in 0..70 * 70 {
+            // Not in rows from north to south, so that taking every so many of them is fair.
+            let place = [index * 29 % 70, index / 70].map(|at| 600 + at * 200);
+            let ages = (0..25).map(|near| {
+                let at = [0, 1].map(|axis| place[axis] + ([near % 5, near / 5][axis] - 2) * 40);
+                let history = fires.at(ground, at.map(|at| at / sim::PATCH));
+                match history.years {
+                    _ if history.partly_burned() > 40 => None,
+                    ..80 => Some(0),
+                    80..195 => Some(1),
+                    _ => Some(2),
+                }
+            });
+            let ages: HashSet<_> = ages.collect();
+            if let (1, Some(Some(age))) = (ages.len(), ages.iter().next()) {
+                all[*age].push(place);
+            }
+        }
+        all.map(|places| {
+            let step = (places.len() / 24).max(1);
+            places.into_iter().step_by(step).take(24).collect()
+        })
+    }
+
+    /// Spies and others 1988 found 223, 124 and 266 cubic metres per hectare in young, mature and
+    /// old forest. All of the game's are smaller by the same part, because Ales wants fewer logs.
+    #[test]
+    fn logs_follow_the_age_of_the_forest() {
+        let hectares = std::f32::consts::PI * AROUND * AROUND / 10_000.0;
+        let ages = places_by_age().map(|places| {
+            assert!(places.len() >= 12, "{}", places.len());
+            let mut all: Vec<_> = places
+                .into_iter()
+                .map(|place| (place, Vec::new()))
+                .collect();
+            jobs::background().for_each_chunk(&mut all, 1, |_, place| {
+                place[0].1 = logs(place[0].0);
+            });
+            let count = all.len() as f32;
+            let mut stages = [0.0; 5];
+            for (_, long, thick, stage) in all.iter().flat_map(|(_, logs)| logs) {
+                stages[*stage] += volume(*long, *thick) / hectares / count;
+            }
+            stages
+        });
+        for (age, stages) in ["young", "mature", "old"].iter().zip(&ages) {
+            let all: f32 = stages.iter().sum();
+            println!("{age}: {all:.0} cubic metres per hectare, by stage {stages:.0?}");
+        }
+        let [young, mature, old] = ages.map(|stages| stages.iter().sum::<f32>());
+        assert!((0.70..0.98).contains(&(young / old)), "{young} {old}");
+        assert!((0.37..0.57).contains(&(mature / old)), "{mature} {old}");
+        // Of the second stage, 2.0 of 223, 8.3 of 124 and 16 of 266.
+        let second = [0, 1, 2].map(|age| ages[age][1] / ages[age].iter().sum::<f32>());
+        assert!(second[0] < 0.03 && second[1] < 0.12 && (0.02..0.12).contains(&second[2]));
+    }
+
     #[test]
     fn logs_are_the_same_from_everywhere() {
         let places: Vec<_> = places().step_by(7).collect();
@@ -545,8 +735,7 @@ mod tests {
     fn moved(place: [i32; 2]) -> Vec<(f32, f32, f32, f32)> {
         let (map, ground, undergrowth) = land();
         let corners = [-64, 64].map(|far| place.map(|at| at + far));
-        let mut planter = Planter::new(map, ground, undergrowth, corners[0], corners[1]);
-        planter.fallen = Some(Vec::new());
+        let mut planter = Planter::in_layers(map, ground, undergrowth, corners[0], corners[1]);
         for index in 0..36 {
             planter.square(
                 [0, 1].map(|axis| (place[axis] & !15) - 48 + [index % 6, index / 6][axis] * 16),

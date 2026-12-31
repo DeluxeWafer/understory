@@ -7,7 +7,7 @@ use std::sync::Arc;
 use render::{
     DEBRIS_PICTURE, MOSAIC_SIDE, Mosaic, MosaicPictures, SOIL_PICTURE, Species, TreeShape,
 };
-use sim::OPEN_WATER;
+use sim::{OPEN_WATER, SOAKED};
 
 use super::{ALL, Planter, SHED_REACH, Site, THIN_TRUNK, kind, luck};
 use crate::{
@@ -88,13 +88,14 @@ const PALE: [i32; 2] = [150, 18];
 /// down not long ago, or never was in the litter.
 const LICHEN: [[i32; 2]; 2] = [[45, 4], [120, 16]];
 /// How many sticks have moss where it is as damp as at a stream, in parts of `ALL`. None have
-/// any where it is no damper than under half of all trees, and thin ones never do: moss needs years, and
+/// any where it is no damper than half of all ground, and thin ones never do: moss needs years, and
 /// thin wood is gone before that. Ales wants it on some of the damp ones only.
 const MOSSY: f32 = 80.0;
 const MOSSY_THICK: i32 = 14;
 
-/// How many of the sticks have moss at a place as damp as `damp` says, of `ALL`: see damp.rs.
-pub(super) fn mossy_at(damp: f32) -> i32 {
+/// How many of the sticks have moss, of `ALL`, at a place with this `Planter::moisture`.
+pub(super) fn mossy_at(moisture: u8) -> i32 {
+    let damp = f32::from(moisture) / SOAKED as f32;
     let part = (damp - TYPICAL) / (BESIDE_WATER - TYPICAL);
     (part.clamp(0.0, 1.0) * MOSSY) as i32
 }
@@ -142,18 +143,18 @@ const FOOT: i32 = 9;
 /// This much has to come down for a storm pile, in parts of `ALL`.
 const STORM: i32 = 860;
 /// How much of the ground is a wet hollow and a dry ridge, of `ALL`. The rest lies under old
-/// firs.
-fn shares(site: &Site) -> [i32; 2] {
+/// firs. `moisture` is that of `Planter::moisture`.
+fn shares(site: &Site, moisture: u8) -> [i32; 2] {
     let patch = site.patch;
-    if patch.wetness == OPEN_WATER {
+    if moisture == OPEN_WATER {
         return [ALL, 0];
     }
     let part = |value: u8, from: i32, to: i32| {
         ((i32::from(value) - from) * ALL / (to - from)).clamp(0, ALL)
     };
-    let wet = part(patch.wetness, 150, 215);
+    let wet = part(moisture, 150, 215);
     // Either is enough: a ridge, or rock close below.
-    let dry = part(patch.wetness, 75, 30).max(part(patch.rockiness, 40, 130));
+    let dry = part(moisture, 75, 30).max(part(patch.rockiness, 40, 130));
     [wet, dry.min(ALL - wet)]
 }
 
@@ -297,7 +298,7 @@ impl Planter<'_> {
             trunk.radius >= THIN_TRUNK
                 && away[0] * away[0] + away[1] * away[1] < (trunk.radius * 16 / 100 + FOOT).pow(2)
         });
-        let [wet, dry] = shares(&site);
+        let [wet, dry] = shares(&site, self.moisture(at, site.patch));
         let chance = random.below(ALL);
         let place = if is_foot {
             place::TRUNK_FOOT
@@ -363,7 +364,7 @@ mod tests {
         let [here, there] = [0, 30].map(|east| {
             let around = [HERE[0] + east, HERE[1]];
             let corners = [-80, 80].map(|far| around.map(|at| at + far));
-            Planter::new(map, ground, undergrowth, corners[0], corners[1]).cells(around)
+            Planter::in_layers(map, ground, undergrowth, corners[0], corners[1]).cells(around)
         });
         for index in 0..60 * 90 {
             let [x, z] = [HERE[0] - 20 + index % 60, HERE[1] - 45 + index / 60];
@@ -396,7 +397,8 @@ mod tests {
         for index in 0..60 {
             let around = [1500 + index % 8 * 1700, 1500 + index / 8 * 1700];
             let to = around.map(|at| at + 64);
-            let planter = Planter::new(map, ground, undergrowth, around.map(|at| at - 64), to);
+            let from = around.map(|at| at - 64);
+            let planter = Planter::in_layers(map, ground, undergrowth, from, to);
             for cell in planter.cells(around) {
                 found[usize::from(cell[0])] += 1;
                 all += 1;

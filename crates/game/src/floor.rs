@@ -6,6 +6,7 @@
 //! that every computer rounds the same way. How much there is of everything comes from
 //! measurements in old forests of the western Cascades: see docs/GROUND.md.
 
+mod conditions;
 pub mod lab_ground;
 mod layers;
 mod logs;
@@ -14,6 +15,7 @@ mod sticks;
 
 use std::{sync::Arc, time::Instant};
 
+use conditions::Conditions;
 use debug_ui::egui;
 use ecs::WorldPosition;
 use jobs::{Pool, Task};
@@ -22,7 +24,7 @@ use render::{
     Blanket, Foot, Forest, ForestData, GroundPlants, Materials, Mosaic, Pictures, Species, Tree,
     TreeModel, Wind, pictures, tilt,
 };
-use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, STEPS_PER_METRE};
+use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, SOAKED, STEPS_PER_METRE};
 
 use crate::{
     forest::{self, Trunk},
@@ -668,7 +670,7 @@ struct Planter<'a> {
     /// Where branches have piled up.
     piles: Noise,
     /// Where many trees lie, on the floor in layers.
-    dead_wood: Noise,
+    wood_noise: Noise,
     low_plants: LowPlants,
     trunks: Trunks,
     /// Which way a model points after each of the 64 turns that there are.
@@ -678,6 +680,8 @@ struct Planter<'a> {
     fallen: Option<Vec<logs::Fallen>>,
     /// Once it is known.
     litter: Option<Litter>,
+    /// Only for the floor in layers.
+    conditions: Option<Conditions>,
 }
 
 /// Plants everything around a place without the lab's ground. Always the same for the same place.
@@ -961,13 +965,41 @@ impl<'a> Planter<'a> {
             patches: patches(),
             fern_ages: Noise::new(SEED + 40, &FERN_AGES),
             piles: Noise::new(SEED + 20, &PATCHES),
-            dead_wood: Noise::new(SEED + 41, &FERN_AGES),
+            wood_noise: Noise::new(SEED + 41, &FERN_AGES),
             low_plants: LowPlants::new(),
             trunks: Trunks::new(trunks, corners[0], corners[1]),
             turns: turns(),
             things: Vec::new(),
             fallen: None,
             litter: None,
+            conditions: None,
+        }
+    }
+
+    /// The same for the floor in layers, where everything follows the same conditions.
+    fn in_layers(
+        map: &'a HeightMap,
+        ground: &'a GroundMaps,
+        undergrowth: &'a Undergrowth,
+        from: [i32; 2],
+        to: [i32; 2],
+    ) -> Self {
+        let mut planter = Self::new(map, ground, undergrowth, from, to);
+        let height = |at| planter.height(at);
+        planter.conditions = Some(Conditions::new(ground, &planter.trunks, height, from, to));
+        planter.fallen = Some(Vec::new());
+        planter
+    }
+
+    /// How moist the ground is for moss, for ferns that hold on to something, and for litter: from
+    /// 0 to `SOAKED`, or `OPEN_WATER`. On the floor in layers that is the dampness that everything
+    /// there shares, and on the usual one the wetness of the map.
+    fn moisture(&self, at: [f32; 2], patch: &Patch) -> u8 {
+        match &self.conditions {
+            Some(conditions) if patch.wetness != OPEN_WATER => {
+                (conditions.damp(at) * SOAKED as f32) as u8
+            }
+            _ => patch.wetness,
         }
     }
 
@@ -1202,11 +1234,9 @@ impl<'a> Planter<'a> {
             self.fern_on_trunk(&trunk);
         }
         // 39 of these squares per hectare, and 156 of the smaller ones.
-        let chances = match self.fallen {
-            // Fewer, and more in some places than in others.
-            Some(_) => self.fallen_trees(corner),
-            None => [172, 50],
-        };
+        // In layers there are fewer, and how many follows the history of the forest.
+        let dead_wood = self.dead_wood(corner);
+        let chances = (dead_wood.as_ref()).map_or([172, 50], logs::DeadWood::chances);
         for (large, side, chance) in [(true, 16, chances[0]), (false, 8, chances[1])] {
             for index in 0..(16 / side) * (16 / side) {
                 let corner = [
@@ -1216,12 +1246,18 @@ impl<'a> Planter<'a> {
                 let mut random = luck(2 + u64::from(large), corner);
                 if random.below(ALL) < chance {
                     // Not every place has room for one between the trees.
-                    for _ in 0..64 {
+                    for number in 0..64 {
                         let at = inside(&mut random, corner, side);
-                        if let Some(tree) = self.fall(large, at, &mut random) {
-                            match &mut self.fallen {
-                                Some(all) => all.push(tree),
-                                None => self.log(&tree),
+                        let in_the_way = match &dead_wood {
+                            Some(wood) if wood.is_older_than_forest() => number / 6,
+                            _ => 0,
+                        };
+                        if let Some(mut tree) = self.fall(large, at, in_the_way, &mut random) {
+                            if let (Some(all), Some(wood)) = (&mut self.fallen, &dead_wood) {
+                                tree.decay = wood.decay(&tree);
+                                all.push(tree);
+                            } else {
+                                self.log(&tree);
                             }
                             break;
                         }
@@ -1419,7 +1455,7 @@ impl<'a> Planter<'a> {
         let kind = match random.below(10) {
             0..=3 if is_stream => kind::COBBLES,
             0..=2 if steep > 170 && !is_stream => kind::RUBBLE,
-            _ if is_mossy(site.patch.wetness, random) => kind::MOSSY_BOULDER,
+            _ if is_mossy(self.moisture(at, site.patch), random) => kind::MOSSY_BOULDER,
             _ if ground::is_basalt(rock) => kind::BASALT,
             _ => kind::BOULDER,
         };
@@ -1442,7 +1478,7 @@ impl<'a> Planter<'a> {
         if left < 0 {
             let kind = match random.below(4) {
                 0 if is_stream => kind::COBBLES,
-                _ if is_mossy(site.patch.wetness, random) => kind::MOSSY_STONE,
+                _ if is_mossy(self.moisture(at, site.patch), random) => kind::MOSSY_STONE,
                 _ => kind::STONE,
             };
             let size = 70 + random.below(170);
@@ -1666,7 +1702,7 @@ impl<'a> Planter<'a> {
     fn fern_on_trunk(&mut self, trunk: &Trunk) {
         let mut random = luck(9, trunk.at);
         let at = trunk.at.map(|at| at as f32 / 16.0);
-        let wetness = i32::from(self.site(at).patch.wetness);
+        let wetness = i32::from(self.moisture(at, self.site(at).patch));
         let mossy = suits(wetness, [130, 215, 254, 255]);
         if trunk.radius < 30 || random.below(ALL) >= mossy / 5 {
             return;
@@ -1688,7 +1724,7 @@ impl<'a> Planter<'a> {
     /// those of the rock.
     fn ferns_on_rock(&mut self, shape: usize, middle: [f32; 2], turn: i32, size: i32) {
         let mut random = luck(10, middle.map(|at| (at * 16.0) as i32));
-        let wetness = i32::from(self.site(middle).patch.wetness);
+        let wetness = i32::from(self.moisture(middle, self.site(middle).patch));
         let likely = ALL / 8 + suits(wetness, [60, 190, 256, 257]) * 5 / 8;
         let larger = (size + 128) as f32 / 255.0;
         for (at, towards) in LEDGES[shape] {
@@ -1790,8 +1826,15 @@ impl<'a> Planter<'a> {
         }
     }
 
-    /// Where a tree lies that has fallen here, or `None` if there is no room for it.
-    fn fall(&self, large: bool, at: [f32; 2], random: &mut Random) -> Option<logs::Fallen> {
+    /// Where a tree lies that has fallen here, or `None` if there is no room for it. Trunks may
+    /// stand in so many places of its line, one for each metre.
+    fn fall(
+        &self,
+        large: bool,
+        at: [f32; 2],
+        in_the_way: usize,
+        random: &mut Random,
+    ) -> Option<logs::Fallen> {
         let [smallest, sizes] = LOG_SIZES[usize::from(large)];
         let size = smallest + random.below(sizes);
         // Half is added for the smallest that a model can get: see `Tree::size`.
@@ -1799,10 +1842,11 @@ impl<'a> Planter<'a> {
         let half = scaled(LOG_HALF[usize::from(large)]);
         let radius = scaled(LOG_RADIUS[usize::from(large)]);
         let is_free = |towards: [f32; 2]| {
-            (-half..=half).all(|far| {
-                let there = [0, 1].map(|axis| at[axis] + towards[axis] * far as f32);
-                !self.is_at_trunk(there, radius + 10)
-            })
+            let hits = (-half..=half).filter(|far| {
+                let there = [0, 1].map(|axis| at[axis] + towards[axis] * *far as f32);
+                self.is_at_trunk(there, radius + 10)
+            });
+            hits.take(in_the_way + 1).count() <= in_the_way
         };
         let (turn, slope) = self.lie(at, half, random, is_free)?;
         let patch = self.site(at).patch;
@@ -1909,8 +1953,9 @@ pub struct Floor {
     litter: Option<Litter>,
     /// The lab's pictures, once they have been read.
     lab: Option<Arc<Lab>>,
-    /// Belongs to `data`, and is only there with the ground of the lab.
+    /// Belong to `data`, and are only there with the ground of the lab.
     cells: Option<Vec<[u8; 4]>>,
+    conditions: Option<Conditions>,
     /// Where the camera was when `data` was planted.
     around: [i32; 2],
     task: Option<Task<Result<Planted, String>>>,
@@ -1928,8 +1973,16 @@ pub struct Floor {
 struct Planted {
     models: Arc<ForestData>,
     data: ForestData,
-    lab: Option<(Arc<Lab>, Litter, Vec<[u8; 4]>)>,
+    lab: Option<LabFloor>,
     around: [i32; 2],
+}
+
+/// What only the floor in layers has.
+struct LabFloor {
+    lab: Arc<Lab>,
+    litter: Litter,
+    cells: Vec<[u8; 4]>,
+    conditions: Conditions,
 }
 
 impl Floor {
@@ -1956,10 +2009,11 @@ impl Floor {
                 Ok(planted) => {
                     self.models[usize::from(planted.lab.is_some())] = Some(planted.models);
                     self.data = Some(planted.data);
-                    (self.litter, self.cells) = (None, None);
-                    if let Some((lab, litter, cells)) = planted.lab {
-                        self.lab = Some(lab);
-                        (self.litter, self.cells) = (Some(litter), Some(cells));
+                    (self.litter, self.cells, self.conditions) = (None, None, None);
+                    if let Some(floor) = planted.lab {
+                        self.lab = Some(floor.lab);
+                        (self.litter, self.cells) = (Some(floor.litter), Some(floor.cells));
+                        self.conditions = Some(floor.conditions);
                     }
                     self.around = planted.around;
                     self.version += 1;
@@ -1996,7 +2050,13 @@ impl Floor {
             let start = Instant::now();
             let (things, lab) = if let Some(lab) = lab {
                 let layers = layers::grow(&map, &ground, &undergrowth, here);
-                (layers.things, Some((lab, layers.litter, layers.cells)))
+                let floor = LabFloor {
+                    lab,
+                    litter: layers.litter,
+                    cells: layers.cells,
+                    conditions: layers.conditions,
+                };
+                (layers.things, Some(floor))
             } else {
                 let mut things = grow(&map, &ground, &undergrowth, here);
                 things.extend(grow_far(&map, &ground, &undergrowth, here));
@@ -2019,6 +2079,13 @@ impl Floor {
 
     fn is_other_ground_wanted(&self) -> bool {
         self.has_lab != self.cells.is_some()
+    }
+
+    /// The conditions at a place in metres, that everything on the floor in layers follows.
+    /// `None` while there is no such floor.
+    pub fn describe(&self, at: [f32; 2]) -> Option<[String; 3]> {
+        let conditions = self.conditions.as_ref().filter(|_| self.has_lab)?;
+        Some(conditions.describe(at))
     }
 
     /// The pictures of the lab's ground, also while everything on it is hidden.
@@ -2834,6 +2901,8 @@ mod tests {
                 skirt: 0,
                 at: [index % 20, index / 20].map(|at| at * 64),
                 radius: 40,
+                species: 0,
+                is_dead: false,
             })
             .collect();
         let expected = 314 * ALL / USUAL_TRUNKS;

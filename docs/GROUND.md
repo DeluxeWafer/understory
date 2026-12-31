@@ -10,11 +10,11 @@ Numbers in brackets like [1] are the sources at the end. Rules are in `crates/ga
 
 | | Young forest | Mature | Old | In the game |
 | --- | --- | --- | --- | --- |
-| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 294, and 171 on the floor in layers |
+| Volume of logs, m³ per hectare [1] | 223 | 124 | 266 (likely 219 to 324) | 294 everywhere. On the floor in layers about 154, 101 and 196, by age |
 | Of that, decay stage 2 | 2.0 | 8.3 | 16 | about the old share |
 | Dead standing trees, m³ per hectare | 132 | 85 | 159 | placed with the forest, volume not compared |
 
-Young forests have so many logs because the old ones were left over from before the fire. The game uses the numbers of old forest everywhere. It doesn't look at the age of a stand yet.
+Young forests have so many logs because the old ones were left over from before the fire. The usual floor has the numbers of old forest everywhere. On the floor in layers logs follow the age of the forest since 2026-12-31: see [Logs by age](#logs-by-age).
 
 The five stages [2], and what the models show:
 
@@ -50,14 +50,29 @@ What comes of it, from a sample of 50 places. Lengths are of logs from 50 cm thi
 
 | Stage | 20 m or longer | Shorter than 6 m |
 | --- | --- | --- |
-| 2 | 45% (44 and 62) | 17% (40 and 22) |
-| 3 | 7% (15 and 5) | 41% (51 and 42) |
+| 2 | 38% (44 and 62) | 31% (40 and 22) |
+| 3 | 8% (15 and 5) | 42% (51 and 42) |
 | 4 | 4% (6 and 4) | 41% (41 and 42) |
-| 5 | 0% (0 and 1) | 73% (67 and 82) |
+| 5 | 0% (0 and 1) | 71% (67 and 82) |
 
-- **Volume:** 171 m³ per hectare, and from 96 to 249 in 8 of 10 places. The aim was about 185. More trees would bring it closer, but there are already 39 thick logs per hectare against 28 and 37 in the survey.
+- **Volume:** 170 m³ per hectare over forests of all ages, and from 95 to 249 in 8 of 10 places. The aim was about 185. More trees would bring it closer, but there are already 40 thick logs per hectare against 28 and 37 in the survey.
 - **The models** are eight: stages 2 to 5, each about 4 and 10 times as long as thick, with splintered or hollow ends, and rounded ones for stage 5. The longest runs use the models of whole logs. No piece has a picture for far away, so they stay meshes.
 - **Moss, huckleberries, litter and sticks** follow the pieces. Fine red debris gathers at the ends of rotten ones. Slabs of bark and stubs of branches in the gaps are missing.
+
+### Logs by age
+
+Since 2026-12-31, on the floor in layers only: `HISTORIES` in `floor/logs.rs`. There are two kinds of fallen trees. Some are **left** from the forest before the last great fire, and some fell **since**. How many of each there are changes evenly between five ages:
+
+| Years since the fire | What lies there | In the game, m³ per hectare | Compared to old forest (real [1]) |
+| --- | --- | --- | --- |
+| up to 80 | Many large, rotten logs that are older than the trees around them. Few large fresh ones | 154 | 78% (84%) |
+| 80 to 200 | What was left is nearly gone, and few large trees have died yet. The fewest logs | 101 | 51% (47%) |
+| over 200 | Logs of all stages, from trees that died one by one | 196 | 100% |
+
+- **Where a weaker fire burned** 100 to 200 years ago, some old logs of the last stages are from the trees it killed.
+- In young forest a trunk may stand in the line of an old log, where a piece of it is gone. Otherwise the dense trunks leave no room for most of them.
+- **Guesses:** which part is left from before, and how the stages are divided. Only the volumes, and that young forest has hardly any wood of stage 2, are from the source.
+- **Not yet:** which species a log was. It belongs to rot, the next step.
 
 ## Rock and rubble
 
@@ -162,6 +177,32 @@ Since 2026-12-30, on `feat/lab-ground`. **It is off by default.** `--lab-ground`
 
 **It is the same from everywhere.** A thing only gives way to what is stronger and close, whether that stays in the end or not. So nobody has to know the whole forest, but now and then something goes away for a thing that isn't there either.
 
+### Conditions: what a place is like
+
+Since 2026-12-31, step 2 of [the plan](FLOOR_PLAN.md). Before anything lies or grows, the game works out three things for the whole area, and everything on this floor reads the same ones. The code is `floor/conditions.rs`. In the code of the floor, `Planter::conditions` has them.
+
+**1. Dampness of the ground,** from 0 (dry ridge) to 1 (stream), every 4 m and evenly in between:
+
+| Counts | How much |
+| --- | --- |
+| Wetness of the map | All of it: 0 to 1 |
+| Sun and shade of the slope | Up to 0.3 damper without any sun, drier with more than flat ground gets |
+| Depth of soil | 0.1 drier without soil, 0.09 damper from 150 cm on. 80 cm changes nothing |
+| Small hollows and humps | 0.12 for each metre lower or higher than the ground 8 m around, and 0.12 at most |
+| Few trees above | Up to 0.15 drier in full sun, a little more on the sunniest slopes |
+| Water beside it | At least 0.85 |
+
+It decides which stones and boulders are mossy, moss on sticks, small ferns on trunks and rocks, and where the wet hollow and the dry ridge of the lab lie. Half of all ground is below 0.42.
+
+- **Where the numbers are from:** plants of moist ground on the [79 real plots](GROUND_PLOTS.md) follow wetness with sun and soil better than wetness alone (rank correlation 0.44 instead of 0.38, with height taken out). That is a modest gain. Hollows and open ground are guesses.
+- **Two things don't read it, on purpose.** Moss and lichen on trees keep Ales's own rules and their own value: see [EPIPHYTES.md](EPIPHYTES.md#how-damp). On average the two are 0.09 apart. **Large and low plants** still follow the map's wetness and sun one by one, because that is how they were fitted to the plots. Changing it means fitting all of them again.
+
+**2. History:** years since the last great fire, and how much a weaker fire has changed since, for every 16 m. They are the same ones that the trees grew with. [Logs](#logs-by-age) follow them.
+
+**3. Trees nearby, with species:** how much each of the eight species sheds at a place, from the living trees within 10 m. The closer and the thicker, the more. **Nothing on the floor reads the species yet.** It is there for the litter, which comes next.
+
+**To see them:** F1, "World", "Maps of the ground". With the floor in layers, three lines say what it follows below the camera. Three colour maps show dampness, age and trees over the whole land, and the litter is hidden meanwhile. They have one colour for each 16 m, so they leave out hollows and gaps between trees, and the map of trees shows the mix to expect there and not the trees that stand there. The lines are exact. During the first half minute after the start, the maps wait for the forest.
+
 ### The look of the floor
 
 What Ales asked for on 2026-12-30, after walking through the first version: much of the cover in the rich red of rotten wood, dark patches of deep soil where it is especially bare, a floor of mostly needles, branches sticking out of it, and dark bark on part of some branches. Pale wood is fine, but on fewer branches, and mostly on those that stand up and are off the ground.
@@ -224,7 +265,7 @@ What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes 
 | --- | --- | --- |
 | Foot of a large trunk | Up to 56 cm from the bark of a thick trunk | `FOOT` |
 | Storm pile | Where the map of fallen wood says that most came down | `STORM` |
-| Wet hollow | More and more from wetness 150 to 215, and beside streams | `shares` |
+| Wet hollow | More and more from a [dampness](#conditions-what-a-place-is-like) of 0.63 to 0.9, and beside streams | `shares` |
 | Dry ridge | More and more where it is dry, or where rock is close below | `shares` |
 | Fine red debris | Where small things gather, see [above](#the-look-of-the-floor) | `gather_debris` in `layers.rs` |
 | Under old firs | Everywhere else | |

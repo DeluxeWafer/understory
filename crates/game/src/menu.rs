@@ -148,7 +148,9 @@ fn world(ui: &mut egui::Ui, settings: &mut Settings) -> Option<Place> {
     let mut jump_to = panels::camera(ui, settings.clock, settings.camera);
     ui.separator();
     section("Maps of the ground").show(ui, |ui| {
-        panels::ground(ui, settings.below, settings.overlay);
+        let [x, _, z] = settings.camera.position().metres();
+        let conditions = settings.floor.describe([x, z].map(|at| at as f32));
+        panels::ground(ui, settings.below, conditions, settings.overlay);
         ui.checkbox(settings.grid_lines, "Grid lines every 1 m and 100 m");
     });
     if let Some(sites) = settings.sites {

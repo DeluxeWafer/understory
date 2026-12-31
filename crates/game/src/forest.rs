@@ -406,10 +406,61 @@ const CLUMPS: Hills = Hills {
     octaves: 2,
 };
 
+/// What fires have left at a place. Trees follow it, and so does what lies below them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    /// Since the last fire that left hardly any trees alive.
+    pub years: i32,
+    /// How much of the stand a weaker fire has changed, 100 to 200 years ago. Of 256.
+    pub burned: i32,
+}
+
+impl History {
+    /// `burned`, but only where there were old trees before, that could survive one.
+    pub fn partly_burned(&self) -> i32 {
+        self.burned * (self.years - OLD).clamp(0, 100) / 100
+    }
+}
+
+/// The noise that decides where it has burned.
+pub struct Fires {
+    great: Noise,
+    weak: Noise,
+}
+
+impl Fires {
+    pub fn new() -> Self {
+        Self {
+            great: Noise::new(SEED, &FIRES),
+            weak: Noise::new(SEED + 20, &WEAK_FIRES),
+        }
+    }
+
+    /// What fires have left in a patch. `middle` is in metres.
+    fn history(&self, patch: &Patch, [x, z]: [i32; 2]) -> History {
+        let noise = |noise: &Noise| noise.height(x, z) / STEPS_PER_METRE;
+        let wetness = i32::from(patch.wetness);
+        let sunny = i32::from(patch.sunlight) - i32::from(sim::FLAT_SUNLIGHT);
+        // Fires like dry, sunny slopes.
+        let calm = noise(&self.great) * 5 / 4 + (wetness - 90) / 4 - sunny / 4;
+        History {
+            years: years(calm),
+            burned: ((noise(&self.weak) - 18 + sunny / 4) * 8).clamp(0, ALL),
+        }
+    }
+
+    /// The same for a patch by its number along x and z: exactly what the trees there follow.
+    pub fn at(&self, ground: &GroundMaps, patch: [i32; 2]) -> History {
+        let side = ground.side() as i32;
+        let [x, z] = patch.map(|at| at.clamp(0, side - 1));
+        let middle = [x, z].map(|at| at * PATCH + PATCH / 2);
+        self.history(&ground.patches()[(z * side + x) as usize], middle)
+    }
+}
+
 /// The noise that decides where trees stand.
 struct Luck {
-    fires: Noise,
-    weak_fires: Noise,
+    fires: Fires,
     gaps: Noise,
     groups: [Noise; NEEDS.len()],
     clumps: Noise,
@@ -482,7 +533,8 @@ impl Stand {
         }
     }
 
-    fn at(years: i32, burned: i32) -> Self {
+    fn at(history: History) -> Self {
+        let years = history.years;
         let next = STANDS.iter().position(|stand| years < stand.years);
         let stand = match next {
             Some(0) => STANDS[0],
@@ -492,9 +544,7 @@ impl Stand {
             }
             None => STANDS[STANDS.len() - 1],
         };
-        // Before that, there were no old trees that could have survived one.
-        let burned = burned * (years - OLD).clamp(0, 100) / 100;
-        stand.mix(&PARTLY_BURNED, burned)
+        stand.mix(&PARTLY_BURNED, history.partly_burned())
     }
 
     /// Living and dead trees of a layer on a hectare.
@@ -515,10 +565,9 @@ impl Stand {
 impl Luck {
     fn new() -> Self {
         Self {
-            fires: Noise::new(SEED, &FIRES),
+            fires: Fires::new(),
             gaps: Noise::new(SEED + 1, &GAPS),
             groups: std::array::from_fn(|number| Noise::new(SEED + 2 + number as u64, &GROUPS)),
-            weak_fires: Noise::new(SEED + 20, &WEAK_FIRES),
             clumps: Noise::new(SEED + 21, &CLUMPS),
         }
     }
@@ -532,10 +581,7 @@ impl Luck {
         let noise = |noise: &Noise| noise.height(x, z) / STEPS_PER_METRE;
         let [wetness, soil, cold] = [patch.wetness, patch.soil, patch.cold].map(i32::from);
         let sunny = i32::from(patch.sunlight) - i32::from(sim::FLAT_SUNLIGHT);
-        // Fires like dry, sunny slopes.
-        let calm = noise(&self.fires) * 5 / 4 + (wetness - 90) / 4 - sunny / 4;
-        let years = years(calm);
-        let burned = ((noise(&self.weak_fires) - 18 + sunny / 4) * 8).clamp(0, ALL);
+        let History { years, burned } = self.fires.history(patch, [x, z]);
         let old = ((years - 40) * ALL / 360).clamp(0, ALL);
         let loose = ground::is_loose(patch.rock);
         let mut likely = [0; NEEDS.len()];
@@ -709,7 +755,13 @@ pub struct Trunk {
     pub radius: i32,
     /// How far low branches reach, in centimetres, or 0 if there are none.
     pub skirt: i32,
+    /// Its number in `trees::SPECIES`. Of a dead tree, what it was: it looks like any other.
+    pub species: u8,
+    pub is_dead: bool,
 }
+
+/// How many species there are, in the order of `trees::SPECIES`.
+pub const KINDS: usize = NEEDS.len();
 
 /// A tree before wind and light have shaped it.
 #[derive(Clone, Copy, Debug)]
@@ -725,6 +777,8 @@ struct Seedling {
     /// How far it has to be away from a stronger one, in sixteenths of a metre.
     room: i32,
     species: u8,
+    /// The same, but for dead trees what they were while they lived.
+    grew_as: u8,
     shape: u8,
     /// 256 is the size of the model.
     size: i16,
@@ -754,6 +808,13 @@ fn grown(species: usize, thick: i32, random: &mut Random) -> (i32, i32) {
 }
 
 impl Site {
+    fn history(&self) -> History {
+        History {
+            years: i32::from(self.years),
+            burned: i32::from(self.burned),
+        }
+    }
+
     /// The tree of a layer in a square, if there is one. It may still have to make room for
     /// another one.
     fn plant(&self, stand: &Stand, layer: usize, square: [i32; 2], more: i32) -> Option<Seedling> {
@@ -812,6 +873,7 @@ impl Site {
             strength,
             room,
             species: drawn as u8,
+            grew_as: species as u8,
             shape: shape as u8,
             size: size as i16,
             turn,
@@ -903,8 +965,7 @@ impl Piece {
                 let patch = [index % patches[0], index / patches[0]];
                 let patch = [0, 1].map(|axis| patch[axis] + first[axis] / PATCH_SQUARES);
                 let site = sites.at(patch);
-                let stand = Stand::at(i32::from(site.years), i32::from(site.burned));
-                (site, stand)
+                (site, Stand::at(site.history()))
             })
             .collect();
         for layer in 0..if is_canopy { SMALL } else { LAYERS } {
@@ -1127,6 +1188,34 @@ fn piece(map: &HeightMap, ground: &GroundMaps, first: [i32; 2], size: [i32; 2]) 
     Piece::new(&luck, &sites, first, size, false)
 }
 
+/// How much trunk each species is meant to have in every patch of the world, compared to the
+/// others there. For a map: which trees really stand somewhere is a matter of luck, too.
+pub fn expected(map: &HeightMap, ground: &GroundMaps, pool: &Pool) -> Vec<[f32; KINDS]> {
+    let luck = Luck::new();
+    let side = ground.side();
+    let mut all = vec![[0.0; KINDS]; side * side];
+    pool.for_each_chunk(&mut all, side, |z, row| {
+        for (x, mix) in row.iter_mut().enumerate() {
+            let site = site(&luck, map, ground, [x as i32, z as i32]);
+            let stand = Stand::at(site.history());
+            for (layer, groups) in stand.layers.iter().enumerate() {
+                let weights: [i32; KINDS] = std::array::from_fn(|number| {
+                    let is_too_large = number == VINE_MAPLE && layer != SMALL;
+                    let group = groups[usize::from(NEEDS[number].bears_shade)];
+                    i32::from(site.likely[number]) * if is_too_large { 0 } else { group.count }
+                });
+                let sum = weights.iter().sum::<i32>().max(1) as f32;
+                let count = groups.iter().map(|group| group.count).sum::<i32>() as f32;
+                for (number, weight) in weights.into_iter().enumerate() {
+                    let thick = groups[usize::from(NEEDS[number].bears_shade)].thick[0];
+                    mix[number] += weight as f32 / sum * count * (thick * thick) as f32;
+                }
+            }
+        }
+    });
+    all
+}
+
 /// The patches of a piece in an order in which all that follow each other are close: every
 /// quarter of a square, and of its quarters. The renderer looks at 64 trees at once.
 fn in_quarters() -> impl Iterator<Item = [i32; 2]> {
@@ -1216,6 +1305,8 @@ pub fn trunks(map: &HeightMap, ground: &GroundMaps, from: [i32; 2], to: [i32; 2]
             radius: tree.radius,
             skirt: (SKIRTS[usize::from(tree.species)].get(usize::from(tree.shape)))
                 .map_or(0, |skirt| skirt * i32::from(tree.size) / ALL),
+            species: tree.grew_as,
+            is_dead: tree.is_dead,
         })
         .collect()
 }
@@ -1309,6 +1400,38 @@ mod tests {
         expected.sort();
         assert!(expected.len() > 1500, "{}", expected.len());
         assert_eq!(trunks, expected);
+    }
+
+    /// So that litter can come from the right trees, and logs follow the same fires.
+    #[test]
+    fn trunks_know_their_species_and_patches_their_history() {
+        let (map, ground, trees) = world();
+        let (from, to) = ([6400, 8000], [6799, 8399]);
+        let trunks = trunks(map, ground, from, to);
+        let mut alive = std::collections::HashMap::new();
+        for trunk in &trunks {
+            alive.insert(trunk.at, (trunk.species, trunk.is_dead));
+        }
+        let mut dead = 0;
+        for tree in trees {
+            if let Some((kind, is_dead)) = alive.get(&tree.at.map(|at| (at * 16.0) as i32)) {
+                dead += usize::from(*is_dead);
+                assert!(*is_dead || usize::from(*kind) == species(tree));
+            }
+        }
+        assert!(
+            dead > 20
+                && trunks
+                    .iter()
+                    .any(|trunk| trunk.is_dead && trunk.species != 0)
+        );
+        let (luck, fires) = (Luck::new(), Fires::new());
+        for index in 0..900 {
+            let patch = [index % 30, index / 30].map(|at| at * 31 + 5);
+            let site = site(&luck, map, ground, patch);
+            let is_water = site.filled == 0 && site.years == 0;
+            assert!(is_water || site.history() == fires.at(ground, patch));
+        }
     }
 
     #[test]
@@ -1796,6 +1919,7 @@ mod tests {
             strength: x as u32,
             room: 0,
             species: 0,
+            grew_as: 0,
             shape: 4,
             size: 256,
             turn: 0,

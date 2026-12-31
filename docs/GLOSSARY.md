@@ -204,3 +204,5 @@ Terms are added the first time they come up in a change.
 - **Rank correlation:** one number for how well two things rise together, after sorting both by size. 1 means always, 0 not at all, and -1 that one falls as the other rises. Only the order counts, so a single extreme plot can't spoil it.
 - **Capsule:** a line with a radius, like a sausage. Whether two of them touch is quick to work out, so logs and sticks make room for each other as capsules.
 - **Deadlock:** two parts of a program wait for each other, so neither ever goes on. It uses no processor time, which tells it apart from slow work.
+- **Shared conditions:** what a place is like (damp, burned, under which trees), worked out once and read by everything there. Two rules that each work it out for themselves would disagree sooner or later.
+- **Bilinear interpolation:** interpolation between the four corners of a square. The closer a corner, the more it counts. The dampness of the ground is known every 4 m, and this gives it everywhere in between without steps.

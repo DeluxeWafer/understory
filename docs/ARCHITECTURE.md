@@ -71,6 +71,8 @@ Everything here runs on the background threads while the window already responds
 | Trees below the canopy | `low_trees.rs`, `forest::undergrowth` | 640 m | 64 m |
 | Stones, logs and plants | `floor.rs`: `grow` near, `grow_far` further away | 88 m for `grow` | 8 m |
 
+With `--lab-ground`, `Layers` in `floor/layers.rs` plants the floor instead. It works out the `Conditions` of the area first: dampness, history and the trees nearby with their species. Everything after that reads them.
+
 The game starts without the forest floor. It is the checkbox "Stones, logs and plants" in the menu, under "Foliage and debris".
 
 The renderer sends finished data to the GPU in parts of at most 1 MB (`Part` in `forest_data.rs`), so a new forest appears a few frames after it is ready. Forests with the same models share them (`Shapes`).
@@ -280,9 +282,11 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | A kind of shadow | `WAYS` in the game's `shadows.rs`, `shadows.rs` in `render` |
 | Moss and lichen on trees | `epiphytes.rs` in the baker, `damp.rs`, `EPIPHYTES.md` |
 | What bare ground looks like | `SOIL` and `ROCK` in `ground.wgsl` |
-| How logs break and roll (prototype) | `floor/logs.rs` in the game; the shapes of pieces are in the baker's `floor.rs` |
+| How damp the ground is, what fires left, which trees are near (prototype) | `floor/conditions.rs` and `damp.rs` in the game. Read them through `Planter::conditions`, and don't ask the ground maps again |
+| How many logs there are by age, how they break and roll (prototype) | `floor/logs.rs` in the game; the shapes of pieces are in the baker's `floor.rs` |
 | What makes room for what on the forest floor (prototype) | `floor/room.rs` and `floor/layers.rs` in the game |
 | Where the ground lab's places lie (prototype) | `floor/lab_ground.rs` in the game |
+| A colour map of the ground | `Layers`, `LAYERS` and `colors` in the game's `ground.rs` |
 | A slider or checkbox | `controls` in the file of the feature, `tree_panel.rs` or `panels.rs`. `menu.rs` decides on which tab it is. `window_test.ps1` counts Tab presses, so it may need new numbers |
 | A key | `fly_camera.rs`, and `lib.rs` in `debug_ui` for opening the menu |
 | A view or setting of a benchmark | `benchmark.rs`. New numbers can't be compared with old logs |

@@ -80,7 +80,7 @@ Growth in centimetres and the usual lengths are guesses that fit the numbers abo
 
 ## How damp
 
-The map has a wetness for every place. The game turns it into a number from 0 to 1 (`crates/game/src/damp.rs`). Half of our map is below 0.38, and a tenth is above 0.85. The typical place is 0.4. Land beside open water counts as at least 0.85, which is a guess.
+The map has a wetness for every place. The game turns it into a number from 0 to 1 (`crates/game/src/damp.rs`). Half of our map is below 0.38, and a tenth is above 0.85. The typical place is 0.4. Land beside open water counts as at least 0.85, which is a guess. **This value is for trees only.** The floor in layers has its own, which also counts sun, soil and small hollows: see [GROUND.md](GROUND.md#conditions-what-a-place-is-like).
 
 Each tuft has the least dampness that it needs. How many grow at a dampness *d*, compared to a very wet place, is a guess that follows the rule:
 

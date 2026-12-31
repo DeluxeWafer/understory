@@ -7,7 +7,11 @@ use sim::{
     OPEN_WATER, ORDINARY_COLD, Patch, Rock, Sun, Unit,
 };
 
-use crate::undergrowth;
+use crate::{
+    damp,
+    forest::{self, KINDS},
+    undergrowth::{self, Undergrowth},
+};
 
 /// How hard and how fertile each kind is are estimates. The map only says which
 /// kind it is.
@@ -346,9 +350,19 @@ pub enum Layers {
     Cold,
     Shrubs,
     Herbs,
+    Damp,
+    History,
+    Trees,
 }
 
-pub const LAYERS: [(Layers, &str); 10] = [
+impl Layers {
+    /// Whether one patch isn't enough to know its colour: only [`colors`] can make these.
+    fn needs_more_than_a_patch(self) -> bool {
+        matches!(self, Self::Damp | Self::History | Self::Trees)
+    }
+}
+
+pub const LAYERS: [(Layers, &str); 13] = [
     (Layers::Rock, "Rock: lava grey, slides yellow, till blue"),
     (Layers::Rockiness, "Bare rock: white is most"),
     (Layers::Wetness, "Wetness: blue is wet, white is open water"),
@@ -362,6 +376,17 @@ pub const LAYERS: [(Layers, &str); 10] = [
     (Layers::Cold, "Night cold: blue is a frost hollow"),
     (Layers::Shrubs, "Shrubs: bright is twice the usual"),
     (Layers::Herbs, "Herbs and ferns: bright is twice the usual"),
+    // What the floor in layers follows. Its litter is hidden while a map is shown.
+    (Layers::Damp, "Dampness: brown is dry, blue is damp"),
+    (
+        Layers::History,
+        "Age of the forest: yellow young, green mature, blue old, red partly burned",
+    ),
+    (
+        Layers::Trees,
+        "Trees: Douglas-fir orange, W. hemlock green, silver fir blue, redcedar red, \
+         noble fir white, mt. hemlock purple, alder yellow, vine maple pink",
+    ),
 ];
 
 /// Red, green and blue as in a colour picker.
@@ -379,9 +404,85 @@ const ROCK_COLORS: [Color; ROCKS.len()] = [
     [0xF0, 0xF0, 0xE0],
 ];
 
-/// The colour of a patch on a map. `undergrowth` is that of the patch.
-pub fn color(map: Layers, patch: &Patch, [shrubs, herbs]: [u8; 2]) -> [u8; 4] {
-    let [r, g, b] = match map {
+/// In the order of `trees::SPECIES`.
+const TREE_COLORS: [Color; KINDS] = [
+    [0xE0, 0x80, 0x20],
+    [0x30, 0xA0, 0x40],
+    [0x30, 0x70, 0xE0],
+    [0xC0, 0x28, 0x20],
+    [0xF0, 0xF0, 0xF0],
+    [0x90, 0x40, 0xC0],
+    [0xF0, 0xE0, 0x30],
+    [0xF0, 0x80, 0xB0],
+];
+
+/// The colours of all patches on a map.
+pub fn colors(
+    map: Layers,
+    heights: &HeightMap,
+    ground: &GroundMaps,
+    undergrowth: &Undergrowth,
+    pool: &Pool,
+) -> Vec<[u8; 4]> {
+    let side = ground.side();
+    let mut colors = vec![[0, 0, 0, 255]; side * side];
+    let mut each = |color: &(dyn Fn(usize, [i32; 2]) -> Color + Sync)| {
+        pool.for_each_chunk(&mut colors, side, |z, row| {
+            for (x, all) in row.iter_mut().enumerate() {
+                let index = z * side + x;
+                let is_water = ground.patches()[index].wetness == OPEN_WATER;
+                let [r, g, b] = if is_water && map.needs_more_than_a_patch() {
+                    [0xFF; 3]
+                } else {
+                    color(index, [x as i32, z as i32])
+                };
+                *all = [r, g, b, 255];
+            }
+        });
+    };
+    match map {
+        // Without the trees and the small hollows, which only the floor knows.
+        Layers::Damp => each(&|_, patch| {
+            let [damp, _] = damp::of_patch(ground, patch);
+            blend([0xC8, 0xA0, 0x50], [0x10, 0x40, 0xC0], (damp * 255.0) as u8)
+        }),
+        Layers::History => {
+            let fires = forest::Fires::new();
+            each(&|_, patch| {
+                let history = fires.at(ground, patch);
+                let part = |from: i32, to: i32| {
+                    ((history.years - from) * 255 / (to - from)).clamp(0, 255) as u8
+                };
+                let mature = blend([0xF8, 0xF0, 0x40], [0x40, 0xB0, 0x40], part(50, 130));
+                let old = blend(mature, [0x18, 0x30, 0x80], part(180, 450));
+                let burned = history.partly_burned() * 3 / 4;
+                blend(old, [0xE0, 0x30, 0x18], burned.min(255) as u8)
+            });
+        }
+        Layers::Trees => {
+            let mixes = forest::expected(heights, ground, pool);
+            each(&|index, _| {
+                // The most common ones count more, or all mixes would be brown.
+                let weights = mixes[index].map(|much| much * much);
+                let all = weights.iter().sum::<f32>().max(1e-6);
+                std::array::from_fn(|part| {
+                    let colors = TREE_COLORS.iter().zip(weights);
+                    let sum: f32 = colors
+                        .map(|(color, weight)| f32::from(color[part]) * weight)
+                        .sum();
+                    (sum / all) as u8
+                })
+            });
+        }
+        _ => each(&|index, _| color(map, &ground.patches()[index], undergrowth.patches()[index])),
+    }
+    colors
+}
+
+/// The colour of a patch on a map that needs to know nothing else. `undergrowth` is that of the
+/// patch.
+fn color(map: Layers, patch: &Patch, [shrubs, herbs]: [u8; 2]) -> Color {
+    match map {
         Layers::Rock => ROCK_COLORS[usize::from(patch.rock)],
         Layers::Rockiness => blend([0x20, 0x30, 0x20], [0xFF; 3], patch.rockiness),
         Layers::Wetness if patch.wetness == OPEN_WATER => [0xFF; 3],
@@ -398,8 +499,8 @@ pub fn color(map: Layers, patch: &Patch, [shrubs, herbs]: [u8; 2]) -> [u8; 4] {
         Layers::Cold => blend([0xD0, 0x60, 0x30], [0x60, 0xD0, 0xFF], patch.cold),
         Layers::Shrubs => blend([0x28, 0x18, 0x30], [0xFF, 0xD0, 0x40], twice(shrubs)),
         Layers::Herbs => blend([0x30, 0x20, 0x18], [0x60, 0xFF, 0x60], twice(herbs)),
-    };
-    [r, g, b, 255]
+        Layers::Damp | Layers::History | Layers::Trees => unreachable!("see `colors`"),
+    }
 }
 
 /// 255 for twice the usual undergrowth.
@@ -478,6 +579,19 @@ mod tests {
                 let off = (f64::from(value) - expected * 4096.0).abs();
                 assert!(off < 1.0, "sun {index}: {value}");
             }
+        }
+    }
+
+    #[test]
+    fn every_map_has_a_colour_for_every_patch() {
+        let map = crate::world::make(jobs::background());
+        let maps = make(&map, jobs::background());
+        let undergrowth = undergrowth::make(&map, &maps, jobs::background());
+        for (layer, name) in LAYERS {
+            let colors = colors(layer, &map, &maps, &undergrowth, jobs::background());
+            assert_eq!(colors.len(), maps.patches().len());
+            let different: std::collections::HashSet<_> = colors.iter().collect();
+            assert!(different.len() > 5, "{name}");
         }
     }
 
@@ -683,7 +797,11 @@ mod tests {
             cold: 255,
             speed: 90,
         };
-        for (map, name) in LAYERS {
+        // `every_map_has_a_colour_for_every_patch` checks the others.
+        for (map, name) in LAYERS
+            .into_iter()
+            .filter(|(map, _)| !map.needs_more_than_a_patch())
+        {
             assert_ne!(
                 color(map, &dry, [20; 2]),
                 color(map, &full, [90; 2]),

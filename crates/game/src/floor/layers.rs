@@ -9,7 +9,9 @@ use sim::{GroundMaps, HeightMap, OPEN_WATER};
 
 use super::{
     ALL, LIMB_HALF, LOG_TOPS, LOW_REACH, Litter, PICTURE_REACH, Planter, REACH, SEED, SHED_REACH,
-    THIN_TRUNK, Undergrowth, has_pictures, kind,
+    THIN_TRUNK, Undergrowth,
+    conditions::Conditions,
+    has_pictures, kind,
     lab_ground::{self, LAB_STICKS},
     litter::{self, Gathers},
     luck,
@@ -76,6 +78,7 @@ pub(super) struct Layers {
     pub things: Vec<Tree>,
     pub litter: Litter,
     pub cells: Vec<[u8; 4]>,
+    pub conditions: Conditions,
 }
 
 /// A rock or a log that would like to lie somewhere, with what grows on it.
@@ -107,10 +110,21 @@ pub(super) fn grow(
     undergrowth: &Undergrowth,
     around: [i32; 2],
 ) -> Layers {
+    let corners = corners(around);
+    let planter = Planter::in_layers(map, ground, undergrowth, corners[0], corners[1]);
+    grow_in(planter, around)
+}
+
+/// The corners of everything that is planted for the floor around a place, in metres.
+fn corners(around: [i32; 2]) -> [[i32; 2]; 2] {
     let reach = PICTURE_REACH + MARGIN;
-    let corners = [-reach - 16, reach + 16].map(|far| around.map(|at| (at + far) & !15));
-    let mut planter = Planter::new(map, ground, undergrowth, corners[0], corners[1]);
-    planter.fallen = Some(Vec::new());
+    [-reach - 16, reach + 16].map(|far| around.map(|at| (at + far) & !15))
+}
+
+/// The same with a planter for those corners.
+fn grow_in(mut planter: Planter, around: [i32; 2]) -> Layers {
+    let (ground, corners) = (planter.ground, corners(around));
+    let reach = PICTURE_REACH + MARGIN;
     for (corner, _) in squares(ground, around, reach) {
         planter.square(corner);
     }
@@ -171,6 +185,7 @@ pub(super) fn grow(
             .expect("it was just made")
             .cropped(around),
         cells,
+        conditions: (planter.conditions).expect("it is a floor in layers"),
     }
 }
 
@@ -720,7 +735,8 @@ impl Planter<'_> {
             let most = (thickest.unwrap_or(0) * 11 / 10).clamp(15, 85);
             let middle = whole.map(|at| at as f32);
             let high = crate::damp::high_enough(self.height(middle));
-            let mossy = lab_ground::mossy_at(crate::damp::at(self.ground, middle));
+            let patch = self.site(middle).patch;
+            let mossy = lab_ground::mossy_at(self.moisture(middle, patch));
             for _ in 0..count {
                 let at = whole.map(|at| at as f32 + random.below(ALL) as f32 / ALL as f32);
                 // They end up where litter does: above what is in the way, and not below it.
@@ -874,6 +890,51 @@ mod tests {
                 assert_eq!((close.at, close.model), (distant.at, distant.model));
             }
         }
+    }
+
+    /// Whatever the ground maps say: if the shared dampness changes, everything that grows or lies
+    /// where it is damp follows it.
+    #[test]
+    fn everything_follows_the_same_dampness() {
+        let (map, ground, undergrowth) = land();
+        // How many of all sticks, stones, trunks and rocks have moss or half ferns, and how much
+        // of the ground is a wet hollow.
+        let counts = |damp: f32| {
+            let (mut sticks, mut stones, mut ferns, mut hollows) = ([0; 2], [0; 2], 0, [0; 2]);
+            for place in [[9800, 2300], [6800, 6800]] {
+                let [from, to] = corners(place);
+                let mut planter = Planter::in_layers(map, ground, undergrowth, from, to);
+                (planter.conditions.as_mut().unwrap()).make_as_damp_as(damp);
+                let Layers { things, cells, .. } = grow_in(planter, place);
+                for thing in &things {
+                    if let Some(model) = NUMBERS.iter().position(|kind| *kind == thing.model) {
+                        let wood = lab_ground::LAB_WOODS[model];
+                        sticks[0] += usize::from(wood == lab_ground::Wood::Mossy);
+                        sticks[1] += 1;
+                    }
+                    let at = ecs::WorldPosition::from_metres(0, 0.0, 0);
+                    let at = at.translated([thing.at[0], 0.0, thing.at[1]]);
+                    // Those in streams stay as they are.
+                    if ground.at(&at).wetness == OPEN_WATER {
+                        continue;
+                    }
+                    let is_mossy = matches!(thing.model, kind::MOSSY_STONE | kind::MOSSY_BOULDER);
+                    stones[0] += usize::from(is_mossy);
+                    stones[1] += usize::from(thing.model <= kind::BASALT);
+                    ferns += usize::from(thing.model == kind::HALF_FERN);
+                }
+                hollows[0] += cells.iter().filter(|cell| cell[0] / 3 == 2).count();
+                hollows[1] += cells.len();
+            }
+            let share = |[some, all]: [usize; 2]| some as f32 / all as f32;
+            println!("damp {damp}: {sticks:?} {stones:?} {ferns} {hollows:?}");
+            ([sticks, stones, hollows].map(share), ferns)
+        };
+        let ([sticks, stones, hollows], ferns) = counts(0.0);
+        assert!(sticks == 0.0 && stones < 0.1 && hollows < 0.05);
+        let ([damp_sticks, damp_stones, damp_hollows], damp_ferns) = counts(1.0);
+        assert!(damp_sticks > 0.1 && damp_stones > 0.7 && damp_hollows > 0.6);
+        assert!(damp_ferns > 2 * ferns, "{ferns} {damp_ferns}");
     }
 
     #[test]
@@ -1034,12 +1095,15 @@ mod tests {
         let mut counts = [[0; 2]; 2];
         for place in places().step_by(2) {
             let mut here = [0; 2];
-            for stick in &grow(map, ground, undergrowth, place).things {
+            let Layers {
+                things, conditions, ..
+            } = grow(map, ground, undergrowth, place);
+            for stick in &things {
                 let Some(model) = NUMBERS.iter().position(|number| *number == stick.model) else {
                     continue;
                 };
                 let is_mossy = lab_ground::LAB_WOODS[model] == lab_ground::Wood::Mossy;
-                let damp = crate::damp::at(ground, stick.at.map(f32::floor));
+                let damp = conditions.damp(stick.at.map(f32::floor));
                 let kind = match damp {
                     ..crate::damp::TYPICAL => 0,
                     0.7.. => 1,

@@ -42,6 +42,7 @@ pub use random::Random;
 pub use trees::shared_models;
 
 use debug_ui::DebugUi;
+use jobs::Task;
 use platform::{App, Error, Frame, FramePhase, Setup, Window, WindowEvent, WindowSettings};
 use profiler::{Profiler, Tier};
 use render::{LinearColor, Overlay, Resolution, Scene, SceneRenderer};
@@ -94,6 +95,8 @@ struct MapOverlay {
     shown: Option<Layers>,
     /// What `colors` were made for.
     made: Option<Layers>,
+    /// Makes the next ones.
+    task: Option<Task<(Layers, Vec<[u8; 4]>)>>,
     colors: Vec<[u8; 4]>,
     version: u32,
 }
@@ -101,16 +104,22 @@ struct MapOverlay {
 impl MapOverlay {
     /// Makes the colours if another map was chosen.
     fn update(&mut self, land: &world::Land) {
+        if let Some((made, colors)) = self.task.as_mut().and_then(Task::take) {
+            self.task = None;
+            (self.made, self.colors) = (Some(made), colors);
+            self.version += 1;
+        }
         if let Some(shown) = self.shown
             && self.made != self.shown
+            && self.task.is_none()
         {
-            self.colors.clear();
-            let colors = (land.patches.patches().iter())
-                .zip(land.undergrowth.patches())
-                .map(|(patch, undergrowth)| ground::color(shown, patch, *undergrowth));
-            self.colors.extend(colors);
-            self.made = self.shown;
-            self.version += 1;
+            let (map, patches) = (land.map.clone(), land.patches.clone());
+            let undergrowth = land.undergrowth.clone();
+            let pool = jobs::background();
+            self.task = Some(pool.start(move || {
+                let colors = ground::colors(shown, &map, &patches, &undergrowth, pool);
+                (shown, colors)
+            }));
         }
     }
 
@@ -162,7 +171,8 @@ impl App for Game {
             undergrowth: (forest.as_ref()).and_then(|forest| self.trees.undergrowth(forest)),
             forest,
             floor: (self.floor).for_renderer(self.trees.wind()),
-            blanket: self.floor.blanket(),
+            // It would hide the colours.
+            blanket: (self.floor.blanket()).filter(|_| self.overlay.shown.is_none()),
             mosaic: self.floor.mosaic(),
             shadows: self.shadows.for_renderer(),
             mist: self.mist.for_renderer(),
