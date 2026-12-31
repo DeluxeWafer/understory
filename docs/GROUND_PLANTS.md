@@ -34,6 +34,8 @@ All 15 are in the plant list of [1], so no species of the first plan was dropped
 
 ## Where they grow
 
+**79 real plots on our map say where this is wrong:** see [GROUND_PLOTS.md](GROUND_PLOTS.md). The rules below don't follow them yet.
+
 Dyrness and Acker [1] name the plant associations in which each species has most cover. The Pacific silver fir zone begins at about 900 m (3,000 feet) and ends at about 1500 m [7]. In the table, "best" is the range in which a plant reaches its full strength in the game. Wetness goes from 0 for a dry ridge to 240 for soaked ground.
 
 | Plant | What the source says | Best height, m | Best wetness | Strength |

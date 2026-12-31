@@ -1,6 +1,6 @@
 # Where things stand, and the to-do list
 
-Updated on 2026-12-30. Read it after `CLAUDE.md`. **This is the one list of what is open.** Other documents explain the details, and where they disagree with this list about what is open, this list counts. Delete a line when it is done; the changelog keeps the history. How the program fits together is in [ARCHITECTURE.md](ARCHITECTURE.md).
+Updated on 2026-12-31. Read it after `CLAUDE.md`. **This is the one list of what is open.** Other documents explain the details, and where they disagree with this list about what is open, this list counts. Delete a line when it is done; the changelog keeps the history. How the program fits together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 - [For a new session](#for-a-new-session): what to know before starting
 - [Decide](#decide): questions only Ales can answer
@@ -64,7 +64,8 @@ These hold up the most work:
 | Do the six lab conifers go once their needles and branch angles are used for the real models? The lab fir goes too | Yes | Cleaning up |
 
 **Forest floor** (background in `GROUND.md`)
-- Are the shares and patches of the 15 low plants right? Suggested: keep them until you have walked through. See `GROUND_PLANTS.md`.
+- **May the low plants follow the 79 real plots on our map?** Oxalis would nearly disappear, inside-out flower would move uphill, and sunlight would count. Suggested: yes. See [GROUND_PLOTS.md](GROUND_PLOTS.md).
+- **How green is the ground?** The game has 27%, as you decided. The same plots have about 58%, though counted more generously. Suggested: look at the plants first, then decide.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
 - **New twig files:** hanging lichen by age and altitude, and on the faces of trunks, needs both `_twigs.branches` files baked again (28 and 21 MB). They are ready on Ales's PC. May they be committed?
 - Do logs and boulders block the player? Large ones do, and wet ones are slippery (Ales, 2026-12-27). Small ones: suggested no. They need shapes for physics, and trails need gaps.

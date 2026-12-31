@@ -2478,3 +2478,13 @@ Tests: a new one says that on slopes debris stays at trunks, with most of it bel
 Known issues: red covers 6.5% of the ground in a sample of 50 places, up from 1.4%. The two `_twigs.branches` files are still not in the commit. After pulling, `export.ps1` and `baker ground` have to run again.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-31: Real plots to check the plants against (feat/lab-ground)
+What changed: 79 plots of the Forest Service that lie on our map are in the project now, with every plant and how much of the ground it covers. A script takes them out of the full data set, which Ales downloaded. GROUND_PLOTS.md compares them with the game. The game itself is unchanged.
+Why: Where low plants grow came from descriptions such as "moist", turned into numbers by judgement. Ales asked for real examples with coordinates.
+Found: The game's wetness puts plants of moist ground where they really grow. Oxalis is in 1 of 79 plots, but the game makes it 10 to 14% of the low plants up to 1000 m. Inside-out flower grows mostly high up, not low down. Sunlight matters as much as wetness, and the choice of low plants ignores it. The plots are much greener than the game: about 58% against 27%, though counted more generously.
+Measured: No engine stage affected.
+Tests: a new one checks that the wettest third of the plots has more plants of moist ground than the driest third. It has 3.85 of six, against 1.81.
+Known issues: the coordinates may be off by some way, so slope and wetness are less certain than height. The plots say nothing about needles, dead wood or moss.
+Concepts: rank correlation
+Unsafe / new dependencies: none

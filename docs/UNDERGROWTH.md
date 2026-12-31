@@ -27,6 +27,8 @@ The game uses tables and whole numbers instead of these formulas, because comput
 
 ## How much to trust it
 
+Real plots on our map are compared with it in [GROUND_PLOTS.md](GROUND_PLOTS.md).
+
 - The formula for shrubs explains half of the differences between kinds of forest it hasn't seen. The one for herbs explains almost nothing: that herbs like moist ground is well known, but not how much.
 - Rock itself matters little here. The map without it would be nearly the same (r = 0.94), because rock works through soil and slope.
 - In eight measured old forests [4], steeper ones had less undergrowth. Height and how closed the crowns are showed nothing.

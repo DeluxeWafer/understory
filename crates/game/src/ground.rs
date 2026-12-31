@@ -470,6 +470,45 @@ mod tests {
         assert!(!vault && !peak);
     }
 
+    /// Wetness can't be measured from a map, so real plants check it: 79 plots of the Forest
+    /// Service, see docs/GROUND_PLOTS.md. A plot may be a few patches away from where the
+    /// survey puts it, so this looks at the ground up to 48 m around it.
+    #[test]
+    fn plants_of_moist_ground_really_grow_where_it_is_wet() {
+        // Goldthread, foamflower, vanilla leaf, bunchberry, beadlily and Solomon's seal.
+        const MOIST: [&str; 6] = ["COLA3", "TITR", "ACTR", "COCA13", "CLUN2", "MAST4"];
+        let heights = include_bytes!("../../../tools/baker/data/today.heights");
+        let geology = include_bytes!("../../../tools/baker/data/today.geology");
+        let map = crate::world::make_from(heights, jobs::background());
+        let maps = make_with(geology, &map, jobs::background());
+        // The wetness of every plot, and how many of the plants it has.
+        let mut plots: Vec<(u8, usize)> = Vec::new();
+        for line in include_str!("../../../tools/baker/data/plots.txt").lines() {
+            let mut words = line.split_whitespace();
+            let first = words.next().unwrap();
+            if first == "plot" {
+                let mut metres = words.skip(1).map(|word| word.parse::<i32>().unwrap());
+                let [x, z] = [(); 2].map(|()| metres.next().unwrap());
+                let mut around: Vec<u8> = (0..49)
+                    .map(|index| [x + (index % 7 - 3) * 16, z + (index / 7 - 3) * 16])
+                    .map(|[x, z]| maps.at(&WorldPosition::from_metres(x, 0.0, z)).wetness)
+                    .collect();
+                around.sort_unstable();
+                plots.push((around[24], 0));
+            } else if MOIST.contains(&first) {
+                plots.last_mut().unwrap().1 += 1;
+            }
+        }
+        assert_eq!(plots.len(), 79);
+        plots.sort_unstable();
+        let plants = |plots: &[(u8, usize)]| {
+            plots.iter().map(|plot| plot.1).sum::<usize>() as f32 / plots.len() as f32
+        };
+        let [dry, wet] = [plants(&plots[..26]), plants(&plots[53..])];
+        println!("{dry:.2} of the 6 plants on dry ground, {wet:.2} on wet");
+        assert!(wet > dry * 1.25, "{dry} {wet}");
+    }
+
     #[test]
     fn the_big_rivers_stay_when_the_land_wears_down() {
         let map = crate::world::make(jobs::background());
