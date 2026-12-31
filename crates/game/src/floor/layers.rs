@@ -52,13 +52,13 @@ const BURIED: [f32; 3] = [0.04, 0.25, 0.55];
 
 /// How much fine debris gathers right beside a trunk, a rotten log and a plant on thin stalks: see
 /// [`Gathers::much`]. One plant alone is hardly enough. All are guesses, by eye.
-const AT_TRUNKS: f32 = 0.95;
+const AT_TRUNKS: f32 = 1.15;
 const AT_LOGS: f32 = 0.6;
 const AT_STALKS: f32 = 0.48;
 /// The third stage of decay, when a log has seedlings on it and falls apart.
 const ROTTEN_LOGS: u8 = kind::LOGS + 2;
 const ROTTEN_LARGE_LOGS: u8 = kind::LARGE_LOGS + 1;
-/// All of it stays up to the first slope and none from the second on, in parts of `ALL` for 45
+/// Except at trunks, all of it stays up to the first slope and none from the second on, in parts of `ALL` for 45
 /// degrees: about 7 and 17 degrees.
 const LEVEL: [i32; 2] = [30, 80];
 
@@ -567,7 +567,8 @@ impl Planter<'_> {
     }
 
     /// Fine red debris, which Ales wants almost only where one would expect bare ground: on level
-    /// places, against trunks and rotten logs, and between plants on thin stalks.
+    /// places, against trunks and rotten logs, and between plants on thin stalks. Trunks have extra
+    /// of it on slopes too, most of it on their lower side.
     fn gather_debris<'b>(
         &self,
         litter: &mut Litter,
@@ -578,12 +579,14 @@ impl Planter<'_> {
             .filter(|trunk| trunk.radius >= THIN_TRUNK)
             .map(|trunk| {
                 let radius = trunk.radius as f32 / 100.0;
+                let at = trunk.at.map(|at| at as f32 / 16.0);
                 Gathers {
-                    ends: [trunk.at.map(|at| at as f32 / 16.0); 2],
+                    ends: [at; 2],
                     radius,
                     // About as wide as litter mounds up there.
-                    reach: 0.4 + 0.9 * radius.min(1.0),
+                    reach: 0.5 + 1.1 * radius.min(1.0),
                     much: AT_TRUNKS,
+                    rise: Some(self.uphill(at)),
                 }
             })
             .collect();
@@ -596,6 +599,7 @@ impl Planter<'_> {
                 radius: body.radius,
                 reach: 0.6,
                 much: AT_LOGS,
+                rise: None,
             })
         }));
         let on_stalks = plants.iter().filter(|plant| has_stalks(plant.thing.model));
@@ -604,6 +608,7 @@ impl Planter<'_> {
             radius: 0.0,
             reach: plant.reach * 1.5,
             much: AT_STALKS,
+            rise: None,
         }));
         litter.gather(SEED + 31, &all, |whole| {
             let last = self.ground.side() as i32 * sim::PATCH - 2;
@@ -962,7 +967,9 @@ mod tests {
                 if much == 0.0 {
                     continue;
                 }
-                if planter.site(at.map(f32::floor)).steep > 2 * LEVEL[1] {
+                // Trunks have it on slopes too, out to about 4 m from the thickest.
+                let is_at_trunk = planter.is_at_trunk(at, 64);
+                if planter.site(at.map(f32::floor)).steep > 2 * LEVEL[1] && !is_at_trunk {
                     steep += much;
                 }
                 let is_close = |thing: &&&Tree| {

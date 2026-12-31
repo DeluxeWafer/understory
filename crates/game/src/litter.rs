@@ -74,7 +74,15 @@ pub struct Gathers {
     pub reach: f32,
     /// How much right beside it, where 1 is enough for the ground to be covered.
     pub much: f32,
+    /// How many metres the ground rises there for each metre along x and z, if debris gathers there
+    /// on slopes too: most of it on the lower side. Others only have it on level ground.
+    pub rise: Option<[f32; 2]>,
 }
+
+/// On slopes, how much more and how much further out fine debris lies right below something, and how
+/// much less right above. Guesses, by eye.
+const DEBRIS_BELOW: [f32; 2] = [0.5, 1.7];
+const DEBRIS_ABOVE: f32 = 0.6;
 
 /// Litter this thin in metres is about to end. Bare ground is right beside it, and fine debris on
 /// it, but less than against something: this much.
@@ -273,13 +281,26 @@ impl Litter {
     /// patches. `level` says how much of it stays at a whole metre, from 0 on slopes to 1.
     pub fn gather(&mut self, seed: u64, all: &[Gathers], level: impl Fn([i32; 2]) -> f32) {
         let mut much = vec![0.0f32; self.side * self.side];
+        // The part of it that slopes don't take away.
+        let mut stays = vec![0.0f32; self.side * self.side];
         let step = |axis: usize, at: f32| {
             let step = ((at - self.first[axis] as f32) * PER_METRE as f32) as i32;
             step.clamp(0, self.side as i32) as usize
         };
         for one in all {
             let [start, end] = one.ends;
-            let reach = one.radius + one.reach;
+            let steep = one
+                .rise
+                .map(|[east, south]| (east * east + south * south).sqrt());
+            let slides = steep.map_or(0.0, |steep| smooth(SLIDES[0], SLIDES[1], steep));
+            let downhill = (one.rise.unwrap_or_default())
+                .map(|rise| -rise / steep.unwrap_or_default().max(1e-3) * slides);
+            let into = if one.rise.is_some() {
+                &mut stays
+            } else {
+                &mut much
+            };
+            let reach = one.radius + one.reach * (1.0 + DEBRIS_BELOW[1] * slides);
             let range = |axis: usize| {
                 let low = step(axis, start[axis].min(end[axis]) - reach);
                 low..step(axis, start[axis].max(end[axis]) + reach + 0.5)
@@ -289,8 +310,14 @@ impl Litter {
                 let at = [0, 1]
                     .map(|axis| self.first[axis] as f32 + steps[axis] as f32 / PER_METRE as f32);
                 let [east, south] = away(at, one.ends);
-                let far = (east * east + south * south).sqrt() - one.radius;
-                much[z * self.side + x] += one.much * (1.0 - smooth(0.0, one.reach, far));
+                let long = (east * east + south * south).sqrt();
+                // From -1 right above it to 1 right below, and 0 on level ground.
+                let below = (east * downhill[0] + south * downhill[1]) / long.max(0.1);
+                let above = (-below).max(0.0);
+                let below = below.max(0.0);
+                let reach = one.reach * (1.0 + DEBRIS_BELOW[1] * below);
+                let most = one.much * (1.0 + DEBRIS_BELOW[0] * below - DEBRIS_ABOVE * above);
+                into[z * self.side + x] += most * (1.0 - smooth(0.0, reach, long - one.radius));
             }
         }
         let lumps = Noise::new(seed, &LUMPS);
@@ -301,7 +328,7 @@ impl Litter {
                 level([self.first[0] + x, self.first[1] + z])
             })
             .collect();
-        for (index, much) in much.iter().enumerate() {
+        for (index, (much, stays)) in much.iter().zip(&stays).enumerate() {
             let [x, z] = [index % self.side, index / self.side];
             let [column, row] = [x, z].map(|step| step / PER_METRE as usize);
             let part = [x, z].map(|step| (step % PER_METRE as usize) as f32 / PER_METRE as f32);
@@ -319,7 +346,7 @@ impl Litter {
             let [x, z] = [x, z].map(|step| step as i32);
             let lump = lumps.height(self.first[0] * PER_METRE + x, self.first[1] * PER_METRE + z);
             let patch = (1.0 + (lump / STEPS_PER_METRE) as f32 / 110.0).clamp(0.2, 1.45);
-            let much = (much + bare).min(1.3) * level * patch;
+            let much = ((much + bare) * level + stays).min(1.3) * patch;
             self.debris[index] = (smooth(SHOWS[0], SHOWS[1], much) * 255.0 + 0.5) as u8;
         }
     }
@@ -484,6 +511,7 @@ mod tests {
             radius: 0.4,
             reach: 1.0,
             much,
+            rise: None,
         };
         let trunks: Vec<_> = (0..20)
             .map(|index| {
@@ -518,6 +546,38 @@ mod tests {
         two.extend(trunks.iter().map(|trunk| plant(trunk, 0.5)));
         let [alone, between] = [one, two].map(|all| average(1.0, 0.25, &all));
         assert!(between > 2.0 * alone && between > 0.2, "{alone} {between}");
+    }
+
+    #[test]
+    fn on_slopes_debris_stays_at_trunks_and_most_of_it_below() {
+        // It rises to the east.
+        let trunks = |rise: f32| -> Vec<_> {
+            let places =
+                (0..20).map(|index| [index % 5, index / 5].map(|at| 10.0 + 5.0 * at as f32));
+            let trunk = |at| Gathers {
+                ends: [at; 2],
+                radius: 0.4,
+                reach: 0.8,
+                much: 1.0,
+                rise: Some([rise, 0.0]),
+            };
+            places.map(trunk).collect()
+        };
+        let average = |rise: f32, off: f32| {
+            let mut litter = litter([0, 0], 1.0);
+            let all = trunks(rise);
+            litter.gather(9, &all, |_| 0.0);
+            let all = all.iter().map(|trunk| {
+                let [x, z] = trunk.ends[0];
+                litter.debris_at([x + off, z])
+            });
+            all.sum::<f32>() / 20.0
+        };
+        let [below, above] = [-0.75, 0.75].map(|off| average(0.6, off));
+        assert!(below > 0.5 && below > 3.0 * above, "{below} {above}");
+        // Further out as well, but not without end.
+        let [level, out, away] = [average(0.0, -1.0), average(0.6, -1.0), average(0.6, -2.25)];
+        assert!(out > level + 0.2 && away == 0.0, "{level} {out} {away}");
     }
 
     #[test]

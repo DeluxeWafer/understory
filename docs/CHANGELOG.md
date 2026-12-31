@@ -2463,3 +2463,18 @@ Tests: new ones for normal maps, for uneven sticks that still lie on the ground,
 Known issues: all amounts are Claude's guesses. The two `_twigs.branches` files are still not in the commit. After pulling, `baker floor`, `export.ps1` and `baker ground` have to run again.
 Concepts: mask (and normal map, used on wood for the first time)
 Unsafe / new dependencies: none
+
+## 2026-12-30: Red ground below trunks, and calmer dry patches (feat/lab-ground)
+What changed: Dry patches of needles are about half as pale as before. Trunks have more red ground around them, on slopes too, and most of it on their lower side.
+Why: Ales found the patches too pale, and wants extra red around trunks, especially downhill.
+How: each trunk now knows which way its ground rises. Red ground there no longer fades out with steepness, and reaches further on the lower side. It also hides most of the bare soil that thin litter shows below a trunk, or that would have covered the red. Everything else keeps the rule that red is only on level ground.
+Measured: reference PC, 1920 x 1080, quality benchmark with `--lab-ground`, worst average of the scenes, before and after.
+- Terrain (budget 1.0 ms): "Better" 0.90 and 0.91, "Potato" 0.88 both, "Best" 1.36 both, **over budget** as before.
+- Foliage (4.0 ms): "Better" 3.35 both, "Best" 4.35 and 4.41, **over budget** as before.
+- With "Better": shadows (2.5 ms) 1.55 and 1.56, culling (0.5) 0.46 both, render prep (1.0) 0.86 and 0.85.
+- The Deck was not measured or estimated.
+- Parity test: 14 of 126 fail, as before, and of the same kinds.
+Tests: a new one says that on slopes debris stays at trunks, with most of it below. **One changed because the rule did:** the check that no red lies on steep ground now leaves out the ground within 4 m of a trunk.
+Known issues: red covers 6.5% of the ground in a sample of 50 places, up from 1.4%. The two `_twigs.branches` files are still not in the commit. After pulling, `export.ps1` and `baker ground` have to run again.
+Concepts: none new
+Unsafe / new dependencies: none

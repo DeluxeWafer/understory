@@ -161,7 +161,9 @@ fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32, debris
             second = tile;
         }
     }
-    let others = vec2f(debris, smoothstep(THIN.y, THIN.x, thickness));
+    // Fine debris hides most of the soil where litter is thin, as right below trunks on slopes.
+    let bare = smoothstep(THIN.y, THIN.x, thickness) * (1.0 - 0.85 * debris);
+    let others = vec2f(debris, bare);
     var seen = tile_detail(first, right, down, others);
     // Halfway between two middles, it is a matter of what is higher.
     let share = 0.5 - (second.away - first.away) / MOSAIC_EDGE * 0.5;
