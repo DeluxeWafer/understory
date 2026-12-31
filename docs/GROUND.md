@@ -51,14 +51,14 @@ Two sources say how much of the ground is below plants. One survey of old Dougla
 
 | Plant | Size | Where in the sources | Rule in the game |
 | --- | --- | --- | --- |
-| Sword fern | Fronds 50 to 180 cm; 11 to 23 per plant in redwood forests | Moist, rich soil, up to 2,200 m. Covers 34% on average where it rules, up to 80% | Moist, best below 750 m, none above 1,200 |
+| Sword fern | Fronds 50 to 180 cm; 11 to 23 per plant in redwood forests | Moist, rich soil, up to 2,200 m. Covers 34% on average where it rules, up to 80% | Moist, best below 750 m, none above 1,200. Rare since 2026-12-31, as in the plots: 0.6% of the ground |
 | Salal | 0.4 to 3 m, leaves 5 to 10 cm | Up to about 800 m | Dry, best below 700 m, none above 1,000. A few large patches on fertile ground |
 | Oregon grape | 10 to 60 cm; in the game about 36 cm high and 1.1 m wide | Up to 1,829 m, stands deep shade | Medium, best below 1,050 m, none above 1,400 |
 | Oregon oxalis | A low carpet | Moist ground | Only the wettest places below 800 m |
 | Pacific rhododendron | 1 to 5 m, leaves 8 to 20 cm | Ridges with thin, rocky soil; open and tree-like in shade | Dry, 550 to 1,250 m. Larger and denser on fertile ground, with thickets about 100 m wide |
 | Red huckleberry | 1.2 to 3 m | Up to about 1,200 m near Mount Hood; often on dead wood | Medium, best below 900 m, none above 1,250; also on rotten logs |
-| Oval-leaf huckleberry | 0.4 to 4 m; in the game about 1.4 m | From the sea to the tree line, most common at middle heights | Shady slopes, middling to moist, best from 1,000 to 1,250 m |
-| Huckleberry | 30 to 120 cm; in the game about 60 to 90 cm | High ground (thinleaf huckleberry) | Best from 1,250 to 1,650 m, none below 700 |
+| Oval-leaf huckleberry | 0.4 to 4 m; in the game about 1.4 m | From the sea to the tree line, most common at middle heights | Shady slopes, middling to moist, best from 1,080 to 1,200 m |
+| Huckleberry | 30 to 120 cm; in the game about 60 to 90 cm | High ground (thinleaf huckleberry) | Best from 1,450 to 1,650 m, none below 950 |
 
 Sizes and heights come from the Forest Service's plant reviews [9]. The upper limits in the game are lower than the highest finds on purpose, because plants get rare long before they stop. How they are divided by wetness is a judgement.
 
@@ -81,7 +81,7 @@ The blobs follow the same maps as the plants: a texture says for every patch of 
 
 Decided by Ales on 2026-12-31: about 58% of the ground is below plants, as in the [79 real plots on our map](GROUND_PLOTS.md). Until then it was 27%, after eight plots elsewhere. Dead material follows how much the plants around a place shed.
 
-**Plants.** Counted once where they overlap, 55% of the ground is below a plant, and 50% on the [floor in layers](#the-forest-floor-in-layers-a-prototype), where some plants find no room. Of 100 places on the map, 90 have between 34 and 73%. Two things make these differences: a map of how well shrubs and herbs grow ([UNDERGROWTH.md](UNDERGROWTH.md)), and `lushness` in `crates/render/src/ground.rs`, patches of 64 m where plants grow well or badly. The size of those is a guess. Low plants of 3 to 15 cm grow where the ground itself is green: `low_plants` in the same file gives the same patches as the shader.
+**Plants.** Counted once where they overlap, 54% of the ground is below a plant, and 49% on the [floor in layers](#the-forest-floor-in-layers-a-prototype), where some plants find no room. Of 100 places on the map, 90 have between 37 and 72%. Two things make these differences: a map of how well shrubs and herbs grow ([UNDERGROWTH.md](UNDERGROWTH.md)), and `lushness` in `crates/render/src/ground.rs`, patches of 64 m where plants grow well or badly. The size of those is a guess. Low plants of 3 to 15 cm grow where the ground itself is green: `low_plants` in the same file gives the same patches as the shader.
 
 **Dead wood by thickness.** These eight plots were measured with all their branches [10]. The game has as much, and a test compares them:
 

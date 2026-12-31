@@ -53,91 +53,91 @@ const CREEPING: [LowPlant; 13] = [
     },
     LowPlant {
         models: &[kind::PRINCES_PINE],
-        height: [0, 300, 1450, 1750],
+        height: [0, 300, 1150, 1650],
         wetness: [-1, 0, 80, 140],
         sun: 350,
-        share: 75,
+        share: 85,
     },
     LowPlant {
         models: &[kind::GOLDTHREAD],
-        height: [-1, 0, 950, 1300],
+        height: [-1, 0, 1000, 1700],
         wetness: [10, 50, 130, 190],
         sun: -800,
-        share: 75,
+        share: 68,
     },
     LowPlant {
         models: &[kind::VIOLET],
         height: [-1, 0, 1000, 1400],
         wetness: [30, 80, 170, 230],
         sun: 0,
-        share: 65,
+        share: 42,
     },
     LowPlant {
         models: &[kind::BLACKBERRY],
-        height: [-1, 0, 800, 2000],
+        height: [-1, 0, 800, 1300],
         wetness: [-20, 0, 200, 255],
         sun: 0,
-        share: 42,
+        share: 38,
     },
     // Only in the lowest and wettest places: it is a plant of the lower, wetter west. Only one of
     // the 79 real plots has it.
     LowPlant {
         models: &[kind::OXALIS, kind::MORE_OXALIS],
         height: [-1, 0, 600, 800],
-        wetness: [170, 220, 240, 255],
+        wetness: [190, 230, 240, 255],
         sun: 0,
-        share: 190,
+        share: 120,
     },
     LowPlant {
         models: &[kind::INSIDE_OUT],
-        height: [300, 1000, 1450, 1700],
+        height: [550, 1150, 1650, 1850],
         wetness: [70, 120, 230, 255],
         sun: -350,
-        share: 75,
+        share: 115,
     },
     LowPlant {
         models: &[kind::FOAMFLOWER],
         height: [-1, 200, 1500, 1750],
         wetness: [80, 130, 240, 255],
         sun: -400,
-        share: 75,
+        share: 62,
     },
     LowPlant {
         models: &[kind::VANILLA_LEAF, kind::VANILLA_LEAF + 1],
         height: [100, 600, 1400, 1650],
         wetness: [50, 105, 230, 255],
         sun: -350,
-        share: 100,
+        share: 72,
     },
     // Mostly in the zone of Pacific silver fir, from about 1000 m.
     LowPlant {
         models: &[kind::BUNCHBERRY, kind::BUNCHBERRY + 1],
-        height: [450, 950, 1500, 1750],
+        height: [450, 950, 1650, 1900],
         wetness: [40, 90, 220, 255],
         sun: -700,
-        share: 95,
+        share: 80,
     },
     LowPlant {
         models: &[kind::BEADLILY],
         height: [450, 950, 1450, 1650],
         wetness: [30, 80, 200, 250],
         sun: -450,
-        share: 85,
+        share: 62,
     },
     LowPlant {
         models: &[kind::SOLOMONS_SEAL],
         height: [450, 950, 1550, 1800],
         wetness: [30, 85, 230, 255],
         sun: -600,
-        share: 90,
+        share: 45,
     },
     // High, dry ridges.
     LowPlant {
         models: &[kind::BEARGRASS],
-        height: [900, 1200, 2100, 2500],
-        wetness: [-20, 0, 55, 110],
+        height: [800, 1400, 2100, 2500],
+        wetness: [-20, 0, 130, 210],
         sun: 0,
-        share: 130,
+        share: 180,
     },
 ];
 
@@ -149,14 +149,14 @@ const SINGLE: [LowPlant; 2] = [
         height: [-1, 0, 1000, 1600],
         wetness: [-1, 60, 220, 255],
         sun: 0,
-        share: 18,
+        share: 80,
     },
     LowPlant {
         models: &[kind::DEER_FERN],
         height: [-1, 0, 1400, 1700],
         wetness: [100, 160, 240, 255],
         sun: 0,
-        share: 60,
+        share: 30,
     },
 ];
 
@@ -274,6 +274,8 @@ mod tests {
             kind::SOLOMONS_SEAL,
             kind::BUNCHBERRY,
             kind::BEADLILY,
+            // In the real plots, most of it is up here too.
+            kind::INSIDE_OUT,
         ];
         assert!(
             firs.iter()
@@ -283,9 +285,9 @@ mod tests {
         );
         assert!(share(&highest[0], kind::BEARGRASS) > 400);
         assert_eq!(share(&low[0], kind::BEARGRASS), 0);
-        // Trillium is nearly everywhere, but never much of it.
+        // Trillium is nearly everywhere, but small: 90 of 1000 plants cover 1% of the ground.
         for shares in table.iter().flatten() {
-            assert!(share(shares, kind::TRILLIUM) <= 25);
+            assert!(share(shares, kind::TRILLIUM) <= 90);
         }
     }
 

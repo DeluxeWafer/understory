@@ -2503,3 +2503,19 @@ Tests: new ones compare the game with the plots, count the cover on the layered 
 Known issues: the floor in layers has only 50%, because some plants find no room. Ferns cover ten times as much as in the plots, and devil's club less.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-31: All plants as the plots have them (feat/lab-ground)
+What changed: Every plant now covers about as much ground as on the 79 real plots, and at the same heights. Sword ferns are rare: they cover a tenth of what they did. Devil's club stands on shady, moist slopes from about 1000 m on. Goldthread goes higher, beargrass begins lower, trillium is more common, and Solomon's seal and deer fern are rarer. 54% of the ground is below plants.
+Why: Ales: "All should be as the Plots will it!"
+How: the comparison with the plots counts plants of one kind that overlap once, as the plots do. The numbers of each plant were then changed until both agreed.
+Measured: reference PC, 1920 x 1080, with `--lab-ground`, before and after this change.
+- Foliage (budget 4.0 ms), quality benchmark, worst average: "Better" 3.62 both, "Potato" 2.54 and 2.51, "Best" 4.73 and 4.71, **over budget** as before.
+- With "Better": shadows (2.5 ms) 1.75 and 1.73, terrain (1.0) 0.91 and 0.90, culling (0.5) 0.45 and 0.44.
+- **MISS:** foliage at the densest places, not in the benchmark: 4.41 at 14341, 3826 (4.57 before), 4.08 at 14300, 3900 (4.08), and 4.21 at 11500, 9000 (4.27). Culling 0.53 there, as before.
+- **MISS, not from this change:** render prep (1.0) is 1.03 to 1.04 in the benchmark with "Better" since this afternoon. The version before this change has 1.04 now as well, and had 0.83 earlier the same day. Outside of the benchmark it is 0.82. The cause is unknown.
+- The Deck was not measured or estimated.
+- Parity test: 10 of 126 fail, 12 before, all of known kinds.
+Tests: **five changed because the decision did:** trillium may be 90 of 1000 low plants (25 before), devil's club may stand up to 1660 m (1460 before), large plants cover 40 to 50% (45 to 56% before), all plants 52 to 62% (54 to 62% before), and inside-out flower counts as a plant of high ground.
+Known issues: devil's club has half of what the plots have. Bare patches of several metres remain between the plants.
+Concepts: none new
+Unsafe / new dependencies: none

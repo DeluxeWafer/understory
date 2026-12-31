@@ -183,8 +183,8 @@ struct Thickets {
     range: [i32; 2],
 }
 
-/// How much shrubs cover, and at which heights the huckleberries grow, follows the 79 real plots
-/// on the map: see docs/GROUND_PLOTS.md. Ferns cover more here than in the plots.
+/// How much each kind covers, and at which heights most of them grow, follows the 79 real plots
+/// on the map, and so do ferns: see docs/GROUND_PLOTS.md.
 ///
 /// The two kinds of fern are places where ferns grow, moist and dry: `Planter::fern` chooses
 /// their forms, and `covers` is the average of those. `Planter::salal` does it for salal.
@@ -193,7 +193,7 @@ const PLANTS: [Plant; 11] = [
         kind: kind::LARGE_FERN,
         layer: Layer::Herbs,
         covers: 150,
-        cover: 215,
+        cover: 22,
         height: [-1, 0, 750, 1200],
         wetness: [70, 125, 225, 255],
         sun: 0,
@@ -203,7 +203,7 @@ const PLANTS: [Plant; 11] = [
         kind: kind::SMALL_FERN,
         layer: Layer::Herbs,
         covers: 70,
-        cover: 45,
+        cover: 6,
         height: [-1, 0, 1000, 1350],
         wetness: [0, 40, 130, 190],
         sun: 0,
@@ -213,7 +213,7 @@ const PLANTS: [Plant; 11] = [
         kind: kind::SALAL,
         layer: Layer::Shrubs,
         covers: 150,
-        cover: 320,
+        cover: 390,
         height: [-1, 0, 700, 1000],
         wetness: [-1, 0, 80, 130],
         sun: 0,
@@ -227,7 +227,7 @@ const PLANTS: [Plant; 11] = [
         kind: kind::OREGON_GRAPE,
         layer: Layer::Shrubs,
         covers: 55,
-        cover: 350,
+        cover: 325,
         height: [-1, 0, 1050, 1400],
         wetness: [-1, 20, 130, 190],
         sun: 0,
@@ -237,7 +237,7 @@ const PLANTS: [Plant; 11] = [
         kind: kind::OXALIS,
         layer: Layer::Herbs,
         covers: 110,
-        cover: 145,
+        cover: 60,
         height: [-1, 0, 600, 800],
         wetness: [170, 220, 240, 255],
         sun: 0,
@@ -247,7 +247,7 @@ const PLANTS: [Plant; 11] = [
         kind: kind::RHODODENDRON,
         layer: Layer::Shrubs,
         covers: 320,
-        cover: 320,
+        cover: 385,
         height: [300, 550, 1250, 1500],
         wetness: [-1, 0, 90, 140],
         sun: 0,
@@ -261,8 +261,8 @@ const PLANTS: [Plant; 11] = [
         kind: kind::HUCKLEBERRY,
         layer: Layer::Shrubs,
         covers: 150,
-        cover: 230,
-        height: [700, 1250, 1650, 2000],
+        cover: 370,
+        height: [950, 1450, 1650, 2000],
         wetness: [0, 40, 200, 250],
         sun: 0,
         thickets: None,
@@ -273,7 +273,7 @@ const PLANTS: [Plant; 11] = [
         kind: kind::RED_HUCKLEBERRY,
         layer: Layer::Shrubs,
         covers: 210,
-        cover: 75,
+        cover: 64,
         height: [-1, 0, 900, 1250],
         wetness: [20, 70, 200, 245],
         sun: 0,
@@ -284,8 +284,8 @@ const PLANTS: [Plant; 11] = [
         kind: kind::LADY_FERN,
         layer: Layer::Herbs,
         covers: 170,
-        cover: 165,
-        height: [-1, 0, 1300, 1700],
+        cover: 130,
+        height: [300, 1000, 1350, 1700],
         wetness: [165, 215, 254, 255],
         sun: 0,
         thickets: None,
@@ -296,21 +296,20 @@ const PLANTS: [Plant; 11] = [
         kind: kind::OVAL_HUCKLEBERRY,
         layer: Layer::Shrubs,
         covers: 195,
-        cover: 165,
-        height: [450, 1000, 1250, 1650],
+        cover: 275,
+        height: [650, 1080, 1200, 1600],
         wetness: [40, 110, 235, 255],
         sun: -800,
         thickets: None,
     },
-    // At springs and streams, up to the middle of the mountains. Only the wettest ground has any.
-    // How many there are is a guess. It is the last one, so all others stay where they were.
+    // Moist, shady slopes, mostly from 1000 m on, as in the real plots. It is the last one, so all others stay where they were.
     Plant {
         kind: kind::DEVILS_CLUB,
         layer: Layer::Shrubs,
         covers: 120,
-        cover: 400,
-        height: [-1, 0, 1050, 1450],
-        wetness: [180, 225, 254, 255],
+        cover: 1200,
+        height: [850, 1080, 1350, 1650],
+        wetness: [150, 200, 254, 255],
         sun: -900,
         thickets: None,
     },
@@ -2269,7 +2268,7 @@ mod tests {
         let hash = forest::hash(&grow(map, ground, undergrowth, [7000, 8400]));
         assert_eq!(hash, EXPECTED_HASH, "{hash:#X}");
     }
-    const EXPECTED_HASH: u64 = 0x1574_ECE5_D9A8_C047;
+    const EXPECTED_HASH: u64 = 0x08A8_4190_9C8E_E3F1;
 
     #[test]
     fn soil_lies_around_every_thick_trunk_and_most_of_it_uphill() {
@@ -2487,7 +2486,7 @@ mod tests {
         // With their highest place, and how many there are at least for each wet hectare.
         const KINDS: [(u8, f32, f64); 2] = [
             (kind::LADY_FERN, 1710.0, 100.0),
-            (kind::DEVILS_CLUB, 1460.0, 100.0),
+            (kind::DEVILS_CLUB, 1660.0, 100.0),
         ];
         let (map, ground, _) = land();
         let wetness = |x: i32, z: i32| {
@@ -2747,7 +2746,7 @@ mod tests {
         });
         let share = covered / area();
         println!("plants cover {share:.3} of the ground");
-        assert!((0.45..0.56).contains(&share), "{share}");
+        assert!((0.40..0.50).contains(&share), "{share}");
     }
 
     /// Trees on an even grid shed the same everywhere, and as much as their trunks say.
@@ -2842,6 +2841,9 @@ mod tests {
             ("TROV2", &[kind::TRILLIUM]),
             ("BLSP", &[kind::DEER_FERN]),
         ];
+        // How much of the ground plants of one kind cover, in percent, if they lie anywhere and
+        // what they cover together counts once, as in the plots.
+        let once = |covers: f32| (1.0 - (-covers).exp()) * 100.0;
         // For each plant and height: percent in the plots, and in the game.
         let mut covers = [[[0.0f32; 2]; 4]; CODES.len()];
         let mut count = [0.0f32; 4];
@@ -2865,18 +2867,18 @@ mod tests {
                 let site = Site::new(patch, height, [0.0; 2], 4);
                 for (plant, noises) in PLANTS.iter().zip(&noises) {
                     let share = share(noises, &undergrowth, plant, &site, at);
-                    grown[usize::from(plant.kind)] += share.covers(plant) as f32 / 1000.0;
+                    grown[usize::from(plant.kind)] += once(share.covers(plant) as f32 / 100_000.0);
                 }
                 let growth = undergrowth.growth_at(at);
                 let green = render::low_plants(at.map(|at| at as f32), growth)
                     * (1.0 - f32::from(patch.rockiness) / 255.0 * 0.75);
                 let model = low_plants.choose(at, height, patch, &mut luck(7, at));
                 let reach = if [kind::TRILLIUM, kind::DEER_FERN].contains(&model) {
-                    28.0
+                    0.28
                 } else {
-                    113.0
+                    1.13
                 };
-                grown[usize::from(model)] += green * reach;
+                grown[usize::from(model)] += once(green * reach);
             }
             for ((code, models), covers) in CODES.iter().zip(&mut covers) {
                 let real = plot.plants.iter().filter(|plant| plant.0 == *code);
@@ -2960,7 +2962,7 @@ mod tests {
         let share = shares.iter().sum::<f64>() / shares.len() as f64;
         let [few, many] = [shares[5], shares[95]];
         println!("{share:.3} of the ground is below plants, mostly from {few:.2} to {many:.2}");
-        assert!((0.54..0.62).contains(&share), "{share}");
+        assert!((0.52..0.62).contains(&share), "{share}");
         assert!((0.20..0.42).contains(&few), "{few}");
         assert!((0.70..0.90).contains(&many), "{many}");
     }

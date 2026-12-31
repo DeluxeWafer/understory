@@ -1,6 +1,6 @@
 # What 79 real plots say
 
-Written on 2026-12-31. The Forest Service measured the plants on 38,560 plots of mature forest in Washington, Oregon and California, and published them with coordinates [1]. Ales downloaded them. 79 lie on our map, at least 100 m from its edge. This page compares them with the game. **Since the same day, the game follows them** in oxalis, inside-out flower, twinflower, sunlight, and how much shrubs and low plants cover. The tables below show the game as it was before: [what changed](#what-changed) is at the end.
+Written on 2026-12-31. The Forest Service measured the plants on 38,560 plots of mature forest in Washington, Oregon and California, and published them with coordinates [1]. Ales downloaded them. 79 lie on our map, at least 100 m from its edge. This page compares them with the game. **Since the same day, all plants of the game follow them.** The tables below show the game as it was before: [what changed](#what-changed) is at the end.
 
 - **The plots:** `tools/baker/data/plots.txt`, made by `tools/baker/fetch_plots.py`. The whole data set (430 MB) is not in the repository; on Ales's PC it is in `C:\dev\RDS-2024-0035`.
 - **What is in it:** a position, and for each plant the percent of the ground it covers. No height, slope or moisture, and nothing about needles, moss, dead wood or bare soil.
@@ -82,26 +82,46 @@ Part of this is the method. An estimate by eye usually counts everything inside 
 
 ## What changed
 
-Ales decided on 2026-12-31 to follow the plots, and to raise the cover from 27% to about 58%. A test, `plants_grow_where_real_plots_have_them` in `floor.rs`, prints the whole table. The most important rows, in percent of the ground on the same 79 plots:
+Ales decided on 2026-12-31: "All should be as the Plots will it." So every plant follows them now, the ferns too, and the cover went from 27% towards their 58%. The test `plants_grow_where_real_plots_have_them` in `floor.rs` prints this table. Percent of the ground on the same 79 plots, below 800 m, up to 1000 m, up to 1200 m, and above:
 
-| Plant | Plots | Game now |
-| --- | --- | --- |
-| Oregon grape | 13.0 | 17.8 |
-| Rhododendron | 14.0 | 15.5 |
-| Salal | 7.7 | 8.6 |
-| Oval-leaf huckleberry | 5.6 | 5.6 |
-| Thinleaf huckleberry | 3.2 | 5.1 |
-| Red huckleberry | 2.5 | 3.2 |
-| Inside-out flower | 2.4 | 1.9 |
-| Oxalis | 0.0 | below 0.5 |
+| Plant | Plots | All | Game | All |
+| --- | --- | --- | --- | --- |
+| Sword fern | 0.9, 0.7, 0.0, 0.4 | 0.6 | 0.9, 0.9, 0.4, 0.0 | 0.6 |
+| Salal | 16.6, 6.7, 0.1, 0.0 | 7.7 | 16.0, 7.2, 0.0, 0.0 | 7.6 |
+| Oregon grape | 19.6, 14.4, 7.4, 4.6 | 13.0 | 18.2, 16.9, 10.9, 2.5 | 13.4 |
+| Rhododendron | 20.5, 16.3, 10.1, 3.0 | 14.0 | 17.3, 15.9, 12.5, 6.8 | 14.0 |
+| Thinleaf huckleberry | 0.2, 1.1, 1.8, 12.6 | 3.2 | 0.0, 0.1, 5.8, 10.5 | 3.2 |
+| Red huckleberry | 2.9, 5.2, 0.7, 0.0 | 2.5 | 3.9, 3.8, 1.2, 0.0 | 2.6 |
+| Lady fern | 0.1, 0.0, 1.2, 0.6 | 0.4 | 0.3, 0.5, 0.5, 0.3 | 0.4 |
+| Oval-leaf huckleberry | 0.8, 6.3, 16.0, 3.8 | 5.6 | 1.2, 7.0, 13.6, 6.0 | 5.9 |
+| Devil's club | 0.0, 0.1, 9.4, 4.7 | 2.7 | 0.0, 1.4, 4.4, 1.5 | 1.4 |
+| Oxalis | 0.0, 0.0, 0.0, 0.1 | 0.0 | 0.6, 0.0, 0.0, 0.0 | 0.2 |
+| Twinflower | 6.9, 4.0, 1.1, 0.3 | 3.8 | 6.1, 4.1, 0.4, 0.1 | 3.3 |
+| Prince's pine | 2.0, 4.5, 6.1, 1.3 | 3.3 | 3.3, 4.4, 1.3, 1.9 | 2.9 |
+| Goldthread | 5.2, 4.3, 2.4, 0.8 | 3.6 | 4.4, 3.6, 2.9, 1.5 | 3.3 |
+| Violet | 2.3, 1.2, 0.2, 0.2 | 1.2 | 1.6, 1.4, 0.3, 0.1 | 1.0 |
+| Blackberry | 1.5, 1.7, 0.3, 0.0 | 1.0 | 1.8, 1.0, 0.0, 0.0 | 0.9 |
+| Inside-out flower | 0.7, 0.7, 5.9, 4.6 | 2.4 | 0.3, 2.4, 6.3, 3.2 | 2.5 |
+| Foamflower | 0.9, 1.0, 2.8, 3.4 | 1.8 | 2.8, 1.9, 1.8, 0.9 | 2.0 |
+| Vanilla leaf | 0.9, 5.0, 6.4, 5.9 | 4.0 | 4.0, 4.0, 3.4, 2.1 | 3.5 |
+| Bunchberry | 2.2, 3.2, 4.9, 7.8 | 4.1 | 1.4, 4.9, 6.2, 4.3 | 3.8 |
+| Beadlily | 1.3, 4.2, 2.9, 3.1 | 2.7 | 0.7, 2.8, 3.6, 3.3 | 2.3 |
+| Solomon's seal | 0.5, 0.5, 2.9, 1.0 | 1.0 | 0.3, 1.2, 1.7, 1.4 | 1.0 |
+| Beargrass | 0.1, 2.2, 2.0, 13.1 | 3.6 | 0.0, 0.5, 4.3, 10.6 | 3.0 |
+| Trillium | 0.9, 0.9, 1.1, 0.4 | 0.8 | 0.7, 0.9, 0.8, 0.4 | 0.7 |
+| Deer fern | 0.1, 0.0, 0.1, 0.0 | 0.1 | 0.1, 0.1, 0.2, 0.1 | 0.1 |
 
-- **All plants together** cover 55% of the ground on average over the whole map, and 50% on the floor in layers, where some find no room between trees, logs and each other. Letting them stand closer there gave only 2% more, and too many things to draw.
-- **The barest parts of the forest** have a third of the usual shrubs and ferns now, and not none.
+Plants of one kind that overlap count once in both.
 
-**Still different, on purpose or not yet done:**
-- **Ferns** cover about ten times as much as in the plots. They stayed as they were, because Ales chose their forms and amounts.
-- **Devil's club** has 0.5% and not 2.7%: the game has it only on the wettest ground.
-- **Goldthread** should go higher, **beargrass** begin lower, **Solomon's seal** and deer fern be rarer.
+- **All plants together** cover 54% of the ground on average over the whole map, and 49% on the floor in layers, where some find no room between trees, logs and each other. Letting them stand closer there gave only 2% more, and too many things to draw.
+- **Why not 58%:** the 58% assume that different plants overlap by chance, and the map lies higher than the plots, where shrubs are fewer. More low plants would also hide too many twigs: a test compares those with real forests.
+- **The barest parts of the forest** have a third of the usual shrubs now, and not none.
+
+**Still different:**
+- **Devil's club** has half of what the plots have. They show no liking for wet ground, but their coordinates are too rough to tell. It is known as a plant of wet places, so it stays there.
+- **Oval-leaf huckleberry, bunchberry and inside-out flower** are most common at slightly other heights.
+- **Ferns that hold on to trunks, logs and rocks** are left as they were. The plots don't tell where a fern stands.
+- **Plants the game doesn't have** are in the table above. They need models first.
 
 ## Source
 
