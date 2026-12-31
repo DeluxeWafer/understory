@@ -96,6 +96,8 @@ Hanging lichen follows the altitude *a* instead, from 0 at 450 m to 1 at 1,450 m
 
 Far below the crown there is a quarter of the *Alectoria* that is up there, and it is about a third as long. Both are guesses. Its strands are pale and get more light than wood does, or nobody could see them between needles. They are drawn from 2.5 pixels on and up to 90 m away, other tufts from 7.
 
+**On the faces of trunks** (Ales, 2026-12-30: "hanging off of tree faces in some places"): up to 15 patches with 34 short strands each, from 1.6 to 14 m, more of them low. Almost half of the patches grow everywhere, the others only further up in the mountains, and none on trunks thinner than 50 cm. They have a picture of their own with ragged tops. All numbers are guesses.
+
 Where it is only just damp or high enough, lichens have 45% of their size. They have all of it where the place is damper by 0.35 than they need. Both are guesses. Moss always has its full size: its pieces have to meet around the limb, and smaller ones leave bare wood between them.
 
 ## Sources

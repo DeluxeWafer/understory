@@ -35,7 +35,7 @@ const _: () = assert!(place::COUNT * SLOPES == SOIL_PICTURE);
 
 /// The sticks that the lab gives the game, each a model: how long they are in centimetres, and how
 /// thick in millimetres. The baker looks for the lab's stick that is closest to each.
-pub const LAB_STICKS: [[i32; 2]; 14] = [
+pub const LAB_STICKS: [[i32; 2]; 17] = [
     [60, 14],
     [75, 14],
     [105, 13],
@@ -50,26 +50,34 @@ pub const LAB_STICKS: [[i32; 2]; 14] = [
     [189, 44],
     [189, 57],
     [189, 62],
+    // With lichen.
+    [75, 15],
+    [110, 22],
+    [165, 42],
 ];
-/// What a stick looks like: dark bark all over, bark in pieces with pale wood between them, or
-/// only pale wood.
+/// What a stick looks like: dark bark all over, bark in pieces with pale wood between them,
+/// only pale wood, or bark with crusts of lichen and strands that hang from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wood {
     Bark,
     Patchy,
     Pale,
+    Lichen,
 }
 /// For each of them. There are pale ones of every thickness, for sticks that stand up.
 pub const LAB_WOODS: [Wood; LAB_STICKS.len()] = {
-    use Wood::{Bark, Pale, Patchy};
+    use Wood::{Bark, Lichen, Pale, Patchy};
     [
         Patchy, Pale, Bark, Patchy, Pale, Bark, Patchy, Pale, Patchy, Bark, Pale, Patchy, Bark,
-        Patchy,
+        Patchy, Lichen, Lichen, Lichen,
     ]
 };
 /// How many of the sticks that stand up are pale, and of those that lie, in parts of `ALL`. Ales
 /// wants few, and most of them where they are off the ground.
 const PALE: [i32; 2] = [150, 18];
+/// The same for lichen, in the lowest forests and in the highest: what is off the ground came
+/// down not long ago, or never was in the litter.
+const LICHEN: [[i32; 2]; 2] = [[45, 4], [120, 16]];
 /// The sticks get the numbers of models that this ground replaces, and then numbers after the
 /// last one.
 pub(super) const NUMBERS: [u8; LAB_STICKS.len()] = {
@@ -89,17 +97,24 @@ pub(super) const NUMBERS: [u8; LAB_STICKS.len()] = {
         after + 4,
         after + 5,
         after + 6,
+        // With this one, there is no room for another model in the forest.
+        after + 7,
+        // Mounds around trunks are part of the blanket here.
+        kind::MOUND,
+        kind::MOUND + 1,
     ]
 };
 /// How many of them lie on 256 square metres of each place where the usual amount is shed. The lab
 /// has more, but thin ones are in the picture as well.
 const STICKS: [i32; place::COUNT] = [330, 180, 230, 90, 900];
-/// The same on flat, medium and steep ground, in parts of `ALL`: they roll away.
-const STAYING: [i32; SLOPES] = [256, 215, 165];
+/// The same on flat, medium and steep ground, in parts of `ALL`. Ales's recipe for slopes has
+/// more thick ones, and most of that comes from its thicker litter. Storm piles have enough.
+const STAYING: [i32; SLOPES] = [256, 256, 270];
+const STORM_STAYING: [i32; SLOPES] = [256, 215, 165];
 
 /// From these slopes on, in parts of `ALL` for 45 degrees, the lab's medium and steep ground
-/// begin: 15 and 30 degrees. A guess.
-const STEEPER: [i32; 2] = [69, 148];
+/// begin: 17 and 33 degrees. The lab makes them for 26 and 42.
+const STEEPER: [i32; 2] = [76, 166];
 /// How much earlier or later that can be.
 const VARIED: i32 = 24;
 /// How far from the bark of a trunk its own ground reaches, in sixteenths of a metre.
@@ -130,18 +145,35 @@ fn on_slope(place: u8, steep: i32) -> u8 {
 /// How many sticks lie on 256 square metres of ground with this picture.
 pub(super) fn sticks_for(picture: u8) -> i32 {
     let [place, slope] = [usize::from(picture) / SLOPES, usize::from(picture) % SLOPES];
-    STICKS[place] * STAYING[slope] / ALL
+    let staying = if place == usize::from(place::STORM_PILE) {
+        STORM_STAYING
+    } else {
+        STAYING
+    };
+    STICKS[place] * staying[slope] / ALL
 }
 
 /// One of the three models that are closest to a thickness in millimetres, with the right wood
-/// if there is one of about that size.
-pub(super) fn stick_as_thick_as(thick: i32, stands: bool, random: &mut Random) -> usize {
-    let is_pale = random.below(ALL) < PALE[usize::from(!stands)];
+/// if there is one of about that size. `high` is how high the place is for lichen, of `ALL`.
+pub(super) fn stick_as_thick_as(thick: i32, stands: bool, high: i32, random: &mut Random) -> usize {
+    let lies = usize::from(!stands);
+    let lichen = LICHEN[0][lies] + (LICHEN[1][lies] - LICHEN[0][lies]) * high / ALL;
+    let luck = random.below(ALL);
+    let special = if luck < lichen {
+        Some(Wood::Lichen)
+    } else if luck < lichen + PALE[lies] {
+        Some(Wood::Pale)
+    } else {
+        None
+    };
     let mut all: [usize; LAB_STICKS.len()] = std::array::from_fn(|number| number);
     let is_wrong = |number: usize| {
         let model = LAB_STICKS[number][1];
         let is_near = (model * 6..model * 15).contains(&(thick * 10));
-        !is_near || (LAB_WOODS[number] == Wood::Pale) != is_pale
+        !is_near || {
+            let wood = LAB_WOODS[number];
+            Some(wood).filter(|wood| matches!(wood, Wood::Pale | Wood::Lichen)) != special
+        }
     };
     all.sort_by_key(|number| {
         let off = (LAB_STICKS[*number][1] - thick).abs();
@@ -320,7 +352,7 @@ mod tests {
         // And there is one for every thickness.
         for thick in [12, 20, 40, 85] {
             for (stands, luck) in [(false, 3), (false, 4), (true, 5), (true, 6)] {
-                let model = stick_as_thick_as(thick, stands, &mut Random(luck));
+                let model = stick_as_thick_as(thick, stands, 128, &mut Random(luck));
                 let larger = thick as f32 / LAB_STICKS[model][1] as f32;
                 assert!((0.6..1.5).contains(&larger), "{thick} {larger}");
             }

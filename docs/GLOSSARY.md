@@ -199,3 +199,4 @@ Terms are added the first time they come up in a change.
 - **Relief map:** a grid that says how high things reach at every place. A falling stick only asks it how high it is below, and doesn't have to know which log or stick that is.
 - **Brown rot:** a kind of decay in which a fungus eats the pale part of wood and leaves the red-brown rest. It shrinks and cracks into little blocks, and in the end into red crumbs.
 - **Lee:** the sheltered side of an obstacle. On a slope that is the side below it, where nothing arrives from above.
+- **Interpolation:** working out what lies between two known values. At half of the way from 7 to 15 cm of litter, there are 11.

@@ -489,6 +489,17 @@ impl Tree {
             })
     }
 
+    /// Where the bark is at some heights and turns, with all its ribs and bumps.
+    pub fn on_bark(&self, places: &[[f32; 2]]) -> Vec<Vector> {
+        let bumps = self.bumps();
+        let at = |[height, turn]: &[f32; 2]| {
+            let radius = self.trunk_radius(*height) * (1.0 + self.buttress(*height, *turn)[0]);
+            let [out, ..] = bumped(&bumps, *height, *turn, radius);
+            add(self.trunk_at(*height), outwards(*turn), radius + out)
+        };
+        places.iter().map(at).collect()
+    }
+
     /// Bumps and hollows that make its outline uneven. Every side has its own.
     fn bumps(&self) -> Vec<Bump> {
         let mut bumps = Vec::new();

@@ -236,7 +236,7 @@ They depend on each other in this order: heights → ground maps → undergrowth
 
 `write` in each file is the exact order. **When a layout changes,** raise the number at the start, or old files are read wrongly.
 
-**Limits:** 84 models in a forest (`MAX_MODELS`; the floor has 76), 16 trees that share branches (`MOST_SHARING`; 15 are used), 256 pictures in one array. The last two are why a third species with shared branches doesn't fit yet: see `TREES.md`.
+**Limits:** 84 models in a forest (`MAX_MODELS`; the floor has 76, and all 84 with `--lab-ground`), 16 trees that share branches (`MOST_SHARING`; 15 are used), 256 pictures in one array. The last two are why a third species with shared branches doesn't fit yet: see `TREES.md`.
 
 ## From a lab to the game
 

@@ -17,6 +17,9 @@ const HIGHEST: f32 = 0.45;
 /// What lies everywhere between the trees, and how much more where as much is shed as usual.
 const LEAST: f32 = 0.04;
 const USUAL: f32 = 0.045;
+/// What lies on slopes of about 45 degrees instead, almost evenly: from Ales's recipe for the
+/// ground lab.
+const ON_SLOPES: f32 = 0.15;
 
 /// Bumps of 2 m, 1 m and 50 cm, on a grid of 25 cm.
 const LUMPS: Hills = Hills {
@@ -57,6 +60,8 @@ pub struct Place {
     pub fallen: f32,
     /// How much of it can stay: less on steep or rocky ground, and none in water.
     pub stays: f32,
+    /// How far the ground has turned into that of a slope of 45 degrees.
+    pub steep: f32,
 }
 
 pub struct Litter {
@@ -180,11 +185,15 @@ impl Litter {
                 upper + (lower - upper) * part[1]
             };
             let [fallen, stays] = [between(|place| place.fallen), between(|place| place.stays)];
+            let steep = between(|place| place.steep);
             let [x, z] = [x, z].map(|step| step as i32);
             let lump = lumps.height(first[0] * PER_METRE + x, first[1] * PER_METRE + z);
             // Mostly from 0.5 to 1.5.
             let lump = (1.0 + (lump / STEPS_PER_METRE) as f32 / 150.0).clamp(0.2, 1.8);
-            let flat = (LEAST + USUAL * fallen.min(3.0) * lump) * (1.0 - missing[index]);
+            let flat = LEAST + USUAL * fallen.min(3.0) * lump;
+            // Less where hardly a tree sheds anything.
+            let on_slope = ON_SLOPES * (0.4 + fallen).min(1.0) * (0.9 + 0.1 * lump);
+            let flat = (flat + (on_slope - flat) * steep) * (1.0 - missing[index]);
             let mound = mounds[index] * (0.45 + 0.55 * lump).min(1.2);
             // A mound lies on what was there before, but the highest of them slide apart.
             let all = (mound.max(flat) + 0.4 * mound.min(flat)).min(most[index]);
@@ -280,7 +289,11 @@ mod tests {
     };
 
     fn litter(first: [i32; 2], stays: f32) -> Litter {
-        let place = |_| Place { fallen: 1.0, stays };
+        let place = |_| Place {
+            fallen: 1.0,
+            stays,
+            steep: 0.0,
+        };
         Litter::new(first, BLANKET_METRES, 5, place, &[LOG])
     }
 
@@ -314,6 +327,7 @@ mod tests {
         let place = |_| Place {
             fallen: 1.0,
             stays: 1.0,
+            steep: 0.0,
         };
         // Averages along the log at so many metres from it.
         let beside = |rise: [f32; 2], away: f32| {
@@ -364,6 +378,7 @@ mod tests {
         let place = |[x, _]: [i32; 2]| Place {
             fallen: x as f32 / 100.0,
             stays: 1.0,
+            steep: 0.0,
         };
         let around = [77, 91];
         let wide = Litter::new(first_around(around, 160), 160, 5, place, &[LOG]);
@@ -379,5 +394,26 @@ mod tests {
     fn water_is_free_of_it() {
         let water = litter([0, 0], 0.0);
         assert!(water.thickness.iter().all(|thick| *thick == 0));
+    }
+
+    #[test]
+    fn on_steep_ground_it_is_thick_and_even() {
+        let on = |steep: f32| {
+            let place = |_| Place {
+                fallen: 1.0,
+                stays: 1.0,
+                steep,
+            };
+            let litter = Litter::new([0, 0], BLANKET_METRES, 5, place, &[]);
+            let all = (0..40 * 40).map(|at| [10.0 + (at % 40) as f32, 10.0 + (at / 40) as f32]);
+            let all: Vec<f32> = all.map(|at| litter.at(at)).collect();
+            let ends = all.iter().fold([f32::MAX, f32::MIN], |[low, high], thick| {
+                [low.min(*thick), high.max(*thick)]
+            });
+            (all.iter().sum::<f32>() / all.len() as f32, ends)
+        };
+        let [(level, [thin, thick]), (slope, [least, most])] = [0.0, 1.0].map(on);
+        assert!((slope - ON_SLOPES).abs() < 0.01, "{slope}");
+        assert!(level < 0.7 * slope && most - least < 0.7 * (thick - thin));
     }
 }

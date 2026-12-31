@@ -628,6 +628,7 @@ impl Planter<'_> {
                 .max();
             // In millimetres: a branch is about a twentieth as thick as its tree at most.
             let most = (thickest.unwrap_or(0) * 11 / 10).clamp(15, 85);
+            let high = crate::damp::high_enough(self.height(whole.map(|at| at as f32)));
             for _ in 0..count {
                 let at = whole.map(|at| at as f32 + random.below(ALL) as f32 / ALL as f32);
                 // They end up where litter does: above what is in the way, and not below it.
@@ -643,7 +644,7 @@ impl Planter<'_> {
                 } else {
                     0.0
                 };
-                let model = lab_ground::stick_as_thick_as(thick, stands > 0.0, &mut random);
+                let model = lab_ground::stick_as_thick_as(thick, stands > 0.0, high, &mut random);
                 let size = thick * 255 / LAB_STICKS[model][1] - 128;
                 let class = match thick {
                     35.. => 0,
@@ -863,6 +864,8 @@ mod tests {
         let (map, ground, undergrowth) = land();
         // Pale ones and all of them, among those that reach up out of the litter, whether they stand
         // in it or lean on something, and among the others.
+        // The same for lichen.
+        let mut lichen = [0; 2];
         let mut counts = [[0; 2]; 2];
         for place in places().step_by(4) {
             let Layers { things, litter, .. } = grow(map, ground, undergrowth, place);
@@ -880,12 +883,16 @@ mod tests {
                     stick.ground + slope * far - planter.height(at) - litter.at(at)
                 });
                 let stands = above[0] < 0.0 && above[1] > 0.1;
+                let wood = lab_ground::LAB_WOODS[model];
+                lichen[usize::from(!stands)] += usize::from(wood == lab_ground::Wood::Lichen);
                 let kind = &mut counts[usize::from(!stands)];
-                kind[0] += usize::from(lab_ground::LAB_WOODS[model] == lab_ground::Wood::Pale);
+                kind[0] += usize::from(wood == lab_ground::Wood::Pale);
                 kind[1] += 1;
             }
         }
-        println!("pale and all sticks, reaching up and others: {counts:?}");
+        println!("pale and all sticks, reaching up and others: {counts:?}, lichen {lichen:?}");
+        let grown = [0, 1].map(|kind| lichen[kind] as f32 / counts[kind][1] as f32);
+        assert!(grown[0] > 2.0 * grown[1] && grown[1] > 0.0, "{grown:?}");
         let [stand, lie] = counts.map(|[pale, all]| pale as f32 / all as f32);
         assert!(counts[0][1] > counts[1][1] / 10 && counts[0][1] < counts[1][1] / 2);
         assert!(stand > 2.5 * lie && lie < 0.1, "{stand} {lie}");

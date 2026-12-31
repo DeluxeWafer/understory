@@ -10,6 +10,12 @@ pub const TYPICAL: f32 = 0.4;
 /// lichens from 950 m on, in forests from 470 to 1,470 m. The two ends are rounded.
 pub const HANGING: [f32; 2] = [450.0, 1450.0];
 
+/// How far up between those two a height is, of 256.
+pub fn high_enough(height: f32) -> i32 {
+    let part = (height - HANGING[0]) / (HANGING[1] - HANGING[0]);
+    (part.clamp(0.0, 1.0) * 256.0) as i32
+}
+
 /// Beside a stream it is damp all summer, whatever the ground is like. A guess.
 const BESIDE_WATER: f32 = 0.85;
 

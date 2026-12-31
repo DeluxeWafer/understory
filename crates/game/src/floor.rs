@@ -996,6 +996,7 @@ impl<'a> Planter<'a> {
                 return Place {
                     fallen: 0.0,
                     stays: 0.0,
+                    steep: 0.0,
                 };
             }
             let at = whole.map(|at| at as f32);
@@ -1021,6 +1022,8 @@ impl<'a> Planter<'a> {
             Place {
                 fallen: self.fallen(&near, whole, sixteenths) as f32 / ALL as f32,
                 stays: dry * (1.0 - steep) * (1.0 - bare * 0.4),
+                // As in the lab: it begins at 8 degrees.
+                steep: ((site.steep - 36) as f32 / 220.0).clamp(0.0, 1.0),
             }
         };
         // Bark and litter pile up against thick trunks.

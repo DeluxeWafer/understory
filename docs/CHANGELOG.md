@@ -2428,3 +2428,20 @@ Tests: new ones for litter above and below a log, for soil without pale twigs, a
 Known issues: the two `_twigs.branches` files are not in this commit, because Ales decides about new versions of them. With the old files, hanging lichen still follows dampness. `ground_lab.mosaic` has to be made again on each PC (`export.ps1`, `baker ground`). All amounts are Claude's guesses.
 Concepts: lee
 Unsafe / new dependencies: none
+
+## 2026-12-30: Ales's recipe on steep slopes, and lichen on sticks and trunks (feat/lab-ground)
+What changed: With `--lab-ground`, the floor turns into Ales's recipe the steeper it gets: litter 15 cm thick, almost even and loose, more thick sticks, and no needles, red wood or dark spots. On other ground, dark spots stay only where it is bare. Some sticks, mostly those that stand up, have crusts of lichen and wisps of beard lichen. **In all of the game**, short strands hang in patches from the bark of old trunks.
+Why: Ales sent the recipe for about 45 degrees, and asked for less red wood and needles on slopes, and for lichen on the higher litter and on tree faces.
+How: the lab mixes every number and colour of a place with those of the recipe, by how steep it is, and the game has pictures for three slopes. The thickness of the real litter follows the same curve. The alternative, a sixth place only for slopes, would change at a line; this has no line. The old rule, that slopes lose litter, is gone.
+Fixed on the way: the lab missed sticks that overlap at their thick ends, because it compared them only where their middles are closest. The first versions of the new lichen looked like flags or shingles, so it has a picture with ragged tops.
+Measured: reference PC, 1920 x 1080, quality benchmark with `--lab-ground`, worst average of the scenes, before and after.
+- Terrain (budget 1.0 ms): "Better" 0.90 both, "Potato" 0.88 both, "Best" 1.33 and 1.34, **over budget** as before.
+- Foliage (4.0 ms): "Better" 3.26 and 3.27, "Best" 4.30 and 4.29, **over budget** as before.
+- With "Better": shadows (2.5 ms) 1.48 both, culling (0.5) 0.46 and 0.44, render prep (1.0) 0.84 and 0.83. Single frames of render prep reach 1.3, as before.
+- The benchmark has no steep slope. In the game's graph on one, terrain takes 0.5 and foliage up to 2.8. After it, only the picture of the wisps on sticks became denser.
+- The Deck was not measured or estimated.
+- Parity test: 13 of 126 fail, 15 before, all of the known kinds.
+Tests: new ones for thick, even litter on slopes, and for strands on the faces of old trunks. The one for sticks now also says that lichen is mostly on those that stand. **Two changed because the rule or a number changed:** the lab's check said that slopes keep less litter, and now says that they are the recipe; and there are seven pictures of moss and lichen, not six.
+Known issues: with `--lab-ground` all 84 places for models are taken, and more need another layout for pictures of far trees. The two `_twigs.branches` files are still not in the commit. After pulling, `baker floor`, `export.ps1` and `baker ground` have to run again. Except for the recipe, all amounts are Claude's guesses.
+Concepts: interpolation
+Unsafe / new dependencies: none

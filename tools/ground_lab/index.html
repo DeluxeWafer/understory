@@ -58,7 +58,7 @@ const GROUPS=[
   ['crumb','Largest crumbs (mm)',2,30,.5,12],['crumbs','How crumbly',0,1,.01,.6],['stones','Small stones among the crumbs',0,.5,.01,.04],
   ['lumps','Lumps and hollows (cm)',0,15,.1,3],['across','Lumps along 2 m',1,8,1,3],
   ['muck','Muck in the hollows',0,.7,.01,0,'How much of the soil it covers, starting in the deepest places'],
-  ['holes','Bare places with deep soil',0,.6,.01,.08,'How much of the ground has nearly no litter. The soil there is dark']]],
+  ['holes','Bare places with deep soil',0,.6,.01,0,'How much of the ground has nearly no litter. The soil there is dark']]],
  ['Slope',[
   ['slope','How steep (degrees)',0,45,1,0,'Downhill is towards the front. Sticks slide until something holds them. Fine litter washes away, except uphill of what is in its way. How much is a guess']]],
  ['Sticks: how many',[
@@ -90,11 +90,11 @@ const PARAMS=GROUPS.flatMap(g=>g[1]);
 const COLORS=[['dry','Soil, dry','#503c2b'],['wet','Soil, wet','#36281d'],['muck','Muck','#261f1a'],['bark','Bark','#3f3026'],['bare','Bare wood, dry','#75624c'],['grey','Bare wood, wet','#51473c'],['rot','Rotten wood','#4a3428'],['red','Red rotten wood','#633524'],['needle','Needles','#8c6238'],['deep','Deep soil','#38271b'],['flake','Flakes of bark','#5e432f'],['cone','Cones','#7d5c42'],['hair','Hanging lichen','#857f66']];
 // id, name, numbers that differ, about it. All of them are Claude's guesses until Ales has judged them.
 const KINDS=[
- ['old_firs','Under old firs',{seed:3,damp:.42,crumb:10,lumps:3.5,needles:42,redwood:.45,holes:.08,t0:110,t1:15,t2:1.6,t3:.12,forks:2.4,bark:.5,rot:.35,flakes:170,fsize:5,scales:90,cones:6,depth:7,uneven:.45,over:.55,loose:.65,redrot:.15,strands:3},'Mostly needles, with patches of red rotten wood, and twigs, flakes of bark and cones from the crowns above.'],
- ['dry_ridge','Dry ridge',{seed:5,damp:.08,crumb:16,crumbs:.75,stones:.2,lumps:2.5,across:4,needles:24,redwood:.15,holes:.12,t0:60,t1:7,t2:.7,crook:.5,bark:.25,rot:.08,crust:.25,flakes:50,scales:45,cones:4,depth:2.5,uneven:.7,loose:.8,over:.25},'Thin, stony soil with fewer needles. Sticks lose their bark and turn grey-brown.'],
- ['wet_hollow','Wet hollow with muck',{seed:8,damp:.95,crumb:8,crumbs:.4,stones:.01,lumps:8,across:2,muck:.42,needles:14,redwood:.5,holes:.2,t0:65,t1:8,t2:1.3,t3:.1,bark:.3,rot:.7,flakes:40,scales:20,cones:1.5,depth:3,uneven:.85,loose:.35,over:.3,redrot:.25},'Black muck in the hollows, and dark, soaked, half rotten wood between them.'],
- ['trunk_foot','Foot of a large trunk',{seed:4,damp:.3,crumb:12,lumps:2.5,needles:32,redwood:.35,holes:.12,t0:70,t1:6,t2:.4,bark:.6,rot:.15,flakes:230,fsize:9,scales:80,cones:4,depth:5,uneven:.4,trunk:1.3,ring:65,over:.4},'Plain brown soil around the trunk with a few twigs and shed bark. The litter begins further out.'],
- ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,needles:32,redwood:.3,holes:.03,t0:180,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55,strands:5},'Broken branches from one storm, lying across each other as they fell.']];
+ ['old_firs','Under old firs',{seed:3,damp:.42,crumb:10,lumps:3.5,needles:42,redwood:.45,holes:0,t0:110,t1:15,t2:1.6,t3:.12,forks:2.4,bark:.5,rot:.35,flakes:170,fsize:5,scales:90,cones:6,depth:7,uneven:.45,over:.55,loose:.65,redrot:.15,strands:3},'Mostly needles, with patches of red rotten wood, and twigs, flakes of bark and cones from the crowns above.'],
+ ['dry_ridge','Dry ridge',{seed:5,damp:.08,crumb:16,crumbs:.75,stones:.2,lumps:2.5,across:4,needles:24,redwood:.15,holes:.05,t0:60,t1:7,t2:.7,crook:.5,bark:.25,rot:.08,crust:.25,flakes:50,scales:45,cones:4,depth:2.5,uneven:.7,loose:.8,over:.25},'Thin, stony soil with fewer needles. Sticks lose their bark and turn grey-brown.'],
+ ['wet_hollow','Wet hollow with muck',{seed:8,damp:.95,crumb:8,crumbs:.4,stones:.01,lumps:8,across:2,muck:.42,needles:14,redwood:.5,holes:0,t0:65,t1:8,t2:1.3,t3:.1,bark:.3,rot:.7,flakes:40,scales:20,cones:1.5,depth:3,uneven:.85,loose:.35,over:.3,redrot:.25},'Black muck in the hollows, and dark, soaked, half rotten wood between them.'],
+ ['trunk_foot','Foot of a large trunk',{seed:4,damp:.3,crumb:12,lumps:2.5,needles:32,redwood:.35,holes:0,t0:70,t1:6,t2:.4,bark:.6,rot:.15,flakes:230,fsize:9,scales:80,cones:4,depth:5,uneven:.4,trunk:1.3,ring:65,over:.4},'Plain brown soil around the trunk with a few twigs and shed bark. The litter begins further out.'],
+ ['storm_pile','Storm pile',{seed:11,damp:.35,crumb:10,lumps:3,needles:32,redwood:.3,holes:0,t0:180,t1:36,t2:7,t3:.5,slen:58,forks:3.5,crook:.4,bark:.7,rot:.12,broken:.8,flakes:110,fsize:6,scales:50,cones:5,depth:25,uneven:.3,heap:.75,loose:.95,over:.55,strands:5},'Broken branches from one storm, lying across each other as they fell.']];
 const NOT_YET=['Plants. They have a lab of their own.','Dead leaves of vine maple and alder.','Large rocks and formations.','Where each kind of ground lies on the map: the game decides that from its maps of water, soil and trees.','What it costs: only the game can measure that.'];
 const start=k=>{const own=KINDS[k][2],s={seed:own.seed,p:{},c:{}};for(const d of PARAMS)s.p[d[0]]=own[d[0]]??d[5];for(const c of COLORS)s.c[c[0]]=own.c?.[c[0]]??c[2];return s};
 // ---------------------------------------------------------------- helpers
@@ -246,6 +246,8 @@ function tumble(bodies,fixed,ground,sink,trunk,foot,most,enough,down){
   part(.001);part(.001);go()}
  // What still overlaps a little is moved apart without weight.
  let overlap=1;for(let i=0;i<(work<enough?400:120)&&overlap>.0002;i++){find();overlap=part(.002);go()}
+ // The last move can push two into each other.
+ find();overlap=part(.002);for(const b of bodies){b.dx=[0,0,0];b.dw=[0,0,0]}
  return{overlap,drift,steps:n,jam};
 }
 const CLASSES=[[.0015,.006],[.006,.025],[.025,.076],[.076,.229]],classOf=d=>d<=.006?0:d<=.025?1:d<=.076?2:3;
@@ -253,12 +255,20 @@ const CLASSES=[[.0015,.006],[.006,.025],[.025,.076],[.076,.229]],classOf=d=>d<=.
 const piles=new Map();
 // Soil takes longest and most sliders don't change it, so the last one is kept.
 let soilKey='',soilH,soilC;
-/// How much of the loose litter a slope has lost, from 0 to 1. What stays there is thinner and stonier. All guesses.
+/// Ales's recipe for a slope of about 45 degrees (2026-12-30), as it is in recipes/steep_slope.json. All places turn into it as they get steeper.
+const STEEP={"place":"old_firs","seed":3,"p":{"damp":0.42,"crumb":19,"crumbs":0.37,"stones":0.04,"lumps":7.9,"across":3,"muck":0,"t0":98,"t1":25.5,"t2":0.95,"t3":0.12,"slen":45,"svary":0.5,"crook":0.35,"forks":2.4,"fang":52,"taper":0.45,"broken":0.6,"same":0,"bark":0.5,"rot":0.35,"crust":0.1,"flakes":170,"fsize":5,"scales":90,"cones":6,"clong":6.5,"redrot":0.15,"depth":15,"uneven":0.01,"heap":0,"loose":0.91,"over":0.55,"log":0,"trunk":0,"ring":50,"solid":15},"c":{"dry":"#665646","wet":"#3f342a","muck":"#261f1a","bark":"#66533f","bare":"#b3a996","grey":"#5d5850","rot":"#4a3a2e","red":"#65412c","flake":"#6f5541","cone":"#7d5c42"}};
+/// What a place keeps on any slope: how wet it is, and what stands or lies there.
+const KEEPS=['damp','trunk','ring','log','solid','over'];
+/// How far a slope has turned into that, from 0 to 1.
 const washed=slope=>smooth(8,45,slope);
-function onSlope(p){const l=washed(p.slope);if(!l)return p;const k=v=>1-v*l;return{...p,depth:p.depth*k(.85),t0:p.t0*k(.7),t1:p.t1*k(.5),t2:p.t2*k(.35),t3:p.t3*k(.35),flakes:p.flakes*k(.6),scales:p.scales*k(.8),cones:p.cones*k(.8),stones:mix(p.stones,.5,l*.7),crumb:p.crumb+8*l,needles:p.needles*k(.2),redwood:p.redwood*k(.4),muck:p.muck*k(1),damp:p.damp*k(.35)}}
+function onSlope(p){const l=washed(p.slope);if(!l)return p;const q={...p};for(const id in STEEP.p)if(!KEEPS.includes(id))q[id]=mix(p[id],/^t\d$/.test(id)?Math.max(p[id],STEEP.p[id]):STEEP.p[id],l);
+ // The recipe has no needles, red wood or dark places.
+ for(const id of['needles','redwood','holes'])q[id]=p[id]*(1-l);
+ // This counts waves, which have to fit.
+ q.across=Math.round(q.across);return q}
 /// With `isQuick`, 3D sticks fall only for a moment. That is enough while a slider moves.
 function grow(s,side,isQuick=false){
- const T0=performance.now(),p=onSlope(s.p),lost=washed(p.slope),c={};for(const[id]of COLORS)c[id]=rgb(s.c[id]);
+ const T0=performance.now(),p=onSlope(s.p),lost=washed(p.slope),c={};for(const[id]of COLORS)c[id]=STEEP.c[id]?mix3(rgb(s.c[id]),rgb(STEEP.c[id]),lost):rgb(s.c[id]);
  if(N!=side||!H){N=side;H=new Float32Array(N*N);C=new Uint32Array(N*N);T=new Float32Array(N*N)}
  np=nc=0;const seed=s.seed*101,px=N/WIDE,R=p.trunk/2,foot=[WIDE/2,0];
  // How much of the usual litter a place gets: patches, the heap in the middle, and little near a trunk.
@@ -269,7 +279,7 @@ function grow(s,side,isQuick=false){
  const holes=patches(4,p.holes,seed+12,.07),reds=patches(3,p.redwood,seed+13,.13),hole=(x,z)=>read(holes,x,z),red=(x,z)=>read(reds,x,z);
  const share=(x,z)=>(1-.96*hole(x,z))*mix(1,read(patch,x,z),p.uneven)*mix(1,Math.exp(-((x-1)**2+(z-1)**2)/.28),p.heap);
  // ---- soil
- const key=JSON.stringify([s.seed,N,p.damp,p.crumb,p.crumbs,p.stones,p.lumps,p.across,p.muck,p.trunk,p.holes,s.c.dry,s.c.wet,s.c.muck,s.c.deep]);
+ const key=JSON.stringify([s.seed,N,p.damp,p.crumb,p.crumbs,p.stones,p.lumps,p.across,p.muck,p.trunk,p.holes,s.c.dry,s.c.wet,s.c.muck,s.c.deep,lost]);
  if(key!=soilKey){
   const lump=bumps(p.across,5,seed+2),tone=bumps(5,5,seed+3),earth=mix3(c.dry,c.wet,p.damp),deep=mix3(c.deep,mix3(c.deep,c.wet,.25),1-p.damp),soil=t=>mix3(earth,deep,t),hue=Array.from({length:64},(_,i)=>pack(soil((i>>3)/7),.72+(i&7)*.08,p.damp*.35));
   const high=(x,z)=>(read(lump,x,z)-.5)*p.lumps*.025+(R?.09*Math.exp(-Math.max(0,fromTrunk(x,z))/.22):0);
@@ -285,7 +295,7 @@ function grow(s,side,isQuick=false){
  }else{H.set(soilH);C.set(soilC)}
  // ---- the old litter: its thickness is a surface, not a heap of sticks
  const wetness=mix(1,.6,p.damp),old=mix3(c.rot,c.bark,.25),olds=Array.from({length:16},(_,i)=>mix3(old,c.red,i/15*.9)),litter=(x,z)=>olds[Math.round(red((x%WIDE+WIDE)%WIDE,(z%WIDE+WIDE)%WIDE)*15)],fine=bumps(24,3,seed+6),r6=chance(seed+7);
- if(p.depth>0)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+.5)/px,z=(j+.5)/px,held=lost?mix(1,clamp((height(soilH,x,z+.03)-height(soilH,x,z))*90,0,3),lost):1,d=p.depth/100*share(x,z)*open(x,z)*held,n=r6();if(d<.0005)continue;const k=j*N+i,f=read(fine,x,z);H[k]+=d*(.75+.5*f)+n*Math.min(.003,d*.3);
+ if(p.depth>0)for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i+.5)/px,z=(j+.5)/px,held=lost?mix(1,clamp((height(soilH,x,z+.03)-height(soilH,x,z))*90,0,3),lost*.3):1,d=p.depth/100*share(x,z)*open(x,z)*held,n=r6();if(d<.0005)continue;const k=j*N+i,f=read(fine,x,z);H[k]+=d*(.75+.5*f)+n*Math.min(.003,d*.3);
   if(n<smooth(.001,.02,d))C[k]=pack(litter(x,z),wetness*(.55+.6*f+.35*n),p.damp*.3)}
  T.set(H);const before=H.slice();
  // ---- the log, and litter against it
@@ -363,9 +373,11 @@ function grow(s,side,isQuick=false){
   // Colours, bark and wetness move nothing, so a pile that is known already is not dropped again.
   const begin=fresh,{damp,bark,crust,...rest0}=p,key=JSON.stringify([s.seed,N,isQuick,settled.length,rest0]),known=piles.get(key);let how;
   if(known){how=known.how;fresh=fresh.filter((_,i)=>known.at[i]);bodies=bodies.filter((_,i)=>known.at[i]);const at=known.at.filter(Boolean);bodies.forEach((b,i)=>{b.at=at[i].map(v=>v.slice())})}
-  else{const all=bodies;for(let tries=0;tries<8;tries++){const last=how;how=tumble(bodies,lying,ground,(1-p.loose)*.8,trunk,foot,tries?0:isQuick?300:2400,ENOUGH[+isQuick],p.slope*RAD);
+  else{const all=bodies;for(let tries=0;tries<24;tries++){const last=how;how=tumble(bodies,lying,ground,(1-p.loose)*.8,trunk,foot,tries?0:isQuick?300:2400,ENOUGH[+isQuick],p.slope*RAD);
     if(last)how.drift=last.drift;
     // Two sticks can be wedged through each other for good. Then the lighter one falls again, after the others.
+    // That looks only where their middles are closest, and the thick end of a stick can be in another one elsewhere.
+    if(how.overlap<=.0005&&!isQuick){const all=[...bodies,...lying],[a,b,deep]=clipping({lying:all}).most;if(deep){how.overlap=deep;how.jam=b<bodies.length&&all[b].light>all[a].light?all[b]:all[a]}}
     if(how.overlap<=.0005||!how.jam)break;const i=bodies.indexOf(how.jam);bodies=bodies.filter((_,k)=>k!=i);fresh=fresh.filter((_,k)=>k!=i)}
    if(piles.size>15)piles.delete(piles.keys().next().value);piles.set(key,{how,at:all.map(b=>bodies.includes(b)?b.at.map(v=>v.slice()):null)})}
   settled.push(how);const gone=begin.filter(f=>!fresh.includes(f));if(again>3)for(const f of gone)measure(f.parts,-1);
@@ -634,13 +646,13 @@ function clipping(g){
  g.lying.forEach((b,i)=>{if(!b.parts[0].snapped)return;for(const q of rods[i]){const n=Math.ceil(Math.hypot(...add(q.b,q.a,-1))/.003);for(let k=0;k<=n;k++){const t=k/n,x=mix(q.a[0],q.b[0],t),y=mix(q.a[1],q.b[1],t),z=mix(q.a[2],q.b[2],t),r=mix(q.ra,q.rb,t);
    if(g.trunk){const far=g.trunk(y)+r-Math.hypot(x-1-beside(x,1),z-beside(z,0));if(far>.0005)out.push([i,-1,far])}
    rods.forEach((others,j)=>{if(j==i)return;for(const o of others){const cx=(o.a[0]+o.b[0])/2,cz=(o.a[2]+o.b[2])/2,X=x-beside(x,cx)-o.a[0],Y=y-o.a[1],Z=z-beside(z,cz)-o.a[2],u=o.b[0]-o.a[0],v=o.b[1]-o.a[1],w=o.b[2]-o.a[2],s=clamp((X*u+Y*v+Z*w)/(u*u+v*v+w*w),0,1),d=(X-u*s)**2+(Y-v*s)**2+(Z-w*s)**2,l=r+mix(o.ra,o.rb,s);if(d<l*l&&l-Math.sqrt(d)>.0005)out.push([Math.min(i,j),Math.max(i,j),l-Math.sqrt(d)])}})}}});
- const pairs=new Set(out.map(q=>q[0]+' '+q[1]));return{pairs:pairs.size,worst:out.reduce((a,q)=>Math.max(a,q[2]),0)}}
+ const pairs=new Set(out.map(q=>q[0]+' '+q[1]));return{pairs:pairs.size,most:out.reduce((a,q)=>q[2]>a[2]?q:a,[0,0,0]),worst:out.reduce((a,q)=>Math.max(a,q[2]),0)}}
 // For the check below, and to look at numbers in the console.
 window.lab={clipping,onSlope,piles,KINDS,PARAMS,start,checked,grow,choose:id=>choose(KINDS.findIndex(k=>k[0]==id)),recipe:i=>JSON.stringify({place:KINDS[i][0],...start(i)}),get made(){return made},get heights(){return H}};
 // With #export=2,1 at the end of the address, the page writes the third place on the second of these slopes into itself, for
 // tools/ground_lab/export.ps1. In the game the sticks lie elsewhere than in the picture, so there are no mounds over them. It
 // has how many numbers follow, points along a side, heights, colours, and all 3D sticks.
-const SLOPES=[0,23,38];
+const SLOPES=[0,26,42];
 /// A trunk stands at one place, so its ground can't repeat. This is only the ground right at it.
 const RING={trunk:0,depth:1,t0:22,t1:1.6,t2:.12,flakes:330,uneven:.7};
 if(/^#export=\d,\d$/.test(location.hash)){
@@ -679,8 +691,9 @@ if(/^#check(=\d)?$/.test(location.hash)){
   if(canCopy(s))for(const along of[1,N]){const across=N+1-along,steps=Array.from({length:N},(_,m)=>{let v=0;const q=(m+N-1)%N;for(let k=0;k<N;k++)v+=Math.abs(H[k*across+m*along]-H[k*across+q*along]);return v});is(steps[0]<=Math.max(...steps.slice(1)),at+'a seam at the edge')}
   const fine=get(i,{},1024).facts;is(Math.abs(fine.deep-g.facts.deep)<Math.max(.6,g.facts.deep*.2),at+`${g.facts.deep.toFixed(1)} cm deep, but ${fine.deep.toFixed(1)} in fine detail`);
   const more=get(i,{depth:Math.min(45,p.depth+10)}).facts;is(more.deep>g.facts.deep+1,at+'the depth does nothing');
-  // Steep ground keeps less litter. Sticks lie still there too, and still not in each other.
-  {const g=get(i,{slope:38}),c=clipping(g);is(g.facts.deep<fine.deep*.8,at+'a slope keeps all litter');is(!c.pairs&&!g.facts.isFalling,at+'on a slope: '+c.pairs+' pairs overlap, or some still slide')}
+  // Steep ground is Ales's recipe. Sticks lie still there too, and still not in each other.
+  {const q=onSlope({...p,slope:45});for(const id in STEEP.p)if(!KEEPS.includes(id))is(Math.abs(q[id]-STEEP.p[id])<1e-9||/^t\d$/.test(id)&&q[id]==p[id],at+'steep ground has another '+id);is(!q.needles&&!q.redwood&&!q.holes,at+'needles, red wood or dark places on steep ground')}
+  {const g=get(i,{slope:42}),c=clipping(g);is(g.facts.deep>(p.trunk?7:9),at+'only '+g.facts.deep.toFixed(1)+' cm on a slope');is(!c.pairs&&!g.facts.isFalling,at+'on a slope: '+c.pairs+' pairs overlap by up to '+(c.worst*1000).toFixed(2)+' mm, or some still slide')}
   get(i,{damp:0});const dry=bright();get(i,{damp:1});is(bright()<dry*.8,at+'wet ground is not darker');
   // Where 3D begins changes how sticks are drawn, and not how much wood there is.
   const few=get(i,{solid:40}).facts,many=get(i,{solid:6}).facts;is(many.solid>few.solid&&Math.abs(many.m1-few.m1)<Math.max(1.3,few.m1*.2),at+'3D changes the amount of wood');
@@ -697,8 +710,9 @@ if(/^#check(=\d)?$/.test(location.hash)){
   localStorage.setItem(KEPT,'broken');let isRefused=false;try{keepAs('c')}catch{isRefused=true}is(isRefused&&localStorage.getItem(KEPT)=='broken','writes over recipes that it cannot read');
  }catch(e){wrong.push('own recipes: '+e)}finally{try{localStorage.removeItem(KEPT)}catch{}KEPT=place;[kind,now]=before}}
  // The game will be built from these files, so they have to be what the lab shows.
- const files=location.protocol=='file:'?[]:KINDS;
- Promise.all(files.map(async(k,i)=>{try{const r=await(await fetch('recipes/'+k[0]+'.json')).json();is(r.place==k[0]&&JSON.stringify(checked(i,r))==JSON.stringify(start(i)),k[0]+'.json: not what the lab has')}catch(e){wrong.push(k[0]+'.json: '+e)}})).then(()=>root.dataset.check=wrong.join('; ')||'all fine, with '+files.length+' files'+(only?', only place '+only:''));
+ const files=location.protocol=='file:'?[]:[...KINDS];
+ if(files.length)files.push(['steep_slope']);
+ Promise.all(files.map(async(k,i)=>{try{const r=await(await fetch('recipes/'+k[0]+'.json')).json();is(i==KINDS.length?JSON.stringify(r)==JSON.stringify(STEEP):r.place==k[0]&&JSON.stringify(checked(i,r))==JSON.stringify(start(i)),k[0]+'.json: not what the lab has')}catch(e){wrong.push(k[0]+'.json: '+e)}})).then(()=>root.dataset.check=wrong.join('; ')||'all fine, with '+files.length+' files'+(only?', only place '+only:''));
  rebuild(finest());
 }
 }

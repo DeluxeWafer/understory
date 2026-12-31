@@ -36,6 +36,8 @@ const HORSEHAIR: usize = 2;
 const MOSS: usize = 3;
 const CUSHION: usize = 4;
 const LETTUCE: usize = 5;
+/// Strands on the bark of trunks.
+const ON_BARK: usize = 6;
 
 /// A limb, or a part of one, as something to grow on.
 pub struct Limb {
@@ -218,8 +220,70 @@ pub fn grow(tree: &Tree, limbs: &[Limb], first_picture: usize) -> Vec<Tuft> {
             on.moss(mossy, &mut random, &mut tufts);
         }
     }
+    on_faces(tree, first_picture, &mut tufts);
     tufts.sort_by(|a, b| a.order().total_cmp(&b.order()));
     tufts
+}
+
+/// How many patches of strands the trunk of an old tree can have, between which heights in
+/// metres, and how many strands there are in each. Guesses: Ales wants them in some places.
+const FACES: u32 = 15;
+const FACES_HIGH: [f32; 2] = [1.6, 14.0];
+const ON_FACE: u32 = 34;
+
+/// Strands that hang from the bark of the trunk itself, in patches.
+fn on_faces(tree: &Tree, first_picture: usize, tufts: &mut Vec<Tuft>) {
+    let mut random = Random(tree.seed + 13_000);
+    let grows = Kinds::WitchsHair.on_tree(tree.years());
+    let highest = FACES_HIGH[1].min(tree.height * 0.4);
+    for _ in 0..FACES {
+        // More of them low, where someone on the ground sees them.
+        let up = random.between(0.0, 1.0).powi(2);
+        let middle = [mix(FACES_HIGH[0], highest, up), random.between(0.0, 1.0)];
+        let is_there = random.between(0.0, 1.0) < grows;
+        // Almost half of them grow everywhere, and the others only further up in the mountains.
+        let from = random.between(-0.8, 1.0).max(0.0);
+        let mut inner = Random(random.bits());
+        if !is_there || tree.trunk < 0.5 {
+            continue;
+        }
+        let around = std::f32::consts::TAU * tree.trunk_radius(middle[0]);
+        let places: Vec<_> = (0..ON_FACE)
+            .map(|_| {
+                // Closer together in the middle of the patch.
+                let [up, aside] =
+                    [0.9, 0.55].map(|far| far * inner.between(-1.0, 1.0) * inner.between(0.2, 1.0));
+                let height = (middle[0] + up).max(FACES_HIGH[0] - 0.4);
+                [height, (middle[1] + aside / around).rem_euclid(1.0)]
+            })
+            .collect();
+        for ([height, turn], bark) in places.iter().zip(tree.on_bark(&places)) {
+            let (sin, cos) = (turn * std::f32::consts::TAU).sin_cos();
+            let long = (0.09 - 0.11 * inner.between(1e-3, 1.0).ln()).min(0.45);
+            // Never into the ground.
+            let long = long.min(height - 0.6);
+            // Half of them show the picture the other way around.
+            let wide = (0.08 + 0.5 * long)
+                * if inner.bits().is_multiple_of(2) {
+                    1.0
+                } else {
+                    -1.0
+                };
+            let wide = wide * inner.between(0.8, 1.25);
+            let at = add(bark, [cos, 0.0, sin], 0.02);
+            tufts.push(Tuft {
+                at,
+                along: [0.0, -long, 0.0],
+                across: [-sin * wide, 0.0, cos * wide],
+                picture: first_picture + ON_BARK,
+                from,
+                needs_height: true,
+                light: tree.open_sky(at).max(0.6),
+                bright: inner.between(0.8, 1.1),
+                ..Tuft::default()
+            });
+        }
+    }
 }
 
 /// A straight piece of a limb.
@@ -425,17 +489,19 @@ impl Piece<'_> {
 pub fn pictures() -> Vec<Image> {
     vec![
         // Pale yellowish green, which stands out from needles even in the shade.
-        hair(700, [186.0, 194.0, 146.0], 170),
-        hair(701, [178.0, 188.0, 136.0], 130),
-        hair(702, [66.0, 50.0, 38.0], 80),
+        hair(700, [186.0, 194.0, 146.0], 170, 0.0),
+        hair(701, [178.0, 188.0, 136.0], 130, 0.0),
+        hair(702, [66.0, 50.0, 38.0], 80, 0.0),
         moss([0.42, 0.72]),
         moss([0.95, 1.1]),
         lettuce(),
+        hair(703, [150.0, 158.0, 122.0], 60, 0.5),
     ]
 }
 
-/// Strands with side branches. Most are short: see `grown`.
-fn hair(seed: u64, color: Vector, strands: u32) -> Image {
+/// Strands with side branches. Most are short: see `grown`. They begin along a line, as on a
+/// branch, or at any height down to a `ragged` part of the picture, as on bark.
+pub fn hair(seed: u64, color: Vector, strands: u32, ragged: f32) -> Image {
     let mut canvas = Canvas::new();
     let mut random = Random(seed);
     for strand in 0..strands {
@@ -449,6 +515,11 @@ fn hair(seed: u64, color: Vector, strands: u32) -> Image {
         let from = random.between(0.22, 0.78);
         let from = if strand == 0 { 0.5 } else { from };
         let to = 0.5 + (from - 0.5) * random.between(1.0, 1.7);
+        let top = if ragged > 0.0 && strand > 0 {
+            ragged * random.between(0.0, 1.0)
+        } else {
+            0.0
+        };
         let color = color.map(|part| part * random.between(0.72, 1.12));
         let waves = [(7.0, 0.02), (23.0, 0.008)].map(|(fast, much)| {
             let start = random.between(0.0, std::f32::consts::TAU);
@@ -462,7 +533,7 @@ fn hair(seed: u64, color: Vector, strands: u32) -> Image {
         let steps = (long * 40.0) as u32 + 2;
         let at = |step: u32| {
             let down = long * step as f32 / steps as f32;
-            [bend(down), down]
+            [bend(down), top + down * (1.0 - top)]
         };
         for step in 0..steps {
             let thin = 1.0 - step as f32 / steps as f32;
@@ -622,7 +693,8 @@ mod tests {
             long(false)
         );
         for tuft in &old {
-            assert_eq!(tuft.needs_height, tuft.picture <= HORSEHAIR);
+            let is_hair = tuft.picture <= HORSEHAIR || tuft.picture == ON_BARK;
+            assert_eq!(tuft.needs_height, is_hair);
         }
     }
 
@@ -718,6 +790,29 @@ mod tests {
                 assert!(high(side.at) > high(add(roof.at, roof.along, 1.0)));
                 assert!(roof.is_wrapped && side.is_wrapped);
             }
+        }
+    }
+
+    #[test]
+    fn strands_hang_from_the_faces_of_some_old_trunks() {
+        let faces = |number: usize| {
+            let mut tufts = Vec::new();
+            on_faces(&KINDS[0].trees[number], 0, &mut tufts);
+            tufts
+        };
+        assert!(faces(0).is_empty() && faces(1).is_empty());
+        let tree = &KINDS[0].trees[5];
+        let old = faces(5);
+        assert!(old.len() > 50, "{}", old.len());
+        // More of them where it is higher.
+        let low = old.iter().filter(|tuft| tuft.from == 0.0).count();
+        assert!(low < old.len(), "{low}");
+        for tuft in &old {
+            let [x, y, z] = tuft.at;
+            let middle = tree.trunk_at(y);
+            let away = (x - middle[0]).hypot(z - middle[2]) / tree.trunk_radius(y);
+            assert!(tuft.needs_height && (0.7..1.9).contains(&away), "{away}");
+            assert!(y + tuft.along[1] > 0.5);
         }
     }
 

@@ -2173,8 +2173,8 @@ mod tests {
         let twigs = share(kind, &[0], &images, &barks, Some(&lab(&own)), FEW, 0);
         assert_eq!(twigs.trees[0].places, own.trees[0].places);
         let counts = [&twigs.sprays, &twigs.small].map(Vec::len);
-        // Six more are of moss and lichen.
-        assert_eq!((counts, twigs.twigs.len()), ([2 + 6, 4], 2));
+        // Seven more are of moss and lichen.
+        assert_eq!((counts, twigs.twigs.len()), ([2 + 7, 4], 2));
         for (own, new) in own.kinds.iter().zip(&twigs.kinds) {
             assert!(new.small.is_empty() && new.groups.is_empty());
             assert_eq!(new.sprays.len(), new.twigs.len());

@@ -139,8 +139,8 @@ What Ales asked for on 2026-12-30, after walking through the first version: much
 
 - **Needles** are back. They had been taken out on 2026-12-29 by mistake: Ales had taken the white sticks painted on the soil for needles. They are brown, 1 to 3 cm long, and 14,000 to 42,000 are thrown on each square metre. Fewer stay where red wood or bare soil is.
 - **Red rotten wood** covers 15 to 50% of a place, in patches with soft edges, with crumbs and little blocks. Wood rotted by brown rot breaks into blocks like that.
-- **Deep soil:** 3 to 20% of a place has nearly no litter, and the soil there is dark.
-- **Sticks** come in three kinds (`LAB_WOODS`): dark bark all over, bark in torn pieces with pale wood between them, and only pale wood. Of those meant to stand, 59% are to be pale, and 7% of those that lie (`PALE`), unless there is no pale model of that size. In a sample of 25 places, sticks that reach up out of the litter are pale three times as often as others.
+- **Deep soil:** dark spots only on bare ground: 5% of a dry ridge, and wherever the litter is thin. None on slopes (Ales, 2026-12-30).
+- **Sticks** come in four kinds (`LAB_WOODS`): dark bark all over, bark in torn pieces with pale wood between them, and only pale wood. Of those meant to stand, 59% are to be pale, and 7% of those that lie (`PALE`), unless there is no pale model of that size. In a sample of 25 places, sticks that reach up out of the litter are pale three times as often as others. The fourth has crusts of grey-green lichen and wisps of beard lichen. Of the sticks that stand up, 18% are meant to have it in the lowest forests and 47% in the highest, and 2 to 6% of those that lie (`LICHEN`). All guesses.
 
 All of these numbers are guesses, to be judged by eye.
 
@@ -152,6 +152,7 @@ Ales wants a nearly solid layer of dead twigs over the whole forest: 3 cm at lea
 - Mounds over limbs, against logs and rocks, and around thick trunks. Thick logs always show.
 - **On slopes** litter slides down and stops above whatever lies across: up to half as high again and almost twice as wide there, and nearly nothing right below, for up to 2 m below the widest things. A log that lies straight down the slope holds up nothing. From 3 degrees on, and all of it from 29 degrees on. Loose sticks follow the thickness of the litter, so they collect in the same places.
 - **Thin litter shows soil:** below 5.5 cm crumbs of dark soil come through between the needles, and below 1.2 cm there is only soil. The picture is the one that all ground had until 2026-12-30, without its pale twigs (`soil.rs` in the baker).
+- **Steep ground follows Ales's recipe** (`recipes/steep_slope.json`): litter there is 15 cm thick and almost even, with more thick sticks and without needles or red wood. It begins at 8 degrees and is complete at 45. The pictures change at about 17 and 33 degrees, a little differently in every cell.
 - None in streams, with a ragged edge, and none on slopes steeper than about 53 degrees.
 - 60% of the average height that sticks have above it, so it climbs into piles. Its points are too far apart to wrap single sticks.
 
@@ -178,13 +179,13 @@ Limits: twigs are stiff and never break, so a storm pile is airy, with tips up t
 - Muck fills the deepest hollows up to one level.
 - Everything repeats every 2 m without a seam, except with a trunk or a log.
 
-**Slope** (a slider, 0 to 45 degrees): on a slope the 3D sticks roll and slide downhill while they fall, litter gets thinner and washes out, and what is left collects uphill of sticks and lumps. The lower edge of the picture is downhill.
+**Slope** (a slider, 0 to 45 degrees): the steeper it is, the more every place turns into Ales's recipe for 45 degrees, colours included, and needles, red wood and dark spots fade out. What a place has more of in sticks, it keeps. 3D sticks roll and slide downhill while they fall. The lower edge of the picture is downhill.
 
 **What it can't show:** where each kind of ground lies on the map, and what it costs.
 
 ## The lab's ground in the game (a prototype)
 
-What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 15 pictures for the blanket (five places on three slopes each, made at 0, 23 and 38 degrees), one of bare soil from the baker, and 14 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
+What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 15 pictures for the blanket (five places on three slopes each, made at 0, 26 and 42 degrees), one of bare soil from the baker, and 17 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
 
 **Which place is where:**
 

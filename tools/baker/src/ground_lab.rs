@@ -7,6 +7,7 @@ use std::{error::Error, fs, thread};
 use game::{LAB_STICKS, LAB_WOODS, Random, Wood};
 use render::{
     MOSAIC_PICTURE, MosaicImage, MosaicPictures, SOIL_PICTURE, Species, TreeMesh, TreeShape,
+    TreeVertex,
 };
 
 use crate::{
@@ -208,6 +209,7 @@ fn look(wood: Wood, radius: f32, lights: &Lights) -> (Picture, Vector) {
     let divided = |color: Vector, light: Vector| [0, 1, 2].map(|part| color[part] / light[part]);
     match wood {
         Wood::Pale => (Picture::BareWood, divided(PALE, lights.bare)),
+        Wood::Lichen if radius > THIN => (Picture::LichenBark, [1.0; 3]),
         Wood::Patchy if radius > THIN => (Picture::PatchyBark, [1.0; 3]),
         Wood::Bark if radius > 2.0 * THIN => (Picture::Bark, divided(DARK, lights.bark)),
         _ => (Picture::BareWood, divided(DARK, lights.bare)),
@@ -302,7 +304,68 @@ fn single(stick: &[Part], wood: Wood, lights: &Lights) -> TreeShape {
             add_part(&mut meshes[1], part, look, 3, 3, lower);
         }
     }
+    if wood == Wood::Lichen {
+        let path: Vec<_> = (stick[0].path.iter())
+            .map(|(at, r)| (lower(*at), *r))
+            .collect();
+        for (mesh, every) in meshes.iter_mut().zip([1, 2]) {
+            beards(mesh, &path, every);
+        }
+    }
     shape(meshes)
+}
+
+/// Strands of beard lichen for each metre of a stick.
+const BEARDS: f32 = 9.0;
+
+/// They hang down from both sides of a stick, a little outwards so that some show where it
+/// lies on the ground. `every` leaves some out, for further away.
+fn beards(mesh: &mut TreeMesh, path: &[(Vector, f32)], every: usize) {
+    let [first, last] = [path[0].0, path[path.len() - 1].0];
+    let long = length(add(last, first, -1.0));
+    let mut random = Random(9000 + (long * 1000.0) as u64);
+    for number in 0..(long * BEARDS) as usize {
+        let [part, tall, wide, out, light, sways] = [
+            (0.08, 0.92),
+            (0.05, 0.2),
+            (0.05, 0.11),
+            (0.15, 0.7),
+            (0.75, 1.0),
+            (-0.35, 0.35),
+        ]
+        .map(|(low, high)| random.between(low, high));
+        if number % every != 0 {
+            continue;
+        }
+        let at = part * (path.len() - 1) as f32;
+        let [(from, r), (to, _)] = [path[at as usize], path[at as usize + 1]];
+        let middle: Vector = std::array::from_fn(|axis| mix(from[axis], to[axis], at.fract()));
+        let side = if (number / every).is_multiple_of(2) {
+            1.0
+        } else {
+            -1.0
+        };
+        let start = mesh.vertices.len() as u32;
+        for corner in 0..4 {
+            let [x, down] = [corner & 1, corner >> 1].map(|part| part as f32);
+            let off = side * (r * 0.8 + down * out * tall);
+            // Wisps end in a point, or nearly.
+            let across = (x - 0.5) * wide * every as f32 * (1.0 - 0.75 * down);
+            let place = [across + down * sways * tall, r * 0.5 - down * tall, off];
+            mesh.vertices.push(TreeVertex {
+                position: add(middle, place, 1.0),
+                normal: unit([0.0, 0.8, side]),
+                open_sky: 1.0,
+                color: [(light * 255.0) as u8; 3],
+                material: Picture::Beard as u8,
+                uv: [x, down * 0.998],
+                along_branch: 0.0,
+                moment: 0.0,
+            });
+        }
+        mesh.indices
+            .extend([0, 1, 3, 0, 3, 2].map(|corner| start + corner));
+    }
 }
 
 fn shape(meshes: [TreeMesh; 2]) -> TreeShape {

@@ -47,6 +47,10 @@ pub enum Picture {
     LadyFern,
     DevilsClub,
     PatchyBark,
+    /// Bark with crusts and small leaves of pale lichen.
+    LichenBark,
+    /// Strands of beard lichen that hang down.
+    Beard,
 }
 
 pub fn all() -> Vec<Image> {
@@ -72,6 +76,13 @@ pub fn all() -> Vec<Image> {
     images.push(ferns::picture(&ferns::LADY, 702));
     images.push(devils_club::picture());
     images.push(patchy_bark());
+    images.push(lichen_bark());
+    images.push(crate::epiphytes::hair(
+        705,
+        [138.0, 145.0, 110.0],
+        100,
+        0.35,
+    ));
     images
 }
 
@@ -338,6 +349,29 @@ fn patchy_bark() -> Image {
     })
 }
 
+/// Bark as above, with round patches of grey-green lichen. They have paler edges, where they
+/// grow, and some have run into each other.
+fn lichen_bark() -> Image {
+    solid(|[across, along]| {
+        let ridge = bumps([across, along], [72, 40], 813) * 0.6
+            + bumps([across, along], [150, 90], 814) * 0.4;
+        let dark = blend([44.0, 33.0, 25.0], [84.0, 64.0, 49.0], ridge);
+        let ragged = 0.35 * (rough([across, along], 40, 3, 811) - 0.5);
+        let [near, _] = cells([across, along], 9, 812);
+        let where_it_grows = rough([across, along], 4, 2, 810);
+        let size = mix(0.1, 0.75, step(0.38, 0.62, where_it_grows));
+        let covers = 1.0 - step(size - 0.05, size, near + ragged);
+        let edge = step(size - 0.25, size - 0.05, near + ragged);
+        let grain = bumps([across, along], [120, 120], 815);
+        let pale = blend(
+            [92.0, 100.0, 80.0],
+            [146.0, 152.0, 124.0],
+            edge * 0.6 + grain * 0.4,
+        );
+        blend(dark, pale, covers * 0.9)
+    })
+}
+
 /// Twinflower and others like it: thin stems that creep over the ground, with pairs of round
 /// leaves about 1 cm long. On a card of about 40 cm.
 fn trailing() -> Image {
@@ -415,11 +449,12 @@ mod tests {
     #[test]
     fn pictures_are_solid_or_cut_out() {
         let images = all();
-        assert_eq!(images.len(), Picture::PatchyBark as usize + 1);
+        assert_eq!(images.len(), Picture::Beard as usize + 1);
         for (number, image) in images.iter().enumerate() {
             let filled = image.iter().filter(|pixel| pixel[3] == 255).count();
             let share = filled as f32 / image.len() as f32;
-            let is_wood = [Picture::BareWood, Picture::PatchyBark].map(|wood| wood as usize);
+            let is_wood = [Picture::BareWood, Picture::PatchyBark, Picture::LichenBark]
+                .map(|wood| wood as usize);
             if number < Picture::SwordFern as usize || is_wood.contains(&number) {
                 assert_eq!(share, 1.0, "picture {number}");
             } else {
