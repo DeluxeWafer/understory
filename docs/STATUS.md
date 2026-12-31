@@ -14,7 +14,7 @@ Updated on 2026-12-31. Read it after `CLAUDE.md`. **This is the one list of what
 - **P2 (forest):** in progress. Eight species cover the whole world: about 4 million trees in the canopy, and smaller ones below them around the camera. Douglas-firs and western hemlocks have twigs from the lab. All shrubs from Ales's recipes are in.
 - **Reference PC:** foliage is within its budget in the benchmark with Better, 3.62 of 4.0 ms at worst at 1920 x 1080. **At the densest places it is over:** 4.41 at (14341, 3826), and 4.08 and 4.21 at two others. With the layered floor it was so before the plants of 2026-12-31 too: 4.46, 3.96 and 4.02. CPU render prep is 0.81 to 0.83 of 1.0 ms with Better (in the benchmark 1.03 to 1.04 since the afternoon of 2026-12-31, also with older versions: measure again after a restart of the PC), without wgpu's checks of indirect draw calls.
 - **Steam Deck, estimated:** the whole frame fits with Potato, but foliage alone is over its budget. See [What the laptop says](#what-the-laptop-says-about-a-steam-deck).
-- **Everything is in `main`,** also `feat/usual-plants` since 2026-12-30, except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
+- **Everything is in `main`,** also `feat/lab-ground` with the floor in layers, its new twig files and the plan for the next floor since 2026-12-31, except `feat/rock-kinds` with `feat/moss-ground` inside it, which stays unmerged as a source for later.
 
 ## For a new session
 
@@ -22,7 +22,7 @@ Start from `main`, with a new branch.
 
 **Next, in the order Ales chose (2026-12-29):**
 1. **Ground plants:** every species of the plant lab is in the game since 2026-12-29. **Vine maple** has Ales's recipe. **The 14 low plants** have the lab's "Usual" ones, which are Claude's first versions: Ales walked through on 2026-12-30, had all but oxalis made 30% darker and a little bluer, and finds them sufficient for now. He wants a botanist to look at them. A better recipe replaces the file in `tools/plant_lab/recipes`, and then `baker floor` makes the models again, without new code. Berries and flowers are missing. `shrubs.rs`, `sprays.rs`, `grape.rs`, `huckleberry.rs`, `rhododendron.rs` and `devils_club.rs` in the baker are patterns to follow. **Mind the room:** the forest floor uses 76 of 84 models (`MAX_MODELS` in `crates/render/src/forest.rs`), and debris and rocks need some, too. No recipe is waiting.
-2. **Ground debris:** the forest floor is built anew **in layers, as a prototype that is off by default** (`feat/lab-ground`, which contains `feat/stick-physics`): `--lab-ground`, or the checkbox under "Foliage and debris". Trees, rocks and logs, large plants, sticks, blanket of litter, low plants: each layer makes room for those before it. The usual ground is one solid brown on purpose. Ales walks through it next. After that: hanging lichen, larger stones, tuning the six places in the lab, and making it the usual floor. See [GROUND.md](GROUND.md#the-forest-floor-in-layers-a-prototype). **Ales is cataloguing real ground cover** by altitude, slope, moisture and depth of soil (since 2026-12-30). Wait for that before tuning where each kind of ground lies.
+2. **Ground debris:** the forest floor is built anew **in layers, as a prototype that is off by default** (`feat/lab-ground`, which contains `feat/stick-physics`): `--lab-ground`, or the checkbox under "Foliage and debris". Trees, rocks and logs, large plants, sticks, blanket of litter, low plants: each layer makes room for those before it. The usual ground is one solid brown on purpose. Ales walks through it next. After that: hanging lichen, larger stones, tuning the six places in the lab, and making it the usual floor. See [GROUND.md](GROUND.md#the-forest-floor-in-layers-a-prototype). **Ales is cataloguing real ground cover** by altitude, slope, moisture and depth of soil (since 2026-12-30). Wait for that before tuning where each kind of ground lies. **The next version is planned and approved, and its data is together** (2026-12-31): begin with [FLOOR_PLAN.md, "Start here"](FLOOR_PLAN.md#start-here). Ales starts a new session for it. First step: broken logs.
 3. **Pacific silver fir,** whose old branches stand out most now. The renderer has no room for a third species with shared branches yet: [why](TREES.md#the-next-species-with-lab-twigs).
 4. Later: one layer of dirt on everything ([GROUND.md](GROUND.md#planned-a-bit-of-dirt-on-everything)), and proper rocks and rivers, which Ales looks forward to.
 
@@ -35,7 +35,7 @@ Start from `main`, with a new branch.
 - **Ground lab:** put it into `tools/ground_lab/recipes/<place>.json`, and the same numbers in `KINDS` in `index.html`. Then open it with `#check` through a web server. It must say "all fine, with 7 files". That takes minutes; `#check=0` to `#check=5` test one place each and can run side by side.
 
 **Baking.** What to bake after which change is in [ARCHITECTURE.md](ARCHITECTURE.md#from-a-lab-to-the-game).
-- **Use the right lab file for Douglas-firs:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. Copy the right one into an empty folder and run `baker branches <that folder> douglas_firs`. The result must be about 27.8 MB, not 26.9. Both lab files are only on Ales's PC.
+- **Use the right lab file for Douglas-firs:** `C:\dev\understory-handoff\branch-light\lab_twigs.branches` (100 MB). The one in `assets/experiments` (69 MB) is older and has no light pictures: with it, close twigs lose their light and shade, and nothing warns you. Copy the right one into an empty folder and run `baker branches <that folder> douglas_firs`. The result must be about 28.2 MB. **For western hemlocks** it is `western_hemlock_lab_twigs.branches` in the same folder (66 MB), copied as `western_hemlock.branches`, and the result has 21.6 MB, not 22.2. These lab files are only on Ales's PC.
 - **The two `_twigs.branches` files are in the repository,** and every new version stays in its history for good. Commit one only when a species is finished, and ask Ales first.
 - **Taking something from `feat/rock-kinds`:** copy single parts by hand, don't merge it. It still has the old limit of 64 models and the old layout of `look`. In the renderer of today, `Ground` is in `heights.rs`, `View` in `view.rs`, `MAX_MODELS` and `tree_bytes` in `forest.rs`. Bake `floor.trees` again afterwards.
 
@@ -64,8 +64,9 @@ These hold up the most work:
 | Do the six lab conifers go once their needles and branch angles are used for the real models? The lab fir goes too | Yes | Cleaning up |
 
 **Forest floor** (background in `GROUND.md`)
+- **How does snow lie?** That it does is decided. Open: how deep, whether it hides the floor for months as in reality, and how it slows walking. See [FLOOR_PLAN.md](FLOOR_PLAN.md#snow).
+- **Which 5 to 10 photos of ordinary forest are the target?** The new floor gets compared with them.
 - Colours of dead wood: nearly white when dry, dark grey when wet. Right like this?
-- **New twig files:** hanging lichen by age and altitude, and on the faces of trunks, needs both `_twigs.branches` files baked again (28 and 21 MB). They are ready on Ales's PC. May they be committed?
 - Do logs and boulders block the player? Large ones do, and wet ones are slippery (Ales, 2026-12-27). Small ones: suggested no. They need shapes for physics, and trails need gaps.
 - Today's plants, or evolved ones? Suggested: today's.
 - Pictures of the floor: all plants of `main` stay. May the six pictures of rock from `feat/rock-kinds` wait for the formations? Suggested: yes, because the stones of `main` use only one, and more would cost memory for nothing.
@@ -91,6 +92,7 @@ These hold up the most work:
 - **All strengths of light and shade are 1,** and all shadow maps have 1024 pixels (Ales, 2026-12-28). So are the sky's light and its reflections.
 - **Mist:** on when testing mornings or very humid air, about 1000 m of visibility. Otherwise off, until there is weather.
 - **Denser forest:** about 440 living trees per hectare. Simpler models may start closer to the camera to pay for it.
+- **The next forest floor** (Ales, 2026-12-31): a year of 180 days, snow that lies, fewer and more broken logs, and thin, patchy moss on still ground. See [FLOOR_PLAN.md](FLOOR_PLAN.md#start-here).
 - **Plant cover:** about 58%, as in the 79 real plots on our map (Ales, 2026-12-31). The game reaches 54%, and 49% on the floor in layers. Every kind of plant follows the plots, ferns too.
 
 ## Test
@@ -160,7 +162,7 @@ Changes in the baker need a new bake. Changes to `pull`, `exposure` or `CROWDED`
 - [ ] **Twisted sticks and moss on them:** 5222, 8449 looking at sticks that stand, and 7243, 6948 for moss. Too twisted, or not enough? Is the moss fluffy enough, and on enough sticks? `TWIST`, `WINDS`, `UNEVEN`, `MOSS_HIGH` and `TUFTS` in the baker's `ground_lab.rs` need `baker ground`, `MOSSY` in `lab_ground.rs` does not.
 - [ ] **Steep slopes** (`--lab-ground`): 5907, 7657 and 5173, 6950. Is this your recipe, and does it begin at the right steepness? `STEEPER` in `lab_ground.rs` for the pictures, `ON_SLOPES` in `litter.rs` for the thickness. Bare ground below obstacles is good (Ales, 2026-12-30).
 - [ ] **Lichen on sticks and trunks:** 5222, 8449 for both. Enough, too much, the right colour? `LICHEN` in `lab_ground.rs` for sticks, `FACES` in `epiphytes.rs` for trunks, which needs a bake.
-- [ ] **Hanging lichen:** fly up into an old crown (needs the new twig files). Enough strands, the right colour? From the ground it is subtle. `HAIR_TUFTS`, `LOW_HAIR` and `pictures` in `epiphytes.rs` need a bake, `HANGING_PIXELS` in `branches.wgsl` does not.
+- [ ] **Hanging lichen:** fly up into an old crown (the new twig files are in `main` since 2026-12-31). Enough strands, the right colour? From the ground it is subtle. `HAIR_TUFTS`, `LOW_HAIR` and `pictures` in `epiphytes.rs` need a bake, `HANGING_PIXELS` in `branches.wgsl` does not.
 - [ ] **The forest floor in layers** (branch `feat/lab-ground`): `cargo run --release -p game -- --lab-ground`, and compare with the checkbox under "Foliage and debris". Does anything still go through something else? Do you see repeats? Are there too many or too few sticks and large plants (about 70% are left)? Does the blanket end where it should? Plain brown means that something is still missing there. Good places: 5842, 6944 (old firs), 5874, 7714 and 5907, 7657 (dry ridge), 7253, 6940 (wet hollow), 5217, 8443 (foot of a trunk), 7243, 6948 and 5173, 6950 (storm piles), 6968, 8354 (edge of a stream), 14341, 3826 (densest).
 - [ ] **Sticks with physics** in the ground lab (branch `feat/stick-physics`): do the thick sticks lie naturally? Is the storm pile too airy, about 1 m at its highest tip?
 - [ ] **Ground lab,** `tools/ground_lab/index.html`: does each of the six places look like the real one? All numbers and colours are Claude's guesses. Send the text from "Recipe". Look with "Standing" and "Crouching" too, because that is how players see it.
@@ -252,7 +254,7 @@ From all benchmarks on battery on 2026-12-29 (commit 95fd29f, log in `understory
 **Ideas without a place in the plan**
 - Single needles as real shapes on twigs within about 30 cm of the camera, only with Best (Ales, 2026-12-29). Best is meant to be the prettiest, and may go beyond what the reference PC can do. Start with one Douglas-fir twig.
 - Building and digging are for P6, but have rules to keep in mind now: see [DESIGN.md](DESIGN.md#building-and-digging).
-- Game trails and clear, level ground, made once from the map. There is a prototype picture: `C:\dev\understory-maps\trails-preview.png`.
+- Game trails and clear, level ground, made once from the map. There is a prototype picture: `C:\dev\understory-maps\trails-preview.png`. They are the first layer of [FLOOR_PLAN.md](FLOOR_PLAN.md), with much fine red debris (Ales, 2026-12-31).
 - Thickets that slow you down (Claude, 2026-12-29). Now you can walk straight through a rhododendron that you can hardly see through.
 - Flowers on rhododendrons, once there are seasons (Ales, 2026-12-29).
 - **Gardening, farming, or both** (Ales, 2026-12-30). The player learns and gets plants from random gardening records that they find, from transplanting, and from collecting seeds. No other rules yet; open: where the records lie and what they teach. It touches the calories in [Building and digging](DESIGN.md#building-and-digging), seasons, and the maps of soil, wetness and sunlight that exist already.

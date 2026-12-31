@@ -24,7 +24,9 @@ The five stages [2], and what the models show:
 4. It sinks to the ground, mostly without bark, with moss and seedlings.
 5. A low, broken mound of red-brown crumbs.
 
-**A guess:** how many logs are in stages 1, 3, 4 and 5 (`DECAYS`). Only stage 2 comes from a source.
+**A guess:** how many logs are in stages 1, 3, 4 and 5 (`DECAYS`). Only stage 2 comes from a source. Two real forests in Washington come close to it: see [FLOOR_PLAN.md](FLOOR_PLAN.md#logs).
+
+**To change** (Ales, 2026-12-31): fewer logs, and most of them broken into pieces. See [How logs break](FLOOR_PLAN.md#how-logs-break).
 
 **Sizes** (since 2026-12-26). Small logs are about 13 m long and 0.55 m thick. Large ones go from 19 m long and 0.7 m thick to 37 m and 1.4 m, because old firs here are 1.2 to 1.4 m thick, and they fall too. About 3 per hectare are over 1.1 m. How many there are of each size is a guess: only the volume of all together is measured. At Bagby, 33 Douglas-firs died on one hectare in 39 years, 18 of them over 80 cm thick (data set TV010 of the Andrews Forest, see `FOREST_STRUCTURE.md` on `feat/denser-forest`).
 
@@ -42,6 +44,8 @@ A log lies only where the ground is within 0.75 m of a straight line below it, t
 - **Where.** Outcrops need a steep slope, little soil and hard rock, all from the geological map. Rubble and boulders lie below them. Streams get cobbles.
 - **How steep loose rock can lie.** Crushed stone holds to about 45 degrees, natural gravel with sand 25 to 30 [8]. No scree slopes are built yet.
 - **On our map** very rocky ground is rare: about 5% of andesite and 8% of basalt. Outcrops are something one finds now and then.
+
+**To change** (Ales, 2026-12-31): moss on rocks and logs is to follow every factor that matters, including how well the surface holds water. See [FLOOR_PLAN.md](FLOOR_PLAN.md). Until that is built, this is what the game does:
 
 **Moss on stones** follows the wetness of the place (2026-12-26): 3 of 100 stones on the driest ground, 85 on the wettest, and 60 in streams, where floods scour some of them. Before, about half of all stones had it everywhere. The rule is Ales's: large moss is rare, except where it is very wet. It stays (Ales, 2026-12-29). The numbers are a guess. For comparison, within about 50 m of streams in the H.J. Andrews Forest, mosses and liverworts cover 32% of valley floors and 45% of slopes, on all surfaces together [12].
 
@@ -121,6 +125,8 @@ Ales, 2026-12-29: **the ground of `feat/rock-kinds` looks better than the one in
 **To solve then:** `main` has other things in the same place, which stay: a map of plants for the colour of far ground, the blanket of litter, and the close picture of soil. That only makes a place brighter or darker than the average, so it may fit over the new colours. **Cost:** on 2026-12-25, terrain took 0.51 to 0.65 of 1.0 ms with it and 0.48 to 0.57 without, on the reference PC with forest, floor and soft shadows. That was before the pictures and the blanket, so it has to be measured again.
 
 ## The forest floor in layers (a prototype)
+
+**The next version is planned in [FLOOR_PLAN.md](FLOOR_PLAN.md)** (Ales, 2026-12-31): shared conditions first, then ten layers, with rot, history and the species of trees.
 
 Since 2026-12-30, on `feat/lab-ground`. **It is off by default.** `--lab-ground` starts with it, and the checkbox "Ground from the lab (prototype)" under "Foliage and debris" changes between it and the usual floor. The order is Ales's: each layer makes room for those before it. The code is `floor/layers.rs` in the game, with `room.rs` (who makes room), `sticks.rs` (how a stick lies) and `lab_ground.rs` (which place of the lab is where).
 
@@ -229,6 +235,8 @@ Memo from Ales, 2026-12-27. Not built yet. **One layer adds dirt to everything t
 1. Plants, trees and rocks are placed.
 2. **Dirt:** small mounds at their feet, and some dirt on their lowest parts.
 3. The web of dead twigs (the blanket of litter) goes over it, and follows the mounds.
+
+**Splashed dirt** (Ales, 2026-12-31): fine red debris coats the lowest bark and rough plant matter nearby, most of all beside game trails and where rain splashes it up and it cakes on. How high is not known yet.
 
 **What exists already, and could move into it:**
 

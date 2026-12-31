@@ -2519,3 +2519,11 @@ Tests: **five changed because the decision did:** trillium may be 90 of 1000 low
 Known issues: devil's club has half of what the plots have. Bare patches of several metres remain between the plants.
 Concepts: none new
 Unsafe / new dependencies: none
+
+## 2026-12-31: Plan and data for the next forest floor (feat/lab-ground)
+What changed: Documents and two baked files, no code. Both `_twigs.branches` files are new, with hanging lichen by age and altitude, and on the faces of trunks (Ales, 2026-12-31). `docs/FLOOR_PLAN.md` holds the approved plan for the forest floor, Ales's decisions, and numbers from papers, snow stations and four NEON data sets. `docs/floor_data` has the results as small tables. Decided: a year of 180 days, snow that lies, fewer and more broken logs, and thin, patchy moss on still ground.
+Why: Ales wants the information together before a new session turns it into models.
+Measured: nothing new. The measurements of the entries before this one were made with these twig files on Ales's PC, where they have been since 2026-12-30.
+Tests: 580 pass. Both twig files were baked again and came out the same, byte for byte.
+Concepts: none new
+Unsafe / new dependencies: none

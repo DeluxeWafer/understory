@@ -6,6 +6,8 @@ What was measured in old Douglas-fir forests, and what the baker makes of it (`t
 
 Moss only grows on hard surfaces such as large wood, and large moss and leafy lichen are rare except in very wet places. **Hanging lichen is different** (Ales, 2026-12-30): it grows in every old forest, in long strands high up and short tufts on dead branches lower down, more of it the higher a place is above the sea, and hardly any on young trees. **Sticks on damp ground** may have fluffy moss too, from 14 mm on (Ales, 2026-12-30): see [GROUND.md](GROUND.md#the-look-of-the-floor). These are decisions for the game. Real old forests of this area have more than that on average: see "How much".
 
+**For moss on rocks and logs on the ground, this rule is to be replaced** (Ales, 2026-12-31) by one that counts every factor: see [FLOOR_PLAN.md](FLOOR_PLAN.md). Thin, patchy moss may grow on litter, too. Moss on trees keeps the rule.
+
 ## How much
 
 Tonnes per hectare, from three stands (McCune 1993 [1]). The oldest is in the H.J. Andrews Forest, in the same mountains as our map, at 915 m:

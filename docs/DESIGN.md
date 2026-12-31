@@ -351,7 +351,8 @@ Ticked questions are answered. Ales's own words are below the list.
 - [x] **Commercial or personal?** Personal, maybe commercial if it turns out playable.
 - [x] **Camera:** First person.
 - [x] **Hunting and combat:** In scope.
-- [ ] **Time scale:** a day lasts about 45 real minutes. Still open: do seasons pass within one playthrough?
+- [x] **Time scale:** a day lasts about 45 real minutes, and a year has 180 days (Ales, 2026-12-31), both tunable. Seasons are planned, and snow lies. See [FLOOR_PLAN.md](FLOOR_PLAN.md#how-long-is-a-year).
+- [ ] **Changing ground:** do heavy use and picking things up change the ground for good? Ales's idea and a way to build it are in [FLOOR_PLAN.md](FLOOR_PLAN.md#ground-that-changes-during-play-aless-idea-not-decided).
 - [ ] **Building:** is a shelter a camp that one leaves behind, or a home that one keeps improving? See "Building and digging".
 - [ ] **Title:** check *Nurse Log* against Steam and the trademark databases.
 

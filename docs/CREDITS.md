@@ -18,4 +18,5 @@ Facts and numbers from these shaped the game. None of their text, drawings or ph
 - **USDA Forest Service:** *Silvics of North America* (Agriculture Handbook 654), the Fire Effects Information System, and Spies and Franklin 1991 (PNW-GTR-285). For where trees and shrubs grow, and how much of everything an old forest has.
 - **Sollins, P., and others. 1987.** *Canadian Journal of Forest Research* 17. For how logs decay.
 - **Verdian, J. P., and others. 2021.** *Earth Surface Dynamics* 9, CC BY 4.0. For the shapes of broken stones.
-- The full list for the forest floor is in `docs/GROUND.md`.
+- **NEON (National Ecological Observatory Network),** RELEASE-2026, four data sets from Wind River and Abby Road. For what covers the ground, logs and litterfall. The exact citations they ask for are sources 9 to 12 in `docs/FLOOR_PLAN.md`.
+- The full lists for the forest floor are in `docs/GROUND.md` and `docs/FLOOR_PLAN.md`.
