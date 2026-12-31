@@ -24,7 +24,7 @@ For the session that turns this into models and rules. Every decision and every 
 
 **Suggested order,** each step to be judged by eye before the next:
 
-1. **Broken logs.** Built on 2026-12-31, for Ales to judge: see [GROUND.md](GROUND.md#broken-logs). Slabs of bark and stubs of branches in the gaps are missing, and breaks don't look for rocks or other logs.
+1. **Broken logs.** Built on 2026-12-31, and good for this first layer (Ales, the same day): see [GROUND.md](GROUND.md#broken-logs). Slabs of bark and stubs of branches in the gaps are missing, and breaks don't look for rocks or other logs.
 2. **Conditions:** one dampness, history, species of the trees nearby.
 3. **Litter from fall and rot,** with needles as most of what one sees.
 4. **Moss,** on rock and wood first, then thin on litter.

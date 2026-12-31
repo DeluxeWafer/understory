@@ -271,6 +271,15 @@ Memo from Ales, 2026-12-27. Not built yet. **One layer adds dirt to everything t
 
 **Until then:** plants from the plant lab get no mound of their own.
 
+## Riverbanks (an idea)
+
+Ales, 2026-12-31, after walking the floor in layers with broken logs: logs, the patterns of ground debris, rocks and the way plants stand already make riverbanks look very natural, even where there are no rocks. So banks may need only two things, and not much else:
+
+- **Deeper soil:** some slight erosion.
+- **Little or no soil:** solid stone.
+
+Not decided, and nothing is built. The ground maps already know the depth of soil for every 16 m, which could choose between the two (Claude's suggestion).
+
 ## Stone, a project of its own
 
 Ales, 2026-12-25: plain rocks that make no sense are a pet peeve. A rock has to look like it belongs where it lies. Its place, colour, moss and lichen, and the soil and plants around it should follow from what happened there.
