@@ -34,6 +34,8 @@ pub struct Blanket<'a> {
     pub thickness: &'a [u8],
     /// How much of it is fine debris and not litter, for the same points: 255 is all.
     pub debris: &'a [u8],
+    /// How much of it is below moss, for the same points: 255 is all.
+    pub moss: &'a [u8],
     /// Another number for another blanket. It is sent to the GPU only when that changes.
     pub version: u32,
 }
@@ -50,8 +52,9 @@ pub(crate) struct Blankets {
     first: [i32; 2],
     /// Kept from frame to frame, so that filling it needs no new memory.
     bytes: Vec<u8>,
-    /// Kept for the same reason: how thick it is and how much is debris, for each point.
-    points: Vec<[u8; 2]>,
+    /// Kept for the same reason: how thick it is, and how much is debris and below moss, for each
+    /// point. The GPU has no format for three, so the last is unused.
+    points: Vec<[u8; 4]>,
 }
 
 impl Blankets {
@@ -98,7 +101,7 @@ impl Blankets {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rg8Unorm,
+            format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -147,15 +150,15 @@ impl Blankets {
         if let Some(blanket) = blanket {
             self.first = blanket.first;
             self.points.clear();
-            let both = blanket.thickness.iter().zip(blanket.debris);
+            let all = (blanket.thickness.iter().zip(blanket.debris)).zip(blanket.moss);
             self.points
-                .extend(both.map(|(thick, debris)| [*thick, *debris]));
+                .extend(all.map(|((thick, debris), moss)| [*thick, *debris, *moss, 0]));
             queue.write_texture(
                 self.map.as_image_copy(),
                 self.points.as_flattened(),
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(2 * BLANKET_SIDE as u32),
+                    bytes_per_row: Some(4 * BLANKET_SIDE as u32),
                     rows_per_image: None,
                 },
                 self.map.size(),

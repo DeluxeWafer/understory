@@ -64,11 +64,11 @@ const MATERIALS: [Material; COUNT] = [
 
 /// Grams that fall on a square metre in a year where trees shed as much as usual: needles and
 /// twigs as caught at Wind River. It had 24 g of cones, bark and other wood together.
-const FALLS_NEEDLES: f32 = 117.0;
+pub(super) const FALLS_NEEDLES: f32 = 117.0;
 const FALLS_TWIGS: f32 = 27.0;
 const FALLS_CONES: f32 = 10.0;
 /// The same for leaves, below a closed roof of red alder and of vine maple. Guesses.
-const FALLS_LEAVES: [f32; 2] = [300.0, 130.0];
+pub(super) const FALLS_LEAVES: [f32; 2] = [300.0, 130.0];
 /// Wind carries this part of the usual needles into every gap. A guess.
 const DRIFTS: f32 = 0.12;
 /// Bark that falls right beside a trunk of 1 m, and how far from its bark that ends, in
@@ -189,13 +189,20 @@ impl Planter<'_> {
     /// What lies at a place on the floor in layers. `near` are the trunks around it, and `fallen` that
     /// of [`Planter::fallen`].
     pub(super) fn lies(&self, near: &[Trunk], sixteenths: [i32; 2], fallen: i32) -> Lies {
+        let (fall, damp) = self.falls(near, sixteenths, fallen);
+        fall.steady(damp)
+    }
+
+    /// The same for what falls there in a year, and how damp it is.
+    pub(super) fn falls(&self, near: &[Trunk], sixteenths: [i32; 2], fallen: i32) -> (Fall, f32) {
         let at = sixteenths.map(|at| at as f32 / 16.0);
         let conditions = self.conditions.as_ref();
         let here = conditions
             .expect("only the floor in layers has them")
             .at(at);
         let fallen = fallen as f32 / ALL as f32;
-        Fall::at(&here, fallen, bark_near(near, sixteenths)).steady(here.damp)
+        let fall = Fall::at(&here, fallen, bark_near(near, sixteenths));
+        (fall, here.damp)
     }
 }
 

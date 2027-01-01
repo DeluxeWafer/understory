@@ -11,6 +11,8 @@ pub mod lab_ground;
 mod layers;
 mod litterfall;
 mod logs;
+mod moss;
+pub(crate) use moss::{cover, lucky};
 mod room;
 mod sticks;
 #[cfg(test)]
@@ -24,8 +26,8 @@ use ecs::WorldPosition;
 use jobs::{Pool, Task};
 use lab_ground::Lab;
 use render::{
-    Blanket, Foot, Forest, ForestData, GroundPlants, Materials, Mosaic, Pictures, Species, Tree,
-    TreeModel, Wind, pictures, tilt,
+    Blanket, Foot, Forest, ForestData, GroundPlants, Materials, Mosaic, Moss, Pictures, Species,
+    Tree, TreeModel, Wind, pictures, tilt,
 };
 use sim::{GroundMaps, HeightMap, Hills, Noise, OPEN_WATER, Patch, SOAKED, STEPS_PER_METRE};
 
@@ -67,6 +69,13 @@ const SEED: u64 = 11;
 /// So many of the pictures in floor.trees, at the end, are wood and its normal maps in turns: see
 /// [`Materials::bumpy`].
 pub const BUMPY: usize = 8;
+/// Which of those pictures rocks and logs show with and without moss, on the floor in layers. A test
+/// in the baker compares them.
+pub const MOSS: Moss = Moss {
+    picture: 1,
+    below: [0, 2],
+    wood_from: kind::LOGS,
+};
 
 /// The models, in the order of `named_shapes` in the baker's floor.rs. That uses these names,
 /// and a test there compares the order.
@@ -677,6 +686,8 @@ struct Planter<'a> {
     piles: Noise,
     /// Where many trees lie, on the floor in layers.
     wood_noise: Noise,
+    /// Where moss does better than one can explain, on the floor in layers.
+    moss_chance: Noise,
     low_plants: LowPlants,
     trunks: Trunks,
     /// Which way a model points after each of the 64 turns that there are.
@@ -972,6 +983,7 @@ impl<'a> Planter<'a> {
             fern_ages: Noise::new(SEED + 40, &FERN_AGES),
             piles: Noise::new(SEED + 20, &PATCHES),
             wood_noise: Noise::new(SEED + 41, &FERN_AGES),
+            moss_chance: Noise::new(SEED + 42, &moss::CHANCE),
             low_plants: LowPlants::new(),
             trunks: Trunks::new(trunks, corners[0], corners[1]),
             turns: turns(),
@@ -1111,6 +1123,7 @@ impl<'a> Planter<'a> {
                     lies: 0.0,
                     stays: 0.0,
                     steep: 0.0,
+                    moss: 0.0,
                 };
             }
             let at = whole.map(|at| at as f32);
@@ -1134,8 +1147,10 @@ impl<'a> Planter<'a> {
             } else {
                 0.0
             };
+            let (fall, damp) = self.falls(&near, sixteenths, fallen);
             Place {
-                lies: self.lies(&near, sixteenths, fallen).thick(),
+                moss: self.moss_does(whole, &fall, damp, site.steep),
+                lies: fall.steady(damp).thick(),
                 stays: dry * (1.0 - steep) * (1.0 - bare * 0.4),
                 // As in the lab: it begins at 8 degrees.
                 steep: ((site.steep - 36) as f32 / 220.0).clamp(0.0, 1.0),
@@ -2123,6 +2138,7 @@ impl Floor {
                 ..wind
             },
             are_trees: false,
+            moss: self.cells.as_ref().map(|_| MOSS),
             leaf_colors: &[],
             version: self.version,
         })

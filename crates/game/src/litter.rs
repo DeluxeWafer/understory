@@ -10,6 +10,8 @@
 use render::{BLANKET_METRES, BLANKET_SIDE, BLANKET_THICKEST, Blanket};
 use sim::{Hills, Noise, STEPS_PER_METRE};
 
+use crate::floor::{cover, lucky};
+
 /// Points for each metre.
 const PER_METRE: i32 = BLANKET_SIDE as i32 / BLANKET_METRES;
 /// The highest mounds, in metres.
@@ -62,6 +64,8 @@ pub struct Place {
     pub stays: f32,
     /// How far the ground has turned into that of a slope of 45 degrees.
     pub steep: f32,
+    /// How well moss does there: see `on_ground` in floor/moss.rs.
+    pub moss: f32,
 }
 
 /// Something that fine debris gathers against, or between: everything within `reach` of a line, less
@@ -91,6 +95,17 @@ const BESIDE_BARE: f32 = 0.35;
 /// Where so much has gathered that debris begins to show, and where nothing else does.
 const SHOWS: [f32; 2] = [0.4, 0.95];
 
+/// Small patches of moss, 1 m and 50 cm wide, on a grid of 25 cm.
+const TUFTS: Hills = Hills {
+    widest_log2: 2,
+    strength: 512,
+    roughness: 70,
+    octaves: 2,
+};
+/// Below litter this thick in metres, moss begins to die, and none is left below the second: against
+/// logs and trunks, in piles, and above whatever holds up a slope. A guess.
+const BURIED: [f32; 2] = [0.1, 0.2];
+
 pub struct Litter {
     /// The first point, in whole metres.
     first: [i32; 2],
@@ -102,6 +117,10 @@ pub struct Litter {
     most: Vec<u8>,
     /// How much of it is fine debris: see `gather`.
     debris: Vec<u8>,
+    /// How much of it is below moss: see `grow_moss`.
+    moss: Vec<u8>,
+    /// How well that does, for every metre, and one more in each row.
+    does: Vec<f32>,
 }
 
 /// From 0 to 1 between two numbers, without corners.
@@ -236,6 +255,8 @@ impl Litter {
             side,
             thickness: thickness.collect(),
             debris: vec![0; side * side],
+            moss: vec![0; side * side],
+            does: places.iter().map(|place| place.moss).collect(),
             most: (most.iter())
                 .map(|most| (most / BLANKET_THICKEST * 255.0) as u8)
                 .collect(),
@@ -258,7 +279,56 @@ impl Litter {
             thickness: crop(&self.thickness),
             most: crop(&self.most),
             debris: crop(&self.debris),
+            moss: crop(&self.moss),
+            // Only to grow it.
+            does: Vec::new(),
         }
+    }
+
+    /// Finds out how much moss there is on the part of it that gets drawn around a place, from how
+    /// well it does there. Call it last: deep litter and fine debris bury moss.
+    pub fn grow_moss(&mut self, seed: u64, around: [i32; 2]) {
+        let small = Noise::new(seed, &TUFTS);
+        let across = self.side / PER_METRE as usize + 1;
+        let first = first_around(around, BLANKET_METRES);
+        let [from_x, from_z] =
+            [0, 1].map(|axis| ((first[axis] - self.first[axis]) * PER_METRE) as usize);
+        for (z, x) in (from_z..from_z + BLANKET_SIDE)
+            .flat_map(|z| (from_x..from_x + BLANKET_SIDE).map(move |x| (z, x)))
+        {
+            let [column, row] = [x, z].map(|step| step / PER_METRE as usize);
+            let part = [x, z].map(|step| (step % PER_METRE as usize) as f32 / PER_METRE as f32);
+            let value =
+                |right: usize, down: usize| self.does[(row + down) * across + column + right];
+            let [upper, lower] = [0, 1].map(|down| {
+                let [left, right] = [value(0, down), value(1, down)];
+                left + (right - left) * part[0]
+            });
+            let does = upper + (lower - upper) * part[1];
+            // Even the best luck isn't enough.
+            if does < 0.4 {
+                continue;
+            }
+            let [here_x, here_z] = [x, z].map(|step| step as i32);
+            let chance = small.height(
+                self.first[0] * PER_METRE + here_x,
+                self.first[1] * PER_METRE + here_z,
+            );
+            let does = does * lucky(chance as f32 / STEPS_PER_METRE as f32 / 160.0);
+            let index = z * self.side + x;
+            let thick = f32::from(self.thickness[index]) / 255.0 * BLANKET_THICKEST;
+            let debris = f32::from(self.debris[index]) / 255.0;
+            let stays = (1.0 - smooth(BURIED[0], BURIED[1], thick)) * (1.0 - 0.7 * debris);
+            self.moss[index] = (cover(does) * stays * 255.0 + 0.5) as u8;
+        }
+    }
+
+    /// How much of the ground is below moss at the point closest to a place, from 0 to 1.
+    #[cfg(test)]
+    pub fn moss_at(&self, at: [f32; 2]) -> f32 {
+        let [x, z] = [0, 1]
+            .map(|axis| ((at[axis] - self.first[axis] as f32) * PER_METRE as f32).round() as usize);
+        f32::from(self.moss[z * self.side + x]) / 255.0
     }
 
     /// Makes it thicker between what lies on it, but not where there is none. `more` gets a place
@@ -385,6 +455,7 @@ impl Litter {
             first: self.first,
             thickness: &self.thickness,
             debris: &self.debris,
+            moss: &self.moss,
             version,
         }
     }
@@ -407,6 +478,7 @@ mod tests {
             lies: 1.0,
             stays,
             steep: 0.0,
+            moss: 1.0,
         };
         Litter::new(first, BLANKET_METRES, 5, place, &[LOG])
     }
@@ -442,6 +514,7 @@ mod tests {
             lies: 1.0,
             stays: 1.0,
             steep: 0.0,
+            moss: 1.0,
         };
         // Averages along the log at so many metres from it.
         let beside = |rise: [f32; 2], away: f32| {
@@ -493,6 +566,7 @@ mod tests {
             lies: x as f32 / 100.0,
             stays: 1.0,
             steep: 0.0,
+            moss: 1.0,
         };
         let around = [77, 91];
         let wide = Litter::new(first_around(around, 160), 160, 5, place, &[LOG]);
@@ -593,6 +667,7 @@ mod tests {
                 lies: 1.0,
                 stays: 1.0,
                 steep,
+                moss: 1.0,
             };
             let litter = Litter::new([0, 0], BLANKET_METRES, 5, place, &[]);
             let all = (0..40 * 40).map(|at| [10.0 + (at % 40) as f32, 10.0 + (at / 40) as f32]);

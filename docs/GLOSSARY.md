@@ -210,3 +210,5 @@ Terms are added the first time they come up in a change.
 - **Overfitting:** a rule follows the accidents of its few examples so closely that it gets worse on new ones. More freedom to fit always looks better on the data it was fitted to.
 - **Steady state:** when as much is added as is lost, the amount stays the same. 117 g of needles fall in a year and about a quarter rots, so in the end 450 g lie there: then a quarter of them is 117 g.
 - **Point count:** measuring how much of the ground something covers by looking at many single points and counting what is on top. 750 of 1000 points on litter means that it covers about 75%.
+- **Percentile rank:** which part of all values is smaller than this one. In the picture of moss, a pixel with rank 0.8 is higher than 80% of the others. Showing everything above 0.8 therefore covers exactly 20%, whatever the heights are.
+- **Override constant:** a constant in a shader that the program sets when it builds the pipeline. The compiler then drops the branches that can't happen, so trees don't pay for what only the forest floor has. Each stage of the pipeline has to be told by itself.

@@ -146,7 +146,7 @@ fn solid(color: impl Fn(Point) -> Color) -> Image {
 }
 
 /// Bumps of several sizes on top of each other, from 0 to 1.
-fn rough(at: Point, first: usize, octaves: u32, seed: u64) -> f32 {
+pub(crate) fn rough(at: Point, first: usize, octaves: u32, seed: u64) -> f32 {
     let (mut sum, mut all, mut strength) = (0.0, 0.0, 1.0);
     for octave in 0..octaves {
         let count = first << octave;

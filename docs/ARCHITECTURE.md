@@ -71,7 +71,7 @@ Everything here runs on the background threads while the window already responds
 | Trees below the canopy | `low_trees.rs`, `forest::undergrowth` | 640 m | 64 m |
 | Stones, logs and plants | `floor.rs`: `grow` near, `grow_far` further away | 88 m for `grow` | 8 m |
 
-With `--lab-ground`, `Layers` in `floor/layers.rs` plants the floor instead. It works out the `Conditions` of the area first: dampness, history and the trees nearby with their species. Everything after that reads them, and `floor/litterfall.rs` works out from them what falls, what has rotted and what is left as litter.
+With `--lab-ground`, `Layers` in `floor/layers.rs` plants the floor instead. It works out the `Conditions` of the area first: dampness, history and the trees nearby with their species. Everything after that reads them, and `floor/litterfall.rs` works out from them what falls, what has rotted and what is left as litter. At the end `floor/moss.rs` says how much moss every rock and log has (`set_moss`), and how well it does on the ground, which `Litter::grow_moss` turns into a map for the blanket.
 
 The game starts without the forest floor. It is the checkbox "Stones, logs and plants" in the menu, under "Foliage and debris".
 
@@ -286,6 +286,7 @@ lidar, geological maps → fetch scripts → tools/baker/data → baker evolve �
 | How many logs there are by age, how they break and roll (prototype) | `floor/logs.rs` in the game; the shapes of pieces are in the baker's `floor.rs` |
 | What makes room for what on the forest floor (prototype) | `floor/room.rs` and `floor/layers.rs` in the game |
 | What falls, how fast it rots and what the litter is made of (prototype) | `floor/litterfall.rs` in the game. `floor/survey.rs` counts what lies on top |
+| How much moss lies on rocks, logs and the ground (prototype) | `floor/moss.rs` in the game, with one number for all of it. Drawn by `with_moss` in `trees.wgsl` and `moss_at` in `ground.wgsl` |
 | Where the ground lab's places lie (prototype) | `floor/lab_ground.rs` in the game |
 | A colour map of the ground | `Layers`, `LAYERS` and `colors` in the game's `ground.rs` |
 | A slider or checkbox | `controls` in the file of the feature, `tree_panel.rs` or `panels.rs`. `menu.rs` decides on which tab it is. `window_test.ps1` counts Tab presses, so it may need new numbers |

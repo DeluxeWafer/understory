@@ -1,5 +1,5 @@
 //! Turns what the ground lab exports into files for the game: pictures of all five places on
-//! three slopes, bare soil, fine red debris, the ground below broad leaves and loose pieces that
+//! three slopes, bare soil, moss, fine red debris, the ground below broad leaves and loose pieces that
 //! lie on all of them, and single sticks as models.
 //! `tools/ground_lab/export.ps1` makes what this reads.
 
@@ -7,8 +7,8 @@ use std::{error::Error, f32::consts::TAU, fs, thread};
 
 use game::{LAB_SHOWS, LAB_STICKS, LAB_WOODS, Random, Wood};
 use render::{
-    DEBRIS_PICTURE, LOOSE_COVERS, LOOSE_PICTURE, MOSAIC_PICTURE, MosaicImage, MosaicPictures,
-    SOIL_PICTURE, Species, TreeMesh, TreeShape, TreeVertex,
+    DEBRIS_PICTURE, LOOSE_COVERS, LOOSE_PICTURE, MOSAIC_PICTURE, MOSAIC_PICTURES, MosaicImage,
+    MosaicPictures, SOIL_PICTURE, Species, TreeMesh, TreeShape, TreeVertex,
 };
 
 use crate::{
@@ -26,6 +26,8 @@ const _: () = assert!(PLACES * SLOPES == SOIL_PICTURE && SOIL_PICTURE + 1 == DEB
 
 /// Linear light of bare soil on average: dark, as deep soil in the shade of trees is. By eye.
 const SOIL: Vector = [0.062, 0.043, 0.028];
+/// The same for moss. By eye, and about as on stones and logs.
+const MOSS: Vector = [0.100, 0.135, 0.035];
 
 /// One piece of a branch: places with half of the thickness.
 struct Part {
@@ -136,22 +138,33 @@ impl Patch {
     /// Bare soil.
     fn soil(side: usize) -> Self {
         let square = Square::soil(&mut Random(2), side);
-        let mut soil = Self {
-            side,
+        Self::drawn(square, vec![0; side * side], SOIL)
+    }
+
+    /// Moss everywhere. What lies on top is its rank: see `Square::moss`.
+    fn moss(side: usize) -> Self {
+        let (square, ranks) = Square::moss(&mut Random(3), side);
+        Self::drawn(square, ranks, MOSS)
+    }
+
+    /// A picture that doesn't come from the lab, with this light on average.
+    fn drawn(square: Square, tops: Vec<u8>, light: Vector) -> Self {
+        let mut drawn = Self {
+            side: (tops.len() as f64).sqrt() as usize,
             heights: square.heights.iter().map(|high| high / 1000.0).collect(),
             colors: square.colors,
-            tops: vec![0; side * side],
+            tops,
             sticks: Vec::new(),
         };
-        let shaded = soil.shaded();
+        let shaded = drawn.shaded();
         let much: Vector = std::array::from_fn(|part| {
             let sum: f64 = shaded.iter().map(|color| f64::from(color[part])).sum();
-            SOIL[part] / (sum / shaded.len() as f64) as f32
+            light[part] / (sum / shaded.len() as f64) as f32
         });
-        for color in &mut soil.colors {
+        for color in &mut drawn.colors {
             *color = std::array::from_fn(|part| color[part] * much[part]);
         }
-        soil
+        drawn
     }
 
     fn pixels(&self) -> impl Iterator<Item = [i32; 2]> + use<> {
@@ -826,6 +839,9 @@ pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     let mut in_order: Vec<_> = patches.iter().collect();
     in_order.insert(SOIL_PICTURE, &soil);
     check_shares(&in_order)?;
+    let moss = Patch::moss(patches[0].side);
+    in_order.push(&moss);
+    assert!(in_order.len() == MOSAIC_PICTURES);
     let images: Vec<_> = thread::scope(|scope| {
         let work: Vec<_> = (in_order.iter().enumerate())
             .map(|(number, patch)| scope.spawn(move || patch.picture(number >= LOOSE_PICTURE)))
@@ -886,6 +902,31 @@ mod tests {
         // Nothing is far brighter than the rest.
         let bright = shaded.iter().filter(|color| color[0] > 3.5 * SOIL[0]);
         assert!(bright.count() < shaded.len() / 500);
+    }
+
+    #[test]
+    fn as_much_of_the_moss_shows_as_one_asks_for() {
+        let moss = Patch::moss(256);
+        for part in [0.1, 0.5, 0.9] {
+            let least = ((1.0 - part) * 255.0) as u8;
+            let shows = moss.tops.iter().filter(|rank| **rank > least).count();
+            let shows = shows as f32 / moss.tops.len() as f32;
+            assert!((shows - part).abs() < 0.01, "{shows} of {part}");
+        }
+        let green = moss.shaded();
+        let green = green
+            .iter()
+            .filter(|color| color[1] > color[0] && color[0] > color[2]);
+        assert!(green.count() > moss.tops.len() * 7 / 10);
+    }
+
+    #[test]
+    fn the_game_knows_which_pictures_are_moss_rock_and_rotten_wood() {
+        assert_eq!(game::MOSS.picture, Picture::Moss as u8);
+        assert_eq!(
+            game::MOSS.below,
+            [Picture::Rock as u8, Picture::RottenWood as u8]
+        );
     }
 
     /// A stick that is 1.2 m long and 4 cm thick, as the lab would give it.

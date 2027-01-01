@@ -62,8 +62,9 @@ struct Forest {
     wind: vec2f,
     // Which materials have no holes, with one bit for each.
     solid: vec4u,
-    // First the number of the first wood that has a normal map, in the material after it. The rest is
-    // unused.
+    // First the number of the first wood that has a normal map, in the material after it. Then
+    // `Moss` in forest_data.rs: its picture, those of rock and wood in 8 bits each, and the
+    // first model of wood.
     bumpy: vec4u,
     // For every model of things on the ground, up to how many metres away pictures of it are
     // drawn. 0 for those that end where their meshes do.

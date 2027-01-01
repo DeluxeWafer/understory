@@ -35,7 +35,7 @@ pub use floor::lab_ground::{
 };
 /// For the baker, so that it wears down the same rock that the game shows.
 pub use floor::{
-    BUMPY, LEDGES, LOG_METRES, LOG_PIECES, LOG_TOPS, LOW_TALLEST, MOUND_TRUNKS, WOOD_METRES,
+    BUMPY, LEDGES, LOG_METRES, LOG_PIECES, LOG_TOPS, LOW_TALLEST, MOSS, MOUND_TRUNKS, WOOD_METRES,
     kind as floor_kind,
 };
 pub use ground::{bedrock, units};

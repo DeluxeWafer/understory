@@ -2605,3 +2605,24 @@ Tests: 599 pass. New: more falls or less rots, more lies there; the forest sheds
 Known issues: moss is missing, so litter covers more than in the survey and varies less from place to place. Flakes of bark are flat pictures, without real slabs. Red debris still follows its own rule.
 Concepts: steady state, point count
 Unsafe / new dependencies: none
+
+## 2026-12-31: Moss on rocks, logs and the ground (feat/floor-moss)
+What changed: On the floor in layers (`--lab-ground`), moss grows where it is damp and has had time, and is lost where litter buries it or the ground slides. Rocks and logs each have their own amount, in patches from the top down: rotten logs are green, fresh ones bare, and rocks on dry ground have next to none. The ground has thin, patchy moss for the first time, mostly on level, damp ground below old conifers, and hardly any below alder or on steep slopes. The usual floor, trees and plants are as before, with the same hashes. No new models.
+Why: step 4 of `docs/FLOOR_PLAN.md`. Before, moss on logs came with the model, so every old log was equally green, and the ground had none.
+How: on the ground, how well moss grows (dampness, years since a fire, chance) divided by what is lost (needles, leaves, sliding). Where that is above 1, it covers 1 - 1 / that. One number makes it more or less: `MUCH` in `floor/moss.rs`. **Nearly all numbers are guesses.** Measured are the 14% of the ground, how much water rotten wood holds, and how mossy logs are. How fast it grows was set so that the count fits. `docs/GROUND.md` has all of them.
+Result: seen from above in 29 old forests, the same places before and after: litter 75.9 and 65.4%, wood and bark 19.5 and 18.9% (aim 16), moss 2.5 and 13.9% (aim 14), bare soil and rock 2.1 and 1.8% (aim 1 to 2). The aim for litter is 55, but the aims only add up to 86: shared out, it would be 64. Moss is 3 to 29% in 8 of 10 places (survey: 3 to 25), 20.6% in the dampest third and 6.9% in the driest. With only the years changed: 6.8% after 30 years, 13.0 after 100, 14.9 after 500.
+Important: the file `ground_lab.mosaic` has 22 pictures instead of 21. On another PC, run `baker ground` again; the exports from the lab are the same. Older versions of the game can't read the new file.
+Measured: reference PC, 1920 x 1080, `--lab-ground`, two runs before and two after, taking turns, eight views (four of them at the densest place), in ms. Higher of the two runs.
+- **NEW MISS:** terrain (budget 1.0) with Better beside a stream 1.024 (0.952 before) and among hemlock logs 1.020 (0.942). Moss costs 0.03 to 0.09 where the camera looks at the ground. Four ways to make it cheaper were tried, and one is in: the moss of the ground has no relief of its own, which saves 0.01 to 0.03 and shows no difference. The rest is the look at one more picture.
+- **MISS, as before and worse:** terrain with Best 1.493 beside a stream (1.395), 1.417 among hemlock logs (1.317), 1.285 under silver firs (1.167), 1.243 on mossy ground (1.179). New with Best: 1.101 in one view of the densest place (0.973).
+- **MISS, as before:** foliage (4.0) in the densest view, 14341, 3826 looking west: 4.130 before and 4.146 after with Better, 5.783 and 5.792 with Best, and 4.855 and 4.861 looking north with Best. On rocks and logs, moss costs up to 0.04.
+- **MISS, as before:** culling (0.5) in the same views: 0.545 and 0.543 with Better, 0.586 and 0.590 with Best, and 0.512 and 0.513 looking north with Best.
+- Shadows (2.5) 2.13 at most, before and after. Render prep on the CPU (1.0) 0.87 before and 0.86 after.
+- GPU memory 802 MB before, 804 after.
+- Planting the floor, on background threads, at five places: 576 and 582 ms on average before, 588 and 584 after.
+- The Deck was not measured or estimated.
+- Parity test: 14 of 126 fail, 15 before: see `docs/PARITY.md`.
+Tests: 609 pass. New: moss on the ground wants dampness, age and stillness, and fewer needles and leaves; moss on logs comes with rot, and on rocks with dampness; it is the same from everywhere; all of it follows the shared dampness; only rocks and logs carry an amount; young forest has less; and the picture shows exactly as much as one asks for. **One test changed because the rule did:** the count of what lies on top asked for less than 5% moss and 62 to 78% litter, with a note that moss would take its share. It now asks for 11 to 17% moss and 58 to 70% litter, and for more moss in damp places than in dry ones.
+Known issues: the picture of moss on rocks and logs still has large strands up close. Where one 16 m patch has another fire history than the next, the amount changes at once. Moss doesn't catch litter yet, and no ferns root in it.
+Concepts: percentile rank, override constants
+Unsafe / new dependencies: none

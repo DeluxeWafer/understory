@@ -112,6 +112,7 @@ impl StandIns {
             high: [0.0, 1.0],
             wind: Wind::default(),
             are_trees: true,
+            moss: None,
             picture_metres: &[],
             leaf_colors: &[],
             version: self.version * 2 + u32::from(style.cards),

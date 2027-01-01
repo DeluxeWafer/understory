@@ -45,6 +45,25 @@ pub struct Foot {
     pub belly: u8,
 }
 
+/// Says how much of the upper side of a rock or a log is below moss, from 0 to 1, or `None` for the
+/// moss of its model. If a forest has [`crate::Forest::moss`], this has to be called for all of its
+/// things. It is kept in the last bits of `ground`, which moves a thing by less than 4 mm.
+pub fn set_moss(thing: &mut Tree, cover: Option<f32>) {
+    let steps = cover.map_or(0, |cover| {
+        1 + (cover.clamp(0.0, 1.0) * MOSS_STEPS + 0.5) as u32
+    });
+    thing.ground = f32::from_bits(thing.ground.to_bits() & !31 | steps);
+}
+
+/// What [`set_moss`] has said.
+pub fn moss_of(thing: &Tree) -> Option<f32> {
+    let steps = thing.ground.to_bits() & 31;
+    (steps > 0).then(|| (steps - 1) as f32 / MOSS_STEPS)
+}
+
+/// Must match trees.wgsl.
+const MOSS_STEPS: f32 = 30.0;
+
 /// What to use as [`Tree::pull`] for things on the ground that lie on a slope: metres
 /// up for each metre along the x axis of the model, from -1.2 to 1.2.
 pub fn tilt(slope: f32) -> [i8; 2] {
@@ -204,6 +223,34 @@ mod tests {
             let array = format!("array<{name}, {MAX_MODELS}>");
             assert!(data.contains(&array), "{array}");
         }
+    }
+
+    #[test]
+    fn moss_survives_the_way_to_the_gpu() {
+        let shader = include_str!("trees.wgsl");
+        assert_eq!(crate::tests::constant(shader, "MOSS_STEPS"), MOSS_STEPS);
+        let mut thing = Tree {
+            at: [1.0, 2.0],
+            ground: 1234.567,
+            turn: 0,
+            size: 128,
+            tint: 128,
+            model: 3,
+            pull: [0; 2],
+            foot: Foot::default(),
+        };
+        for cover in [0.0, 0.1, 0.5, 1.0] {
+            set_moss(&mut thing, Some(cover));
+            assert!((moss_of(&thing).unwrap() - cover).abs() <= 0.5 / MOSS_STEPS + 1e-6);
+            assert!((thing.ground - 1234.567).abs() < 0.004);
+            // The shader reads it from there.
+            assert_eq!(
+                tree_bytes(&thing)[4] & 31,
+                thing.ground.to_bits() as u8 & 31
+            );
+        }
+        set_moss(&mut thing, None);
+        assert_eq!(moss_of(&thing), None);
     }
 
     #[test]

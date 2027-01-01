@@ -239,6 +239,12 @@ impl Conditions {
             point.damp = damp;
         }
     }
+
+    pub fn make_as_old_as(&mut self, years: i32) {
+        for history in &mut self.histories {
+            history.years = years;
+        }
+    }
 }
 
 #[cfg(test)]

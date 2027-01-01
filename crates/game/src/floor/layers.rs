@@ -153,6 +153,7 @@ pub(super) fn grow_in(mut planter: Planter, around: [i32; 2]) -> Layers {
     litter.fill(|at, thick| FILLED * relief.above(at, thick));
     let logs = solids.iter().flat_map(|solid| &solid.things);
     planter.gather_debris(&mut litter, logs, &plants);
+    litter.grow_moss(SEED + 32, around);
     planter.litter = Some(litter);
 
     for corner in near {
@@ -180,6 +181,9 @@ pub(super) fn grow_in(mut planter: Planter, around: [i32; 2]) -> Layers {
     }
     let solids = solids.into_iter().flat_map(|solid| solid.things);
     things.extend(solids.filter(|thing| away(thing) < REACH as f32 + 8.0));
+    for thing in &mut things {
+        planter.grow_moss(thing);
+    }
     Layers {
         things,
         litter: (planter.litter.as_ref())

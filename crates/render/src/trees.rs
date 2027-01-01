@@ -160,6 +160,10 @@ impl Trees {
         // While shadows are drawn, they can't be looked at.
         let [color_layout, depth_layout] = [layout(&with_shadows[..3]), layout(&with_shadows[..1])];
         let ground_layout = layout(&with_shadows);
+        let options = || wgpu::PipelineCompilationOptions {
+            constants: &constants,
+            ..Default::default()
+        };
         let pipeline = |vertex, fragment: Option<&'static str>, depth_done: bool| {
             let is_picture = vertex == "picture_vertex";
             let mesh_vertices = wgpu::VertexBufferLayout {
@@ -191,7 +195,7 @@ impl Trees {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some(vertex),
-                    compilation_options: Default::default(),
+                    compilation_options: options(),
                     buffers: if is_picture { &buffers[..1] } else { &buffers },
                 },
                 primitive: wgpu::PrimitiveState {
@@ -221,10 +225,7 @@ impl Trees {
                 fragment: fragment.map(|name| wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(name),
-                    compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &constants,
-                        ..Default::default()
-                    },
+                    compilation_options: options(),
                     targets: if has_color { &targets } else { &[] },
                 }),
                 multiview_mask: None,

@@ -37,6 +37,9 @@ const ROWS = 3.0;
 const LEVEL_ROW = 1.0;
 const ROW_ANGLE = 0.52359878;
 
+// Set when the pipelines are made, so that trees don't pay for what only the floor has.
+override ARE_LOW: bool = false;
+
 struct Corner {
     // "invariant": both passes with a depth prepass get exactly the same depth.
     @builtin(position) @invariant clip: vec4f,
@@ -53,7 +56,8 @@ struct Corner {
     @location(7) bark: f32,
     // See `risen`.
     @location(8) risen: f32,
-    // How high above the ground a trunk is here, in metres. Much for everything else.
+    // How high above the ground a trunk is here, in metres. Much for everything else. Rocks and
+    // logs that say how much moss they have: `MOSS_SAID` and how much, from 0 to 1.
     @location(9) above: f32,
 }
 
@@ -111,6 +115,21 @@ fn with_risen(light: vec3f, position: vec3f, risen: f32) -> vec4f {
     return vec4f(light, select((127.0 + step) / 255.0, 1.0, risen == 0.0));
 }
 
+// Must match `set_moss` in forest.rs.
+const MOSS_STEPS = 30.0;
+const MOSS_SAID = 200.0;
+
+// 0 if a thing has the moss of its model, or else 1 more than how much it has.
+fn moss_steps(tree: Tree) -> u32 {
+    // Without a picture of moss, those bits are a part of the height.
+    return select(0u, bitcast<u32>(tree.place.y) & 31u, forest.bumpy.y > 0u);
+}
+
+// The square roots of what rock and rotten wood get multiplied with, where a model has moss that
+// has to go. As in the baker's floor.rs.
+const BARE_ROCK = vec3f(0.886, 0.886, 0.894);
+const BARE_WOOD = vec3f(0.886, 0.808, 0.745);
+
 @vertex
 fn mesh_vertex(
     @location(0) entry: u32,
@@ -148,14 +167,30 @@ fn mesh_corner(
     let up_down = bob(tree, out, branch.y, forest.time);
     let moved = bend(tree, part, tall) + vec3f(0.0, up_down, 0.0);
     let place = relative_place(tree) + part + moved;
-    let shade = vec4f(color.rgb * color.rgb * tint(tree), normal.w);
+    var material = u32(color.a * 255.0 + 0.5);
+    var own = color.rgb * color.rgb;
+    if ARE_LOW && moss_steps(tree) > 0u {
+        // Moss comes back in `with_moss`, as much as this one has.
+        let is_wood = model_number(tree) >= forest.bumpy.w;
+        let bare = select(BARE_ROCK, BARE_WOOD, is_wood);
+        let is_moss = material == forest.bumpy.y;
+        own = mix(own, bare * bare, select(leaf_share(own), 1.0, is_moss));
+        if is_moss {
+            material = select(forest.bumpy.z & 255u, forest.bumpy.z >> 8u, is_wood);
+        }
+    }
+    let shade = vec4f(own * tint(tree), normal.w);
     return Corner(to_clip(place, view), place, turned(facing, angle), shade, uv * REPEATS,
-        u32(color.a * 255.0 + 0.5), share,
+        material, share,
         leaf_tint(tree, uv.y * REPEATS, part.y / tall), branch.y * BARK_STEPS,
         risen(tree, out, branch.y, up_down), above(tree, part, branch.x));
 }
 
 fn above(tree: Tree, part: vec3f, out: f32) -> f32 {
+    if ARE_LOW {
+        let moss = moss_steps(tree);
+        return select(MOSS_SAID + (f32(moss) - 1.0) / MOSS_STEPS, 100.0, moss == 0u);
+    }
     if out > 0.0 || forest.are_trees == 0.0 {
         return 100.0;
     }
@@ -187,9 +222,6 @@ fn with_dirt(corner: Corner, color: vec3f, bark: vec3f) -> vec3f {
     // Still a little of the bark's light and dark.
     return mix(color, DIRT * mix(0.75, 1.15, plate), much);
 }
-
-// Set when the pipelines are made, so that trees don't pay for what only the floor has.
-override ARE_LOW: bool = false;
 
 // Things on the ground have no grown bark. Theirs are large pictures of leaves, and after each
 // one its normal map.
@@ -254,15 +286,66 @@ fn is_solid(material: u32) -> bool {
     return material >= GROWN_BARK || (forest.solid[material / 32u] >> (material % 32u) & 1u) == 1u;
 }
 
-fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
+// What multiplies the picture of moss, and how high its cushions are.
+const MOSS_TINT = vec3f(0.88, 0.88, 0.60);
+const MOSS_HIGH = 0.035;
+// How wide the edge of a patch is, as a part of all moss.
+const MOSS_EDGE = 0.12;
+
+struct Mossed {
+    // How much of this place is moss, from 0 to 1.
+    share: f32,
+    // Linear light.
+    color: vec3f,
+    // How steeply its cushions rise along x and z.
+    slope: vec2f,
+}
+
+// The moss that grows on a rock or a log: on top first, and further down the more there is.
+fn with_moss(corner: Corner, normal: vec3f, lie: Lie) -> Mossed {
+    let much = corner.above - MOSS_SAID;
+    let here = much * smoothstep(-0.1 - 0.5 * much, 0.45, normal.y);
+    if here < 0.01 {
+        return Mossed(0.0, vec3f(), vec2f());
+    }
+    // In patches that belong to the place, so no two rocks have the same ones.
+    let high = corner.position.y + view.camera_height;
+    let place = on_floor(corner.position) + vec2f(0.8, -0.6) * high;
+    let wide = bumps(place, 2.0);
+    let small = bumps(place + 37.0, 8.0);
+    let patches = 0.6 * wide.x + 0.4 * small.x;
+    // Both together are rarely near 0 or 1. This makes every value about equally common.
+    let rank = smoothstep(0.12, 0.88, patches);
+    let uv = corner.uv * 2.0;
+    let picture = textureSampleGrad(materials, material_sampler, uv, forest.bumpy.y,
+        lie.x * 2.0, lie.y * 2.0).rgb;
+    let least = mix(1.0, -MOSS_EDGE, here);
+    // Stems reach out over the edge, and gaps between them don't.
+    let share = smoothstep(least, least + MOSS_EDGE, rank + (picture.g - 0.47) * 0.35);
+    let slope = (wide.yz * 0.6 + small.yz * 0.4) * MOSS_HIGH;
+    return Mossed(share, picture * picture * MOSS_TINT * mix(0.7, 1.25, small.x), slope);
+}
+
+fn mesh_light(plain: Corner, seen: vec4f, lie: Lie) -> vec4f {
+    var corner = plain;
+    var material = seen;
+    var normal = normalize(corner.normal);
+    var moss = Mossed(0.0, vec3f(), vec2f());
+    if ARE_LOW && corner.above >= MOSS_SAID {
+        moss = with_moss(corner, normal, lie);
+        // What follows wants the square root of the picture, and what to multiply it with.
+        let bare = corner.color.rgb * material.rgb * material.rgb;
+        material = vec4f(sqrt(mix(bare, moss.color, moss.share)), material.a);
+        corner.color = vec4f(1.0, 1.0, 1.0, corner.color.a);
+    }
     let color = with_dirt(corner, corner.color.rgb
         * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint), material.rgb);
-    var normal = normalize(corner.normal);
     // For what it reflects.
     var mirror = normal;
     var shine = 0.0;
     if ARE_LOW && corner.material >= forest.bumpy.x && corner.material < GROUND {
-        normal = bumpy_wood(corner, normal, lie);
+        // Moss hides cracks.
+        normal = normalize(mix(bumpy_wood(corner, normal, lie), normal, moss.share));
         mirror = normal;
     } else if ARE_LOW && !is_solid(corner.material) {
         if is_large_leaf(corner.material) {
@@ -271,6 +354,10 @@ fn mesh_light(corner: Corner, material: vec4f, lie: Lie) -> vec4f {
             shine = bumps.w;
         }
         normal = normalize(mirror + vec3f(0.0, LEAF_UPWARDS, 0.0));
+    }
+    if ARE_LOW && moss.share > 0.0 {
+        normal = normalize(normal - vec3f(moss.slope.x, 0.0, moss.slope.y) * moss.share);
+        mirror = normal;
     }
     var open = corner.color.a;
     let is_leaf = leaf_share(material.rgb * material.rgb) > 0.5;

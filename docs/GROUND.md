@@ -83,7 +83,7 @@ Since 2026-12-31, on the floor in layers only: `HISTORIES` in `floor/logs.rs`. T
 - **How steep loose rock can lie.** Crushed stone holds to about 45 degrees, natural gravel with sand 25 to 30 [8]. No scree slopes are built yet.
 - **On our map** very rocky ground is rare: about 5% of andesite and 8% of basalt. Outcrops are something one finds now and then.
 
-**To change** (Ales, 2026-12-31): moss on rocks and logs is to follow every factor that matters, including how well the surface holds water. See [FLOOR_PLAN.md](FLOOR_PLAN.md). Until that is built, this is what the game does:
+**On the floor in layers, moss on rocks and logs follows other rules** since 2026-12-31: see [Moss](#moss). The usual floor still does this:
 
 **Moss on stones** follows the wetness of the place (2026-12-26): 3 of 100 stones on the driest ground, 85 on the wettest, and 60 in streams, where floods scour some of them. Before, about half of all stones had it everywhere. The rule is Ales's: large moss is rare, except where it is very wet. It stays (Ales, 2026-12-29). The numbers are a guess. For comparison, within about 50 m of streams in the H.J. Andrews Forest, mosses and liverworts cover 32% of valley floors and 45% of slopes, on all surfaces together [12].
 
@@ -192,7 +192,7 @@ Since 2026-12-31, step 2 of [the plan](FLOOR_PLAN.md). Before anything lies or g
 | Few trees above | Up to 0.15 drier in full sun, a little more on the sunniest slopes |
 | Water beside it | At least 0.85 |
 
-It decides which stones and boulders are mossy, moss on sticks, small ferns on trunks and rocks, and where the wet hollow and the dry ridge of the lab lie. Half of all ground is below 0.42.
+It decides how much [moss](#moss) there is on rocks, logs and the ground, moss on sticks, small ferns on trunks and rocks, and where the wet hollow and the dry ridge of the lab lie. Half of all ground is below 0.42.
 
 - **Where the numbers are from:** plants of moist ground on the [79 real plots](GROUND_PLOTS.md) follow wetness with sun and soil better than wetness alone (rank correlation 0.44 instead of 0.38, with height taken out). That is a modest gain. Hollows and open ground are guesses.
 - **Two things don't read it, on purpose.** Moss and lichen on trees keep Ales's own rules and their own value: see [EPIPHYTES.md](EPIPHYTES.md#how-damp). On average the two are 0.09 apart. **Large and low plants** still follow the map's wetness and sun one by one, because that is how they were compared with the plots. Real plants follow the two about equally, so changing over would gain little: see [GROUND_PLOTS.md](GROUND_PLOTS.md#wet-and-dry-ground).
@@ -229,14 +229,61 @@ Since 2026-12-31, step 3 of [the plan](FLOOR_PLAN.md), on `feat/litter-fall-and-
 
 **What lies on top, counted as in the survey** (`floor/survey.rs`, a test): it looks straight down on about 1000 points at each of 34 places, and counts the 29 in forest from 200 years on. Plants are left out, as in the survey.
 
-| Percent of the ground | Before | Now | Aim |
+| Percent of the ground | Before | With this litter | Aim |
 | --- | --- | --- | --- |
 | Litter | 75.4 | 75.9 | 55 |
 | Wood and bark from 5 mm | 17.1 | 19.5 | 16 |
 | Moss | 2.6 | 2.5 | 14 |
 | Bare soil and rock | 4.9 | 2.1 | 1 to 2 |
 
-**Litter is above its aim because moss is missing.** Moss comes next, and what it covers was litter and wood before. In most places litter now covers 69 to 81%, and in the survey 37 to 68%: more variety has to come from moss, too.
+**Litter is above its aim because moss was missing.** With [moss](#moss) it is 65%.
+
+### Moss
+
+Since 2026-12-31, step 4 of [the plan](FLOOR_PLAN.md), on `feat/floor-moss`. Moss grows where it can, and is lost where something buries or disturbs it. The code is `floor/moss.rs`.
+
+**One number for more or less of it: `MUCH`.** With 1, moss covers 13.9% of old forest, as measured (14). With 0.7 it is 8.8%, with 1.4 19.8%.
+
+**On the ground** the rule is: how well it grows, divided by how much is lost in the same time. Where that is above 1 there is moss, and it covers 1 - 1 / that. So it is thin and patchy, and never everywhere.
+
+| | What counts | Numbers |
+| --- | --- | --- |
+| Grows | [Dampness](#conditions-what-a-place-is-like) | 2.6 times as fast on the dampest ground as on the driest (`GROWS`) |
+| | Years since the last great fire | Half as much after 30 years (`YEARS_GROUND`). A weaker fire burned up to 35% (`BURNED`) |
+| | Chance, in patches from 64 m down to 50 cm | Mostly from half to twice as well (`CHANCE`, and `TUFTS` in `litter.rs`) |
+| Lost | To needles that fall on it | 0.75 where the usual amount falls (`BURIES`) |
+| | To broad leaves, which lie flat and shut out the light | 3.2 below closed alder |
+| | To ground that slides | Nothing up to 8 degrees, up to 1.3 at 34 degrees (`SLIDES`, `SLIDING`) |
+| | Always | 0.25 |
+| | In deep litter against logs and trunks | Less from 10 cm on, none from 20 cm on (`BURIED`) |
+| | On fine red debris | 70% less |
+
+**On logs** it follows the stage of rot first, because rotten wood holds water: 0, 10, 46, 84 and 88% from fresh to sunken, on typical ground. Half as much where it is driest, a third more where it is dampest. Falling leaves and needles count little, because logs are round.
+
+**On rocks** dampness counts far more, because rock holds no water: about 3% on dry ground and up to all of it on damp ground. Small stones have less, because litter buries them. Worn ones have more, rubble that still moves half as much, and those in streams 45%, because floods scour them. Moss takes about 60 years to get halfway.
+
+**Which numbers are guesses: nearly all.** Measured are only the 14% of the ground as a whole, how much water wood holds at each stage of rot, that moss covers 53 to 78% of logs, and that the known factors explain little: slope and plants together explain 18%, so the rest is chance here. `GROWS` was set so that the count below fits.
+
+**What lies on top now,** counted at the same places as above:
+
+| Percent of the ground | Before | Now | Aim |
+| --- | --- | --- | --- |
+| Litter | 75.9 | 65.4 | 55 |
+| Wood and bark from 5 mm | 19.5 | 18.9 | 16 |
+| Moss | 2.5 | 13.9 | 14 |
+| Bare soil and rock | 2.1 | 1.8 | 1 to 2 |
+
+- **The aims add up to 86,** and the game's numbers to 100, because the game has nothing to count for the rest. Shared out, 55% would be 64.
+- **Between places:** moss 3 to 29% in 8 of 10 places (3 to 25 in the survey), litter 57 to 72 (37 to 68).
+- **Damp and dry:** 20.6% moss in the dampest third of these places, 6.9% in the driest. Litter 63 and 70%.
+- **By age,** a few of these places with only the years changed: 6.8% moss 30 years after a great fire, 13.0% after 100 and 14.9% after 500.
+
+**How it is drawn.** No new models, and none of the old ones changed.
+
+- **Rocks and logs** each say how much moss they have, in 31 steps. The shader takes away the moss that the model was baked with, and puts it back in patches: on top first, and down the sides the more there is. So two logs of the same model look different.
+- **The ground** has one more picture, moss everywhere, which the baker makes without the lab (`Square::moss` in `soil.rs`). Every pixel of it knows which part of the picture is higher than itself. To cover 20%, the shader shows the highest 20%, so cushions come first and stems reach over the edge. Loose leaves, bark and cones lie on top of moss.
+
+**Not in it:** moss that catches litter, small ferns that root in it, trails, and logs that shed their moss with their bark. How much moss there is changes at once where one 16 m patch has another fire history than the next.
 
 ### The look of the floor
 
@@ -292,7 +339,7 @@ Limits: twigs are stiff and never break, so a storm pile is airy, with tips up t
 
 ## The lab's ground in the game (a prototype)
 
-What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 20 pictures for the blanket (five places on three slopes each, made at 0, 26 and 42 degrees, then on level ground fine red debris, the ground below broad leaves, and loose leaves, bark and cones with gaps between them), one of bare soil from the baker, and 17 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
+What the [floor in layers](#the-forest-floor-in-layers-a-prototype) shows comes from the lab: 20 pictures for the blanket (five places on three slopes each, made at 0, 26 and 42 degrees, then on level ground fine red debris, the ground below broad leaves, and loose leaves, bark and cones with gaps between them), two from the baker (bare soil, and [moss](#moss)), and 17 single sticks as models. Until 2026-12-30 there were whole piles of sticks. Ales saw them repeat, and they went through logs and plants.
 
 **Which place is where:**
 
@@ -325,7 +372,7 @@ powershell -ExecutionPolicy Bypass -File tools/ground_lab/export.ps1
 cargo run --release -p baker ground assets/experiments/ground_lab assets/experiments
 ```
 
-**Memory:** 42 MB for all 21 pictures (34 before leaves, bark and cones). This document said before that five places with two pictures each would take 40 MB from 8 MB for one. That was wrong: it would be 80. These pictures are smaller because they are compressed, with 2 mm for each pixel.
+**Memory:** 44 MB for all 22 pictures (42 before moss, and 34 before leaves, bark and cones). This document said before that five places with two pictures each would take 40 MB from 8 MB for one. That was wrong: it would be 80. These pictures are smaller because they are compressed, with 2 mm for each pixel.
 
 ## Planned: a bit of dirt on everything
 

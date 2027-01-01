@@ -56,23 +56,21 @@ impl fmt::Display for Seen {
     }
 }
 
-/// How much of a log at each stage of decay has moss, as the baker's models do.
-const MOSSY_LOGS: [f32; 5] = [0.0, 0.12, 0.5, 0.95, 1.0];
-
 /// What a rock or a log shows, and how high it reaches at a place.
 fn on_solid(planter: &Planter, thing: &Tree, at: [f32; 2]) -> Option<(f32, Seen)> {
     let (rank, body) = room::solid(thing, &planter.turns)?;
     if rank == 3 || body.away(at) > body.radius {
         return None;
     }
-    let mut seen = Seen::default();
-    if let Some(log) = log_shape(thing.model) {
-        seen.moss = MOSSY_LOGS[usize::from(log.decay)];
-        seen.wood = 1.0 - seen.moss;
-    } else if matches!(thing.model, kind::MOSSY_STONE | kind::MOSSY_BOULDER) {
-        seen.moss = 1.0;
+    let moss = render::moss_of(thing).expect("rocks and logs in layers say it");
+    let mut seen = Seen {
+        moss,
+        ..Seen::default()
+    };
+    if log_shape(thing.model).is_some() {
+        seen.wood = 1.0 - moss;
     } else {
-        seen.rock = 1.0;
+        seen.rock = 1.0 - moss;
     }
     Some((planter.top_of(thing, &body, at), seen))
 }
@@ -142,7 +140,12 @@ fn on_blanket(layers: &Layers, at: [f32; 2]) -> Seen {
     );
     seen.add(part(lab_ground::SHOWS[red]), debris * (1.0 - bare));
     seen.soil += bare;
-    // Loose pieces: bark counts as wood.
+    // Moss lies on that, and loose pieces on both. Bark counts as wood.
+    let moss = layers.litter.moss_at(at);
+    let mut mossy = Seen::default();
+    mossy.add(seen, 1.0 - moss);
+    mossy.moss += moss;
+    let seen = mossy;
     let [kind, many] = nearest.1[3].to_le_bytes();
     let many = f32::from(many) / 255.0 * (1.0 - 0.6 * bare);
     let covered = 1.0 - (1.0 - render::LOOSE_COVERS[usize::from(kind)]).powf(many);
@@ -158,15 +161,21 @@ fn on_blanket(layers: &Layers, at: [f32; 2]) -> Seen {
 
 /// Looks down on about 1000 points around a place, and tells for how many years the forest there
 /// has stood. `None` where there is much water.
-pub(super) fn look_down(place: [i32; 2]) -> Option<(i32, Seen)> {
+fn look_down(place: [i32; 2]) -> Option<(i32, f32, Seen)> {
+    look_down_after(place, None)
+}
+
+/// The same if moss has had this many years since the last great fire.
+fn look_down_after(place: [i32; 2], years: Option<i32>) -> Option<(i32, f32, Seen)> {
     const SQUARE: f32 = 2.0;
     const ACROSS: i32 = 32;
     let (map, ground, undergrowth) = land();
     let [from, to] = corners(place);
-    let layers = grow_in(
-        Planter::in_layers(map, ground, undergrowth, from, to),
-        place,
-    );
+    let mut planter = Planter::in_layers(map, ground, undergrowth, from, to);
+    if let Some(years) = years {
+        planter.conditions.as_mut().unwrap().make_as_old_as(years);
+    }
+    let layers = grow_in(planter, place);
     let planter = Planter::new(map, ground, undergrowth, from, to);
     let mut all = Vec::new();
     let mut squares: Vec<Vec<&Tree>> = vec![Vec::new(); (ACROSS * ACROSS) as usize];
@@ -207,35 +216,77 @@ pub(super) fn look_down(place: [i32; 2]) -> Option<(i32, Seen)> {
         all.push(top.1);
     }
     let years = layers.conditions.history(place).years;
-    (wet < ACROSS * ACROSS / 4).then(|| (years, Seen::average(&all)))
+    (wet < ACROSS * ACROSS / 4).then(|| {
+        (
+            years,
+            layers.conditions.damp(place.map(|at| at as f32)),
+            Seen::average(&all),
+        )
+    })
 }
 
-/// Ales's aim, from the survey: about 55% litter, 16% wood and 14% moss, and hardly any soil or rock.
+/// What people measured at Wind River: 55% litter, 16% wood and 14% moss, hardly any soil or rock.
+/// Moss has from 3% to 25% in most places there, and more where there is less litter.
 #[test]
-fn what_lies_on_top_is_mostly_litter() {
+fn what_lies_on_top_is_as_in_real_forest() {
     // Making the land needs the same threads, so not from inside of them.
     land();
     let mut all: Vec<_> = places().step_by(3).map(|place| (place, None)).collect();
     jobs::background().for_each_chunk(&mut all, 1, |_, one| one[0].1 = look_down(one[0].0));
     let mut old = Vec::new();
     for (place, seen) in &all {
-        if let Some((years, seen)) = seen {
-            println!("{place:?}, {years} years: {seen}");
+        if let Some((years, damp, seen)) = seen {
+            println!("{place:?}, {years} years, damp {damp:.2}: {seen}");
             if *years >= 200 {
-                old.push(*seen);
+                old.push((*damp, *seen));
             }
         }
     }
-    let average = Seen::average(&old);
-    let mut litter: Vec<_> = old.iter().map(|seen| seen.litter).collect();
-    litter.sort_by(f32::total_cmp);
-    let [low, high] = [litter.len() / 10, litter.len() * 9 / 10].map(|at| litter[at] * 100.0);
+    let of = |those: &[(f32, Seen)]| {
+        Seen::average(&those.iter().map(|(_, seen)| *seen).collect::<Vec<_>>())
+    };
+    let average = of(&old);
     println!("{} old places on average: {average}", old.len());
-    println!("litter in most of them: {low:.0} to {high:.0}%");
-    // Moss has no rules of its own yet, and will take most of its 14% from litter.
-    assert!((0.62..0.78).contains(&average.litter) && average.moss < 0.05);
+    let most = |part: fn(&Seen) -> f32| {
+        let mut all: Vec<_> = old.iter().map(|(_, seen)| part(seen)).collect();
+        all.sort_by(f32::total_cmp);
+        [all.len() / 10, all.len() * 9 / 10].map(|at| all[at] * 100.0)
+    };
+    let [litter, moss] = [most(|seen| seen.litter), most(|seen| seen.moss)];
+    println!("in most of them: litter {litter:.0?}%, moss {moss:.0?}%");
+    old.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let third = old.len() / 3;
+    let [dry, damp] = [&old[..third], &old[old.len() - third..]].map(of);
+    println!("the driest third: {dry}\nthe dampest third: {damp}");
+
+    assert!((0.58..0.70).contains(&average.litter));
     assert!((0.12..0.21).contains(&average.wood));
+    assert!((0.11..0.17).contains(&average.moss));
     assert!(average.soil + average.rock < 0.03);
     // Not the same everywhere.
-    assert!(high - low > 8.0, "{low} {high}");
+    assert!(litter[1] - litter[0] > 8.0 && moss[1] - moss[0] > 12.0);
+    assert!(damp.moss > 1.6 * dry.moss && damp.litter < dry.litter);
+}
+
+/// The same places with forest of other ages, and nothing else changed.
+#[test]
+fn young_forest_has_less_moss() {
+    land();
+    let mut all: Vec<_> = (places().step_by(11))
+        .flat_map(|place| [30, 100, 500].map(|years| (place, years, None)))
+        .collect();
+    jobs::background().for_each_chunk(&mut all, 1, |_, one| {
+        one[0].2 = look_down_after(one[0].0, Some(one[0].1));
+    });
+    let shares = [30, 100, 500].map(|years| {
+        let those = all.iter().filter(|one| one.1 == years);
+        let seen: Vec<_> = those.filter_map(|one| Some(one.2?.2)).collect();
+        let average = Seen::average(&seen);
+        println!("{years} years: {average}");
+        average.moss
+    });
+    assert!(
+        shares.is_sorted() && shares[0] < 0.7 * shares[2],
+        "{shares:?}"
+    );
 }

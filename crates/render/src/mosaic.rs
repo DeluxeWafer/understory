@@ -25,8 +25,10 @@ pub const DEBRIS_PICTURE: usize = 16;
 pub const LOOSE_PICTURE: usize = 18;
 /// How much of each of those the pieces cover. Must match ground.wgsl.
 pub const LOOSE_COVERS: [f32; 3] = [0.862, 0.298, 0.121];
+/// Moss, for where the blanket says how much of it there is. The last one. Must match ground.wgsl.
+pub const MOSS_PICTURE: usize = LOOSE_PICTURE + LOOSE_COVERS.len();
 /// How many pictures there are.
-pub const MOSAIC_PICTURES: usize = LOOSE_PICTURE + LOOSE_COVERS.len();
+pub const MOSAIC_PICTURES: usize = MOSS_PICTURE + 1;
 /// The steepest slope that a picture can hold. Must match `STEEPEST` in ground.wgsl.
 const STEEPEST: f32 = 2.0;
 /// The first bytes of a file, with a version at the end.
@@ -70,7 +72,8 @@ impl MosaicImage {
     }
 
     /// Loose pieces with gaps. `ranks` has another number for every piece, and 0 between them: the
-    /// more of them are wanted, the lower the ranks that show.
+    /// more of them are wanted, the lower the ranks that show. Moss has no gaps: there, a rank says
+    /// which part of the picture is higher.
     pub fn loose(colors: &[[f32; 3]], ranks: &[u8], slopes: &[[f32; 2]]) -> Self {
         let pieces = || {
             (colors.iter().zip(ranks))
@@ -405,6 +408,7 @@ mod tests {
         assert_eq!(number("DEBRIS_PICTURE"), DEBRIS_PICTURE as f32);
         assert_eq!(number("LOOSE_PICTURE"), LOOSE_PICTURE as f32);
         assert_eq!(number("MOSAIC_PICTURE"), MOSAIC_PICTURE);
+        assert_eq!(number("MOSS_PICTURE"), MOSS_PICTURE as f32);
         let shader = include_str!("ground.wgsl");
         let [leaves, bark, cones] = LOOSE_COVERS;
         let line = format!("const LOOSE_COVERS = vec3f({leaves}, {bark}, {cones});");

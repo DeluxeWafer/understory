@@ -75,11 +75,23 @@ pub struct Forest<'a> {
     /// drawn. They have to stand upright: see [`Tree::pull`]. 0 or nothing for those that end
     /// where their meshes do.
     pub picture_metres: &'a [f32],
+    /// What rocks and logs show where [`crate::set_moss`] says how much moss they have. `None` if
+    /// it was never called.
+    pub moss: Option<Moss>,
     /// For every model. Leaves of models without any look like their pictures.
     pub leaf_colors: &'a [LeafColors],
     /// Another number for other data, which then gets sent to the GPU over the
     /// next frames. Until it is there, no trees are drawn.
     pub version: u32,
+}
+
+/// Which of [`Materials::images`] things on the ground show with and without moss.
+#[derive(Clone, Copy, Debug)]
+pub struct Moss {
+    pub picture: u8,
+    /// What is below it, on models before `wood_from` and from there on: rock and wood.
+    pub below: [u8; 2],
+    pub wood_from: u8,
 }
 
 /// What models look like. By far the most bytes, so forests can share it.
@@ -408,7 +420,15 @@ impl ForestData {
             forest.wind.towards[1],
         ]);
         put(&self.shapes.solid.map(f32::from_bits));
-        put(&[f32::from_bits(self.shapes.first_bumpy), 0.0, 0.0, 0.0]);
+        let moss = forest.moss.map_or([0; 3], |moss| {
+            let [rock, wood] = moss.below.map(u32::from);
+            [
+                u32::from(moss.picture),
+                rock | wood << 8,
+                moss.wood_from.into(),
+            ]
+        });
+        put(&[self.shapes.first_bumpy, moss[0], moss[1], moss[2]].map(f32::from_bits));
         // Shadows of plants are only close to the camera, where those are meshes.
         let has_pictures = camera.shapes == Detail::EveryTwig;
         for model in 0..MAX_MODELS {

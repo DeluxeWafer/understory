@@ -1,4 +1,6 @@
-//! Bare soil from above, for where the litter is thin: crumbs, a few stones, scales of cones and
+//! Two pictures of the ground that need no lab.
+//!
+//! Moss: feathery stems that lie over each other on low cushions. And bare soil from above, for where the litter is thin: crumbs, a few stones, scales of cones and
 //! flakes of bark. The game had this picture on all of its ground until the ground lab came, with
 //! pale twigs in it that are gone now.
 //!
@@ -7,6 +9,8 @@
 
 use game::Random;
 use render::MOSAIC_PICTURE;
+
+use crate::{floor_images::rough, tree_images::mix};
 
 /// Millimetres.
 const WIDTH: f32 = MOSAIC_PICTURE * 1000.0;
@@ -19,6 +23,9 @@ const SCALE: Color = [0.190, 0.105, 0.058];
 const BARK: Color = [0.130, 0.080, 0.052];
 const CRUMB: Color = [0.110, 0.078, 0.052];
 const PEBBLE: Color = [0.150, 0.130, 0.105];
+/// Stems of moss: old ones below, and what grew this year.
+const OLD_MOSS: Color = [0.090, 0.085, 0.030];
+const NEW_MOSS: Color = [0.150, 0.205, 0.045];
 
 /// What is left of the hollows after a winter of rain and snow. A guess.
 const PRESSED: f32 = 0.55;
@@ -241,6 +248,59 @@ impl Square {
         }
         square.crumbs_of_trees(random, 0.3);
         square
+    }
+
+    /// Moss that covers all of it, and which part of it is higher, from 1 to 255: every number is
+    /// equally common, so moss for any part of the ground is what lies above some number.
+    pub fn moss(random: &mut Random, side: usize) -> (Self, Vec<u8>) {
+        let mut square = Self::new(side);
+        // Its cushions, in millimetres.
+        let places = (0..side * side)
+            .map(|index| [index % side, index / side].map(|at| (at as f32 + 0.5) / side as f32));
+        let wide: Vec<_> = places
+            .map(|at| 26.0 * rough(at, 6, 2, 900) + 16.0 * rough(at, 28, 2, 910))
+            .collect();
+        square.heights.clone_from(&wide);
+        square.colors.fill(scaled(OLD_MOSS, 0.6));
+        let all = number(2.6, 4.0 * 17.0 * 5.5);
+        for index in 0..all {
+            let long = random.between(11.0, 23.0);
+            let age = index as f32 / all as f32 * 0.7 + random.between(0.0, 0.3);
+            let light = random.between(0.75, 1.25);
+            let color: Color =
+                std::array::from_fn(|part| light * mix(OLD_MOSS[part], NEW_MOSS[part], age));
+            let fall = Fall {
+                at: anywhere(random),
+                along: direction(random),
+                half: [long, long * random.between(0.26, 0.4)],
+            };
+            // As far apart as two pixels can still show.
+            let branches = (long / 2.6).round() * std::f32::consts::PI;
+            square.fall(fall, |[u, v]| {
+                // Widest near its start, and pointed.
+                let wide = (1.0 - u) * (1.0 + u).sqrt() * 0.92;
+                let beside = v.abs();
+                if beside > wide {
+                    return None;
+                }
+                // Its branches point forward.
+                let branch = ((u - 0.5 * beside) * branches).sin().abs();
+                let stem = 1.0 - (beside * 5.0).min(1.0);
+                let there = branch.max(stem);
+                (there > 0.35).then(|| (0.8 + 1.6 * there, scaled(color, 0.6 + 0.5 * there)))
+            });
+        }
+        // Cushions come first, with stems that reach out over the edge.
+        let high: Vec<_> = (square.heights.iter().zip(&wide))
+            .map(|(high, wide)| high + 0.6 * wide)
+            .collect();
+        let mut order: Vec<_> = (0..high.len()).collect();
+        order.sort_by(|a, b| high[*a].total_cmp(&high[*b]).then(a.cmp(b)));
+        let mut ranks = vec![0; high.len()];
+        for (place, index) in order.into_iter().enumerate() {
+            ranks[index] = (1 + place * 255 / high.len()) as u8;
+        }
+        (square, ranks)
     }
 }
 

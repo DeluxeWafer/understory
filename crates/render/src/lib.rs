@@ -47,9 +47,9 @@ pub use clear::LinearColor;
 pub use exposure::Exposure;
 pub use forest::{
     FADE, Foot, LOW_ENDS, LeafColors, MAX_MODELS, MAX_TREES, Tree, TreeModel, Wind, leaf_color,
-    tilt,
+    moss_of, set_moss, tilt,
 };
-pub use forest_data::{Forest, ForestData};
+pub use forest_data::{Forest, ForestData, Moss};
 pub use ground::{low_plants, lushness};
 pub use heights::{Ground, GroundPlants, coarser_heights, normals};
 pub use impostor::{Pictures, ROWS, SIDES, draw, pictures};
@@ -59,7 +59,7 @@ pub use mesh::{LONGEST_BRANCH, REPEATS, TreeMesh, TreeVertex};
 pub use mist::Mist;
 pub use mosaic::{
     DEBRIS_PICTURE, LOOSE_COVERS, LOOSE_PICTURE, MOSAIC_PICTURE, MOSAIC_PICTURES, MOSAIC_SIDE,
-    Mosaic, MosaicImage, MosaicPictures, SOIL_PICTURE, cell,
+    MOSS_PICTURE, Mosaic, MosaicImage, MosaicPictures, SOIL_PICTURE, cell,
 };
 pub use pixels::{Seen, fill_holes};
 pub use read_back::{ReadBack, SKY, Shot};

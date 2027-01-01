@@ -470,6 +470,7 @@ impl Grown {
             high: damp::HANGING,
             wind: Wind::default(),
             are_trees: true,
+            moss: None,
             leaf_colors: &self.leaf_colors,
             version: self.version,
         }

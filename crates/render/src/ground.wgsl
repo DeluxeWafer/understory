@@ -86,6 +86,7 @@ const MOSAIC_LAST = 127;
 const SOIL_PICTURE = 15;
 const DEBRIS_PICTURE = 16;
 const LOOSE_PICTURE = 18;
+const MOSS_PICTURE = 21;
 const LOOSE_COVERS = vec3f(0.862, 0.298, 0.121);
 // The blanket shows nothing but soil where it is this thin, in metres, and none from the second on.
 const THIN = vec2f(0.012, 0.055);
@@ -100,10 +101,44 @@ struct Tile {
     away: f32,
 }
 
+// What moss there is at a place, over whatever the cells show.
+struct Moss {
+    // How much of it is moss, from 0 to 1.
+    share: f32,
+    // As in the picture. It has its own shade, so its slopes aren't worth another look: that would
+    // take 0.03 ms.
+    color: vec3f,
+}
+
+// `much` is how much of the ground there is below moss. Always the same way round, so that patches
+// go on from cell to cell, and one look is enough for all of them.
+fn moss_at(place: vec2f, right: vec2f, down: vec2f, much: f32) -> Moss {
+    if much < 0.01 {
+        return Moss(0.0, vec3f());
+    }
+    let there = place / MOSAIC_PICTURE;
+    let x = right / MOSAIC_PICTURE;
+    let y = down / MOSAIC_PICTURE;
+    let steps = vec2f(length(x), length(y)) * f32(textureDimensions(mosaic_colors).x);
+    let wide = max(steps.x, steps.y);
+    if wide > 6.0 {
+        // Too far away for single stems: an even part of the ground, and one quick look.
+        let level = 0.5 * log2(max(steps.x * steps.y, 1.0));
+        let green = textureSampleLevel(mosaic_colors, ground_sampler, there, MOSS_PICTURE, level);
+        return Moss(much, green.rgb);
+    }
+    let green = textureSampleGrad(mosaic_colors, ground_sampler, there, MOSS_PICTURE, x, y);
+    // The highest cushions show first: by their rank, exactly as much as there should be.
+    let least = 1.0 - 0.9 * much;
+    let close = smoothstep(least - 0.03, least + 0.03, green.a);
+    let share = mix(close, much, smoothstep(1.5, 6.0, wide));
+    return Moss(share, green.rgb);
+}
+
 // A picture as a cell shows it: turned until its lower side points downhill, and at another
 // place in every cell. `others` is how much of it lies below fine debris, and how much of all litter
 // is missing so that soil shows, from 0 to 1: what lies highest in the picture goes last.
-fn tile_detail(tile: Tile, right: vec2f, down: vec2f, others: vec2f) -> Detail {
+fn tile_detail(tile: Tile, right: vec2f, down: vec2f, others: vec2f, moss: Moss) -> Detail {
     let angle = f32(tile.look.y) / 256.0 * 6.2831853;
     let downhill = vec2f(cos(angle), -sin(angle));
     let across = vec2f(downhill.y, -downhill.x);
@@ -127,6 +162,10 @@ fn tile_detail(tile: Tile, right: vec2f, down: vec2f, others: vec2f) -> Detail {
         let top = on_top(share, color.a, crumbs.a);
         color = mix(color, crumbs, top);
         slope = mix(slope, rough, top);
+    }
+    if moss.share > 0.0 {
+        color = mix(color, vec4f(moss.color, max(color.a, 0.6)), moss.share);
+        slope = mix(slope, vec2f(128.0 / 255.0), moss.share);
     }
     // Leaves, bark or cones lie on all that, but fewer where litter is thin.
     let many = f32(tile.look.w >> 8u) / 255.0 * (1.0 - 0.6 * others.y);
@@ -152,8 +191,9 @@ fn tile_detail(tile: Tile, right: vec2f, down: vec2f, others: vec2f) -> Detail {
 
 // What the blanket shows at a place on the pattern of the ground: plain soil until its pictures are
 // there. `right` and `down` are how far the next pixels are from there.
-// `thickness` is that of the blanket in metres, and `debris` how much of it is fine debris.
-fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32, debris: f32) -> Floor {
+// `thickness` is that of the blanket in metres, `debris` how much of it is fine debris, and
+// `moss` how much of it is below moss.
+fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32, debris: f32, moss: f32) -> Floor {
     if textureDimensions(mosaic_cells).x == 1u {
         return Floor(SOIL, vec2f());
     }
@@ -184,11 +224,12 @@ fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32, debris
     // Fine debris hides most of the soil where litter is thin, as right below trunks on slopes.
     let bare = smoothstep(THIN.y, THIN.x, thickness) * (1.0 - 0.85 * debris);
     let others = vec2f(debris, bare);
-    var seen = tile_detail(first, right, down, others);
+    let green = moss_at(place, right, down, moss);
+    var seen = tile_detail(first, right, down, others, green);
     // Halfway between two middles, it is a matter of what is higher.
     let share = 0.5 - (second.away - first.away) / MOSAIC_EDGE * 0.5;
     if share > 0.0 {
-        let other = tile_detail(second, right, down, others);
+        let other = tile_detail(second, right, down, others, green);
         let top = on_top(share, seen.height, other.height);
         seen.color = mix(seen.color, other.color, top);
         seen.slope = mix(seen.slope, other.slope, top);
