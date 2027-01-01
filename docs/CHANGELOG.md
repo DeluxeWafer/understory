@@ -2626,3 +2626,21 @@ Tests: 609 pass. New: moss on the ground wants dampness, age and stillness, and 
 Known issues: the picture of moss on rocks and logs still has large strands up close. Where one 16 m patch has another fire history than the next, the amount changes at once. Moss doesn't catch litter yet, and no ferns root in it.
 Concepts: percentile rank, override constants
 Unsafe / new dependencies: none
+
+## 2026-12-31: Dirt climbs trunks in grains (feat/floor-colours-and-trunk-moss)
+What changed:
+- **Dirt on trunks reaches about twice as high,** and no longer as an even fade: single grains stick to the bark or don't, in cracks first, more in some places than in others. How many do falls with the inverse square of the height, so most is right at the bottom and a few grains get up to 2 m.
+- **Higher on the side that faces up a slope,** lower on the side that faces down: twice and half as high at 45 degrees.
+- Trees farther away than 35 m, and all trees on the usual floor, have the same kind of falloff up to 1.8 m (0.9 before), without grains and without the difference between uphill and downhill.
+Why: Ales asked for it after seeing the trunks of the entry before.
+How: `soiled` and `dirt_share` in `trees.wgsl`. Every place on the bark has a random number, and is dirty if that is below the share for its height. A tree already knows its slope and which way is down. **Guesses, by eye:** heights, size of grains, and how much the slope matters.
+Measured: reference PC, 1920 x 1080, `--lab-ground`, old and new one after the other, one run each, eight views, in ms.
+- Foliage (4.0) costs 0.00 to 0.18 more with Better and up to 0.24 with Best. Most at the densest place looking south: 3.08 to 3.26 with Better.
+- **MISS, as before:** foliage in the densest view looking west, 4.47 with Better (4.43) and 6.10 with Best (6.08), and looking north with Best 5.18 (5.15). With Better everything else is within budget, 3.91 at most.
+- **MISS, as before:** terrain (1.0) beside a stream 1.08 with Better (1.07), and with Best in five places, 1.54 at most (1.54). Culling (0.5) in the densest view 0.54 with Better (0.54) and 0.61 with Best (0.58), and looking north with Best 0.51 (0.50). Neither was touched.
+- Shadows (2.5) 2.12 at most. Render prep on the CPU (1.0) 0.88 at most.
+- The Deck was not measured or estimated.
+- Parity test: 13 of 126 fail, the same ones as before.
+Tests: 614 pass. None is new: this is only in a shader, which the tests can't run. Checked with pictures, one of them with the uphill side in red.
+Concepts: inverse square, threshold (a random number against a share)
+Unsafe / new dependencies: none

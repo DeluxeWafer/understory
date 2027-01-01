@@ -302,7 +302,9 @@ All of these numbers are guesses, to be judged by eye.
 
 Ales, 2026-12-31: the hue of the ground should match at the border to a trunk, and moss should go on up it, more on older trunks with deeper ridges. The code is `foot_of_trunk` and `with_foot` in `trees.wgsl`.
 
-- **The same ground on both sides.** The lowest part of a trunk shows the very same pictures as the ground right beside it, as if folded up along the bark, and gets the same light. It thins out within 40 cm, last in the cracks. Before, all trunks had one lighter, sandy brown. Beyond the blanket, 35 m away, and on the usual floor they still do.
+- **The same ground on both sides.** The lowest part of a trunk shows the very same pictures as the ground right beside it, as if folded up along the bark, and gets the same light. Before, all trunks had one lighter, sandy brown. Beyond the blanket, 35 m away, and on the usual floor they still do.
+- **Dirt climbs in grains** (Ales, 2026-12-31: twice as high, grainy and uneven, like an inverse square). Single grains of 4 mm to 2 cm stick to the bark or don't, in cracks first. How many do falls with the inverse square of the height: about a sixth is left at 80 cm on average, and nothing at 2 m. Some places catch three times as much as others. Before, it was an even fade within 40 cm. From some metres away, where grains are smaller than a pixel, they become an even tint.
+- **Higher on the side that faces uphill,** where dirt piles up against the trunk, and lower on the other (Ales, 2026-12-31): twice and half as high on a slope of 45 degrees, 1.4 times and 0.7 times at 27 degrees. Only near the camera, on the layered floor.
 - **Moss** begins in the cracks and has the green of the ground's moss. How high it gets follows from the bark: about 20 cm for the youngest and up to 1.8 m for the oldest, less on dry ground and up to a third more on damp ground. In fact it mostly ends well below that, because it thins out on the way. Douglas-firs know the age of their bark. Other trees count as old as they are tall, from 12 to 52 m.
 - **All these numbers are guesses, by eye.** It ends where the blanket does. The moss of [EPIPHYTES.md](EPIPHYTES.md) is something else: that one hangs or stands out from the bark, and has its own rules.
 
@@ -399,7 +401,7 @@ Memo from Ales, 2026-12-27. Not built yet. **One layer adds dirt to everything t
 **What exists already, and could move into it:**
 
 - Mounds of soil at thick trunks: models of their own, in two sizes (`mound` in `tools/baker/src/floor.rs`).
-- Russet dirt in the bark, up to 90 cm high (`with_dirt` in `trees.wgsl`).
+- Russet dirt in the bark, up to 1.8 m high since 2026-12-31, and thinning out with the inverse square of the height (`with_dirt` in `trees.wgsl`).
 - The blanket already works out a height every 25 cm from the things around it (`litter.rs`). Mounds of dirt could use the same way, but a small fern may need finer steps.
 
 **To find out:** how high and wide mounds are for each kind of thing, whether dirt gathers on the uphill side as at trunks, how to put dirt on rocks and stems without drawing them twice, and what it costs. It counts as terrain: 1.0 ms on the reference PC and 2.0 on the Deck.
