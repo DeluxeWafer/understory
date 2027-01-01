@@ -1,6 +1,6 @@
 # The next forest floor: plan and numbers
 
-Written on 2026-12-31. **Steps 1 to 3, broken logs, conditions and litter from fall and rot, are built** (`feat/broken-logs`, `feat/floor-conditions`, `feat/litter-fall-and-rot`), and nothing else. Ales approved the structure below, and the data and decisions to begin with are here. Photos are still to come. What the game does today is in [GROUND.md](GROUND.md).
+Written on 2026-12-31. **Steps 1 to 4, broken logs, conditions, litter from fall and rot, and moss, are built and in `main`.** Ales walked through all of it on 2026-12-31: "looks exceptionally good overall". Next is step 5, once there is a calendar. Ales approved the structure below, and the data and decisions to begin with are here. Photos are still to come. What the game does today is in [GROUND.md](GROUND.md).
 
 ## Start here
 
@@ -25,9 +25,9 @@ For the session that turns this into models and rules. Every decision and every 
 **Suggested order,** each step to be judged by eye before the next:
 
 1. **Broken logs.** Built on 2026-12-31, and good for this first layer (Ales, the same day): see [GROUND.md](GROUND.md#broken-logs). Slabs of bark and stubs of branches in the gaps are missing, and breaks don't look for rocks or other logs.
-2. **Conditions:** one dampness, history, species of the trees nearby. Built on 2026-12-31, not judged yet: see [GROUND.md](GROUND.md#conditions-what-a-place-is-like). Logs follow history. The litter reads the species, and plants still follow the map's wetness. Seven of them were refitted to the real plots the same day: see [GROUND_PLOTS.md](GROUND_PLOTS.md#wet-and-dry-ground).
-3. **Litter from fall and rot,** with needles as most of what one sees. Built on 2026-12-31, not judged yet: see [GROUND.md](GROUND.md#litter-from-fall-and-rot). Before moss, litter covered 76% of old forest, wood and bark 19.5%, moss 2.5%, soil and rock 2%.
-4. **Moss,** on rock and wood first, then thin on litter. Built on 2026-12-31, not judged yet: see [GROUND.md](GROUND.md#moss). It covers 13.9% of old forest, litter 65.4%, wood and bark 18.9%, soil and rock 1.8%. One number, `MUCH` in `floor/moss.rs`, makes it more or less.
+2. **Conditions:** one dampness, history, species of the trees nearby. Built on 2026-12-31, and approved by Ales: see [GROUND.md](GROUND.md#conditions-what-a-place-is-like). Logs follow history. The litter reads the species, and plants still follow the map's wetness. Seven of them were refitted to the real plots the same day: see [GROUND_PLOTS.md](GROUND_PLOTS.md#wet-and-dry-ground).
+3. **Litter from fall and rot,** with needles as most of what one sees. Built on 2026-12-31, and approved by Ales: see [GROUND.md](GROUND.md#litter-from-fall-and-rot). Before moss, litter covered 76% of old forest, wood and bark 19.5%, moss 2.5%, soil and rock 2%.
+4. **Moss,** on rock and wood first, then thin on litter. Built on 2026-12-31, and approved by Ales: see [GROUND.md](GROUND.md#moss). It covers 13.9% of old forest, litter 65.4%, wood and bark 18.9%, soil and rock 1.8%. One number, `MUCH` in `floor/moss.rs`, makes it more or less.
 5. **Fresh fall by season,** once there is a calendar. Snow and trails after that.
 
 **Mind these:**

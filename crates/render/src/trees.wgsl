@@ -180,9 +180,11 @@ fn mesh_corner(
         }
     }
     let shade = vec4f(own * tint(tree), normal.w);
+    // Bark that hasn't grown for this trunk doesn't say how old it is.
+    let old = LAST_BARK * saturate((tall - TALL.x) / (TALL.y - TALL.x));
     return Corner(to_clip(place, view), place, turned(facing, angle), shade, uv * REPEATS,
-        material, share,
-        leaf_tint(tree, uv.y * REPEATS, part.y / tall), branch.y * BARK_STEPS,
+        material, share, leaf_tint(tree, uv.y * REPEATS, part.y / tall),
+        select(old, branch.y * BARK_STEPS, material >= GROWN_BARK),
         risen(tree, out, branch.y, up_down), above(tree, part, branch.x));
 }
 
@@ -202,13 +204,106 @@ const DIRT_HIGH = 0.9;
 // Russet, as Ales has seen it.
 const DIRT = vec3f(0.180, 0.112, 0.0592);
 
-// The colour of bark with the dust and dirt that packs into it near the ground: first only
-// in the cracks, and further down on the plates too. `bark` is the square root of its colour.
-fn with_dirt(corner: Corner, color: vec3f, bark: vec3f) -> vec3f {
-    let low = saturate(1.0 - corner.above / DIRT_HIGH);
-    if low == 0.0 || corner.material == GROUND {
-        return color;
+// How high the ground reaches up a trunk, and moss at most, in metres. Guesses, by eye.
+const GROUND_UP = 0.4;
+const MOSS_UP = vec2f(0.2, 1.8);
+// How much higher moss grows on the driest and the dampest ground, compared to MOSS_UP.
+const MOSS_DAMP = vec2f(0.2, 1.3);
+// The last of Douglas-fir's barks, of a trunk 2 m thick. Other species count as old as they are
+// tall: from 12 m to 52 m.
+const LAST_BARK = 5.0;
+const TALL = vec2f(12.0, 52.0);
+
+// What goes on from the ground to the lowest part of a trunk, on the floor in layers.
+struct FootOfTrunk {
+    // 0 everywhere but close to the ground and the camera, or else 1.
+    near: f32,
+    // Metres above the litter.
+    above: f32,
+    // What lies right beside the trunk, folded up along it. The same at the edge between both.
+    ground: vec3f,
+    // Moss as on the ground, and how high it is there, from 0 to 1.
+    moss: vec4f,
+    // How damp the ground is, and how much of it is below moss, from 0 to 1.
+    damp: f32,
+    green: f32,
+}
+
+// Everywhere else.
+const NO_FOOT = FootOfTrunk(0.0, 100.0, vec3f(), vec4f(), 0.0, 0.0);
+
+// How high moss gets where it is this damp. Old bark is rough: rain runs down slowly in its cracks,
+// and moss has had more time.
+fn moss_high(corner: Corner, damp: f32) -> f32 {
+    return mix(MOSS_UP.x, MOSS_UP.y, saturate(corner.bark / LAST_BARK))
+        * mix(MOSS_DAMP.x, MOSS_DAMP.y, damp);
+}
+
+// Whether a place may be part of one. What isn't a trunk is never low: see `above`.
+fn is_foot(corner: Corner) -> bool {
+    return !ARE_LOW && corner.above < max(moss_high(corner, 1.0), GROUND_UP) + THICKEST
+        && dot(corner.position, corner.position) < BLANKET_ENDS.y * BLANKET_ENDS.y;
+}
+
+// `across` and `below` are how far the next pixels are from this place.
+fn foot_of_trunk(corner: Corner, across: vec3f, below_it: vec3f) -> FootOfTrunk {
+    var foot = NO_FOOT;
+    foot.near = 1.0 - blanket_ends(corner.position.xz);
+    if foot.near == 0.0 || textureDimensions(mosaic_cells).x == 1u {
+        foot.near = 0.0;
+        return foot;
     }
+    let out = normalize(corner.normal + vec3f(0.0, 1e-4, 0.0)).xz;
+    let below = blanket_below(corner.position.xz + out * 0.1);
+    foot.above = max(corner.above - below.x, 0.0);
+    foot.damp = below.w;
+    foot.green = below.z;
+    if foot.above < GROUND_UP {
+        let place = on_floor(corner.position) - out * corner.above;
+        let right = across.xz - out * across.y;
+        let down = below_it.xz - out * below_it.y;
+        foot.ground = blanket_floor(place, right, down, below.x, below.y, below.z).color;
+    }
+    // Moss as large as on the ground, seen from the side that this place faces most. Bark's own
+    // places won't do: they are stretched around thick trunks.
+    let is_side = abs(out.x) > abs(out.y);
+    let right_there = vec2f(select(across.x, across.z, is_side), across.y) / MOSAIC_PICTURE;
+    let down_there = vec2f(select(below_it.x, below_it.z, is_side), below_it.y) / MOSAIC_PICTURE;
+    let floor = on_floor(corner.position);
+    let there = vec2f(select(floor.x, floor.y, is_side), corner.above)
+        / MOSAIC_PICTURE;
+    let moss = textureSampleGrad(mosaic_colors, ground_sampler, there, MOSS_PICTURE, right_there, down_there);
+    foot.moss = vec4f(moss.rgb * moss.rgb, moss.a);
+    return foot;
+}
+
+// Bark with that in front of it. `plate` is 0 in its cracks and 1 on its plates.
+fn with_foot(corner: Corner, foot: FootOfTrunk, bark: vec3f, plate: f32) -> vec3f {
+    // Ragged, or it would be a line around the trunk.
+    let place = on_floor(corner.position) + vec2f(0.8, -0.6) * foot.above;
+    let wide = bumps(place, 4.0).x;
+    let small = bumps(place + 9.0, 32.0).x;
+    let ragged = 0.6 * wide + 0.4 * small;
+    // Everywhere at the very bottom, then only in the cracks.
+    let up = foot.above / GROUND_UP;
+    let soiled = smoothstep(0.0, 0.7, 1.15 - up * 1.5 - plate * 0.5 * smoothstep(0.0, 0.25, up)
+        + (ragged - 0.5) * 1.4 * smoothstep(0.0, 0.2, up));
+    var color = mix(bark, foot.ground, soiled);
+    let old = saturate(corner.bark / LAST_BARK);
+    let part = foot.above / moss_high(corner, foot.damp);
+    // Less where the sun dries it.
+    let shaded = -0.12 * dot(normalize(corner.normal), TO_SUN);
+    let moss = 0.42 + 0.22 * old + 0.3 * foot.green - part - 0.4 * plate + (ragged - 0.5) * 1.6
+        + shaded + (foot.moss.a - 0.5) * 0.5;
+    // What lies on the ground has its own moss, so both are the same at the edge between them.
+    let grows = smoothstep(0.0, 0.2, moss) * smoothstep(0.05, 0.4, foot.damp)
+        * smoothstep(0.0, 0.12, foot.above + 0.06 * (ragged - 0.5))
+        * (1.0 - smoothstep(0.7, 1.0, part));
+    return mix(color, foot.moss.rgb, grows);
+}
+
+// How far bark is from its cracks to its plates here, from 0 to 1.
+fn plate_of(corner: Corner, bark: vec3f) -> f32 {
     // Cracks are darker than the bark around them.
     var usual = 0.0;
     if corner.material < GROWN_BARK {
@@ -217,10 +312,24 @@ fn with_dirt(corner: Corner, color: vec3f, bark: vec3f) -> vec3f {
         let first = corner.material - GROWN_BARK + u32(corner.bark);
         usual = textureSampleLevel(barks, material_sampler, corner.uv, first, 5.0).g;
     }
-    let plate = smoothstep(0.6, 1.2, bark.g / max(usual, 0.01));
+    return smoothstep(0.6, 1.2, bark.g / max(usual, 0.01));
+}
+
+// The colour of bark with the dust and dirt that packs into it near the ground: first only
+// in the cracks, and further down on the plates too. `bark` is the square root of its colour.
+fn with_dirt(corner: Corner, color: vec3f, bark: vec3f, foot: FootOfTrunk) -> vec3f {
+    let low = saturate(1.0 - corner.above / DIRT_HIGH);
+    if (low == 0.0 && foot.near == 0.0) || corner.material == GROUND {
+        return color;
+    }
+    let plate = plate_of(corner, bark);
     let much = 0.9 * smoothstep(0.0, 0.5, low * 1.5 - plate);
     // Still a little of the bark's light and dark.
-    return mix(color, DIRT * mix(0.75, 1.15, plate), much);
+    let dirty = mix(color, DIRT * mix(0.75, 1.15, plate), much);
+    if foot.near == 0.0 {
+        return dirty;
+    }
+    return mix(dirty, with_foot(corner, foot, color, plate), foot.near);
 }
 
 // Things on the ground have no grown bark. Theirs are large pictures of leaves, and after each
@@ -326,7 +435,7 @@ fn with_moss(corner: Corner, normal: vec3f, lie: Lie) -> Mossed {
     return Mossed(share, picture * picture * MOSS_TINT * mix(0.7, 1.25, small.x), slope);
 }
 
-fn mesh_light(plain: Corner, seen: vec4f, lie: Lie) -> vec4f {
+fn mesh_light(plain: Corner, seen: vec4f, lie: Lie, foot: FootOfTrunk) -> vec4f {
     var corner = plain;
     var material = seen;
     var normal = normalize(corner.normal);
@@ -339,7 +448,14 @@ fn mesh_light(plain: Corner, seen: vec4f, lie: Lie) -> vec4f {
         corner.color = vec4f(1.0, 1.0, 1.0, corner.color.a);
     }
     let color = with_dirt(corner, corner.color.rgb
-        * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint), material.rgb);
+        * with_leaf_tint(material.rgb * material.rgb, corner.leaf_tint), material.rgb, foot);
+    // Ground is matt, and lets no light through. Litter lies against the trunk, less and less
+    // steeply, so the light goes on too.
+    let as_ground = foot.near * saturate(1.0 - foot.above / GROUND_UP);
+    let leans = as_ground * as_ground;
+    let bark_normal = normal;
+    normal = normalize(normal + vec3f(0.0, 2.5 * leans, 0.0));
+    let soft = LEAF_SOFTNESS * (1.0 - leans);
     // For what it reflects.
     var mirror = normal;
     var shine = 0.0;
@@ -371,12 +487,14 @@ fn mesh_light(plain: Corner, seen: vec4f, lie: Lie) -> vec4f {
             let leaf = select(LARGE_LEAF, NEEDLES, forest.are_trees > 0.0);
             sun = sun_share(corner.position, normal, 0.0, leaf, corner.clip.xy);
         } else {
-            sun = sun_share(corner.position, normal, 0.0, SMOOTH, corner.clip.xy);
+            // How the bark lies, not the litter, or it would look inside the trunk.
+            let out = select(bark_normal, normal, ARE_LOW);
+            sun = sun_share(corner.position, out, 0.0, SMOOTH, corner.clip.xy);
         }
     }
     let crowns = through_crowns(corner.position);
-    let sky_light = sky_towards(normal, LEAF_SOFTNESS, crowns);
-    var mirrored = needles_shine(sky_light, LEAF_SOFTNESS);
+    let sky_light = sky_towards(normal, soft, crowns);
+    var mirrored = needles_shine(sky_light, soft) * (1.0 - as_ground);
     if ARE_LOW {
         let is_solid = is_solid(corner.material);
         // Not by how each triangle lies, or one would see them.
@@ -397,7 +515,7 @@ fn mesh_light(plain: Corner, seen: vec4f, lie: Lie) -> vec4f {
     } else if is_leaf {
         glow = through_needles(color, corner.position, sun, view);
     }
-    let light = lit(color, normal, open, LEAF_SOFTNESS, corner.position, view.haze, sun,
+    let light = lit(color, normal, open, soft, corner.position, view.haze, sun,
         sky_light, mirrored, glow);
     return with_risen(light, corner.position, corner.risen);
 }
@@ -450,7 +568,7 @@ fn bumpy_wood(corner: Corner, normal: vec3f, lie: Lie) -> vec3f {
 
 @fragment
 fn solid_fragment(corner: Corner) -> @location(0) vec4f {
-    return mesh_light(corner, material(corner), lies(corner));
+    return mesh_light(corner, material(corner), lies(corner), NO_FOOT);
 }
 
 @fragment
@@ -461,13 +579,47 @@ fn card_fragment(corner: Corner) -> @location(0) vec4f {
         discard;
         return vec4f();
     }
-    return mesh_light(corner, material, lie);
+    return mesh_light(corner, material, lie, NO_FOOT);
 }
 
 // After a depth prepass, only pixels with a needle are left.
 @fragment
 fn card_after_depth(corner: Corner) -> @location(0) vec4f {
-    return mesh_light(corner, material(corner), lies(corner));
+    return mesh_light(corner, material(corner), lies(corner), NO_FOOT);
+}
+
+// The feet of trunks near the camera once more, over what is there already. As a part of the
+// program above, this slows down every needle, whether it runs for it or not: 0.2 to 1 ms. Like
+// this it takes 0.1 to 0.45.
+@vertex
+fn foot_vertex(
+    @location(0) entry: u32,
+    @location(1) position: vec3f,
+    @location(2) normal: vec4f,
+    @location(3) color: vec4f,
+    @location(4) uv: vec2f,
+    @location(5) branch: vec2f,
+) -> Corner {
+    // Everything else gets no pixels. A trunk is a little wider than its middle.
+    if branch.x > 0.0 || away(trees[entry & TREE_BITS]) > BLANKET_ENDS.y + 5.0 {
+        var nowhere: Corner;
+        nowhere.clip = vec4f(0.0, 0.0, -1.0, 1.0);
+        return nowhere;
+    }
+    return mesh_corner(entry, position, normal, color, uv, branch);
+}
+
+@fragment
+fn foot_fragment(corner: Corner) -> @location(0) vec4f {
+    // Most of a trunk is above its foot. First of all, as reading bark takes longer than this.
+    if !is_foot(corner) || is_hole(corner, 1.0) {
+        discard;
+    }
+    let across = dpdx(corner.position);
+    let below = dpdy(corner.position);
+    let lie = lies(corner);
+    let material = material(corner);
+    return mesh_light(corner, material, lie, foot_of_trunk(corner, across, below));
 }
 
 @fragment

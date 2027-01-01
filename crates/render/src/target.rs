@@ -23,6 +23,10 @@ pub(crate) struct Target<'a> {
     pub shadows: &'a wgpu::BindGroup,
     /// The pictures in ground.wgsl.
     pub ground: &'a wgpu::BindGroup,
+    /// Where the blanket of litter lies, and how damp it is there.
+    pub blanket: &'a wgpu::BindGroup,
+    /// Whether there is any.
+    pub has_blanket: bool,
 }
 
 #[cfg(test)]

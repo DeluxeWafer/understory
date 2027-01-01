@@ -12,6 +12,7 @@ mod layers;
 mod litterfall;
 mod logs;
 mod moss;
+mod plant_colors;
 pub(crate) use moss::{cover, lucky};
 mod room;
 mod sticks;
@@ -337,7 +338,7 @@ const PLANTS: [Plant; 11] = [
 ];
 
 /// The average colours of the leaves of [`PLANTS`], as `render::leaf_color` finds them in the
-/// pictures of their models. A test compares them if the file with the models is there.
+/// pictures of their models, before `plant_colors.rs` makes them darker. A test compares them if the file with the models is there.
 const COLORS: [[u8; 3]; PLANTS.len()] = [
     [59, 90, 32],
     [39, 69, 22],
@@ -855,6 +856,7 @@ pub fn from_afar(
 ) -> GroundPlants {
     let side = ground.side();
     let noises = patches();
+    let (large_colors, low_color) = plant_colors::from_afar(&COLORS, LOW_COLOR);
     let mut large = vec![[0; 4]; side * side];
     pool.for_each_chunk(&mut large, side, |z, row| {
         for (x, large) in row.iter_mut().enumerate() {
@@ -877,7 +879,7 @@ pub fn from_afar(
             });
             let all = covers.iter().sum::<i32>().max(1);
             let part = |part: usize| {
-                let sum: i32 = (covers.iter().zip(&COLORS))
+                let sum: i32 = (covers.iter().zip(&large_colors))
                     .map(|(cover, color)| cover * i32::from(color[part]))
                     .sum();
                 (sum / all) as u8
@@ -886,7 +888,7 @@ pub fn from_afar(
             *large = [part(0), part(1), part(2), cover];
         }
     });
-    let [red, green, blue] = LOW_COLOR;
+    let [red, green, blue] = low_color;
     let low = (undergrowth.low_plants().iter())
         .zip(ground.patches())
         .map(|(growth, patch)| {
@@ -1124,6 +1126,7 @@ impl<'a> Planter<'a> {
                     stays: 0.0,
                     steep: 0.0,
                     moss: 0.0,
+                    damp: 0.0,
                 };
             }
             let at = whole.map(|at| at as f32);
@@ -1150,6 +1153,7 @@ impl<'a> Planter<'a> {
             let (fall, damp) = self.falls(&near, sixteenths, fallen);
             Place {
                 moss: self.moss_does(whole, &fall, damp, site.steep),
+                damp,
                 lies: fall.steady(damp).thick(),
                 stays: dry * (1.0 - steep) * (1.0 - bare * 0.4),
                 // As in the lab: it begins at 8 degrees.
@@ -2139,7 +2143,7 @@ impl Floor {
             },
             are_trees: false,
             moss: self.cells.as_ref().map(|_| MOSS),
-            leaf_colors: &[],
+            leaf_colors: &plant_colors::LEAF_COLORS[usize::from(self.cells.is_some())],
             version: self.version,
         })
     }

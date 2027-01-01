@@ -41,6 +41,8 @@ fn bumps(place: vec2f, squares: f32) -> vec3f {
 
 struct Floor {
     color: vec3f,
+    // How high it is in its picture, from 0 to 1, and 0.5 on average.
+    height: f32,
     // How steeply its small bumps rise along x and z.
     slope: vec2f,
 }
@@ -195,7 +197,7 @@ fn tile_detail(tile: Tile, right: vec2f, down: vec2f, others: vec2f, moss: Moss)
 // `moss` how much of it is below moss.
 fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32, debris: f32, moss: f32) -> Floor {
     if textureDimensions(mosaic_cells).x == 1u {
-        return Floor(SOIL, vec2f());
+        return Floor(SOIL, 0.5, vec2f());
     }
     // Ragged, or edges would be straight lines.
     let ragged = place + (vec2f(bumps(place, 4.0).x, bumps(place + 17.0, 4.0).x) - 0.5) * 0.35;
@@ -232,14 +234,88 @@ fn blanket_floor(place: vec2f, right: vec2f, down: vec2f, thickness: f32, debris
         let other = tile_detail(second, right, down, others, green);
         let top = on_top(share, seen.height, other.height);
         seen.color = mix(seen.color, other.color, top);
+        seen.height = mix(seen.height, other.height, top);
         seen.slope = mix(seen.slope, other.slope, top);
     }
-    return Floor(seen.color, seen.slope);
+    return Floor(seen.color, seen.height, seen.slope);
 }
 
 // Ground that nothing covers. `fallen` is how much more has fallen here than elsewhere, from 0 to 1:
 // that hides rock.
 fn forest_floor(normal: vec3f, fallen: f32) -> Floor {
     let bare = smoothstep(0.62, 0.52, normal.y + 0.3 * fallen);
-    return Floor(mix(SOIL, ROCK, bare), vec2f());
+    return Floor(mix(SOIL, ROCK, bare), 0.5, vec2f());
+}
+
+// A layer of litter around the camera: see blanket.wgsl.
+struct Blanket {
+    // Its first point, in metres from the origin of the world.
+    first: vec2i,
+    // 1 if there is one, or 0.
+    is_there: f32,
+    unused: f32,
+}
+@group(1) @binding(0) var<uniform> blanket: Blanket;
+@group(1) @binding(1) var blanket_map: texture_2d<f32>;
+// Between these distances in metres it sinks into the ground, which takes over its colours.
+// The second must match blanket.rs.
+const BLANKET_ENDS = vec2f(25.0, 35.0);
+
+// How much of the blanket has gone at a place, from 0 to 1.
+fn blanket_ends(position: vec2f) -> f32 {
+    return smoothstep(BLANKET_ENDS.x, BLANKET_ENDS.y, length(position));
+}
+
+// Metres between two points of the blanket, and where it is thickest. Must match blanket.rs.
+const POINTS = 0.25;
+const THICKEST = 0.5;
+
+// What `blanket_at` in blanket.wgsl says, between the points and for any place relative to the
+// camera that is closer than its end.
+fn blanket_below(position: vec2f) -> vec4f {
+    let metres = blanket.first - view.camera_index * i32(view.spacing);
+    let point = (position - vec2f(metres) + view.camera_past) / POINTS;
+    let place = (point + 0.5) / vec2f(textureDimensions(blanket_map));
+    return textureSampleLevel(blanket_map, ground_sampler, place, 0.0)
+        * vec4f(THICKEST, 1.0, 1.0, 1.0);
+}
+
+// From how damp ground on water begins to stand on it, and where it does everywhere between the
+// litter. And how level the ground has to be: water runs off slopes. All are guesses.
+const LOGGED = vec2f(0.8, 0.97);
+const LEVEL = vec2f(0.93, 0.99);
+// How bright ground is below a film of water, compared to dry ground.
+const BELOW_WATER = 0.7;
+// See `LEAF_REFLECTS` in shadows.wgsl: perfectly smooth, and 2% head-on.
+const WATER_REFLECTS = vec3f(1.0, 1.0, 0.02);
+// How bright the sun is on it, compared to a shiny leaf. Its real image is tiny and far brighter,
+// but that would only flicker below trees.
+const WATER_GLINT = 0.12;
+
+// How much of a place stands under water at most, from 0 to 1.
+fn waterlogged(damp: f32, normal: vec3f) -> f32 {
+    return smoothstep(LOGGED.x, LOGGED.y, damp) * smoothstep(LEVEL.x, LEVEL.y, normal.y);
+}
+
+struct Water {
+    // For `lit`.
+    shine: vec3f,
+    glint: vec3f,
+}
+
+// What water mirrors that covers `wet` of a place. `crowns` is what `through_crowns` says. Plants
+// close by aren't in it: looking for them takes too long for so little water.
+fn water_at(position: vec3f, normal: vec3f, wet: f32, sun: f32, crowns: Crowns) -> Water {
+    if wet < 0.01 {
+        return Water(vec3f(), vec3f());
+    }
+    // Water is level, and nearly still below trees.
+    let surface = normalize(mix(vec3f(0.0, 1.0, 0.0), normal, 0.2));
+    let eye = to_eye(position, view);
+    let way = reflect(-eye, surface);
+    let mirrored = sky_towards(way, 0.0, crowns_towards(crowns, way.y));
+    // As in `sky_shine`.
+    let share = min(WATER_REFLECTS.x, exp2(-9.28 * abs(dot(eye, surface)))) * WATER_REFLECTS.y
+        + WATER_REFLECTS.z;
+    return Water(mirrored * (share * wet * shadows.crowns_height.z), sun_glint(surface, position, wet * sun * WATER_GLINT, view));
 }

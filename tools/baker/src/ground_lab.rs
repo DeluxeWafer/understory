@@ -29,6 +29,12 @@ const SOIL: Vector = [0.062, 0.043, 0.028];
 /// The same for moss. By eye, and about as on stones and logs.
 const MOSS: Vector = [0.100, 0.135, 0.035];
 
+/// Which place is the wet hollow, and how much brighter its deepest gaps and its highest parts
+/// are than in the lab. Together about twice as bright: Ales, 2026-12-31. The top of debris always
+/// seems to be dry, even if the layer right below is wet.
+const WET: usize = 2;
+const DRIES: [f32; 2] = [1.2, 2.5];
+
 /// One piece of a branch: places with half of the thickness.
 struct Part {
     path: Vec<(Vector, f32)>,
@@ -99,6 +105,17 @@ impl Patch {
             tops,
             sticks: all,
         })
+    }
+
+    /// Lets everything on top dry. What lies as low as a tenth of it stays wet.
+    fn dry_on_top(&mut self) {
+        let mut sorted = self.heights.clone();
+        sorted.sort_by(f32::total_cmp);
+        let [low, high] = [sorted.len() / 10, sorted.len() * 7 / 10].map(|at| sorted[at]);
+        for (color, height) in self.colors.iter_mut().zip(&self.heights) {
+            let part = ((height - low) / (high - low).max(1e-6)).clamp(0.0, 1.0);
+            *color = scaled(*color, mix(DRIES[0], DRIES[1], part));
+        }
     }
 
     /// The patch repeats.
@@ -829,7 +846,11 @@ pub fn bake(from: &str) -> Result<(Vec<u8>, Vec<u8>), Box<dyn Error>> {
     for [place, slope] in names.chain(level.map(|place| [place, 0])) {
         let file = format!("{from}/{place}-{slope}.ground");
         let bytes = fs::read(&file).map_err(|error| format!("{file}: {error}"))?;
-        patches.push(Patch::read(&bytes).map_err(|error| format!("{file}: {error}"))?);
+        let mut patch = Patch::read(&bytes).map_err(|error| format!("{file}: {error}"))?;
+        if place == WET {
+            patch.dry_on_top();
+        }
+        patches.push(patch);
     }
     let sticks: Vec<_> = (patches[..PLACES * SLOPES].iter())
         .flat_map(|patch| &patch.sticks)
@@ -902,6 +923,20 @@ mod tests {
         // Nothing is far brighter than the rest.
         let bright = shaded.iter().filter(|color| color[0] > 3.5 * SOIL[0]);
         assert!(bright.count() < shaded.len() / 500);
+    }
+
+    /// Ales, 2026-12-31: wet ground twice as bright, and the top of debris is always dry.
+    #[test]
+    fn wet_ground_is_dry_on_top_and_about_twice_as_bright() {
+        let mut patch = Patch::read(&file()).unwrap();
+        patch.colors = vec![[0.05, 0.03, 0.02]; 4096];
+        patch.dry_on_top();
+        let brighter = |index: usize| patch.colors[index][0] / 0.05;
+        // The slope of the file goes up from row to row.
+        assert!((brighter(0) - DRIES[0]).abs() < 0.01);
+        assert!((brighter(4095) - DRIES[1]).abs() < 0.01);
+        let average = (0..4096).map(brighter).sum::<f32>() / 4096.0;
+        assert!((1.8..2.2).contains(&average), "{average}");
     }
 
     #[test]

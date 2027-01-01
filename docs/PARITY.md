@@ -90,3 +90,5 @@ RX 6600 XT, 98 comparisons, 20 fail. The noise is about 2% of a limit at most.
 **With litter from fall and rot** (`feat/litter-fall-and-rot`, 2026-12-31, with `--lab-ground`): 15 of 126 fail, the 14 above and a new one. One person 10 m away beside a big trunk is 67% hidden with "Best" and 80%, right at the line, with the weak PC. With other litter, other sticks lie there. Which of them hides more wasn't looked into. No limit was changed.
 
 **With moss** (`feat/floor-moss`, 2026-12-31, with `--lab-ground`): 14 of 126 fail: nine times "No shadows", once 960 x 600 (light in blocks beside a stream, 10.2 of 10 steps), and one person with "Better", "Potato", the usual and the weak PC. The version before failed 15 that evening. No limit was changed.
+
+**With darker plants, water and trunk feet** (`feat/floor-colours-and-trunk-moss`, 2026-12-31, with `--lab-ground`): 13 of 126 fail: nine times "No shadows", and the same one person with "Better", "Potato", the usual and the weak PC. Light in blocks at 960 x 600 passes again. No limit was changed.

@@ -205,7 +205,7 @@ It decides how much [moss](#moss) there is on rocks, logs and the ground, moss o
 
 ### Litter from fall and rot
 
-Since 2026-12-31, step 3 of [the plan](FLOOR_PLAN.md), on `feat/litter-fall-and-rot`. What lies at a place is what falls there in a year, divided by the part that rots in a year. The code is `floor/litterfall.rs`: `Fall::at` says what falls, and `Fall::steady` what lies there in the end.
+Since 2026-12-31, step 3 of [the plan](FLOOR_PLAN.md), in `main`. What lies at a place is what falls there in a year, divided by the part that rots in a year. The code is `floor/litterfall.rs`: `Fall::at` says what falls, and `Fall::steady` what lies there in the end.
 
 | | Falls in a year, at a usual place | The part that rots in a year, dry to damp | A gram hides |
 | --- | --- | --- | --- |
@@ -240,7 +240,7 @@ Since 2026-12-31, step 3 of [the plan](FLOOR_PLAN.md), on `feat/litter-fall-and-
 
 ### Moss
 
-Since 2026-12-31, step 4 of [the plan](FLOOR_PLAN.md), on `feat/floor-moss`. Moss grows where it can, and is lost where something buries or disturbs it. The code is `floor/moss.rs`.
+Since 2026-12-31, step 4 of [the plan](FLOOR_PLAN.md), in `main`. Moss grows where it can, and is lost where something buries or disturbs it. The code is `floor/moss.rs`.
 
 **One number for more or less of it: `MUCH`.** With 1, moss covers 13.9% of old forest, as measured (14). With 0.7 it is 8.8%, with 1.4 19.8%.
 
@@ -297,6 +297,14 @@ What Ales asked for on 2026-12-30, after walking through the first version: much
 - **Twisted, uneven sticks:** close up, each stick has a ring of corners every 3 cm. The rings wind around the middle, turn, get thicker and thinner, and have knots, and broken ends are ragged. Beyond that distance the simple pipe is enough. Bark and wood have normal maps, so grooves catch the light.
 
 All of these numbers are guesses, to be judged by eye.
+
+### Where the ground meets trunks
+
+Ales, 2026-12-31: the hue of the ground should match at the border to a trunk, and moss should go on up it, more on older trunks with deeper ridges. The code is `foot_of_trunk` and `with_foot` in `trees.wgsl`.
+
+- **The same ground on both sides.** The lowest part of a trunk shows the very same pictures as the ground right beside it, as if folded up along the bark, and gets the same light. It thins out within 40 cm, last in the cracks. Before, all trunks had one lighter, sandy brown. Beyond the blanket, 35 m away, and on the usual floor they still do.
+- **Moss** begins in the cracks and has the green of the ground's moss. How high it gets follows from the bark: about 20 cm for the youngest and up to 1.8 m for the oldest, less on dry ground and up to a third more on damp ground. In fact it mostly ends well below that, because it thins out on the way. Douglas-firs know the age of their bark. Other trees count as old as they are tall, from 12 to 52 m.
+- **All these numbers are guesses, by eye.** It ends where the blanket does. The moss of [EPIPHYTES.md](EPIPHYTES.md) is something else: that one hangs or stands out from the bark, and has its own rules.
 
 ### The blanket
 
@@ -360,7 +368,9 @@ Medium ground begins at 15 degrees and steep ground at 30, some metres earlier o
 
 **What stays as it was:** the models of stones, boulders, logs and limbs. The lab has only small stones yet.
 
-**Not there yet:** wet ground doesn't shine, and players' PCs don't simulate anything: sticks only come to rest by the simple rule above.
+**Wet ground** (Ales, 2026-12-31): the pictures of the wet hollow are about twice as bright as in the lab, because the top of debris always seems to be dry, even if the layer right below is soaked. So the baker brightens the highest parts 2.5 times and the deepest gaps only 1.2 times (`DRIES` in `ground_lab.rs`). Where the [dampness](#conditions-what-a-place-is-like) goes above 0.8, water begins to stand in the lowest gaps, and it mirrors the sky and the sun. Only level ground has it, and so do the beds of streams, in patches (`waterlogged` and `water_at` in `ground.wgsl`). From where on it does, how level the ground has to be and how much darker it is below the water are guesses.
+
+**Not there yet:** players' PCs don't simulate anything: sticks only come to rest by the simple rule above.
 
 **To make the files again** after a change in the lab (about a minute and a half in total; both files are made and not in the repository):
 

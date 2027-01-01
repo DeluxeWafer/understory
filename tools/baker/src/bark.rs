@@ -1107,6 +1107,14 @@ mod tests {
 
     use super::*;
 
+    /// Moss climbs higher on older bark, and the shader has to know which is the oldest.
+    #[test]
+    fn the_shader_knows_the_oldest_bark() {
+        let shader = include_str!("../../../crates/render/src/trees.wgsl");
+        let line = format!("const LAST_BARK = {:.1};", (FOR_GAME.len() - 1) as f32);
+        assert!(shader.lines().any(|other| other == line), "{line}");
+    }
+
     /// Small maps, and all tests share them, because growing them takes a while.
     const SMALL: [usize; 2] = [128, 256];
 

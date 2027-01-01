@@ -8,16 +8,16 @@ use crate::view::View;
 /// How many metres of the world it covers along each side.
 pub const BLANKET_METRES: i32 = 96;
 /// How many points it has along each side: one for every 25 cm. Must match `POINTS` in
-/// blanket.wgsl.
+/// ground.wgsl.
 pub const BLANKET_SIDE: usize = 384;
-/// How many metres a thickness of 255 is. Must match `THICKEST` in blanket.wgsl.
+/// How many metres a thickness of 255 is. Must match `THICKEST` in ground.wgsl.
 pub const BLANKET_THICKEST: f32 = 0.5;
 
 /// Squares along each side of a block. Blocks have as many as those of the terrain, and share
 /// their mesh.
 const BLOCK: i32 = 32;
 const BLOCKS: usize = (BLANKET_SIDE / BLOCK as usize).pow(2);
-/// It has sunk into the ground here, in metres from the camera. Must match terrain.wgsl.
+/// It has sunk into the ground here, in metres from the camera. Must match ground.wgsl.
 const ENDS: f32 = 35.0;
 /// Two numbers for the first corner, whether there is a blanket, and an unused one.
 const PLACE_BYTES: usize = 16;
@@ -36,6 +36,8 @@ pub struct Blanket<'a> {
     pub debris: &'a [u8],
     /// How much of it is below moss, for the same points: 255 is all.
     pub moss: &'a [u8],
+    /// How damp the ground is, for the same points: 255 is as damp as at a stream.
+    pub damp: &'a [u8],
     /// Another number for another blanket. It is sent to the GPU only when that changes.
     pub version: u32,
 }
@@ -52,8 +54,8 @@ pub(crate) struct Blankets {
     first: [i32; 2],
     /// Kept from frame to frame, so that filling it needs no new memory.
     bytes: Vec<u8>,
-    /// Kept for the same reason: how thick it is, and how much is debris and below moss, for each
-    /// point. The GPU has no format for three, so the last is unused.
+    /// Kept for the same reason: how thick it is, how much is debris and below moss, and how damp
+    /// the ground is, for each point.
     points: Vec<[u8; 4]>,
 }
 
@@ -150,9 +152,10 @@ impl Blankets {
         if let Some(blanket) = blanket {
             self.first = blanket.first;
             self.points.clear();
-            let all = (blanket.thickness.iter().zip(blanket.debris)).zip(blanket.moss);
+            let ground = blanket.moss.iter().zip(blanket.damp);
+            let all = (blanket.thickness.iter().zip(blanket.debris)).zip(ground);
             self.points
-                .extend(all.map(|((thick, debris), moss)| [*thick, *debris, *moss, 0]));
+                .extend(all.map(|((thick, debris), (moss, damp))| [*thick, *debris, *moss, *damp]));
             queue.write_texture(
                 self.map.as_image_copy(),
                 self.points.as_flattened(),
@@ -203,13 +206,13 @@ mod tests {
 
     #[test]
     fn the_shaders_have_the_same_numbers() {
-        let shader = include_str!("blanket.wgsl");
+        let (shader, ground) = (include_str!("blanket.wgsl"), include_str!("ground.wgsl"));
         let points = BLANKET_METRES as f32 / BLANKET_SIDE as f32;
-        assert_eq!(constant(shader, "POINTS"), points);
-        assert_eq!(constant(shader, "THICKEST"), BLANKET_THICKEST);
+        assert_eq!(constant(ground, "POINTS"), points);
+        assert_eq!(constant(ground, "THICKEST"), BLANKET_THICKEST);
         assert_eq!(constant(shader, "BLANKET_CORNERS"), (BLOCK + 1) as f32);
         let ends = format!(", {ENDS:?});");
-        let mut lines = include_str!("terrain.wgsl").lines();
+        let mut lines = ground.lines();
         let line = lines.find(|line| line.starts_with("const BLANKET_ENDS = "));
         assert!(line.unwrap().ends_with(&ends), "{line:?}");
     }

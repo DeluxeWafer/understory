@@ -66,6 +66,8 @@ pub struct Place {
     pub steep: f32,
     /// How well moss does there: see `on_ground` in floor/moss.rs.
     pub moss: f32,
+    /// How damp the ground is, from 0 to 1.
+    pub damp: f32,
 }
 
 /// Something that fine debris gathers against, or between: everything within `reach` of a line, less
@@ -119,7 +121,9 @@ pub struct Litter {
     debris: Vec<u8>,
     /// How much of it is below moss: see `grow_moss`.
     moss: Vec<u8>,
-    /// How well that does, for every metre, and one more in each row.
+    /// How damp the ground is, of 255.
+    damp: Vec<u8>,
+    /// How well moss does, for every metre, and one more in each row.
     does: Vec<f32>,
 }
 
@@ -218,6 +222,7 @@ impl Litter {
             }
         }
         let lumps = Noise::new(seed, &LUMPS);
+        let mut damp = Vec::with_capacity(side * side);
         let thickness = (0..side * side).map(|index| {
             let [x, z] = [index % side, index / side];
             let [column, row] = [x, z].map(|step| step / PER_METRE as usize);
@@ -234,6 +239,7 @@ impl Litter {
             };
             let [lies, stays] = [between(|place| place.lies), between(|place| place.stays)];
             let steep = between(|place| place.steep);
+            damp.push((between(|place| place.damp) * 255.0 + 0.5) as u8);
             let [x, z] = [x, z].map(|step| step as i32);
             let lump = lumps.height(first[0] * PER_METRE + x, first[1] * PER_METRE + z);
             // Mostly from 0.5 to 1.5.
@@ -250,10 +256,12 @@ impl Litter {
             let all = all * smooth(0.05, 0.7, stays);
             (all / BLANKET_THICKEST * 255.0 + 0.5) as u8
         });
+        let thickness = thickness.collect();
         Self {
             first,
             side,
-            thickness: thickness.collect(),
+            thickness,
+            damp,
             debris: vec![0; side * side],
             moss: vec![0; side * side],
             does: places.iter().map(|place| place.moss).collect(),
@@ -280,6 +288,7 @@ impl Litter {
             most: crop(&self.most),
             debris: crop(&self.debris),
             moss: crop(&self.moss),
+            damp: crop(&self.damp),
             // Only to grow it.
             does: Vec::new(),
         }
@@ -456,6 +465,7 @@ impl Litter {
             thickness: &self.thickness,
             debris: &self.debris,
             moss: &self.moss,
+            damp: &self.damp,
             version,
         }
     }
@@ -479,8 +489,26 @@ mod tests {
             stays,
             steep: 0.0,
             moss: 1.0,
+            damp: 0.5,
         };
         Litter::new(first, BLANKET_METRES, 5, place, &[LOG])
+    }
+
+    #[test]
+    fn it_knows_how_damp_the_ground_is() {
+        let place = |[x, _]: [i32; 2]| Place {
+            lies: 1.0,
+            stays: 1.0,
+            steep: 0.0,
+            moss: 0.0,
+            damp: if x < 20 { 0.0 } else { 1.0 },
+        };
+        let litter = Litter::new([0, 0], BLANKET_METRES, 5, place, &[]);
+        let row = &litter.damp[..litter.side];
+        assert_eq!((row[8], row[120]), (0, 255));
+        // Nowhere a sharp edge.
+        assert!(row.is_sorted() && row.iter().any(|damp| (50..200).contains(damp)));
+        assert_eq!(litter.damp.len(), litter.thickness.len());
     }
 
     #[test]
@@ -515,6 +543,7 @@ mod tests {
             stays: 1.0,
             steep: 0.0,
             moss: 1.0,
+            damp: 0.5,
         };
         // Averages along the log at so many metres from it.
         let beside = |rise: [f32; 2], away: f32| {
@@ -567,6 +596,7 @@ mod tests {
             stays: 1.0,
             steep: 0.0,
             moss: 1.0,
+            damp: 0.5,
         };
         let around = [77, 91];
         let wide = Litter::new(first_around(around, 160), 160, 5, place, &[LOG]);
@@ -668,6 +698,7 @@ mod tests {
                 stays: 1.0,
                 steep,
                 moss: 1.0,
+                damp: 0.5,
             };
             let litter = Litter::new([0, 0], BLANKET_METRES, 5, place, &[]);
             let all = (0..40 * 40).map(|at| [10.0 + (at % 40) as f32, 10.0 + (at / 40) as f32]);

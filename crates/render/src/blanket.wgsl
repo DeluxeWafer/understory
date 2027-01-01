@@ -14,19 +14,20 @@ struct Corner {
     @location(4) debris: f32,
     // How much of it is below moss, from 0 to 1.
     @location(5) moss: f32,
+    // How damp the ground is, from 0 to 1.
+    @location(6) damp: f32,
 }
 
-// Must match blanket.rs. Metres between two points, and where the blanket is thickest.
-const POINTS = 0.25;
-const THICKEST = 0.5;
+// Must match blanket.rs.
 const BLANKET_CORNERS = 33u;
 // It lies this far below its own height, so that it is hidden where there is none.
 const HIDDEN = 0.01;
 
-// How thick it is at a point in metres, and how much of it is fine debris and below moss.
-fn blanket_at(index: vec2i) -> vec3f {
+// How thick it is at a point in metres, how much of it is fine debris and below moss, and how
+// damp the ground is.
+fn blanket_at(index: vec2i) -> vec4f {
     let inside = clamp(index, vec2i(0), vec2i(textureDimensions(blanket_map)) - 1);
-    return textureLoad(blanket_map, inside, 0).rgb * vec3f(THICKEST, 1.0, 1.0);
+    return textureLoad(blanket_map, inside, 0) * vec4f(THICKEST, 1.0, 1.0, 1.0);
 }
 
 fn thickness(index: vec2i) -> f32 {
@@ -60,6 +61,7 @@ struct Point {
     hidden: f32,
     debris: f32,
     moss: f32,
+    damp: f32,
 }
 
 fn place_of(point: vec2i) -> vec2f {
@@ -85,6 +87,7 @@ fn blanket_point(point: vec2i) -> Point {
     result.thickness = here.x;
     result.debris = here.y;
     result.moss = here.z;
+    result.damp = here.w;
     result.slope = (sides.xz - sides.yw) / (2.0 * POINTS);
     // Hollows between mounds see less of the sky.
     result.hidden = max(dot(further, vec4f(0.25)) - result.thickness, 0.0);
@@ -115,6 +118,7 @@ fn blanket_vertex(@builtin(vertex_index) number: u32, @location(0) origin: vec2i
         here.hidden = mix(here.hidden, there.hidden, share);
         here.debris = mix(here.debris, there.debris, share);
         here.moss = mix(here.moss, there.moss, share);
+        here.damp = mix(here.damp, there.damp, share);
     }
     let left = 1.0 - blanket_ends(here.position.xz);
     var corner: Corner;
@@ -124,6 +128,7 @@ fn blanket_vertex(@builtin(vertex_index) number: u32, @location(0) origin: vec2i
     corner.thickness = here.thickness;
     corner.debris = here.debris;
     corner.moss = here.moss;
+    corner.damp = here.damp;
     corner.open = 1.0 - min(here.hidden * 2.5, 0.45) * left;
     return corner;
 }
@@ -137,6 +142,12 @@ fn blanket_fragment(corner: Corner) -> @location(0) vec4f {
     let normal = normalize(wide_normal - vec3f(slope.x, 0.0, slope.y));
     let sun = sun_share(corner.position, wide_normal, 0.0, SMOOTH, corner.clip.xy);
     let open = min(corner.open, open_above(corner.position, wide_normal, corner.clip.xy, LOOKS_GROUND));
-    return vec4f(lit(ground.color, normal, open, 0.0, corner.position, view.haze, sun,
-        sky_light(corner.position, normal, 0.0), vec3f(), vec3f()), 1.0);
+    let crowns = through_crowns(corner.position);
+    let sky = sky_towards(normal, 0.0, crowns);
+    // Water stands between what lies there: the highest parts are always dry.
+    let logged = waterlogged(corner.damp, wide_normal) * (1.0 - blanket_ends(corner.position.xz));
+    let wet = logged * (1.0 - smoothstep(0.55 * logged - 0.2, 0.55 * logged + 0.05, ground.height));
+    let water = water_at(corner.position, wide_normal, wet, sun, crowns);
+    return vec4f(lit(ground.color * mix(1.0, BELOW_WATER, wet), normal, open, 0.0, corner.position,
+        view.haze, sun, sky, water.shine, water.glint), 1.0);
 }

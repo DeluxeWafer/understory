@@ -28,6 +28,8 @@ Sizes without another number come from Dyrness and Acker [1]. "Drawn" is what th
 | Trailing blackberry, *Rubus ursinus* | Stems to 6 m. Three leaflets of 3 to 10 cm with two sizes of teeth | Runs over the ground, wood and stones, roots at its tip | Six stems of 1.4 m side by side |
 | Beargrass, *Xerophyllum tenax* | Leaves 30 to 100 cm long and 2 to 6 mm wide, tough and olive green [6] | Dense tussocks | One tussock of about 440 leaves, 40 to 75 cm long, 50 cm high |
 
+**Darker and bluer** (Ales, 2026-12-31): all plants on the ground reflect about 40% less light than their models say, with a hue closer to blue, except Oregon grape and rhododendron. That includes ferns, huckleberries, salal and oxalis. `floor/plant_colors.rs` multiplies the green parts, near and far, on both floors. The recipes and the models stay as they are.
+
 No plant has flowers or fruit, because the game has no seasons for them yet.
 
 All 15 are in the plant list of [1], so no species of the first plan was dropped or swapped.

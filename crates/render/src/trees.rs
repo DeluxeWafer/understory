@@ -5,7 +5,7 @@
 //! twig, a simpler mesh, or a picture. One draw call then draws a whole list.
 //! The CPU never knows which trees were drawn, so it has almost nothing to do.
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use profiler::{Profiler, Stage};
 use wgpu::util::DeviceExt;
@@ -66,6 +66,10 @@ struct Eye {
 /// More would hold up the frame.
 const BYTES_PER_FRAME: usize = 3 << 20;
 
+/// The levels of detail with trunks near the camera: all but pictures. Trees with branches of their
+/// own have their trunk only in the second.
+const WITH_FEET: Range<usize> = 0..LEVELS - 1;
+
 /// The ways to draw one kind of thing.
 struct Pipelines {
     /// In one go.
@@ -84,6 +88,9 @@ pub(crate) struct Trees {
     /// pictures.
     solid: Pipelines,
     cards: Pipelines,
+    /// For the lowest part of trunks, where litter and moss go on from the ground. What lies on
+    /// the ground has none.
+    feet: Option<wgpu::RenderPipeline>,
     pictures: Pipelines,
     /// Things made of the forest floor, instead of the first two. Their long shader would
     /// make the others slower, even where it isn't used.
@@ -102,7 +109,8 @@ pub(crate) struct Trees {
 
 impl Trees {
     /// `shadows` is the layout of what looking at shadows needs, and `ground` of what the
-    /// look of the ground needs. `are_low` is for things on the ground. Their
+    /// look of the ground needs. `blanket` is that of the blanket of litter: it goes on a little
+    /// way up trunks. `are_low` is for things on the ground. Their
     /// corners say how leaves really lie, and they can have large ones: see
     /// [`crate::Materials::barks`].
     pub fn new(
@@ -110,6 +118,7 @@ impl Trees {
         format: wgpu::TextureFormat,
         shadows: &wgpu::BindGroupLayout,
         ground: &wgpu::BindGroupLayout,
+        blanket: &wgpu::BindGroupLayout,
         are_low: bool,
     ) -> Self {
         let constants = [("ARE_LOW", f64::from(u8::from(are_low)))];
@@ -149,7 +158,12 @@ impl Trees {
             ),
         );
         let draw_layout = draw_layout(device);
-        let with_shadows = [Some(&draw_layout), None, Some(shadows), Some(ground)];
+        let with_shadows = [
+            Some(&draw_layout),
+            Some(blanket),
+            Some(shadows),
+            Some(ground),
+        ];
         let layout = |bind_group_layouts| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("trees"),
@@ -158,8 +172,7 @@ impl Trees {
             })
         };
         // While shadows are drawn, they can't be looked at.
-        let [color_layout, depth_layout] = [layout(&with_shadows[..3]), layout(&with_shadows[..1])];
-        let ground_layout = layout(&with_shadows);
+        let [color_layout, depth_layout] = [layout(&with_shadows), layout(&with_shadows[..1])];
         let options = || wgpu::PipelineCompilationOptions {
             constants: &constants,
             ..Default::default()
@@ -185,9 +198,7 @@ impl Trees {
             let targets = [Some(format.into())];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment.unwrap_or("tree depths")),
-                layout: Some(if fragment == Some("ground_fragment") {
-                    &ground_layout
-                } else if has_color {
+                layout: Some(if has_color {
                     &color_layout
                 } else {
                     &depth_layout
@@ -247,6 +258,7 @@ impl Trees {
                 ["card_fragment", "card_after_depth"],
                 Some("card_depth"),
             ),
+            feet: (!are_low).then(|| pipeline("foot_vertex", Some("foot_fragment"), true)),
             pictures: pipelines(
                 "picture_vertex",
                 ["picture_fragment", "picture_after_depth"],
@@ -621,7 +633,7 @@ impl Trees {
             pass.set_bind_group(0, &planted.eyes[number].draw_group, &[]);
             self.branches.draw_depths(pass, branches);
         }
-        planted.draw(pass, number, shapes, forest.data, pipelines);
+        planted.draw(pass, number, shapes.levels(), forest.data, pipelines);
     }
 
     /// Draws what was chosen last. Call after the ground has been drawn.
@@ -645,9 +657,13 @@ impl Trees {
                 &self.ground.after_depth,
             ];
             planted.pass(encoder, target, data, pipelines, true, profiler);
+            if let Some(feet) = self.feet.as_ref().filter(|_| target.has_blanket) {
+                let mut pass = start(encoder, target, true, profiler);
+                planted.draw(&mut pass, 0, WITH_FEET, data, [feet; 3]);
+            }
         } else {
             let mut pass = start(encoder, target, true, profiler);
-            self.draw_in(&mut pass, forest);
+            self.draw_in(&mut pass, target, forest);
         }
     }
 
@@ -660,7 +676,7 @@ impl Trees {
 
     /// The same in one pass, which [`start`] began. More than one forest can share it: every
     /// pass is work for the CPU.
-    pub fn draw_in(&self, pass: &mut wgpu::RenderPass, forest: &Forest) {
+    pub fn draw_in(&self, pass: &mut wgpu::RenderPass, target: &Target, forest: &Forest) {
         let Some(planted) = self.ready() else { return };
         let _zone = profiler::zone!("trees");
         let leaves = self.leaves(forest);
@@ -669,8 +685,13 @@ impl Trees {
         if let Some(branches) = &planted.branches {
             pass.set_bind_group(0, &planted.eyes[0].draw_group, &[]);
             self.branches.draw(pass, branches);
+            // Branches have others there.
+            pass.set_bind_group(1, target.blanket, &[]);
         }
-        planted.draw(pass, 0, Detail::EveryTwig, forest.data, pipelines);
+        planted.draw(pass, 0, Detail::EveryTwig.levels(), forest.data, pipelines);
+        if let Some(feet) = self.feet.as_ref().filter(|_| target.has_blanket) {
+            planted.draw(pass, 0, WITH_FEET, forest.data, [feet; 3]);
+        }
     }
 }
 
@@ -706,6 +727,7 @@ pub(crate) fn start<'a>(
         multiview_mask: None,
     });
     if has_color {
+        pass.set_bind_group(1, target.blanket, &[]);
         pass.set_bind_group(2, target.shadows, &[]);
         pass.set_bind_group(3, target.ground, &[]);
     }
@@ -752,14 +774,14 @@ impl Planted {
         profiler: &mut Profiler,
     ) {
         let mut pass = start(encoder, target, has_color, profiler);
-        self.draw(&mut pass, 0, Detail::EveryTwig, data, pipelines);
+        self.draw(&mut pass, 0, Detail::EveryTwig.levels(), data, pipelines);
     }
 
     fn draw(
         &self,
         pass: &mut wgpu::RenderPass,
         eye: usize,
-        shapes: Detail,
+        levels: Range<usize>,
         data: &ForestData,
         [meshes, pictures, ground]: [&wgpu::RenderPipeline; 3],
     ) {
@@ -769,7 +791,7 @@ impl Planted {
         let models = data.models();
         // The nearest level first: near trees hide the ones behind them, and
         // hidden pixels cost less.
-        for level in shapes.levels() {
+        for level in levels {
             let is_picture = level == LEVELS - 1;
             if self.share_buffer {
                 pass.set_vertex_buffer(0, self.chosen.slice(..));

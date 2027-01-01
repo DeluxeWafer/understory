@@ -212,11 +212,22 @@ impl SceneRenderer {
         let ground = GroundTextures::new(device);
         let look = &ground.layout;
         let format = LIGHT_FORMAT;
+        let terrain = Terrain::new(device, setup.queue, format, ground_side, layout, look);
+        let trees = |are_low| {
+            Trees::new(
+                device,
+                format,
+                layout,
+                look,
+                &terrain.blanket.layout,
+                are_low,
+            )
+        };
         Self {
-            terrain: Terrain::new(device, setup.queue, format, ground_side, layout, look),
-            trees: Trees::new(device, format, layout, look, false),
-            undergrowth: Trees::new(device, format, layout, look, false),
-            floor: Trees::new(device, format, layout, look, true),
+            trees: trees(false),
+            undergrowth: trees(false),
+            floor: trees(true),
+            terrain,
             mist: MistRenderer::new(device, format, layout),
             sky: SkyRenderer::new(device, format),
             sky_light: SkyLight::default(),
@@ -447,9 +458,13 @@ impl SceneRenderer {
         profiler: &mut Profiler,
     ) {
         let Some(images) = &self.images else { return };
+        // Only another handle to the same one: the ground changes itself while it is drawn.
+        let blanket = self.terrain.blanket.bind_group.clone();
         let target = Target {
             shadows: self.shadows.bind_group(),
             ground: self.ground.bind_group(),
+            blanket: &blanket,
+            has_blanket: self.terrain.blanket.count > 0,
             color: &images.scene.view,
             depth: &images.depth,
         };
@@ -535,7 +550,7 @@ impl SceneRenderer {
             }
             let mut pass = trees::start(encoder, target, true, profiler);
             for (trees, forest) in all() {
-                trees.draw_in(&mut pass, forest);
+                trees.draw_in(&mut pass, target, forest);
             }
         };
         draw(encoder, profiler);

@@ -15,25 +15,6 @@
 // ground large ones cover, or how well low ones grow. A single pixel means there are none.
 @group(0) @binding(5) var plants: texture_2d_array<f32>;
 
-// A layer of litter around the camera: see blanket.wgsl.
-struct Blanket {
-    // Its first point, in metres from the origin of the world.
-    first: vec2i,
-    // 1 if there is one, or 0.
-    is_there: f32,
-    unused: f32,
-}
-@group(1) @binding(0) var<uniform> blanket: Blanket;
-@group(1) @binding(1) var blanket_map: texture_2d<f32>;
-// Between these distances in metres it sinks into the ground, which takes over its colours.
-// The second must match blanket.rs.
-const BLANKET_ENDS = vec2f(25.0, 35.0);
-
-// How much of the blanket has gone at a place, from 0 to 1.
-fn blanket_ends(position: vec2f) -> f32 {
-    return smoothstep(BLANKET_ENDS.x, BLANKET_ENDS.y, length(position));
-}
-
 // Linear light, not sRGB.
 const SMALL_LINE = vec3f(0.060, 0.075, 0.045);
 const LARGE_LINE = vec3f(0.300, 0.160, 0.030);
@@ -221,6 +202,23 @@ fn fragment(corner: GroundCorner) -> @location(0) vec4f {
 
     let sun = sun_share(corner.position, wide_normal, 0.0, SMOOTH, corner.clip.xy);
     let open = open_above(corner.position, wide_normal, corner.clip.xy, LOOKS_GROUND);
-    return vec4f(lit(color, normal, open, 0.0, corner.position, view.haze, sun,
-        sky_light(corner.position, normal, 0.0), vec3f(), vec3f()), 1.0);
+    let crowns = through_crowns(corner.position);
+    let sky = sky_towards(normal, 0.0, crowns);
+    // The bed of a stream, where no litter lies.
+    var water = Water(vec3f(), vec3f());
+    if blanket.is_there > 0.0 && dot(corner.position, corner.position) < BLANKET_ENDS.y * BLANKET_ENDS.y {
+        let below = blanket_below(corner.position.xz);
+        let left = 1.0 - blanket_ends(corner.position.xz);
+        let logged = waterlogged(below.w, wide_normal) * left * (1.0 - smoothstep(0.0, 0.02, below.x));
+        if logged > 0.01 {
+            // In patches, with ground that sticks out between them.
+            let place = on_floor(corner.position);
+            let high = 0.6 * bumps(place, 1.0).x + 0.4 * bumps(place + 5.0, 4.0).x;
+            let wet = logged * (1.0 - smoothstep(0.45, 0.65, high));
+            color *= mix(1.0, BELOW_WATER, wet);
+            water = water_at(corner.position, wide_normal, wet, sun, crowns);
+        }
+    }
+    return vec4f(lit(color, normal, open, 0.0, corner.position, view.haze, sun, sky,
+        water.shine, water.glint), 1.0);
 }
